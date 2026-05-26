@@ -1,0 +1,153 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {
+    category: { findMany: vi.fn() },
+    performanceRecord: { findMany: vi.fn() },
+  },
+}));
+vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
+
+import router from '../routes/performanceRecords.js';
+import { prisma } from '../lib/prisma.js';
+import { errorHandler } from '../middleware/errorHandler.js';
+import type { Role } from '../middleware/auth.js';
+
+function makeApp(opts: { role: Role; uid: string; organizationId: string | null }) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    Object.assign(req, opts);
+    next();
+  });
+  app.use('/api/performance-records', router);
+  app.use(errorHandler);
+  return app;
+}
+
+const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' });
+const instructorApp = makeApp({ role: 'instructor', uid: 'inst-uid', organizationId: 'org1' });
+
+type FindManyArg = {
+  where: {
+    organizationId?: string;
+    categoryId?: string | { in: string[] };
+    recordType?: string;
+    date?: { gte?: Date; lte?: Date };
+  };
+  orderBy?: unknown;
+  take?: number;
+};
+
+beforeEach(() => {
+  vi.mocked(prisma.category.findMany).mockReset();
+  vi.mocked(prisma.performanceRecord.findMany).mockReset();
+  vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([] as never);
+});
+
+describe('GET /api/performance-records — 조회', () => {
+  describe('인증/조직 격리', () => {
+    it('organizationId 없으면 403', async () => {
+      const app = makeApp({ role: 'admin', uid: 'x', organizationId: null });
+      const res = await request(app).get('/api/performance-records');
+      expect(res.status).toBe(403);
+    });
+
+    it('항상 본인 organizationId로 where 조건이 채워진다', async () => {
+      await request(adminApp).get('/api/performance-records');
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.where.organizationId).toBe('org1');
+    });
+  });
+
+  describe('관리 역할 — 스코프 없음', () => {
+    it('admin은 categoryId 필터 없이 전체 조회', async () => {
+      await request(adminApp).get('/api/performance-records');
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      // categoryId 키 자체가 존재하지 않거나 명시 쿼리만 반영
+      expect(arg.where.categoryId).toBeUndefined();
+      // scopeCategoriesForRole이 호출되지만 빈 객체를 반환하므로 category.findMany는 호출되지 않음
+      expect(vi.mocked(prisma.category.findMany)).not.toHaveBeenCalled();
+    });
+
+    it('admin이 categoryId 쿼리를 주면 그 값으로 좁혀짐', async () => {
+      await request(adminApp).get('/api/performance-records').query({ categoryId: 'cat-X' });
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.where.categoryId).toBe('cat-X');
+    });
+  });
+
+  describe('instructor 조회 스코프 격리', () => {
+    it('담당 leaf만 조회 가능 — categoryId 필터가 자동 주입된다', async () => {
+      // scopeCategoriesForRole 내부 — 1차: 담당 leaf, 2차: 조상
+      vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+        { id: 'leaf-A', path: '/2026/관/항/leaf-A', fiscalYear: 2026 },
+      ] as never);
+      vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+        { id: 'anc-1' },
+      ] as never);
+
+      await request(instructorApp).get('/api/performance-records');
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      // scope가 적용되어 categoryId가 id-list로 좁혀져 있다
+      expect(arg.where.categoryId).toEqual({ in: ['leaf-A', 'anc-1'] });
+    });
+
+    it('담당 leaf가 0개면 빈 in 배열 — 어떤 실적도 보지 못함', async () => {
+      vi.mocked(prisma.category.findMany).mockResolvedValueOnce([] as never);
+
+      await request(instructorApp).get('/api/performance-records');
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.where.categoryId).toEqual({ in: [] });
+    });
+  });
+
+  describe('쿼리 필터', () => {
+    it('recordType 쿼리로 유형별 좁힘', async () => {
+      await request(adminApp).get('/api/performance-records').query({ recordType: 'ATTENDANCE' });
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.where.recordType).toBe('ATTENDANCE');
+    });
+
+    it('from/to 쿼리로 날짜 범위 적용', async () => {
+      await request(adminApp)
+        .get('/api/performance-records')
+        .query({ from: '2026-01-01', to: '2026-03-31' });
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.where.date?.gte).toEqual(new Date('2026-01-01'));
+      expect(arg.where.date?.lte).toEqual(new Date('2026-03-31'));
+    });
+
+    it('from만 있고 to가 없으면 날짜 범위가 적용되지 않는다 (둘 다 있어야 활성)', async () => {
+      await request(adminApp).get('/api/performance-records').query({ from: '2026-01-01' });
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.where.date).toBeUndefined();
+    });
+  });
+
+  describe('정렬·페이지 제한', () => {
+    it('1000건 take 제한이 적용된다', async () => {
+      await request(adminApp).get('/api/performance-records');
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.take).toBe(1000);
+    });
+
+    it('date desc + session asc 정렬', async () => {
+      await request(adminApp).get('/api/performance-records');
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.orderBy).toEqual([{ date: 'desc' }, { session: 'asc' }]);
+    });
+  });
+});
