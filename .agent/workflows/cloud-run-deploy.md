@@ -1,0 +1,137 @@
+---
+description: Cloud Run API(performance-management-api) 배포, 환경변수 등록, 새 revision 확인 절차
+---
+
+// turbo-all
+
+> ⚠️ Cloud Run은 Firebase Hosting과 별도다. `firebase deploy --only hosting`은 Cloud Run에 영향을 주지 않는다.
+> 프로젝트 ID는 `performance-management-e52ed`, 서비스 이름은 `performance-management-api`, 리전은 `asia-northeast3`.
+
+## 사용 시점
+
+- `api/` 디렉토리 코드가 바뀌었을 때
+- 환경변수(`DATABASE_URL`, `SENTRY_DSN_API`, `CORS_ORIGINS`, `KAKAO_REST_API_KEY` 등) 추가·변경할 때
+- 새 revision 트래픽 라우팅을 확인하거나 롤백할 때
+
+---
+
+## 1. 소스 배포 (가장 자주 쓰는 경로)
+
+`api/` 폴더에서 직접 빌드·배포. Cloud Build가 Buildpacks로 컨테이너를 만든다.
+
+```
+gcloud run deploy performance-management-api --source ./api --region asia-northeast3 --project performance-management-e52ed
+```
+
+배포 완료 시 새 revision(예: `-00004-abc`)이 생성되고 자동으로 100% 트래픽을 받는다.
+
+## 2. 환경변수 추가·변경
+
+### 단순 변수 (DSN, KEY 등)
+
+```
+gcloud run services update performance-management-api --region asia-northeast3 --update-env-vars KEY1=value1,KEY2=value2
+```
+
+### 비밀(Secret Manager 경유 권장 — DSN/DB URL)
+
+```
+echo -n "<값>" | gcloud secrets create <이름> --data-file=- --replication-policy=automatic
+gcloud secrets add-iam-policy-binding <이름> --member="serviceAccount:<SA>" --role=roles/secretmanager.secretAccessor
+gcloud run services update performance-management-api --region asia-northeast3 --update-secrets KEY=<이름>:latest
+```
+
+서비스 계정 조회:
+```
+gcloud run services describe performance-management-api --region asia-northeast3 --format="value(spec.template.spec.serviceAccountName)"
+```
+
+비어있으면 기본 Compute SA: `<프로젝트번호>-compute@developer.gserviceaccount.com`
+
+### 환경변수 목록 (2026-05 기준)
+
+| 키 | 용도 | 비밀? |
+|---|---|---|
+| `DATABASE_URL` | Cloud SQL 연결 문자열 | ✅ Secret Manager |
+| `FIREBASE_PROJECT_ID` | 토큰 검증용 | ⭕ env-vars |
+| `CORS_ORIGINS` | 허용 도메인(쉼표 구분) | ⭕ env-vars |
+| `SENTRY_DSN_API` | Sentry 프로젝트 DSN | ✅ Secret Manager 권장 |
+| `KAKAO_REST_API_KEY` | 카카오 행정동 조회 | ✅ Secret Manager 권장 |
+| `SENTRY_RELEASE` | (선택) 릴리스 추적 | ⭕ env-vars, 매 배포 시 갱신 |
+
+## 3. 새 revision 트래픽 확인
+
+배포 직후 1~2분 안에 자동으로 100% 트래픽이 새 revision으로 넘어간다.
+
+```
+gcloud run services describe performance-management-api --region asia-northeast3 --format="value(status.traffic[].percent,status.traffic[].revisionName)"
+```
+
+콘솔: <https://console.cloud.google.com/run/detail/asia-northeast3/performance-management-api> → "버전" 탭
+
+## 4. 동작 확인
+
+배포 후 health check:
+
+```
+curl -s https://performance-management-api-909413375963.asia-northeast3.run.app/health
+```
+
+기대 응답: `{"status":"ok"}`
+
+운영 로그 (최근 30줄):
+```
+gcloud run services logs read performance-management-api --region asia-northeast3 --limit 30
+```
+
+Sentry 활성화 확인 — 다음 메시지가 **없으면** Sentry 활성:
+```
+[API] SENTRY_DSN_API 미설정 — Sentry 비활성
+```
+
+## 5. 롤백 (이전 revision으로)
+
+```
+gcloud run services update-traffic performance-management-api --region asia-northeast3 --to-revisions=performance-management-api-00002-blz=100
+```
+
+이전 revision 이름은 콘솔의 "버전" 탭 또는:
+```
+gcloud run revisions list --service performance-management-api --region asia-northeast3 --limit 5
+```
+
+## 6. Prisma 마이그레이션 (DB 스키마 변경 시)
+
+> ⚠️ 코드 배포보다 **먼저** 마이그레이션을 적용해야 한다. 미적용 상태로 코드 배포 시 운영 쿼리가 실패한다.
+
+개발 DB:
+```
+cd api && npm run db:migrate:dev -- --name <변경설명>
+```
+
+운영 DB: 두 가지 방식.
+
+**A. 로컬에서 직접 (작은 변경)**
+```
+cd api && DATABASE_URL="<운영 URL>" npm run db:migrate
+```
+
+**B. Cloud Build 단계에 포함** (권장)
+`api/cloudbuild.yaml` 또는 빌드팩 후크에서 `prisma migrate deploy` 실행. 현재 프로젝트는 미설정 — 도입 시 별도 작업.
+
+## 7. 트러블슈팅
+
+| 증상 | 점검 |
+|---|---|
+| 502 / 503 응답 | `gcloud run services logs read` → init 단계 에러(.env 누락, Prisma 연결 실패) |
+| Sentry 미작동 | `SENTRY_DSN_API` 환경변수 존재 여부, init 로그 확인 |
+| CORS 차단 | `CORS_ORIGINS`에 프론트 도메인(`https://performance-management-e52ed.web.app`) 포함 여부 |
+| Cloud SQL 연결 실패 | `DATABASE_URL`의 호스트가 `/cloudsql/<인스턴스>` 형식인지, Cloud SQL 인스턴스가 같은 리전인지 |
+| 새 라우트 404 | `api/src/routes/index.ts`에 등록했는지 |
+
+## 참고
+
+- 서비스 콘솔: <https://console.cloud.google.com/run/detail/asia-northeast3/performance-management-api>
+- Sentry 프로젝트(API): `performance-management-api` (Node.js/Express)
+- 환경변수 갱신 표: [OPERATIONS.md §5.1](../../OPERATIONS.md)
+- 백업·복구: [OPERATIONS.md §4.4](../../OPERATIONS.md)
