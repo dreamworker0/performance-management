@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import { getPartners, createPartner, updatePartner, deletePartner } from '../../lib/api/partners';
 import { getMasterItems } from '../../lib/api/master';
 import type { Partner, CreatePartnerInput } from '../../types/partner';
@@ -269,15 +270,11 @@ export default function PartnerManager() {
         {/* 우측: sticky 상세 정보 패널 */}
         <aside className="lg:sticky lg:top-4 lg:self-start">
           {!selectedId ? (
-            <div className="border border-dashed border-surface-300 dark:border-surface-700 rounded-lg p-8 text-center min-h-[400px] flex flex-col items-center justify-center">
-              <div className="w-16 h-16 rounded-full bg-surface-100 dark:bg-surface-800 flex items-center justify-center mb-3">
-                <svg className="w-8 h-8 text-surface-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                </svg>
-              </div>
-              <p className="text-sm font-medium text-surface-700 dark:text-surface-300">단체 정보</p>
-              <p className="text-xs text-surface-500 mt-1">왼쪽 목록에서 단체를 선택하면<br />상세 정보가 표시됩니다</p>
-            </div>
+            <EmptyDetailPanel
+              title="단체 정보"
+              description={`왼쪽 목록에서 단체를 선택하면\n상세 정보가 표시됩니다`}
+              type="partner"
+            />
           ) : !detail ? (
             <div className="border border-surface-200 dark:border-surface-700 rounded-lg p-6 min-h-[400px] flex items-center justify-center">
               <p className="text-sm text-surface-500">불러오는 중...</p>

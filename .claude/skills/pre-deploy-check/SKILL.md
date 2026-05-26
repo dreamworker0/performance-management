@@ -5,7 +5,7 @@ description: Firebase 배포 직전에 type-check, lint, test, 번들 크기, �
 
 # 배포 전 점검 (pre-deploy-check)
 
-차량 운행일지 프로젝트의 배포 직전 루틴. 최근 커밋 기록에 "배포 전 문서 및 환경 갱신 완료"가 반복적으로 등장하는 작업을 표준화한다.
+사회복지관 실적관리 PWA(`performance-management`)의 배포 직전 루틴. Firebase Hosting + Cloud Run API + Cloud Functions 3개 표면을 함께 점검한다.
 
 ## 발동 조건
 
@@ -104,6 +104,7 @@ npm run health
 ## 자주 놓치는 것
 
 - **Functions index.ts export 누락** — 새 함수를 `functions/src/index.ts`에서 export하지 않으면 배포돼도 호출 불가.
+- **Cloud Run 라우트 등록 누락** — 새 라우트를 `api/src/routes/index.ts`에 등록하지 않으면 Cloud Run에 노출되지 않는다.
+- **Prisma 마이그레이션 미적용** — 스키마 변경 후 `npm run api:db:migrate` 없이 Cloud Run 배포 시 운영 쿼리 실패.
 - **firestore.rules 변경 후 룰 테스트 누락** — `npm run test:rules`는 별도로 돌려야 한다.
-- **PWA 캐시 무효화** — `public/sw.js`나 `index.html` cache-control 변경 없이 배포 시 구버전이 잔존. 최근 커밋(`14d59ac`)에서도 발생한 패턴.
-- **App Check 토큰 디버그 모드** — `b295455` 커밋처럼 프로덕션에 debug token이 새지 않는지 빌드 산출물 grep.
+- **PWA 캐시 무효화** — `public/sw.js`나 `index.html` cache-control 변경 없이 배포 시 구버전이 잔존.

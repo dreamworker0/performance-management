@@ -9,5 +9,6 @@ export * from './partners';
 // M2 신규
 export * from './performance';
 export * from './imports';
+export * from './exports';
 export * from './addressLookup';
-export { apiFetch, ApiError } from './client';
+export { apiFetch, apiFetchBlob, ApiError } from './client';

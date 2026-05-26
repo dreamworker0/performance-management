@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories } from '../../lib/api/categories';
-import { auth } from '../../lib/firebase';
 import { getCategoryProgress } from '../../lib/api/performance';
+import { downloadPerformanceCSV } from '../../lib/api/exports';
 import type { CategoryNode, CategoryTreeItem } from '../../types/category';
 import { buildCategoryTree } from '../../types/category';
 import type { ProgressResult } from '../../lib/api/performance';
@@ -25,41 +25,11 @@ export default function ProgressDashboard() {
   const handleExportCSV = async () => {
     setExporting(true);
     try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) {
-        toast.error('로그인이 필요합니다.');
-        setExporting(false);
-        return;
-      }
-      
-      const q = new URLSearchParams();
-      q.set('from', `${year}-01-01`);
-      q.set('to', `${year}-12-31`);
-      if (selectedLeaf) {
-        q.set('categoryId', selectedLeaf.id);
-      }
-      
-      const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
-      const response = await fetch(`${API_BASE}/exports/performance.csv?${q.toString()}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+      await downloadPerformanceCSV({
+        year,
+        categoryId: selectedLeaf?.id,
+        filename: `실적내역_${selectedLeaf ? selectedLeaf.name : '전체'}_${year}년.csv`,
       });
-      
-      if (!response.ok) {
-        throw new Error('CSV 다운로드에 실패했습니다.');
-      }
-      
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `실적내역_${selectedLeaf ? selectedLeaf.name : '전체'}_${year}년.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
-      
       toast.success('CSV 파일이 다운로드되었습니다.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '다운로드 중 오류가 발생했습니다.');

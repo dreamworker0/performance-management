@@ -18,6 +18,9 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // 관리자가 선언한 활성 회계연도. null이면 시스템 시계(현재 연도)를 기본으로 사용.
+  activeFiscalYear   Int?
+
   // 이용자번호 부여 정책 — UI 노출/입력 정책. 내부 식별자는 Client.id(cuid)로 유지
   clientNumberPolicy ClientNumberPolicy @default(AUTO)
 
@@ -42,6 +45,9 @@ model Organization {
 
   // M2 신규
   performanceRecords    PerformanceRecord[]
+
+  // M3 신규
+  payments              Payment[]
 
   // 회계연도별 분류 단계 정책 (단계 수 + 단계명)
   categoryYearPolicies CategoryYearPolicy[]
@@ -234,9 +240,9 @@ model Category {
   targetUniquePeople  Int?
   targetTotalPeople   Int?
   isPaid              Boolean? // null=무관, true=유료, false=무료
-  assignedUserIds     String[] // 강사·담당자. instructor 스코프 필터에 사용
-  // true면 담당자가 아닌 instructor도 이 사업에 실적 입력 가능 (담당자 지정과 무관하게 개방)
-  allowNonAssigneeInput Boolean @default(false)
+  assignedUserIds     String[] // 개인 담당자(uid). instructor 스코프 필터에 사용
+  assignedTeamIds     String[] // 담당 팀(team.id). 해당 팀 소속원 전체가 입력 가능
+  // ↑ 둘 다 빈 배열이면 담당자 미지정 = 해당 기관 instructor 전원 입력 허용
   sessionLabels       String[] // 회차 라벨 (예: ["오전","오후"])
   extraFieldsDef      Json? // 집계형 추가 칸 정의. [{key,label,type:"int"|"decimal"|"string",required}]
 
@@ -482,4 +488,25 @@ model ProgramEnrollment {
   @@index([clientId])
   @@index([organizationId])
   @@map("program_enrollments")
+}
+
+// ── 이용료 결제 (토스페이먼츠) ──────────────────────────────────
+model Payment {
+  id             String    @id @default(cuid())
+  organizationId String
+  uid            String    // 결제한 사용자 Firebase UID
+  paymentKey     String    @unique
+  orderId        String    @unique
+  totalAmount    Int       // 결제 금액 (원)
+  method         String    @db.VarChar(50)   // 신용카드 | 계좌이체 | 휴대폰 등
+  status         String    @db.VarChar(20)   // DONE | CANCELED 등
+  requestedAt    DateTime?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([uid])
+  @@map("payments")
 }

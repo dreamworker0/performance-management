@@ -38,9 +38,6 @@ export { dailyNightlyBatch } from "./dailyNightlyBatch";
 // Admin Notice
 export { sendAdminNotice } from "./sendAdminNotice";
 
-// 예약 생성 (중복 방지 — Firestore Transaction)
-export { createReservationSafe } from "./createReservationSafe";
-
 // 기관 신청 이메일 알림
 export { notifyNewApplication } from "./notifyNewApplication";
 
@@ -52,45 +49,6 @@ export { sendRejectionEmail } from "./sendRejectionEmail";
 
 // 수동 승인 시 알림톡 발송
 export { sendManualApprovalAlimtalk } from "./sendManualApprovalAlimtalk";
-
-// Reservation Reminder (예약 알림 + 미작성 알림)
-import { checkReservationReminders } from "./reservationReminder";
-
-export const reservationReminder = onSchedule(
-    {
-        schedule: "every 15 minutes",
-        timeZone: "Asia/Seoul",
-        retryCount: 0,
-    },
-    async function () {
-        // 주말(토/일)에는 스킵 (비용 절감)
-        const nowKST = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
-        const dayOfWeek = nowKST.getDay();
-        if (dayOfWeek === 0 || dayOfWeek === 6) {
-            await recordHeartbeat("reservationReminder");
-            return;
-        }
-        await checkReservationReminders();
-        await recordHeartbeat("reservationReminder");
-    }
-);
-
-
-
-// 예약 트리거 (Google Calendar 연동 + 푸시 알림)
-export { onReservationCreated, onReservationUpdated, onReservationDeleted } from "./reservationTriggers";
-
-// Google Calendar -> App 역동기화 (2시간마다)
-export { syncCalendarToApp } from "./calendarSchedule";
-
-// (Google Calendar Push Webhook 기능은 도메인 인증 문제로 보류됨)
-
-// 운행일지 중복 정리 (관리자용)
-export { cleanupDuplicateLogs } from "./cleanupDuplicateLogs";
-
-// 대시보드 성능 고도화를 위한 운행일지 집계 통계 캐싱 (현재 syncDriveLogKm.ts 통합 트리거 내부에서 병합 처리됨)
-// 집계 통계 일괄 재계산 (마이그레이션/보정용)
-export { recalculateAggregatedStats } from "./caching/recalculateAggregatedStats";
 
 // SuperAdmin 대시보드 통계 캐싱 (1시간 주기 배치, 저녁/새벽은 3시간)
 import { computeAllDashboardStats } from "./caching/computeDashboardStats";
@@ -153,93 +111,9 @@ export { askAI } from "./askAI";
 // 슈퍼관리자 API 헬스 체크
 export { apiHealthCheck } from "./apiHealthCheck";
 
-// 캘린더 동기화 실패 카운터 리셋 (슈퍼관리자용)
-export { resetCalendarSyncFails } from "./scripts/resetCalendarSyncFails";
-
-// 캘린더 접근 테스트 (관리자용)
-export { testCalendarAccess } from "./testCalendarAccess";
-
-
 
 // 미활성 기관 일괄 알림톡 발송
-import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { getFirestore } from "firebase-admin/firestore";
-import { sendReminderAlimtalk } from "./sendAlimtalk";
-
-export const sendBulkReminder = onCall(
-    { region: "asia-northeast3", timeoutSeconds: 120, enforceAppCheck: false },
-    async (request) => {
-        // 인증 확인
-        if (!request.auth) {
-            throw new HttpsError("unauthenticated", "인증이 필요합니다.");
-        }
-        // superAdmin 권한 확인
-        if (request.auth.token.role !== "superAdmin") {
-            throw new HttpsError("permission-denied", "시스템 관리자만 사용할 수 있습니다.");
-        }
-
-        const db = getFirestore();
-
-        // 승인된 기관 조회
-        const orgsSnap = await db.collection("organizations")
-            .where("status", "==", "approved")
-            .get();
-
-        const results: { orgName: string; phone: string; success: boolean; message?: string }[] = [];
-        let sentCount = 0;
-        let failCount = 0;
-        let noPhoneCount = 0;
-
-        for (const orgDoc of orgsSnap.docs) {
-            const org = orgDoc.data();
-
-            // 직원 수 확인 (0명 = 미활성)
-            const membersSnap = await db.collection("users")
-                .where("organizationId", "==", orgDoc.id)
-                .limit(1)
-                .get();
-
-            if (!membersSnap.empty) continue; // 직원이 있으면 건너뛰기
-
-            // 전화번호 확인
-            const phone = org.applicantPhone || org.phone;
-            if (!phone) {
-                noPhoneCount++;
-                results.push({ orgName: org.name, phone: "-", success: false, message: "전화번호 없음" });
-                continue;
-            }
-
-            // 알림톡 발송
-            const name = org.applicantName || org.name;
-            const inviteCode = org.inviteCode || "";
-
-            if (!inviteCode) {
-                results.push({ orgName: org.name, phone, success: false, message: "초대코드 없음" });
-                failCount++;
-                continue;
-            }
-
-            const result = await sendReminderAlimtalk(phone, name, org.name, inviteCode);
-
-            if (result.success) {
-                sentCount++;
-            } else {
-                failCount++;
-            }
-
-            results.push({
-                orgName: org.name,
-                phone,
-                success: result.success,
-                message: result.message,
-            });
-        }
-
-        console.log(`[BulkReminder] 완료: 성공 ${sentCount}, 실패 ${failCount}, 번호없음 ${noPhoneCount}`);
-
-        return { sentCount, failCount, noPhoneCount, results };
-    }
-);
+export { sendBulkReminder } from "./sendBulkReminder";
 
 // 미활성 기관 발송 스케줄러 (매주 월~금 14시 점검, 주 1회 발송)
 export { sendInactiveOrgAlimtalkScheduled } from "./sendInactiveOrgAlimtalkScheduled";
@@ -256,11 +130,5 @@ export { submitOrgApplication } from "./submitOrgApplication";
 // 랜딩 페이지 비번/기관 미로그인 유저의 문의 접수용 API
 export { submitPublicFeedback } from "./submitPublicFeedback";
 
-// 차량 누적 주행거리 오차 검증 스케줄러 (매월 1일 실행)
-export { verifyMileageConsistency } from "./scheduler/verifyMileageConsistency";
-
 // 회원 탈퇴 시 개인정보 익명화 트리거
 export { onUserDelete } from "./onUserDelete";
-
-// 운행일지 생성/수정/삭제 시 차량 주행거리 증분 및 자동 연쇄 동기화
-export { onDriveLogCreated, onDriveLogUpdated, onDriveLogDeleted } from "./syncDriveLogKm";

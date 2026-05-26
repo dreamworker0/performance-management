@@ -22,6 +22,20 @@ export const ADMIN_PAGE_KEYS = [
 export type AdminPageKey = (typeof ADMIN_PAGE_KEYS)[number];
 
 /**
+ * 관리자 메뉴 페이지별 접근 권한 레벨
+ * - none  : 메뉴 미표시 (접근 불가)
+ * - read  : 메뉴 표시, 조회만 가능
+ * - write : 메뉴 표시, 전체 CRUD 가능
+ */
+export type AdminPagePermissionLevel = 'none' | 'read' | 'write';
+
+/**
+ * 직원 개인별 관리자 메뉴 접근 권한 맵.
+ * 키가 없는 페이지는 'none'으로 취급한다.
+ */
+export type AdminPagePermissions = Partial<Record<AdminPageKey, AdminPagePermissionLevel>>;
+
+/**
  * 역할별 기본 허용 관리자 화면 페이지 프리셋.
  * 해당 역할 직원은 이 페이지들만 사이드바에서 접근 가능.
  * admin / teamLeader / superAdmin은 전체 접근이므로 여기서 제외.
@@ -59,6 +73,8 @@ export interface User extends FirestoreDoc {
     fcmToken?: string;
     teamId?: string | null;
     teamName?: string;
+    /** 직원 개인별 관리자 메뉴 권한. employee/instructor 역할에만 사용. */
+    adminPagePermissions?: AdminPagePermissions;
 }
 
 /** createUser에 전달할 데이터 (id, createdAt 제외) */

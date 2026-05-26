@@ -62,7 +62,7 @@ describe('scopeCategoriesForRole', () => {
       });
     });
 
-    it('첫 호출에 organizationId + isLeaf + (assignedUserIds.has(uid) OR allowNonAssigneeInput) 조건이 들어간다', async () => {
+    it('첫 호출에 organizationId + isLeaf + (assignedUserIds.has(uid) OR 담당자미지정) 조건이 들어간다', async () => {
       mockFindMany.mockResolvedValueOnce([] as never);
 
       await scopeCategoriesForRole('org-x', 'instructor', 'inst-uid');
@@ -73,12 +73,19 @@ describe('scopeCategoriesForRole', () => {
           isLeaf: true,
           OR: [
             { assignedUserIds: { has: 'inst-uid' } },
-            { allowNonAssigneeInput: true },
+            // 담당자/팀 모두 미지정 = 전원 허용
+            {
+              AND: [
+                { assignedUserIds: { isEmpty: true } },
+                { assignedTeamIds: { isEmpty: true } },
+              ],
+            },
           ],
         },
         select: { id: true, path: true, fiscalYear: true },
       });
     });
+
 
     it('fiscalYear 인자가 있으면 leaf 조건에 fiscalYear 포함', async () => {
       mockFindMany.mockResolvedValueOnce([] as never);

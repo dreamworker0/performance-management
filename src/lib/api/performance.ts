@@ -17,15 +17,78 @@ export function getPerformanceRecords(params: ListRecordsParams = {}): Promise<P
   return apiFetch(`/performance-records${qs ? `?${qs}` : ''}`);
 }
 
+import { useOfflineQueueStore } from '../../store/useOfflineQueueStore';
+import toast from 'react-hot-toast';
+
 export type CreatePerformanceRecordInput = {
   recordType: RecordType;
   categoryId: string;
+  categoryName?: string;
+  clientName?: string;
+  partnerName?: string;
+  participantName?: string;
   date: string;
   session?: number;
   note?: string | null;
 } & Record<string, unknown>;
 
 export function createPerformanceRecord(data: CreatePerformanceRecordInput): Promise<PerformanceRecord> {
+  // 오프라인 모드일 경우 API 호출을 가로채고 Zustand 글로벌 임시 큐에 우회 저장
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const categoryName = data.categoryName || '지정 사업';
+    let draftName = '';
+    
+    if (data.recordType === 'INDIVIDUAL' || data.recordType === 'ATTENDANCE') {
+      draftName = data.clientName ? `${data.clientName} (이용자)` : '이용자 실적';
+    } else if (data.recordType === 'PARTNER') {
+      draftName = data.partnerName ? `${data.partnerName} (단체)` : '단체 실적';
+    } else if (data.recordType === 'STAFF') {
+      draftName = data.participantName ? `${data.participantName} (직원)` : '직원 실적';
+    } else {
+      draftName = '집계형 실적';
+    }
+
+    useOfflineQueueStore.getState().addToQueue({
+      categoryId: data.categoryId,
+      categoryName: `${categoryName} - ${draftName}`,
+      date: data.date,
+      session: data.session ?? 1,
+      recordType: data.recordType,
+      clientId: data.clientId as string | undefined,
+      clientName: data.clientName as string | undefined,
+      participantUserId: data.participantUserId as string | undefined,
+      participantName: data.participantName as string | undefined,
+      partnerId: data.partnerId as string | undefined,
+      partnerName: data.partnerName as string | undefined,
+      headCount: data.headCount as number | undefined,
+      freeMaleCount: data.freeMaleCount as number | undefined,
+      freeFemaleCount: data.freeFemaleCount as number | undefined,
+      paidMaleCount: data.paidMaleCount as number | undefined,
+      paidFemaleCount: data.paidFemaleCount as number | undefined,
+      extraValues: data.extraValues as Record<string, string | number> | undefined,
+      isPaid: data.isPaid as boolean | null | undefined,
+      note: data.note as string | null | undefined,
+    });
+
+    toast.success('오프라인 상태입니다. 작성한 실적이 임시 보관함에 저장되었습니다.', {
+      id: 'offline-record-saved-' + Date.now(),
+      duration: 4000,
+    });
+
+    // UI 모달/양식이 성공적으로 완료되었다고 인지하고 입력 필드를 안전히 비울 수 있도록 성공 Mock 객체 반환
+    return Promise.resolve({
+      id: `offline_mock_${Date.now()}`,
+      organizationId: 'offline',
+      categoryId: data.categoryId,
+      date: new Date(data.date),
+      session: data.session ?? 1,
+      recordType: data.recordType,
+      createdById: 'offline',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as unknown as PerformanceRecord);
+  }
+
   return apiFetch('/performance-records', { method: 'POST', body: JSON.stringify(data) });
 }
 

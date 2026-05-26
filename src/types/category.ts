@@ -13,9 +13,9 @@ export interface CategoryNode {
   targetUniquePeople: number | null;
   targetTotalPeople: number | null;
   isPaid: boolean | null; // null=무관, true=유료, false=무료
-  assignedUserIds: string[];
-  // true면 담당자가 아닌 instructor도 이 사업에 실적을 입력할 수 있다 (기본 false).
-  allowNonAssigneeInput: boolean;
+  assignedUserIds: string[];   // 개인 담당자 uid 목록
+  assignedTeamIds: string[];   // 담당 팀 id 목록
+  // 둘 다 비어 있으면 담당자 미지정 = 해당 기관 instructor 전원 입력 허용
   sessionLabels: string[];
   extraFieldsDef: unknown | null;
   createdAt: string;

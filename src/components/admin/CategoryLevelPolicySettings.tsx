@@ -10,6 +10,7 @@ import { DEFAULT_LEVEL_LABELS } from '../../types/category';
 import { currentFiscalYear } from '../../lib/fiscalYear';
 import { useConfirm } from '../../hooks/useConfirm';
 import type { ConfirmOptions } from '../../store/useConfirmStore';
+import { getMyOrganization, updateMyOrganization } from '../../lib/api/organizations';
 
 const MAX_LEVELS = 5;
 
@@ -23,6 +24,11 @@ export default function CategoryLevelPolicySettings() {
 
   // 편집 중인 년도. 기본은 현재 회계연도.
   const [selectedYear, setSelectedYear] = useState<number>(thisYear);
+
+  // 활성 회계연도 선언 상태
+  const [activeFiscalYear, setActiveFiscalYear] = useState<number>(thisYear);
+  const [declaredYear, setDeclaredYear] = useState<number>(thisYear); // 현재 저장된 값
+  const [declareSaving, setDeclareSaving] = useState(false);
 
   async function loadPolicies() {
     setPoliciesLoading(true);
@@ -38,18 +44,98 @@ export default function CategoryLevelPolicySettings() {
 
   useEffect(() => {
     loadPolicies();
+    // 기관 정보에서 현재 선언된 활성 연도를 불러옴
+    getMyOrganization()
+      .then((org) => {
+        const active = org.activeFiscalYear ?? thisYear;
+        setActiveFiscalYear(active);
+        setDeclaredYear(active);
+      })
+      .catch(() => {/* 조용히 폴백 */});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function handleDeclare() {
+    setDeclareSaving(true);
+    try {
+      await updateMyOrganization({ activeFiscalYear });
+      setDeclaredYear(activeFiscalYear);
+      toast.success(`${activeFiscalYear}년을 활성 회계연도로 변경했습니다. 모든 화면의 기본 연도가 변경됩니다.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '저장에 실패했습니다.';
+      toast.error(msg);
+    } finally {
+      setDeclareSaving(false);
+    }
+  }
 
   const currentPolicy = policies.find((p) => p.fiscalYear === selectedYear) ?? null;
   const availableYears = (() => {
     const set = new Set<number>(policies.map((p) => p.fiscalYear));
     set.add(thisYear);
     set.add(thisYear + 1); // 내년 사업계획 미리 준비할 수 있게
+    set.add(declaredYear); // 변경된 연도는 반드시 포함
     return Array.from(set).sort((a, b) => b - a);
   })();
 
+  // 변경 드롭다운에서 선택 가능한 연도 (현재 연도 ± 1)
+  const declareYearOptions = [thisYear - 1, thisYear, thisYear + 1];
+
   return (
     <div className="space-y-6">
+      {/* 활성 회계연도 변경 카드 */}
+      <section className="glass-card p-6 border-l-4 border-primary-500">
+        <div className="flex items-start justify-between gap-4 mb-2">
+          <div>
+            <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-100 flex items-center gap-2">
+              🗓 활성 회계연도 변경
+              {declaredYear !== thisYear && (
+                <span className="text-xs px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300 font-medium">
+                  {declaredYear}년 적용 중
+                </span>
+              )}
+            </h2>
+            <p className="text-xs text-surface-500 mt-1">
+              "지금부터 {activeFiscalYear}년도 기준으로 운영합니다"라고 변경하면 앱 전체의 기본 연도가 즉시 변경됩니다.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 mt-4">
+          <label className="text-sm text-surface-600 dark:text-surface-400 whitespace-nowrap">
+            활성 회계연도
+          </label>
+          <select
+            value={activeFiscalYear}
+            onChange={(e) => setActiveFiscalYear(Number(e.target.value))}
+            className="px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            aria-label="활성 회계연도 선택"
+          >
+            {declareYearOptions.map((y) => (
+              <option key={y} value={y}>{y}년</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={handleDeclare}
+            disabled={declareSaving || activeFiscalYear === declaredYear}
+            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-medium rounded"
+          >
+            {declareSaving ? '저장 중...' : '변경 저장'}
+          </button>
+          {activeFiscalYear === declaredYear && (
+            <span className="text-xs text-surface-500">현재 설정과 동일합니다</span>
+          )}
+        </div>
+
+        <p className="text-xs text-amber-600 dark:text-amber-400 mt-3 flex items-center gap-1">
+          <svg className="w-3.5 h-3.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+            <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd"/>
+          </svg>
+          저장 후 모든 화면(사업 관리, 실적 입력 등)의 기본 연도가 변경됩니다. 각 화면에서 드롭다운으로 다른 연도를 선택하는 것은 여전히 가능합니다.
+        </p>
+      </section>
+
       {/* 회계연도별 분류 단계 정책 */}
       <section className="glass-card p-6">
         <div className="flex items-start justify-between gap-4 mb-1">

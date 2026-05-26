@@ -64,6 +64,53 @@ export async function apiFetch<T>(
   return res.json() as Promise<T>;
 }
 
+/**
+ * blob 다운로드용 래퍼 (apiFetch와 동일한 인증·재시도 로직).
+ * Content-Type을 JSON으로 강제하지 않으므로 CSV/PDF 다운로드에 사용한다.
+ */
+export async function apiFetchBlob(
+  path: string,
+  options: RequestInit = {},
+): Promise<Blob> {
+  const token = await getToken();
+
+  // Content-Type을 주입하지 않아야 multipart/form-data 등 바이너리 응답이 깨지지 않는다.
+  const saTestRole = typeof window !== 'undefined' ? localStorage.getItem('sa-test-role') : null;
+  const saHeaders: Record<string, string> = {};
+  if (saTestRole) saHeaders['x-sa-test-role'] = saTestRole;
+
+  const doFetch = (t: string) =>
+    fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${t}`,
+        ...saHeaders,
+        ...options.headers,
+      },
+    });
+
+  let res = await doFetch(token);
+
+  if (res.status === 401 && auth.currentUser) {
+    try {
+      const freshToken = await getToken(true);
+      res = await doFetch(freshToken);
+    } catch {
+      auth.signOut().catch(() => {});
+      throw new ApiError(401, '세션이 만료되었습니다. 다시 로그인해주세요.');
+    }
+  }
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 401) auth.signOut().catch(() => {});
+    throw new ApiError(res.status, body.error ?? '요청에 실패했습니다.', body);
+  }
+
+  return res.blob();
+}
+
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,

@@ -65,3 +65,10 @@ export {
     addSuperAdmin,
     removeSuperAdmin,
 } from './superAdmin';
+
+// 사전등록 직원 (PreRegistered)
+export {
+    getPreRegisteredEmployees,
+    addPreRegisteredEmployee,
+    deletePreRegisteredEmployee,
+} from './preRegistered';

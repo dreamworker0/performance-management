@@ -101,66 +101,6 @@ service cloud.firestore {
       }
     }
 
-    // === 차량 ===
-    match /vehicles/{vehicleId} {
-      allow read: if belongsToMyOrg() || isSuperAdmin();
-      allow create: if ((newBelongsToMyOrg() && isOrgAdmin(request.resource.data.organizationId)) || isSuperAdmin())
-                    && (!request.resource.data.keys().hasAny(['currentKm']) || request.resource.data.currentKm >= 0);
-      allow update: if (isOrgAdmin(resource.data.organizationId) || isSuperAdmin())
-                    && (!request.resource.data.keys().hasAny(['currentKm']) || request.resource.data.currentKm >= 0)
-                    // 소속 기관 멤버가 운행일지 저장 시 currentKm만 갱신 가능 (감소 방지)
-                    || (isOrgMember(resource.data.organizationId)
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentKm'])
-                        && request.resource.data.currentKm >= resource.data.currentKm
-                        && request.resource.data.currentKm >= 0);
-      allow delete: if isOrgAdmin(resource.data.organizationId) || isSuperAdmin();
-    }
-
-    // === 하이패스 카드 ===
-    match /hipassCards/{cardId} {
-      allow read: if belongsToMyOrg() || isSuperAdmin();
-      allow create: if (newBelongsToMyOrg() && isOrgAdmin(request.resource.data.organizationId))
-                    || isSuperAdmin();
-      allow update: if isOrgAdmin(resource.data.organizationId) || isSuperAdmin()
-                    // 소속 기관 멤버가 충전 시 balance만 갱신 가능 (음수 방지)
-                    || (isOrgMember(resource.data.organizationId)
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance', 'updatedAt'])
-                        && request.resource.data.balance >= 0);
-      allow delete: if isOrgAdmin(resource.data.organizationId) || isSuperAdmin();
-    }
-
-    // === 운행일지 ===
-    match /driveLogs/{logId} {
-      allow read: if belongsToMyOrg() || isSuperAdmin();
-      allow create: if newBelongsToMyOrg()
-                    && request.resource.data.keys().hasAll(['organizationId', 'vehicleId', 'driverUid'])
-                    && request.resource.data.driverUid == request.auth.uid
-                    && (!request.resource.data.keys().hasAny(['startKm']) || request.resource.data.startKm >= 0)
-                    && (!request.resource.data.keys().hasAny(['endKm']) || request.resource.data.endKm >= 0);
-      allow update: if (isSuperAdmin()
-                    || (belongsToMyOrg() && (
-                        (resource.data.driverUid == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizationId', 'vehicleId', 'driverUid']))
-                        || isOrgAdmin(resource.data.organizationId)
-                    )))
-                    && (!request.resource.data.keys().hasAny(['startKm']) || request.resource.data.startKm >= 0)
-                    && (!request.resource.data.keys().hasAny(['endKm']) || request.resource.data.endKm >= 0);
-      allow delete: if isOrgAdmin(resource.data.organizationId) || isSuperAdmin();
-    }
-
-    // === 예약 ===
-    match /reservations/{reservationId} {
-      allow read: if belongsToMyOrg() || isSuperAdmin();
-      allow create: if newBelongsToMyOrg()
-                    && request.resource.data.keys().hasAll(['organizationId', 'vehicleId', 'reservedByUid'])
-                    && request.resource.data.reservedByUid == request.auth.uid;
-      allow update: if isSuperAdmin()
-                    || (belongsToMyOrg() && (
-                        (resource.data.reservedByUid == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizationId', 'reservedByUid']))
-                        || isOrgAdmin(resource.data.organizationId)
-                    ));
-      allow delete: if isSuperAdmin();
-    }
-
     // === 알림 ===
     match /notifications/{notificationId} {
       allow read: if resource.data.targetUid == request.auth.uid || isSuperAdmin();
@@ -181,49 +121,6 @@ service cloud.firestore {
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
       allow update: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-
-    // === 주유 기록 ===
-    match /fuelLogs/{logId} {
-      allow read: if belongsToMyOrg() || isSuperAdmin();
-      allow create: if newBelongsToMyOrg()
-                    && request.resource.data.keys().hasAll(['organizationId', 'vehicleId', 'driverUid'])
-                    && request.resource.data.driverUid == request.auth.uid;
-      allow update: if isSuperAdmin()
-                    || (belongsToMyOrg() && (
-                        (resource.data.driverUid == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizationId', 'vehicleId', 'driverUid']))
-                        || isOrgAdmin(resource.data.organizationId)
-                    ));
-      allow delete: if (belongsToMyOrg()
-                    && (resource.data.driverUid == request.auth.uid
-                        || isOrgAdmin(resource.data.organizationId)))
-                    || isSuperAdmin();
-    }
-
-    // === 하이패스 충전 기록 ===
-    match /hipassCharges/{chargeId} {
-      allow read: if belongsToMyOrg() || isSuperAdmin();
-      allow create: if newBelongsToMyOrg()
-                    && request.resource.data.keys().hasAll(['organizationId', 'cardId', 'chargerUid'])
-                    && request.resource.data.chargerUid == request.auth.uid;
-      allow update: if isSuperAdmin()
-                    || (belongsToMyOrg() && (
-                        (resource.data.chargerUid == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizationId', 'cardId', 'chargerUid']))
-                        || isOrgAdmin(resource.data.organizationId)
-                    ));
-      allow delete: if (belongsToMyOrg()
-                    && (resource.data.chargerUid == request.auth.uid
-                        || isOrgAdmin(resource.data.organizationId)))
-                    || isSuperAdmin();
-    }
-
-    // === 정비 기록 ===
-    match /maintenanceRecords/{recordId} {
-      allow read: if belongsToMyOrg() || isSuperAdmin();
-      allow create: if isSuperAdmin()
-                    || (newBelongsToMyOrg() && isOrgAdmin(request.resource.data.organizationId));
-      allow update: if isOrgAdmin(resource.data.organizationId) || isSuperAdmin();
-      allow delete: if isOrgAdmin(resource.data.organizationId) || isSuperAdmin();
     }
 
     // === 피드백 ===

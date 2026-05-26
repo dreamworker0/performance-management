@@ -70,7 +70,11 @@ vi.mock('../../lib/api/master', () => ({
 // 레거시 Firestore — preRegistered 서브컬렉션 조회와 초대 코드 재발급용
 vi.mock('../../lib/firestore', () => ({
     regenerateInviteCode: vi.fn().mockResolvedValue('NEW123'),
+    getPreRegisteredEmployees: vi.fn().mockResolvedValue([]),
+    addPreRegisteredEmployee: vi.fn().mockResolvedValue('pre-id-1'),
+    deletePreRegisteredEmployee: vi.fn().mockResolvedValue(undefined),
 }));
+
 
 vi.mock('firebase/firestore', async () => {
     const actual = await vi.importActual('firebase/firestore');

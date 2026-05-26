@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import type { AdminPagePermissions } from '../../types/user';
 
 export interface ApiUser {
   id: string;
@@ -13,6 +14,7 @@ export interface ApiUser {
   disabledAt: string | null;
   createdAt: string;
   organization?: { id: string; name: string; code: string } | null;
+  adminPagePermissions?: AdminPagePermissions | null;
 }
 
 export function getMe(): Promise<ApiUser> {
@@ -49,5 +51,15 @@ export function updateEmployee(
   return apiFetch(`/users/${userId}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
+  });
+}
+
+export function updatePagePermissions(
+  userId: string,
+  permissions: AdminPagePermissions,
+): Promise<ApiUser> {
+  return apiFetch(`/users/${userId}/page-permissions`, {
+    method: 'PATCH',
+    body: JSON.stringify({ permissions }),
   });
 }
