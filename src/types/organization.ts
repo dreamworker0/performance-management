@@ -39,6 +39,7 @@ export interface Organization extends FirestoreDoc {
     deletedAt?: TimestampField | null;
     firstEmployeeRegisteredAt?: TimestampField;
     timeToFirstEmployeeDays?: number;
+    clientNumberPolicy?: 'AUTO' | 'MANUAL' | 'HYBRID' | 'HIDDEN';
 }
 
 /** createOrganization에 전달할 데이터 */

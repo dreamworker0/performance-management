@@ -48,7 +48,7 @@ export default function OrgApplicationPage() {
         <div className="min-h-screen bg-gradient-to-br from-surface-50 to-primary-50 dark:from-surface-950 dark:to-surface-900 py-8 px-4">
             <SEOHead
                 title="기관 사용 신청"
-                description="사회복지기관·비영리단체라면 무료로 차량 운행일지 서비스를 신청하세요."
+                description="스마트 실적관리 프로그램의 30일 무료 체험 및 도입을 신청하세요."
                 path="/apply"
             />
             <div className="w-full max-w-lg mx-auto animate-fade-in">
@@ -65,17 +65,14 @@ export default function OrgApplicationPage() {
                 </button>
                 <div className="text-center mb-8">
                     <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100 mb-1">기관 사용 신청</h1>
-                    <p className="text-sm text-surface-500 dark:text-surface-400">차량 운행일지 서비스를 시작하세요</p>
+                    <p className="text-sm text-surface-500 dark:text-surface-400">실적관리 프로그램 도입 신청을 시작하세요</p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="glass-card p-6 space-y-5">
                     {/* 안내 사항 */}
                     <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:border-amber-700/40 dark:text-amber-200">
                         <p className="font-semibold mb-1">📌 신청 전 확인해주세요</p>
-                        <ul className="list-disc list-inside space-y-0.5">
-                            <li>본 서비스는 <strong>사회복지기관, 비영리단체</strong>를 대상으로 <strong>무료</strong>로 제공됩니다.</li>
-                            <li>영리 기업 및 종교단체, 학교, 병원은 신청이 <strong>반려</strong>될 수 있습니다.</li>
-                        </ul>
+                        <p className="text-xs sm:text-sm">본 서비스는 <strong>30일간 무료 체험</strong>이 제공되며, 이후 선택하신 요금제 플랜에 따라 비용이 청구됩니다.</p>
                     </div>
 
                     {/* 신청자 정보 */}

@@ -1,86 +1,143 @@
 # CLAUDE.md
 
-차량 운행일지(`vehicle-drive-log`) — 사회복지기관·비영리단체용 무료 차량 운행일지 PWA. 작업할 때 알아야 할 핵심만 정리한다. 전체 개요는 [README.md](README.md), 운영 매뉴얼은 [OPERATIONS.md](OPERATIONS.md), 컨벤션은 [CONTRIBUTING.md](CONTRIBUTING.md).
+사회복지관 실적관리 프로그램(`performance-management`) — 사회복지관·비영리단체용 실적 관리 PWA. 작업할 때 알아야 할 핵심만 정리한다.
 
 ## 스택 & 환경
 
-- React 19 + Vite 7 + TypeScript / TailwindCSS v3 / Zustand
-- Firebase (Auth + Firestore + Functions + Hosting + FCM) / Sentry / Gemini OCR
+**프론트엔드**
+- React 19 + Vite 7 + TypeScript / TailwindCSS v3 / Zustand / PWA
+- Firebase Auth(로그인) / Sentry
+
+**백엔드 — 의도적 하이브리드**
+1. **신규 도메인 API** (`api/` 디렉토리) — Cloud Run + Express + Prisma + Cloud SQL for PostgreSQL
+   - 이용자(Client), 사업(Category 트리), 단체(Partner), 실적(PerformanceRecord 5유형), 출석부(Enrollment), 상담(Counseling)
+2. **레거시 / 사이드이펙트** (`functions/` 디렉토리) — Cloud Functions (Node.js 22, asia-northeast3)
+   - 기관 가입·승인 흐름, Auth Custom Claims 동기화, OCR, 이메일·알림톡·FCM, Firestore 백업·아카이브 배치
+3. **저장소**
+   - PostgreSQL: 신규 도메인(실적·이용자·사업·단체)
+   - Firestore: 기관 신청서·승인 워크플로, 피드백, 공휴일 캐시, 알림 토큰, 슈퍼관리자 대시보드 캐시
+
+**배포**
+- Firebase Hosting → `/api/*` 요청은 Cloud Run `performance-management-api` 서비스로 rewrite
+- Cloud Run은 asia-northeast3 (서울)
+- Cloud Functions / Firestore Rules / Storage Rules 는 `firebase deploy` 로 별도 배포
+
+**환경 제약**
 - **Node 22 LTS 필수**. Node 24는 Rollup 빌드 실패. `fnm use 22` 후 작업.
-- Cloud Functions는 ESM, Node 22.
+- API 환경변수: `DATABASE_URL` (Cloud SQL 연결 문자열), `FIREBASE_PROJECT_ID`, `CORS_ORIGINS`
+- Functions 환경변수: `GEMINI_API_KEY`, `EMAILJS_*`, `HOLIDAY_API_KEY`, `ALIMTALK_PROXY_*`
 
 ## 명령어
 
 | 명령 | 용도 |
 |---|---|
-| `npm run dev` | 개발 서버 (localhost:5173) |
-| `npm run build` | 프로덕션 빌드 (prebuild: SW 설정, postbuild: 번들 크기 체크) |
+| `npm run dev` | 프론트엔드 개발 서버 (localhost:5173) |
+| `npm run api:dev` | API 개발 서버 (api/ 폴더, localhost:8080) |
+| `npx firebase emulators:start` | Firebase 로컬 에뮬레이터 서버 구동 (Auth: 9099) |
+| `npm run build` | 프론트엔드 프로덕션 빌드 |
+| `npm run api:db:migrate` | Prisma 마이그레이션 (개발) |
+| `npm run api:db:studio` | Prisma Studio (DB 시각화) |
 | `npm run type-check` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest 단위 |
 | `npm run test:e2e` | Playwright |
-| `npm run test:rules` | Firestore Rules (에뮬레이터) |
-| `npm run health` | Cloud Functions 상태 점검 |
 | `npm run audit` | 보안 감사 |
-| `firebase deploy` | 전체 배포 (반드시 Node 22 확인) |
+| `firebase deploy --only hosting` | 프론트엔드 배포 |
+
+### 로그인 환경 스위치
+* `.env.local`의 `VITE_USE_EMULATOR=false` (기본값): 실제 구글 로그인으로 테스트
+* `.env.local`의 `VITE_USE_EMULATOR=true`: 로컬 가상 에뮬레이터(`npx firebase emulators:start`)로 테스트
 
 ## 디렉토리 컨벤션
 
-- `src/components/` — 역할별 분리: `auth/`, `superAdmin/`, `admin/`, `employee/`, `common/`. 역할 경계 넘기지 않기.
-- `src/lib/firestore/` — **도메인별 파일 분리** (driveLogs.ts, reservations.ts, users.ts 등). 컴포넌트에서는 항상 `../../lib/firestore`의 `index.ts`를 통해 import. 새 함수 추가 시 [.agent/skills/add-firestore-fn/SKILL.md](.agent/skills/add-firestore-fn/SKILL.md) 참고.
-- `src/hooks/` — 비즈니스 로직을 컴포넌트에서 분리. `utils/` 하위는 훅에서 추출된 순수 함수.
-- `src/store/` — Zustand 글로벌 UI 상태 (테마, Toast, 모달 등). 도메인 데이터는 Zustand에 넣지 않는다.
-- `functions/src/` — Cloud Functions. 함수 추가는 [.agent/skills/add-firestore-fn/SKILL.md](.agent/skills/add-firestore-fn/SKILL.md)·`add-cloud-function`·`add-scheduler-job` 참고. `index.ts`에서 export 필수.
-- `scripts/` — 일회성/운영 스크립트 (`tsx`로 실행). 마이그레이션·점검은 여기.
+**프론트엔드**
+- `src/components/` — 역할별 분리: `auth/`, `superAdmin/`, `admin/`, `employee/`, `common/`
+- `src/lib/api/` — Cloud Run API 클라이언트. `index.ts`를 통해 export. 신규 도메인(실적·이용자·사업)은 **반드시 여기**를 통한다.
+- `src/lib/firestore/` — Firestore 직접 접근 모듈. **레거시 도메인 전용**(기관 신청, 피드백, 공휴일, 알림, 슈퍼관리자 대시보드). 신규 도메인 코드에서는 import 금지.
+- `src/types/` — 도메인별 타입. 신규 5유형 실적은 `types/performance.ts`, 레거시 4유형(Program/Counseling/Meal/Visit)은 `types/records.ts`(API는 counseling만 살아있음, 나머지는 deprecated).
+- `src/hooks/` — 비즈니스 로직을 컴포넌트에서 분리
+- `src/store/` — Zustand 글로벌 UI 상태 (테마, Toast, 모달). 도메인 데이터는 Zustand에 넣지 않는다.
+- `scripts/` — 일회성/운영 스크립트 (`tsx`로 실행)
+
+**백엔드 — Cloud Run (`api/`)**
+- `api/prisma/schema.prisma` — DB 스키마 정의. 테이블 변경은 반드시 여기서 시작.
+- `api/src/routes/` — 도메인별 라우터. 새 라우트는 `routes/index.ts`에 등록 필수.
+- `api/src/middleware/auth.ts` — Firebase Auth 토큰 검증 + `organizationId` 주입 + 역할 게이트
+- `api/src/lib/prisma.ts` — Prisma 클라이언트 싱글톤
+
+**백엔드 — Cloud Functions (`functions/`)**
+- `functions/src/index.ts` — 모든 함수 export 진입점. 신규 함수는 여기 등록 필수.
+- 사이드이펙트성 작업 전용: OCR(`ocrDashboard`, `ocrDocument`, `autoVerifyDocument`), 가입 흐름(`joinOrganization`, `setCustomClaims`, `notifyNewApplication`), 알림(`sendApprovalEmail`, `sendManualApprovalAlimtalk`), 배치(`backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`).
+- 비즈니스 CRUD는 Cloud Run으로 보낸다. 새 도메인 데이터를 Functions에서 직접 다루지 않는다.
 
 ## 절대 규칙
 
-1. **`organizationId` 필터 필수** — Firestore 쿼리는 멀티테넌트. 누락 시 다른 기관 데이터가 새거나 권한 거부가 난다. 예외는 시스템 관리자 전용 컬렉션뿐.
-2. **`firestore.indexes.json` 동기화** — 복합 쿼리 추가하면 인덱스도 추가. 누락 시 운영에서 쿼리 실패.
-3. **`functions/src/index.ts` 등록** — 새 함수는 여기서 export하지 않으면 배포되지 않는다.
-4. **커밋 메시지는 한국어 + Conventional Commits** — `feat:`, `fix:`, `chore:`, `refactor:`. commitlint로 강제됨. 본문은 한국어.
-5. **민감 정보 금지** — `.env`/`.env.local`은 절대 커밋·노출 금지. API 키는 코드에 하드코딩하지 않는다.
+1. **`organizationId` 격리 필수** — 모든 DB 쿼리는 `organizationId` 조건 포함. 누락 시 타 기관 데이터 노출. 예외는 `superAdmin` 전용 엔드포인트뿐.
+2. **Prisma 스키마 → 마이그레이션 → 배포 순서** — 스키마 변경 후 `npm run api:db:migrate` 실행 없이 배포하면 운영 쿼리 실패.
+3. **새 API 라우트는 `api/src/routes/index.ts`에 등록** — 등록하지 않으면 Cloud Run에 노출되지 않는다.
+4. **커밋 메시지는 한국어 + Conventional Commits** — `feat:`, `fix:`, `chore:`, `refactor:`. commitlint로 강제됨.
+5. **민감 정보 금지** — `.env`/`.env.local`, `DATABASE_URL`은 절대 커밋·노출 금지.
+6. **API 클라이언트는 `src/lib/api/`만 사용** — 컴포넌트에서 `fetch` 직접 호출 금지. `apiFetch` 래퍼 사용.
+7. **Firestore 접근은 `src/lib/firestore/` 모듈 경유** — 신규 도메인은 절대 Firestore에서 읽지 않는다. 레거시 도메인(기관 신청, 피드백 등)도 컴포넌트에서 직접 `getDocs/onSnapshot` 호출하지 말고 모듈에 캡슐화한다. 종착지 결정은 [docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md) 참고.
 
-## 자주 하는 작업과 참고할 스킬
+## 실적 모델 (5유형 통합)
 
-`.agent/skills/`의 가이드는 **자동 발동되지 않는 참고 문서**다. 작업이 다음에 해당하면 해당 SKILL.md를 먼저 읽고 진행한다.
+신규 도메인의 모든 실적은 단일 `PerformanceRecord` 테이블에 5유형으로 저장한다 (`api/prisma/schema.prisma:RecordType`).
 
-| 작업 | 가이드 |
+| 유형 | 의미 | 식별 필드 |
+|---|---|---|
+| `INDIVIDUAL` | 개별 실적 (1줄씩) | `clientId` |
+| `ATTENDANCE` | 출석부 일괄 (사업별 등록 명단 기반 체크) | `clientId` + `ProgramEnrollment` |
+| `AGGREGATE` | 집계 (캠페인·후원) | freeMale/freeFemale/paidMale/paidFemale 카운트 |
+| `PARTNER` | 단체 협력 | `partnerId` + `headCount` |
+| `STAFF` | 직원 대상 (isInternal leaf 한정) | `participantUserId` |
+
+| 도메인 | API 엔드포인트 |
 |---|---|
-| Firestore 함수 추가 | [.agent/skills/add-firestore-fn/SKILL.md](.agent/skills/add-firestore-fn/SKILL.md) |
-| Cloud Function 추가 | [.agent/skills/add-cloud-function/SKILL.md](.agent/skills/add-cloud-function/SKILL.md) |
-| 스케줄 함수 추가 | [.agent/skills/add-scheduler-job/SKILL.md](.agent/skills/add-scheduler-job/SKILL.md) |
-| Firestore 필드 추가/마이그레이션 | [.agent/skills/add-firestore-field/SKILL.md](.agent/skills/add-firestore-field/SKILL.md), [.agent/skills/data-migration-script/SKILL.md](.agent/skills/data-migration-script/SKILL.md) |
+| 사업(관항목) 트리 | `GET/POST/PUT /api/categories` |
+| 이용자 | `GET/POST/PUT /api/clients` |
+| 단체 | `GET/POST /api/partners` |
+| 사업별 등록 명단 | `GET/POST /api/enrollments` |
+| 실적 5유형 통합 | `GET/POST/PATCH/DELETE /api/performance-records` |
+| 상담 (별도 도메인) | `GET/POST /api/counseling` |
+| 마스터(행정동·장애·소득 등) | `/api/master/*` |
+| 임포트/내보내기 | `/api/import`, `/api/exports` |
+
+## 자주 하는 작업
+
+| 작업 | 참고 |
+|---|---|
+| 새 실적 필드 추가 | `api/prisma/schema.prisma` 수정 → 마이그레이션 → `src/types/records.ts` 타입 업데이트 → API 라우트 수정 |
+| 새 API 엔드포인트 추가 | `api/src/routes/` 파일 작성 → `routes/index.ts` 등록 |
 | 커스텀 훅 추가 | [.agent/skills/add-hook/SKILL.md](.agent/skills/add-hook/SKILL.md) |
 | 컴포넌트 추가 | [.agent/skills/add-component/SKILL.md](.agent/skills/add-component/SKILL.md) |
-| Zod 스키마 추가 | [.agent/skills/add-zod-validation/SKILL.md](.agent/skills/add-zod-validation/SKILL.md) |
 | PDF/Excel 내보내기 | [.agent/skills/add-pdf-export/SKILL.md](.agent/skills/add-pdf-export/SKILL.md), [.agent/skills/add-excel-export/SKILL.md](.agent/skills/add-excel-export/SKILL.md) |
-| 카카오 알림톡 | [.agent/skills/add-alimtalk/SKILL.md](.agent/skills/add-alimtalk/SKILL.md) |
 | 이메일 알림 | [.agent/skills/add-email-notification/SKILL.md](.agent/skills/add-email-notification/SKILL.md) |
-| 캘린더 연동 | [.agent/skills/add-calendar-integration/SKILL.md](.agent/skills/add-calendar-integration/SKILL.md) |
-| 쿼리 성능 최적화 | [.agent/skills/firestore-query-optimization/SKILL.md](.agent/skills/firestore-query-optimization/SKILL.md) |
-| 분석 이벤트 트래킹 | [.agent/skills/add-analytics-tracking/SKILL.md](.agent/skills/add-analytics-tracking/SKILL.md) |
 | PWA 기능 추가 | [.agent/skills/add-pwa-feature/SKILL.md](.agent/skills/add-pwa-feature/SKILL.md) |
 | 다크모드 점검 | [.agent/skills/dark-mode-audit/SKILL.md](.agent/skills/dark-mode-audit/SKILL.md) |
+| 좌측 목록 + 우측 상세 패널 디자인 | [.agent/skills/detail-panel-pattern/SKILL.md](.agent/skills/detail-panel-pattern/SKILL.md) (Claude Code·Antigravity 자동 발동) |
 | 한국어 문구 다듬기 | [.agent/skills/humanize-korean/SKILL.md](.agent/skills/humanize-korean/SKILL.md) |
 | 테스트 작성 | [.agent/skills/write-test/SKILL.md](.agent/skills/write-test/SKILL.md) |
 | 배포 문제 진단 | [.agent/skills/troubleshoot-deployment/SKILL.md](.agent/skills/troubleshoot-deployment/SKILL.md) |
-| FAQ 갱신 | [.agent/skills/update-faq/SKILL.md](.agent/skills/update-faq/SKILL.md) |
 
-자동 발동되는 `.claude/skills/`의 스킬:
-- **`pre-deploy-check`** — 배포 전 점검 루틴
-- **`sentry-noise-filter`** — Sentry 노이즈 에러 필터 추가
+자동 발동되는 스킬:
+- **`pre-deploy-check`** — 배포 전 점검 루틴 (Claude Code 전용, `.claude/skills/`)
+- **`sentry-noise-filter`** — Sentry 노이즈 에러 필터 추가 (Claude Code 전용, `.claude/skills/`)
+- **`detail-panel-pattern`** — 좌측 목록 + 우측 상세 패널 디자인 통일 (`.agent/skills/` 단일 사본 유지)
 
 ## 테스트 정책
 
 - 단위 테스트(Vitest)는 PR 머지 조건. lint-staged가 변경 파일 관련 테스트 자동 실행.
-- Firestore Rules 변경 시 `npm run test:rules`로 에뮬레이터 검증.
-- Cloud Functions 비즈니스 로직은 `functions/src/__tests__/`에 단위 테스트.
+- 프론트엔드: `src/__tests__/` (Vitest + RTL).
+- Cloud Functions: `functions/src/__tests__/` (일부 에뮬레이터 기반).
+- Cloud Run API: 아직 단위 테스트 비어 있음 — 신규 라우트 추가 시 `api/src/__tests__/`에 점진 도입.
+- E2E: `e2e/` (Playwright).
 
 ## 에러/로깅
 
 - 프론트엔드 Sentry: [src/lib/sentry.ts](src/lib/sentry.ts) — `ignoreErrors` 리스트 + `beforeSend` 훅. 노이즈 에러는 여기에만 추가.
-- Functions Sentry: [functions/src/sentry.ts](functions/src/sentry.ts) — `captureError(err, ctx)` 사용. Discord 웹훅 병행.
+- Cloud Functions Sentry: [functions/src/sentry.ts](functions/src/sentry.ts) — `@sentry/node` 사용.
+- Cloud Run API: 현재 Sentry 미연결 (TODO — 신규 도메인 운영 트래픽 안정화 후 도입).
 - 사용자 메시지 출력은 `react-hot-toast`. `alert()` 금지.
 
 ## 작업 스타일
@@ -88,4 +145,5 @@
 - 응답은 한국어. 코드 주석도 한국어.
 - 자잘한 정리·리팩토링을 작업에 끼워 넣지 않는다 (사용자가 명시한 변경만).
 - 새 파일·문서 생성 전에 기존 파일 편집으로 끝나는지 먼저 확인.
-- 배포 후 환경 변경(Phase 회고, CHANGELOG, .env.example 등)은 `chore:` 커밋으로 별도 분리.
+- 배포 후 환경 변경은 `chore:` 커밋으로 별도 분리.
+- **버그 수정·검증 가능한 작업은 테스트 먼저** — "버그 고쳐줘"는 "버그를 재현하는 테스트를 먼저 쓰고, 그 테스트를 통과시켜라"로 바꿔서 처리. 명확한 성공 기준이 있을 때만 자율적으로 루프를 돌릴 수 있다.

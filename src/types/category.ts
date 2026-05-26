@@ -1,0 +1,68 @@
+export interface CategoryNode {
+  id: string;
+  organizationId: string;
+  fiscalYear: number;
+  parentId: string | null;
+  level: number; // 1부터 시작. 최대 단계는 해당 년도 정책에 따라 1~5
+  path: string; // 예: "/교육/평생교육/한글교실"
+  name: string;
+  isLeaf: boolean;
+  isInternal: boolean; // true면 STAFF 입력 허용 (직원 대상 사업)
+  isActive: boolean;
+  targetCount: number | null;
+  targetUniquePeople: number | null;
+  targetTotalPeople: number | null;
+  isPaid: boolean | null; // null=무관, true=유료, false=무료
+  assignedUserIds: string[];
+  // true면 담당자가 아닌 instructor도 이 사업에 실적을 입력할 수 있다 (기본 false).
+  allowNonAssigneeInput: boolean;
+  sessionLabels: string[];
+  extraFieldsDef: unknown | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// 회계연도별 분류 단계 정책. levelLabels의 길이가 곧 단계 수.
+export interface CategoryYearPolicy {
+  id: string;
+  organizationId: string;
+  fiscalYear: number;
+  levelLabels: string[]; // 예: ["대분류","중분류","소분류","세목"]
+  createdAt: string;
+  updatedAt: string;
+}
+
+// 기본 라벨 (정책이 없을 때 폴백)
+export const DEFAULT_LEVEL_LABELS: readonly string[] = ['대분류', '중분류', '소분류', '세목'];
+
+// 단계명을 1-indexed로 조회 (level 1~5)
+export function levelLabelFromPolicy(
+  policy: CategoryYearPolicy | null | undefined,
+  level: number,
+): string {
+  const labels = policy?.levelLabels ?? DEFAULT_LEVEL_LABELS;
+  return labels[level - 1] ?? `${level}단계`;
+}
+
+export interface CategoryTreeItem extends CategoryNode {
+  children: CategoryTreeItem[];
+}
+
+export function buildCategoryTree(rows: CategoryNode[]): CategoryTreeItem[] {
+  const byId = new Map<string, CategoryTreeItem>();
+  rows.forEach((row) => byId.set(row.id, { ...row, children: [] }));
+  const roots: CategoryTreeItem[] = [];
+  byId.forEach((node) => {
+    if (node.parentId && byId.has(node.parentId)) {
+      byId.get(node.parentId)!.children.push(node);
+    } else {
+      roots.push(node);
+    }
+  });
+  const sortRec = (items: CategoryTreeItem[]) => {
+    items.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    items.forEach((i) => sortRec(i.children));
+  };
+  sortRec(roots);
+  return roots;
+}

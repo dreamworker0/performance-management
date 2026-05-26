@@ -3,7 +3,43 @@
  */
 import type { FirestoreDoc, TimestampField } from './common';
 
-export type UserRole = 'employee' | 'admin' | 'superAdmin';
+export type UserRole = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor';
+
+/** 관리자 화면 페이지 키 목록 */
+export const ADMIN_PAGE_KEYS = [
+    'dashboard',
+    'employees',
+    'clients',
+    'partners',
+    'categories',
+    'records',
+    'bulk-records',
+    'enrollments',
+    'progress',
+    'master',
+] as const;
+
+export type AdminPageKey = (typeof ADMIN_PAGE_KEYS)[number];
+
+/**
+ * 역할별 기본 허용 관리자 화면 페이지 프리셋.
+ * 해당 역할 직원은 이 페이지들만 사이드바에서 접근 가능.
+ * admin / teamLeader / superAdmin은 전체 접근이므로 여기서 제외.
+ */
+export const ROLE_ADMIN_PAGES: Partial<Record<UserRole, readonly AdminPageKey[]>> = {
+    employee: ['dashboard', 'records', 'bulk-records'],
+    instructor: ['dashboard', 'records', 'bulk-records', 'enrollments'],
+};
+
+
+/**
+ * 직원 재직 상태
+ * - active   : 재직 중 (로그인 가능, 업무 수행)
+ * - onLeave  : 휴직 (로그인 가능, 업무 배제)
+ * - resigned : 퇴사 / 차단 (로그인 불가)
+ * - disabled : 비활성 (로그인 불가)
+ */
+export type EmploymentStatus = 'active' | 'onLeave' | 'resigned' | 'disabled';
 
 export interface User extends FirestoreDoc {
     uid?: string;
@@ -13,7 +49,7 @@ export interface User extends FirestoreDoc {
     organizationId: string | null;
     organizationStatus?: string;
     theme?: 'light' | 'dark';
-    status?: 'active' | 'disabled';
+    status?: EmploymentStatus;
     photoURL?: string;
     phone?: string;
     welcomeDismissed?: boolean;
@@ -21,6 +57,8 @@ export interface User extends FirestoreDoc {
     disabledAt?: TimestampField;
     promotedAt?: TimestampField;
     fcmToken?: string;
+    teamId?: string | null;
+    teamName?: string;
 }
 
 /** createUser에 전달할 데이터 (id, createdAt 제외) */

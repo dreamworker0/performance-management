@@ -1,9 +1,9 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
 import { authReady as _authReady } from './firebaseAuth';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, getFirestore, clearIndexedDbPersistence } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
-import { getFunctions } from 'firebase/functions';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, getFirestore, clearIndexedDbPersistence, connectFirestoreEmulator } from 'firebase/firestore';
+import { getStorage, connectStorageEmulator } from 'firebase/storage';
+import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { initializeAppCheck, ReCaptchaV3Provider, onTokenChanged } from 'firebase/app-check';
 // firebase/analytics, firebase/messaging은 동적 import (번들 최적화)
 
@@ -292,6 +292,30 @@ export { db };
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 export const firebaseFunctions = getFunctions(app, 'asia-northeast3');
+
+// === 로컬 에뮬레이터 연결 스위치 ===
+// HMR 중복 실행으로 인한 "Emulator has already been connected" 크래시 에러를 전역 플래그로 차단한다.
+const isLocalhost = typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+const useEmulator = import.meta.env.VITE_USE_EMULATOR === 'true';
+
+if (isLocalhost && useEmulator) {
+    // @ts-expect-error -- window.__FIREBASE_EMULATORS_CONNECTED__ 글로벌 바인딩 허용
+    if (!window.__FIREBASE_EMULATORS_CONNECTED__) {
+        try {
+            connectAuthEmulator(auth, 'http://localhost:9099');
+            connectFirestoreEmulator(db, 'localhost', 8080);
+            connectStorageEmulator(storage, 'localhost', 9199);
+            connectFunctionsEmulator(firebaseFunctions, 'localhost', 5001);
+            // @ts-expect-error -- window.__FIREBASE_EMULATORS_CONNECTED__ 글로벌 바인딩 허용
+            window.__FIREBASE_EMULATORS_CONNECTED__ = true;
+            console.log('[Firebase] 🚀 로컬 에뮬레이터 환경에 성공적으로 연결되었습니다.');
+        } catch (err) {
+            console.warn('[Firebase] 로컬 에뮬레이터 연결 중 오류 발생:', err);
+        }
+    }
+}
 
 // FCM은 브라우저 지원 시에만 초기화 (동적 import로 번들 최적화)
 let _messaging: ReturnType<typeof import('firebase/messaging').getMessaging> | null = null;

@@ -1,0 +1,119 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma.js';
+import type { Request, Response, NextFunction } from 'express';
+import { canEditRecord } from '../middleware/auth.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
+
+const router = Router();
+
+const RecordSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  type: z.enum(['INDIVIDUAL', 'FAMILY', 'GROUP', 'CRISIS']),
+  method: z.enum(['FACE_TO_FACE', 'PHONE', 'ONLINE', 'VISIT']),
+  clientId: z.string().nullable().optional(), // M3: Client FK. 외부인은 null
+  durationMinutes: z.number().int().min(1).max(480).optional(),
+  content: z.string().max(1000).optional(),
+  followUpRequired: z.boolean().optional().default(false),
+});
+
+// ── 상담 실적 목록 ──────────────────────────────────────────────
+router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    const orgId = r.organizationId;
+    if (!orgId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const { from, to, type, method, clientId } = req.query as Record<string, string>;
+
+    // employee/instructor: 본인 작성분만. admin 이상은 전체.
+    const userFilter =
+      r.role === 'employee' || r.role === 'instructor' ? { userId: r.uid } : {};
+
+    const records = await prisma.counselingRecord.findMany({
+      where: {
+        organizationId: orgId,
+        ...userFilter,
+        ...(type && { type: type as never }),
+        ...(method && { method: method as never }),
+        ...(clientId && { clientId }),
+        ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
+      },
+      include: {
+        user: { select: { id: true, name: true } },
+        client: { select: { id: true, clientNumber: true, name: true } },
+      },
+      orderBy: { date: 'desc' },
+    });
+    res.json(records);
+  } catch (err) { next(err); }
+});
+
+// ── 상담 실적 등록 ──────────────────────────────────────────────
+router.post('/', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    const orgId = r.organizationId;
+    if (!orgId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const data = RecordSchema.parse(req.body);
+
+    // clientId가 있으면 같은 기관 소속인지 검증
+    if (data.clientId) {
+      const client = await prisma.client.findUnique({ where: { id: data.clientId } });
+      if (!client || client.organizationId !== orgId) {
+        res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
+        return;
+      }
+    }
+
+    const record = await prisma.counselingRecord.create({
+      data: {
+        ...data,
+        date: new Date(data.date),
+        organizationId: orgId,
+        userId: r.uid,
+      },
+    });
+    res.status(201).json(record);
+  } catch (err) { next(err); }
+});
+
+// ── 상담 실적 수정 ──────────────────────────────────────────────
+router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    const existing = await prisma.counselingRecord.findUnique({ where: { id: req.params.id as string } });
+    if (!existing || existing.organizationId !== r.organizationId) {
+      res.status(404).json({ error: '실적을 찾을 수 없습니다.' }); return;
+    }
+    if (!canEditRecord({ createdById: existing.userId }, r)) {
+      res.status(403).json({ error: '본인이 작성한 실적만 수정할 수 있습니다.' }); return;
+    }
+
+    const data = RecordSchema.partial().parse(req.body);
+    const updated = await prisma.counselingRecord.update({
+      where: { id: req.params.id as string },
+      data: { ...data, ...(data.date && { date: new Date(data.date) }) },
+    });
+    res.json(updated);
+  } catch (err) { next(err); }
+});
+
+// ── 상담 실적 삭제 ──────────────────────────────────────────────
+router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    const existing = await prisma.counselingRecord.findUnique({ where: { id: req.params.id as string } });
+    if (!existing || existing.organizationId !== r.organizationId) {
+      res.status(404).json({ error: '실적을 찾을 수 없습니다.' }); return;
+    }
+    if (!canEditRecord({ createdById: existing.userId }, r)) {
+      res.status(403).json({ error: '본인이 작성한 실적만 삭제할 수 있습니다.' }); return;
+    }
+    await prisma.counselingRecord.delete({ where: { id: req.params.id as string } });
+    res.status(204).end();
+  } catch (err) { next(err); }
+});
+
+export default router;

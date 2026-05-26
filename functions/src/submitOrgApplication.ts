@@ -45,8 +45,23 @@ export const submitOrgApplication = onCall(
         // checkRateLimitByUid는 원래 uid 기반이지만, 이메일을 uid처럼 활용하여 제한
         await checkRateLimitByUid("submitOrgApplication", email, 3, 3600);
 
+        // 2-1. 동일 이메일로 이미 pending 또는 approved 기관이 있는지 확인 (중복 신청 방지)
+        const db = getFirestore();
+        const existingOrgSnap = await db
+            .collection("organizations")
+            .where("applicantEmail", "==", email)
+            .where("status", "in", ["pending", "approved"])
+            .limit(1)
+            .get();
+
+        if (!existingOrgSnap.empty) {
+            throw new HttpsError(
+                "already-exists",
+                "이미 신청한 기관이 있습니다. 이메일로 발송된 초대 코드를 확인하거나, 문의해주세요."
+            );
+        }
+
         try {
-            const db = getFirestore();
             const storage = getStorage();
             const bucket = storage.bucket(); // 기본 버킷
 

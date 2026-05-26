@@ -56,7 +56,10 @@ export default function useSettings() {
     const orgId = userData?.organizationId;
 
     useEffect(() => {
-        if (!orgId) return;
+        if (!orgId) {
+            setLoading(false);
+            return;
+        }
         const fetch = async () => {
             try {
                 const [data, holidays] = await Promise.all([

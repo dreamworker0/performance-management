@@ -7,12 +7,12 @@ importScripts('https://www.gstatic.com/firebasejs/11.6.0/firebase-app-compat.js'
 importScripts('https://www.gstatic.com/firebasejs/11.6.0/firebase-messaging-compat.js');
 
 firebase.initializeApp({
-    apiKey: 'AIzaSyCLPU3D7VmLob-MrpVfvjAqavRU8t0gg1E',
-    authDomain: 'vehicle-drive-log.web.app',
-    projectId: 'vehicle-drive-log',
-    storageBucket: 'vehicle-drive-log.firebasestorage.app',
-    messagingSenderId: '1066541065552',
-    appId: '1:1066541065552:web:684a45d37a44c7a7dd7855',
+    apiKey: 'AIzaSyCTVaNuwHf1IJj3JN6XpKMyyC79RRHaVms',
+    authDomain: 'performance-management-e52ed.firebaseapp.com',
+    projectId: 'performance-management-e52ed',
+    storageBucket: 'performance-management-e52ed.firebasestorage.app',
+    messagingSenderId: '909413375963',
+    appId: '1:909413375963:web:8c39dfd4023c37236cd1fe',
 });
 
 const messaging = firebase.messaging();

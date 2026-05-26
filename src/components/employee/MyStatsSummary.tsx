@@ -1,16 +1,8 @@
 import { useMemo } from 'react';
-
-interface DriveLogLike {
-    date?: string;
-    timestamp?: { toDate?: () => Date };
-    startKm: number;
-    endKm: number;
-    fuelAmount?: number;
-    energyCost?: number;
-}
+import type { PerformanceRecord } from '../../types/performance';
 
 interface MyStatsSummaryProps {
-    logs: DriveLogLike[];
+    records: PerformanceRecord[];
 }
 
 /** 이번 달 / 지난 달 기간 계산 */
@@ -27,72 +19,73 @@ function getMonthRange(offset = 0) {
     };
 }
 
-function getLogDate(log: DriveLogLike): string {
-    return log.date || log.timestamp?.toDate?.()?.toISOString?.()?.slice(0, 10) || '';
+// 실적의 수혜 인원 계산 유틸리티
+function getRecordParticipants(r: PerformanceRecord): number {
+    if (r.headCount != null) return r.headCount;
+    const m = (r.freeMaleCount ?? 0) + (r.paidMaleCount ?? 0);
+    const f = (r.freeFemaleCount ?? 0) + (r.paidFemaleCount ?? 0);
+    if (m + f > 0) return m + f;
+    return r.clientId ? 1 : 0;
 }
 
-export default function MyStatsSummary({ logs }: MyStatsSummaryProps) {
+export default function MyStatsSummary({ records }: MyStatsSummaryProps) {
     const thisMonth = useMemo(() => getMonthRange(0), []);
     const lastMonth = useMemo(() => getMonthRange(-1), []);
 
-    const thisMonthLogs = useMemo(
-        () => logs.filter(l => { const d = getLogDate(l); return d >= thisMonth.start && d <= thisMonth.end; }),
-        [logs, thisMonth]
+    const thisMonthRecords = useMemo(
+        () => records.filter(r => r.date >= thisMonth.start && r.date <= thisMonth.end),
+        [records, thisMonth]
     );
 
-    const lastMonthLogs = useMemo(
-        () => logs.filter(l => { const d = getLogDate(l); return d >= lastMonth.start && d <= lastMonth.end; }),
-        [logs, lastMonth]
+    const lastMonthRecords = useMemo(
+        () => records.filter(r => r.date >= lastMonth.start && r.date <= lastMonth.end),
+        [records, lastMonth]
     );
 
     const stats = useMemo(() => {
-        const count = thisMonthLogs.length;
-        const distance = thisMonthLogs.reduce((s, l) => s + ((l.endKm - l.startKm) || 0), 0);
-        const cost = thisMonthLogs.reduce((s, l) => s + (l.fuelAmount || l.energyCost || 0), 0);
+        const count = thisMonthRecords.length;
+        const participants = thisMonthRecords.reduce((sum, r) => sum + getRecordParticipants(r), 0);
 
-        // 일평균 (1일 ~ 오늘)
-        const today = new Date();
-        const dayOfMonth = today.getDate();
-        const avgDaily = dayOfMonth > 0 ? (count / dayOfMonth).toFixed(1) : '0';
+        // 이번 달 평균 회기(세션) 수
+        const sessions = thisMonthRecords.reduce((sum, r) => sum + (r.session ?? 0), 0);
+        const avgSession = count > 0 ? (sessions / count).toFixed(1) : '0';
 
-        // 전월 대비
-        const prevCount = lastMonthLogs.length;
-        const prevDistance = lastMonthLogs.reduce((s, l) => s + ((l.endKm - l.startKm) || 0), 0);
+        // 전월 대비 증감
+        const prevCount = lastMonthRecords.length;
+        const prevParticipants = lastMonthRecords.reduce((sum, r) => sum + getRecordParticipants(r), 0);
         const countChange = prevCount > 0 ? Math.round(((count - prevCount) / prevCount) * 100) : (count > 0 ? 100 : 0);
-        const distanceChange = prevDistance > 0 ? Math.round(((distance - prevDistance) / prevDistance) * 100) : (distance > 0 ? 100 : 0);
+        const participantsChange = prevParticipants > 0 ? Math.round(((participants - prevParticipants) / prevParticipants) * 100) : (participants > 0 ? 100 : 0);
 
-        return { count, distance, cost, avgDaily, countChange, distanceChange };
-    }, [thisMonthLogs, lastMonthLogs]);
+        return { count, participants, avgSession, countChange, participantsChange };
+    }, [thisMonthRecords, lastMonthRecords]);
 
-    if (logs.length === 0) return null;
+    if (records.length === 0) return null;
 
     return (
         <div className="mb-4 animate-fade-in">
             <h2 className="text-xs font-semibold text-surface-500 dark:text-surface-400 mb-2">
-                {getMonthRange(0).label} 요약
+                {getMonthRange(0).label} 내 실적 요약
             </h2>
             <div className="grid grid-cols-3 gap-2">
-                {/* 운행 횟수 */}
+                {/* 실적 등록 건수 */}
                 <div className="glass-card p-3 text-center">
                     <p className="text-2xl font-bold text-primary-600 dark:text-primary-400">{stats.count}</p>
-                    <p className="text-[10px] text-surface-500 dark:text-surface-400 mt-0.5">운행 횟수</p>
+                    <p className="text-[10px] text-surface-500 dark:text-surface-400 mt-0.5">실적 입력(건)</p>
                     <ChangeIndicator value={stats.countChange} />
                 </div>
 
-                {/* 총 주행거리 */}
+                {/* 총 수혜 인원 */}
                 <div className="glass-card p-3 text-center">
-                    <p className="text-2xl font-bold text-primary-600 dark:text-primary-400">{stats.distance.toLocaleString()}</p>
-                    <p className="text-[10px] text-surface-500 dark:text-surface-400 mt-0.5">주행거리(km)</p>
-                    <ChangeIndicator value={stats.distanceChange} />
+                    <p className="text-2xl font-bold text-primary-600 dark:text-primary-400">{stats.participants.toLocaleString()}</p>
+                    <p className="text-[10px] text-surface-500 dark:text-surface-400 mt-0.5">수혜 인원(명)</p>
+                    <ChangeIndicator value={stats.participantsChange} />
                 </div>
 
-                {/* 일평균 */}
+                {/* 평균 회기 */}
                 <div className="glass-card p-3 text-center">
-                    <p className="text-2xl font-bold text-primary-600 dark:text-primary-400">{stats.avgDaily}</p>
-                    <p className="text-[10px] text-surface-500 dark:text-surface-400 mt-0.5">일평균(회)</p>
-                    {stats.cost > 0 && (
-                        <p className="text-[10px] text-surface-400 mt-0.5">비용 {stats.cost.toLocaleString()}원</p>
-                    )}
+                    <p className="text-2xl font-bold text-primary-600 dark:text-primary-400">{stats.avgSession}</p>
+                    <p className="text-[10px] text-surface-500 dark:text-surface-400 mt-0.5">평균 회기(회)</p>
+                    <span className="text-[10px] text-surface-400 dark:text-surface-500 block mt-0.5">기록 기반</span>
                 </div>
             </div>
         </div>
@@ -104,7 +97,7 @@ function ChangeIndicator({ value }: { value: number }) {
     if (value === 0) return null;
     const isUp = value > 0;
     return (
-        <span className={`text-[10px] font-medium ${isUp ? 'text-accent-600 dark:text-accent-400' : 'text-blue-600 dark:text-blue-400'}`}>
+        <span className={`text-[10px] font-medium block mt-0.5 ${isUp ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-blue-400'}`}>
             {isUp ? '▲' : '▼'} {Math.abs(value)}%
         </span>
     );

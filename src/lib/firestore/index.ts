@@ -34,56 +34,6 @@ export {
     regenerateInviteCode,
 } from './organizations';
 
-// 차량 (Vehicles)
-export {
-    getVehicles,
-    createVehicle,
-    updateVehicle,
-    deleteVehicle,
-    retireVehicle,
-    restoreVehicle,
-} from './vehicles';
-
-// 운행일지 (Drive Logs)
-export {
-    createDriveLog,
-    getLastVehicleEndKm,
-    getLastVehicleDriveLog,
-    getLastVehicleEndBattery,
-    getVehicleEndKmBefore,
-    getDriveLogs,
-    getDriveLogCount,
-    getAllDriveLogsForExport,
-    getMyDriveLogs,
-    updateDriveLog,
-    getVehicleDriveLogs,
-    hasVehicleDriveLogs,
-    cleanupDuplicateLogs,
-    syncNextLogStartKm,
-    deleteDriveLog,
-    getAdjacentDriveLogs,
-} from './driveLogs';
-
-// 차량 예약 (Reservations)
-export {
-    createReservation,
-    createReservationSafe,
-    getReservations,
-    getReservationById,
-    cancelReservation,
-    updateReservation,
-    updateReservationStatus,
-    getTodayReservations,
-    getWeekReservations,
-    getReservationsByDateRange,
-    getReservationsByGroupId,
-    cancelReservationGroup,
-    deleteReservationGroup,
-    getReservationsByRecurringGroupId,
-    cancelRecurringGroup,
-    deleteRecurringGroup,
-} from './reservations';
-
 // 알림 (Notifications)
 export {
     createNotification,
@@ -93,29 +43,12 @@ export {
     deleteNotification,
 } from './notifications';
 
-// 즐겨찾기 (Favorites)
-export {
-    getFavorites,
-    createFavorite,
-    deleteFavorite,
-} from './favorites';
-
 // 커스텀 휴일 (Custom Holidays)
 export {
     getCustomHolidays,
     addCustomHoliday,
     deleteCustomHoliday,
 } from './holidays';
-
-// 차량 정비 (Maintenance)
-export {
-    getMaintenanceRecords,
-    createMaintenanceRecord,
-    updateMaintenanceRecord,
-    deleteMaintenanceRecord,
-    clearVehicleMaintenanceBlock,
-    cancelVehicleReservations,
-} from './maintenance';
 
 // 피드백 (Feedbacks)
 export {
@@ -125,14 +58,6 @@ export {
     deleteFeedback,
 } from './feedbacks';
 
-// 주유 기록 (Fuel Logs)
-export {
-    getFuelLogs,
-    createFuelLog,
-    deleteFuelLog,
-    updateFuelLog,
-} from './fuelLogs';
-
 // 슈퍼관리자 관리
 export {
     getSuperAdmins,
@@ -140,26 +65,3 @@ export {
     addSuperAdmin,
     removeSuperAdmin,
 } from './superAdmin';
-
-// 일별일지 쿼리 (Daily Log Queries)
-export {
-    getDriveLogsByDate,
-    getFuelLogsByDate,
-    getPreviousDayEndKm,
-} from './dailyLogQueries';
-
-// 하이패스 카드 (Hipass Cards)
-export {
-    getHipassCards,
-    createHipassCard,
-    updateHipassCard,
-    deleteHipassCard,
-} from './hipass';
-
-// 하이패스 충전 기록 (Hipass Charges)
-export {
-    getAllHipassCharges,
-    getHipassCharges,
-    createHipassCharge,
-    deleteHipassCharge,
-} from './hipassCharges';

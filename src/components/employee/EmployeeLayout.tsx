@@ -2,8 +2,7 @@ import { useState, useEffect, Suspense, startTransition } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { getMyOrganization } from '../../lib/api/organizations';
 import { SA_TEST_ROLE_KEY } from '../../App';
 import NotificationBell from '../common/NotificationBell';
 import AdminNotice from '../admin/AdminNotice';
@@ -12,13 +11,8 @@ import useBackButton from '../../hooks/useBackButton';
 import ErrorBoundary from '../common/ErrorBoundary';
 
 const TodayDashboard = lazyWithRetry(() => import('./TodayDashboard'));
-const DriveLogForm = lazyWithRetry(() => import('./DriveLogForm'));
-const QuickDriveStart = lazyWithRetry(() => import('./QuickDriveStart'));
+const RecordEntryPage = lazyWithRetry(() => import('../admin/RecordEntryPage'));
 const MyRecords = lazyWithRetry(() => import('./MyRecords'));
-const ReservationCalendar = lazyWithRetry(() => import('../common/ReservationCalendar'));
-const FavoritesManager = lazyWithRetry(() => import('./FavoritesManager'));
-const VehicleHistory = lazyWithRetry(() => import('./VehicleHistory'));
-const FuelLogTab = lazyWithRetry(() => import('./FuelLogTab'));
 const MorePage = lazyWithRetry(() => import('./MorePage'));
 
 interface NavItem {
@@ -27,46 +21,39 @@ interface NavItem {
     icon: React.ReactElement;
 }
 
+// 하단 탭: 오늘 현황 | 내 실적 | [실적 등록 FAB] | (공백) | 더보기
 const navItems: NavItem[] = [
     {
-        to: '/employee/fuel',
-        label: '주유ㆍ충전',
-        icon: (
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 11.25V4.875A2.625 2.625 0 0 0 12.375 2.25h-4.75A2.625 2.625 0 0 0 5 4.875V18.75a2.25 2.25 0 0 0 2.25 2.25h5.5A2.25 2.25 0 0 0 15 18.75v-3" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 8.25h1.5a2.25 2.25 0 0 1 2.25 2.25v3a1.5 1.5 0 0 0 3 0V7.5l-2.25-3" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 9h9.5" />
-            </svg>
-        ),
-    },
-    {
-        to: '/employee/reservations',
-        label: '예약',
-        icon: (
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-            </svg>
-        ),
-    },
-    {
         to: '/employee/today',
-        label: '운행',
+        label: '오늘 현황',
         icon: (
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a1 1 0 0 0-.8-.4H5.24a2 2 0 0 0-1.8 1.1l-.8 1.63A6 6 0 0 0 2 12.42V16h2" />
-                <circle cx="6.5" cy="16.5" r="2.5" />
-                <circle cx="16.5" cy="16.5" r="2.5" />
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
             </svg>
         ),
     },
     {
         to: '/employee/my-records',
-        label: '내 기록',
+        label: '내 실적',
         icon: (
             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
             </svg>
         ),
+    },
+    {
+        to: '/employee/input',
+        label: '실적 등록',
+        icon: (
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
+            </svg>
+        ),
+    },
+    {
+        to: '/employee/today', // placeholder — 중앙 FAB 우측 공간
+        label: '',
+        icon: <></>,
     },
     {
         to: '/employee/more',
@@ -87,8 +74,8 @@ export default function EmployeeLayout() {
 
     useEffect(() => {
         if (!userData?.organizationId) return;
-        getDoc(doc(db, 'organizations', userData.organizationId))
-            .then(snap => snap.exists() && setOrgName((snap.data() as Record<string, string>).name || ''))
+        getMyOrganization()
+            .then(org => setOrgName(org.name))
             .catch(() => { });
     }, [userData?.organizationId]);
 
@@ -98,11 +85,11 @@ export default function EmployeeLayout() {
             <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 px-4 h-14 flex items-center justify-between safe-top">
                 <div className="flex items-center gap-3">
                     <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/40 rounded-lg flex items-center justify-center">
-                        <svg className="w-4 h-4 text-primary-600" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
+                        <svg className="w-4 h-4 text-primary-600 animate-pulse" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.33l-7.5-5-7.5 5V21m3.75-2.25h7.5" />
                         </svg>
                     </div>
-                    <span className="font-semibold text-surface-900 dark:text-surface-100 text-sm">{orgName || '운행일지'}</span>
+                    <span className="font-semibold text-surface-900 dark:text-surface-100 text-sm">{orgName || '실적관리'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                     {isSuperAdmin && (
@@ -148,13 +135,8 @@ export default function EmployeeLayout() {
                 <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="w-8 h-8 spinner" /></div>}>
                     <Routes>
                         <Route path="today" element={<TodayDashboard />} />
-                        <Route path="drive-log" element={<DriveLogForm />} />
-                        <Route path="quick-drive" element={<QuickDriveStart />} />
-                        <Route path="fuel" element={<FuelLogTab />} />
+                        <Route path="input" element={<RecordEntryPage />} />
                         <Route path="my-records" element={<MyRecords />} />
-                        <Route path="reservations" element={<ReservationCalendar />} />
-                        <Route path="favorites" element={<FavoritesManager />} />
-                        <Route path="vehicle-history" element={<VehicleHistory />} />
                         <Route path="more" element={<MorePage />} />
                         <Route path="" element={<Navigate to="today" replace />} />
                     </Routes>
@@ -180,7 +162,7 @@ export default function EmployeeLayout() {
                         if (idx === 2) {
                             return (
                                 <NavLink
-                                    key={item.to}
+                                    key={`${item.to}-${idx}`}
                                     to={item.to}
                                     onClick={handleNavClick}
                                     className={({ isActive }) =>
@@ -198,7 +180,7 @@ export default function EmployeeLayout() {
                         // 일반 탭 아이템
                         return (
                             <NavLink
-                                key={item.to}
+                                key={`${item.to}-${idx}`}
                                 to={item.to}
                                 onClick={handleNavClick}
                                 className={({ isActive }) =>

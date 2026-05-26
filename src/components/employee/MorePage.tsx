@@ -1,25 +1,21 @@
 /**
  * MorePage — 더보기 페이지
  */
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { useTheme } from '../../hooks/useTheme';
 import { useFontSize } from '../../hooks/useFontSize';
-import { leaveOrganization, getVehicles } from '../../lib/firestore';
+import { leaveOrganization } from '../../lib/firestore';
 import useNotification from '../../hooks/useNotification';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
 import FeedbackForm from '../common/FeedbackForm';
 import UserManual from '../common/UserManual';
 import AskAIModal from '../common/AskAIModal';
-import { VEHICLE_TYPE_ICONS, getVehicleColor } from '../../lib/constants';
-import type { Vehicle } from '../../types/vehicle';
 
 export default function MorePage() {
     const { user, userData } = useAuth();
-    const navigate = useNavigate();
     const [showFeedback, setShowFeedback] = useState(false);
     const [showManual, setShowManual] = useState(false);
     const [showAskAI, setShowAskAI] = useState(false);
@@ -28,20 +24,7 @@ export default function MorePage() {
     const { fontSize, setSize } = useFontSize();
     const { showToast } = useToast();
     const { confirm } = useConfirm();
-    const [navApp, setNavApp] = useState(() => {
-        try { return localStorage.getItem('preferred-nav-app') || 'naver'; } catch { return 'naver'; }
-    });
-    const [showInsurance, setShowInsurance] = useState(false);
-    const [insuranceVehicles, setInsuranceVehicles] = useState<Vehicle[]>([]);
-
     const notifApiAvailable = typeof window !== 'undefined' && 'Notification' in window;
-
-    useEffect(() => {
-        if (!showInsurance || !userData?.organizationId) return;
-        getVehicles(userData.organizationId).then((list: Vehicle[]) => {
-            setInsuranceVehicles(list.filter(v => !v.retired?.isRetired && v.insurance?.company));
-        }).catch(() => { });
-    }, [showInsurance, userData?.organizationId]);
 
     return (
         <div className="max-w-lg mx-auto animate-fade-in space-y-3">
@@ -63,41 +46,6 @@ export default function MorePage() {
             </div>
 
             <div className="glass-card divide-y divide-surface-100 dark:divide-surface-700">
-                <button onClick={() => navigate('/employee/favorites')} className="w-full flex items-center gap-3 p-4 hover:bg-surface-50 dark:hover:bg-surface-700 transition-colors text-left">
-                    <svg className="w-5 h-5 text-surface-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" /></svg>
-                    <span className="text-sm text-surface-700 dark:text-surface-300">목적지 즐겨찾기</span>
-                </button>
-                <button onClick={() => navigate('/employee/vehicle-history')} className="w-full flex items-center gap-3 p-4 hover:bg-surface-50 dark:hover:bg-surface-700 transition-colors text-left">
-                    <svg className="w-5 h-5 text-surface-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" /></svg>
-                    <span className="text-sm text-surface-700 dark:text-surface-300">차량 전체 이용 내역</span>
-                </button>
-                <button onClick={() => setShowInsurance(!showInsurance)} className="w-full flex items-center gap-3 p-4 hover:bg-surface-50 dark:hover:bg-surface-700 transition-colors text-left">
-                    <svg className="w-5 h-5 text-surface-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" /></svg>
-                    <span className="text-sm text-surface-700 dark:text-surface-300">차량 보험 정보</span>
-                    <svg className={`w-4 h-4 ml-auto text-surface-400 transition-transform ${showInsurance ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
-                </button>
-                {showInsurance && (
-                    <div className="px-4 pb-3 animate-fade-in">
-                        {insuranceVehicles.length === 0 ? (
-                            <p className="text-xs text-surface-400 py-2">등록된 보험 정보가 없습니다</p>
-                        ) : (
-                            <div className="space-y-2">
-                                {insuranceVehicles.map(v => (
-                                    <div key={v.id} className="p-3 rounded-xl bg-surface-50 dark:bg-surface-800 border border-surface-200 dark:border-surface-700">
-                                        <div className="flex items-center gap-2.5">
-                                            <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0 ${getVehicleColor(v.id)}`}>{VEHICLE_TYPE_ICONS[v.vehicleType as keyof typeof VEHICLE_TYPE_ICONS] || '🚗'}</span>
-                                            <p className="text-sm font-medium text-surface-800 dark:text-surface-200">{v.displayName}</p>
-                                            <div className="ml-auto flex items-center gap-2 text-xs flex-shrink-0">
-                                                <span className="text-surface-500 dark:text-surface-400">🛡️ {v.insurance?.company}</span>
-                                                {v.insurance?.phone && (<a href={`tel:${v.insurance.phone}`} className="text-primary-500 font-medium hover:underline">📞 {v.insurance.phone}</a>)}
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
                 <button onClick={() => setShowManual(true)} className="w-full flex items-center gap-3 p-4 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors text-left">
                     <svg className="w-5 h-5 text-blue-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" /></svg>
                     <span className="text-sm text-blue-600 dark:text-blue-400">사용 설명서</span>
@@ -143,18 +91,7 @@ export default function MorePage() {
                     </button>
                 </div>
 
-                {/* 내비게이션 앱 선택 */}
-                <div className="flex items-center justify-between p-4">
-                    <div className="flex items-start gap-3">
-                        <svg className="w-5 h-5 text-surface-400 mt-0.5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" /></svg>
-                        <div><span className="text-sm text-surface-700 dark:text-surface-300">길안내 앱</span><p className="text-[11px] text-surface-400 dark:text-surface-500">네이버맵만 경유지 가능</p></div>
-                    </div>
-                    <div className="flex rounded-lg border border-surface-200 dark:border-surface-600 overflow-hidden">
-                        {[{ key: 'naver', label: '네이버' }, { key: 'kakao', label: '카카오' }, { key: 'tmap', label: '티맵' }].map(opt => (
-                            <button key={opt.key} onClick={() => { try { localStorage.setItem('preferred-nav-app', opt.key); } catch { /* */ } setNavApp(opt.key); }} className={`px-3 py-1.5 text-xs font-medium transition-colors ${navApp === opt.key ? 'bg-primary-600 text-white' : 'bg-surface-50 dark:bg-surface-700 text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-600'}`}>{opt.label}</button>
-                        ))}
-                    </div>
-                </div>
+
                 {/* 글자 크기 */}
                 <div className="flex items-center justify-between p-4">
                     <div className="flex items-center gap-3">

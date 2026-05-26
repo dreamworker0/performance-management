@@ -1,27 +1,4 @@
 {
-  "functions": [
-    {
-      "source": "functions",
-      "codebase": "default",
-      "predeploy": [
-        "npm --prefix \"$RESOURCE_DIR\" run build"
-      ],
-      "ignore": [
-        "node_modules",
-        ".git",
-        "firebase-debug.log",
-        "firebase-debug.*.log",
-        "*.local",
-        "/src"
-      ]
-    }
-  ],
-  "firestore": {
-    "database": "(default)",
-    "location": "asia-northeast3",
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
-  },
   "hosting": {
     "public": "dist",
     "ignore": [
@@ -80,16 +57,9 @@
     ],
     "rewrites": [
       {
-        "regex": "^/api/holiday(?:/.*)?$",
+        "regex": "^/api(?:/.*)?$",
         "run": {
-          "serviceId": "holidayproxy",
-          "region": "asia-northeast3"
-        }
-      },
-      {
-        "regex": "^/api/tmap(?:/.*)?$",
-        "run": {
-          "serviceId": "tmapproxy",
+          "serviceId": "performance-management-api",
           "region": "asia-northeast3"
         }
       },
@@ -99,8 +69,23 @@
       }
     ]
   },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
   "storage": {
     "rules": "storage.rules"
+  },
+  "functions": {
+    "source": "functions",
+    "codebase": "default",
+    "ignore": [
+      "node_modules",
+      ".git",
+      "firebase-debug.log",
+      "firestore-debug.log",
+      "ui-debug.log"
+    ]
   },
   "emulators": {
     "auth": {
@@ -111,6 +96,9 @@
     },
     "functions": {
       "port": 5001
+    },
+    "storage": {
+      "port": 9199
     },
     "ui": {
       "enabled": true

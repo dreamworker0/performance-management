@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 
 // ── Mocks ──
-// firebase/analytics mock — 테스트 환경에서 window 미정의로 인한 에러 방지
 vi.mock('firebase/analytics', () => ({
     getAnalytics: vi.fn(),
     logEvent: vi.fn(),
@@ -31,10 +30,15 @@ vi.mock('../../hooks/useConfirm', () => ({
     useConfirm: () => ({ confirm: vi.fn().mockResolvedValue(true) }),
 }));
 
+vi.mock('../../hooks/useRetry', () => ({
+    default: () => ({ runWithRetry: async (fn: () => Promise<unknown>) => fn() }),
+}));
+
 const mockMembers = [
-    { id: 'u1', name: '김직원', email: 'kim@test.com', role: 'employee' },
-    { id: 'u2', name: '이직원', email: 'lee@test.com', role: 'employee' },
-    { id: 'u3', name: '박관리', email: 'park@test.com', role: 'admin' },
+    { id: 'u1', name: '김직원', email: 'kim@test.com', role: 'employee', status: 'active' },
+    { id: 'u2', name: '이직원', email: 'lee@test.com', role: 'employee', status: 'active' },
+    { id: 'u3', name: '박관리', email: 'park@test.com', role: 'admin', status: 'active' },
+    { id: 'u4', name: '김종원', email: 'ehsheh@gmail.com', role: 'superAdmin', status: 'active' },
 ];
 
 const mockOrg = {
@@ -44,25 +48,40 @@ const mockOrg = {
     adminEmail: 'admin@test.com',
 };
 
-const mockGetOrganizationMembers = vi.fn().mockResolvedValue(mockMembers);
-const mockGetOrganization = vi.fn().mockResolvedValue(mockOrg);
-const mockUpdateUserRole = vi.fn().mockResolvedValue({});
-const mockRemoveUserFromOrganization = vi.fn().mockResolvedValue({});
+// 신규 도메인: Cloud Run API 클라이언트 mock
+const mockGetUsers = vi.fn().mockResolvedValue(mockMembers);
+const mockGetMyOrganization = vi.fn().mockResolvedValue(mockOrg);
+const mockGetMasterItems = vi.fn().mockResolvedValue([]);
+const mockUpdateEmployee = vi.fn().mockResolvedValue({});
 
-vi.mock('../../lib/firestore', () => ({
-    getOrganizationMembers: (...args: unknown[]) => mockGetOrganizationMembers(...args),
-    getOrganization: (...args: unknown[]) => mockGetOrganization(...args),
-    updateUserRole: (...args: unknown[]) => mockUpdateUserRole(...args),
-    removeUserFromOrganization: (...args: unknown[]) => mockRemoveUserFromOrganization(...args),
+vi.mock('../../lib/api/users', () => ({
+    getUsers: (...args: unknown[]) => mockGetUsers(...args),
+    updateEmployee: (...args: unknown[]) => mockUpdateEmployee(...args),
 }));
 
-// Firebase Firestore mock — getDocs (preRegistered 서브컬렉션 조회에 필요)
+vi.mock('../../lib/api/organizations', () => ({
+    getMyOrganization: (...args: unknown[]) => mockGetMyOrganization(...args),
+}));
+
+vi.mock('../../lib/api/master', () => ({
+    getMasterItems: (...args: unknown[]) => mockGetMasterItems(...args),
+}));
+
+// 레거시 Firestore — preRegistered 서브컬렉션 조회와 초대 코드 재발급용
+vi.mock('../../lib/firestore', () => ({
+    regenerateInviteCode: vi.fn().mockResolvedValue('NEW123'),
+}));
+
 vi.mock('firebase/firestore', async () => {
     const actual = await vi.importActual('firebase/firestore');
     return {
         ...actual,
         collection: vi.fn(),
         getDocs: vi.fn().mockResolvedValue({ docs: [] }),
+        addDoc: vi.fn(),
+        deleteDoc: vi.fn(),
+        doc: vi.fn(),
+        serverTimestamp: vi.fn(),
     };
 });
 
@@ -71,6 +90,9 @@ import useEmployeeManager from '../../hooks/useEmployeeManager';
 describe('useEmployeeManager', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        mockGetUsers.mockResolvedValue(mockMembers);
+        mockGetMyOrganization.mockResolvedValue(mockOrg);
+        mockGetMasterItems.mockResolvedValue([]);
     });
 
     it('초기 로딩 후 직원 목록과 기관 정보를 가져온다', async () => {
@@ -78,15 +100,18 @@ describe('useEmployeeManager', () => {
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        expect(result.current.employees).toHaveLength(3);
+        expect(result.current.employees).toHaveLength(4);
         expect(result.current.organization).toBeDefined();
         expect(result.current.organization?.name).toBe('테스트기관');
     });
 
-    it('getOrganizationMembers를 orgId로 호출한다', async () => {
+    it('getMyOrganization과 getUsers를 호출한다', async () => {
         renderHook(() => useEmployeeManager());
 
-        await waitFor(() => expect(mockGetOrganizationMembers).toHaveBeenCalledWith('org1'));
+        await waitFor(() => {
+            expect(mockGetMyOrganization).toHaveBeenCalled();
+            expect(mockGetUsers).toHaveBeenCalled();
+        });
     });
 
     it('검색 필터가 동작한다', async () => {
@@ -94,7 +119,6 @@ describe('useEmployeeManager', () => {
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        // filteredEmployees는 searchQuery에 따라 필터됨
         expect(result.current.filteredEmployees.length).toBeGreaterThanOrEqual(0);
     });
 
@@ -104,7 +128,7 @@ describe('useEmployeeManager', () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
 
         expect(result.current.unifiedList).toBeDefined();
-        expect(result.current.unifiedList.length).toBe(3); // 활성 3명, 사전등록 0명, 비활성 0명
+        expect(result.current.unifiedList.length).toBe(4);
         expect(result.current.unifiedList[0].memberStatus).toBe('active');
     });
 
@@ -113,8 +137,8 @@ describe('useEmployeeManager', () => {
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        expect(result.current.stats.total).toBe(3);
-        expect(result.current.stats.active).toBe(3);
+        expect(result.current.stats.total).toBe(4);
+        expect(result.current.stats.active).toBe(4);
         expect(result.current.stats.pending).toBe(0);
         expect(result.current.stats.disabled).toBe(0);
     });

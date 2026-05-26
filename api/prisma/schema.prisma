@@ -1,0 +1,485 @@
+// Cloud SQL for PostgreSQL
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── 기관 ─────────────────────────────────────────────────────────
+model Organization {
+  id        String   @id @default(cuid())
+  name      String   @db.VarChar(100)
+  code      String   @unique @db.VarChar(20) // 초대 코드
+  address   String?  @db.VarChar(200)
+  phone     String?  @db.VarChar(20)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 이용자번호 부여 정책 — UI 노출/입력 정책. 내부 식별자는 Client.id(cuid)로 유지
+  clientNumberPolicy ClientNumberPolicy @default(AUTO)
+
+  // 이용자 프로필 커스텀 필드 정의 (기관별로 추가 가능).
+  // 형식: [{ key:string, label:string, type:"text"|"number"|"date"|"select"|"textarea", options?:string[], required?:boolean }]
+  // 실제 값은 ClientProfile.extraValues에 같은 key로 저장된다.
+  clientExtraFieldsDef Json?
+
+  users             User[]
+  counselingRecords CounselingRecord[]
+
+  // M1 신규
+  teams                 Team[]
+  adminDistricts        AdminDistrict[]
+  disabilityTypes       DisabilityType[]
+  incomeBrackets        IncomeBracket[]
+  partnerTypes          PartnerType[]
+  partnerOrganizations  PartnerOrganization[]
+  categories            Category[]
+  clients               Client[]
+  clientStatusChanges   ClientStatusChange[]
+
+  // M2 신규
+  performanceRecords    PerformanceRecord[]
+
+  // 회계연도별 분류 단계 정책 (단계 수 + 단계명)
+  categoryYearPolicies CategoryYearPolicy[]
+
+  @@map("organizations")
+}
+
+// ── 회계연도별 분류 단계 정책 (1~5단계 + 단계명 커스터마이즈) ────
+// 같은 기관이라도 년도마다 단계 수·단계명이 다를 수 있다.
+// levelLabels의 길이가 단계 수가 된다. 예: ["관","항","목"] = 3단계.
+model CategoryYearPolicy {
+  id             String   @id @default(cuid())
+  organizationId String
+  fiscalYear     Int
+  // 1~5개. 비어 있으면 안 되고, 항목 길이가 곧 단계 수.
+  levelLabels    String[] // 예: ["대분류","중분류","소분류","세목"]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, fiscalYear])
+  @@index([organizationId])
+  @@map("category_year_policies")
+}
+
+// ── 사용자 ───────────────────────────────────────────────────────
+model User {
+  id             String   @id // Firebase Auth UID
+  email          String   @unique @db.VarChar(255)
+  name           String   @db.VarChar(50)
+  role           UserRole
+  organizationId String?
+  theme          String?  @db.VarChar(10) @default("light")
+  // M1 신규
+  teamId         String?
+  phone          String?  @db.VarChar(20)
+  status         EmploymentStatus @default(active)
+  disabledAt     DateTime?
+  // 관리자 화면 페이지별 접근 권한 (employee/instructor 전용)
+  // 형식: { "dashboard": "read"|"write"|"none", "employees": "read"|"write"|"none", ... }
+  // null 또는 키 없음은 "none"으로 취급
+  adminPagePermissions Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization      Organization?      @relation(fields: [organizationId], references: [id])
+  team              Team?              @relation("TeamMembers", fields: [teamId], references: [id])
+  leadingTeam       Team?              @relation("TeamLeader")
+  counselingRecords CounselingRecord[]
+
+  // M2 신규
+  performanceCreated      PerformanceRecord[] @relation("PerformanceCreator")
+  performanceParticipated PerformanceRecord[] @relation("PerformanceParticipant")
+  enrollmentsRegistered   ProgramEnrollment[] @relation("EnrollmentRegistrar")
+
+  // 이용자 종결·재활성화 이력의 actor
+  clientStatusChanges ClientStatusChange[]
+
+  @@index([organizationId])
+  @@index([teamId])
+  @@map("users")
+}
+
+// teamLeader·instructor는 M3·M5에서 권한 매트릭스 활성. enum은 M1에 미리 확장.
+enum UserRole {
+  superAdmin
+  admin
+  teamLeader
+  employee
+  instructor
+}
+
+enum EmploymentStatus {
+  active
+  onLeave
+  resigned
+  disabled
+}
+
+// ── 팀 (M1 신규, 권한 매트릭스 활성은 M5) ────────────────────────
+model Team {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String   @db.VarChar(50)
+  leaderId       String?  @unique // User FK, 팀장 1인
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  leader       User?        @relation("TeamLeader", fields: [leaderId], references: [id])
+  members      User[]       @relation("TeamMembers")
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("teams")
+}
+
+// ── 마스터 데이터 (M1 신규) ──────────────────────────────────────
+model AdminDistrict {
+  id             String @id @default(cuid())
+  organizationId String
+  name           String @db.VarChar(50) // 행정동명
+
+  organization Organization    @relation(fields: [organizationId], references: [id])
+  profiles     ClientProfile[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("admin_districts")
+}
+
+model DisabilityType {
+  id             String @id @default(cuid())
+  organizationId String
+  name           String @db.VarChar(50) // 장애 유형명
+
+  organization Organization       @relation(fields: [organizationId], references: [id])
+  clients      ClientDisability[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("disability_types")
+}
+
+model IncomeBracket {
+  id             String @id @default(cuid())
+  organizationId String
+  name           String @db.VarChar(50) // 소득구분명
+  order          Int    @default(0) // 표시 순서 (낮은 소득부터 등)
+
+  organization Organization    @relation(fields: [organizationId], references: [id])
+  profiles     ClientProfile[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("income_brackets")
+}
+
+model PartnerType {
+  id             String @id @default(cuid())
+  organizationId String
+  name           String @db.VarChar(50) // 단체 유형명
+
+  organization Organization          @relation(fields: [organizationId], references: [id])
+  partners     PartnerOrganization[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("partner_types")
+}
+
+model PartnerOrganization {
+  id             String  @id @default(cuid())
+  organizationId String
+  partnerTypeId  String
+  name           String  @db.VarChar(100) // 단체명
+  contactName    String? @db.VarChar(50)
+  phone          String? @db.VarChar(20)
+  isActive       Boolean @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization       Organization        @relation(fields: [organizationId], references: [id])
+  partnerType        PartnerType         @relation(fields: [partnerTypeId], references: [id])
+  performanceRecords PerformanceRecord[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive])
+  @@map("partner_organizations")
+}
+
+// ── 관항목 트리 (M1 신규) — 1~5단계 self-referential, 회계연도별 스냅샷 ──
+// 회계연도별로 트리가 독립적으로 존재. 같은 사업 이름이라도 2025·2026 row가 따로 저장된다.
+// 단계 수·단계명은 CategoryYearPolicy(organizationId, fiscalYear)에서 결정.
+model Category {
+  id             String   @id @default(cuid())
+  organizationId String
+  fiscalYear     Int      // 이 카테고리가 속하는 회계연도
+  parentId       String?
+  level          Int // 1부터 시작. 최대 단계는 해당 년도 CategoryYearPolicy.levelLabels.length
+  path           String   @db.VarChar(500) // 예: "/대/중/소/세목"
+  name           String   @db.VarChar(100)
+  isLeaf         Boolean  @default(false)
+  isInternal     Boolean  @default(false) // true면 STAFF 유형 입력 허용 (직원 대상 사업)
+  isActive       Boolean  @default(true)
+
+  // leaf만 사용. M6에서 Goal 테이블로 이전 후 drop 예정 (의사결정 #21)
+  targetCount         Int?
+  targetUniquePeople  Int?
+  targetTotalPeople   Int?
+  isPaid              Boolean? // null=무관, true=유료, false=무료
+  assignedUserIds     String[] // 강사·담당자. instructor 스코프 필터에 사용
+  // true면 담당자가 아닌 instructor도 이 사업에 실적 입력 가능 (담당자 지정과 무관하게 개방)
+  allowNonAssigneeInput Boolean @default(false)
+  sessionLabels       String[] // 회차 라벨 (예: ["오전","오후"])
+  extraFieldsDef      Json? // 집계형 추가 칸 정의. [{key,label,type:"int"|"decimal"|"string",required}]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization        Organization        @relation(fields: [organizationId], references: [id])
+  parent              Category?           @relation("CategoryTree", fields: [parentId], references: [id])
+  children            Category[]          @relation("CategoryTree")
+  performanceRecords  PerformanceRecord[]
+  enrollments         ProgramEnrollment[]
+
+  @@unique([organizationId, fiscalYear, path])
+  @@index([organizationId, fiscalYear, isLeaf])
+  @@index([organizationId, fiscalYear])
+  @@index([parentId])
+  @@map("categories")
+}
+
+// ── 이용자 (M1 신규) ─────────────────────────────────────────────
+model Client {
+  id             String       @id @default(cuid())
+  organizationId String
+  clientNumber   String       @db.VarChar(20) // 8자리 영숫자 (예: K8M3-A2D9), 시스템 랜덤 생성
+  name           String       @db.VarChar(50)
+  status         ClientStatus @default(active)
+  closedAt       DateTime?
+  closureReason  String?      @db.VarChar(200)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id])
+  profile      ClientProfile?
+  disabilities ClientDisability[]
+  performanceRecords PerformanceRecord[]
+  enrollments  ProgramEnrollment[]
+  counselingRecords  CounselingRecord[]
+  statusChanges      ClientStatusChange[]
+
+  @@unique([organizationId, clientNumber])
+  @@index([organizationId, status])
+  @@index([organizationId, name])
+  @@map("clients")
+}
+
+enum ClientStatus {
+  active
+  closed
+}
+
+// ── 이용자 상태 변경 이력 (M1 신규) ───────────────────────────────
+// 종결·재활성화를 시계열로 누적 기록. Client.status/closedAt은 "현재 상태" 캐시 역할.
+model ClientStatusChange {
+  id             String              @id @default(cuid())
+  clientId       String
+  organizationId String
+  action         ClientStatusAction
+  reason         String?             @db.VarChar(200)
+  userId         String?
+  createdAt      DateTime            @default(now())
+
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  organization Organization  @relation(fields: [organizationId], references: [id])
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("client_status_changes")
+}
+
+enum ClientStatusAction {
+  close
+  reactivate
+}
+
+enum ClientNumberPolicy {
+  AUTO    // 자동 생성만
+  MANUAL  // 수동 입력 필수
+  HYBRID  // 수동 우선, 빈 값은 자동 생성
+  HIDDEN  // UI에서 숨김, 내부는 cuid 자동 부여
+}
+
+enum Gender {
+  male
+  female
+  other
+}
+
+// ── 이용자 인구통계 (M1 신규, PII 분리) ──────────────────────────
+model ClientProfile {
+  clientId         String        @id // 1:1 FK
+  gender           Gender?
+  birthDate        DateTime?     @db.Date
+  phone            String?       @db.VarChar(20)
+  address          String?       @db.VarChar(200)
+  adminDistrictId  String?
+  incomeBracketId  String?
+  hasDisability    Boolean       @default(false)
+  note             String?       @db.VarChar(500)
+  // 기관별 커스텀 필드 값. Organization.clientExtraFieldsDef의 key를 그대로 사용.
+  // 정의에 없는 key/타입 불일치 값은 API에서 거르고, 정의에 있어도 빈 값이면 키를 저장하지 않는다.
+  extraValues      Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  client        Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  adminDistrict AdminDistrict? @relation(fields: [adminDistrictId], references: [id])
+  incomeBracket IncomeBracket? @relation(fields: [incomeBracketId], references: [id])
+
+  @@index([adminDistrictId])
+  @@index([incomeBracketId])
+  @@map("client_profiles")
+}
+
+// ── 다중 장애 조인 테이블 (M1 신규, 의사결정 #23) ────────────────
+model ClientDisability {
+  clientId         String
+  disabilityTypeId String
+  createdAt        DateTime @default(now())
+
+  client         Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  disabilityType DisabilityType @relation(fields: [disabilityTypeId], references: [id])
+
+  @@id([clientId, disabilityTypeId])
+  @@index([disabilityTypeId])
+  @@map("client_disabilities")
+}
+
+// ProgramEnrollment(사업별 이용자 명단)는 M2에서 추가.
+
+// ── 상담 실적 (M3에서 clientCode → clientId 전환) ────────────────
+model CounselingRecord {
+  id               String          @id @default(cuid())
+  organizationId   String
+  userId           String
+  clientId         String?         // M3: Client FK. 외부인·신규 방문자는 null 허용
+  date             DateTime        @db.Date
+  type             CounselingType
+  method           CounselingMethod
+  durationMinutes  Int?
+  content          String?         @db.VarChar(1000)
+  followUpRequired Boolean         @default(false)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+  client       Client?      @relation(fields: [clientId], references: [id])
+
+  @@index([organizationId, date])
+  @@index([userId, date])
+  @@index([clientId])
+  @@map("counseling_records")
+}
+
+enum CounselingType {
+  INDIVIDUAL // 개인상담
+  FAMILY     // 가족상담
+  GROUP      // 집단상담
+  CRISIS     // 위기상담
+}
+
+enum CounselingMethod {
+  FACE_TO_FACE // 대면
+  PHONE        // 전화
+  ONLINE       // 온라인
+  VISIT        // 방문
+}
+
+// ════════════════════════════════════════════════════════════════
+// M2: 5유형 실적 통합 모델
+// ════════════════════════════════════════════════════════════════
+
+enum RecordType {
+  INDIVIDUAL  // 개별 (1줄씩)
+  ATTENDANCE  // 출석부 일괄 (명단 기반 체크박스)
+  AGGREGATE   // 집계 (캠페인·후원 — 행 수가 회수, 합계가 연인원)
+  PARTNER     // 단체 협력 (단체+headCount)
+  STAFF       // 직원 대상 (isInternal=true leaf만)
+}
+
+// 5가지 유형이 한 테이블에 공존. 유형별 필요 필드만 채우고 나머지는 null.
+// 부분 UNIQUE 인덱스 + CHECK 제약은 마이그레이션 SQL로 직접 추가.
+model PerformanceRecord {
+  id                 String     @id @default(cuid())
+  organizationId     String
+  categoryId         String     // leaf Category FK
+  date               DateTime   @db.Date
+  session            Int        @default(1) // 1일 다회 참여 회차 (1부터 증가)
+  recordType         RecordType
+  // 유형별 식별 필드 (서로 배타)
+  clientId           String?    // INDIVIDUAL/ATTENDANCE
+  participantUserId  String?    // STAFF
+  partnerId          String?    // PARTNER
+  // PARTNER 전용
+  headCount          Int?
+  // AGGREGATE 전용 (집계 4칸)
+  freeMaleCount      Int?
+  freeFemaleCount    Int?
+  paidMaleCount      Int?
+  paidFemaleCount    Int?
+  extraValues        Json?      // 사업별 추가 칸 (leaf의 extraFieldsDef와 대조)
+  // 공통 메타
+  isPaid             Boolean?
+  note               String?    @db.VarChar(500)
+  createdById        String     // User FK
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  category     Category     @relation(fields: [categoryId], references: [id])
+  client       Client?      @relation(fields: [clientId], references: [id])
+  participant  User?        @relation("PerformanceParticipant", fields: [participantUserId], references: [id])
+  partner      PartnerOrganization? @relation(fields: [partnerId], references: [id])
+  createdBy    User         @relation("PerformanceCreator", fields: [createdById], references: [id])
+
+  @@index([organizationId, categoryId, date])
+  @@index([organizationId, date])
+  @@index([clientId])
+  @@index([partnerId])
+  @@index([participantUserId])
+  @@index([createdById])
+  @@map("performance_records")
+}
+
+// ── 사업별 이용자 명단 (출석부 ATTENDANCE 입력의 전제) ──────────
+model ProgramEnrollment {
+  id              String   @id @default(cuid())
+  organizationId  String
+  categoryId      String   // leaf Category FK
+  clientId        String
+  defaultIsPaid   Boolean? // 명단 등록 시 유료/무료 기본값
+  note            String?  @db.VarChar(200)
+  registeredById  String   // User FK
+  createdAt       DateTime @default(now())
+
+  category     Category @relation(fields: [categoryId], references: [id])
+  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  registeredBy User     @relation("EnrollmentRegistrar", fields: [registeredById], references: [id])
+
+  @@unique([categoryId, clientId])
+  @@index([categoryId])
+  @@index([clientId])
+  @@index([organizationId])
+  @@map("program_enrollments")
+}

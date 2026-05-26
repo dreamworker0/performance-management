@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { timestampSchema } from './index';
+import { timestampSchema } from './timestamp';
 
 export const orgStatusSchema = z.enum(['pending', 'approved', 'rejected', 'deleted']);
 

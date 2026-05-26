@@ -9,17 +9,21 @@ import AdminNotice from './AdminNotice';
 import { useTheme } from '../../hooks/useTheme';
 import useBackButton from '../../hooks/useBackButton';
 import useAdminBadges from '../../hooks/useAdminBadges';
+import { ROLE_ADMIN_PAGES } from '../../types/user';
+import type { AdminPageKey } from '../../types/user';
 
-const AdminDashboard = lazyWithRetry(() => import('./AdminDashboard'));
+const RecordsDashboard = lazyWithRetry(() => import('./RecordsDashboard'));
 const EmployeeManager = lazyWithRetry(() => import('./EmployeeManager'));
-const VehicleManager = lazyWithRetry(() => import('./VehicleManager'));
-const LogManager = lazyWithRetry(() => import('./LogManager'));
-const MonthlyReport = lazyWithRetry(() => import('./MonthlyReport'));
-const MaintenanceLog = lazyWithRetry(() => import('./MaintenanceLog'));
-const ReservationCalendar = lazyWithRetry(() => import('../common/ReservationCalendar'));
 const Settings = lazyWithRetry(() => import('./Settings'));
-const AnalyticsDashboard = lazyWithRetry(() => import('./AnalyticsDashboard'));
-const HipassManager = lazyWithRetry(() => import('./HipassManager'));
+const MasterDataManager = lazyWithRetry(() => import('./MasterDataManager'));
+const ClientManager = lazyWithRetry(() => import('./ClientManager'));
+const ClientDetailPage = lazyWithRetry(() => import('./ClientDetailPage'));
+const CategoryTreeManager = lazyWithRetry(() => import('./CategoryTreeManager'));
+const PartnerManager = lazyWithRetry(() => import('./PartnerManager'));
+const RecordEntryPage = lazyWithRetry(() => import('./RecordEntryPage'));
+const BulkAggregateEntryPage = lazyWithRetry(() => import('./BulkAggregateEntryPage'));
+const EnrollmentManager = lazyWithRetry(() => import('./EnrollmentManager'));
+const ProgressDashboard = lazyWithRetry(() => import('./ProgressDashboard'));
 
 
 interface NavItemProps {
@@ -51,14 +55,14 @@ function NavItem({ to, icon, label, badge, onClick }: NavItemProps) {
 }
 
 export default function AdminLayout() {
-    const { user, isSuperAdmin } = useAuth();
+    const { user, userData, isSuperAdmin } = useAuth();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
     const { isDark, toggleTheme } = useTheme();
     useBackButton();
 
-    const { vehicleCount, employeeCount, hipassCount, reservationCount } = useAdminBadges();
+    useAdminBadges(); // 배지 카운트 (TODO: API 연동 후 활성화)
 
     const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, to: string) => {
         if (location.pathname === to) {
@@ -75,52 +79,53 @@ export default function AdminLayout() {
     const menuItems = [
         {
             to: '/admin/dashboard',
-            label: '대시보드',
-            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25a2.25 2.25 0 0 1-2.25-2.25v-2.25Z" /></svg>,
-        },
-        {
-            to: '/admin/vehicles',
-            label: '차량 관리',
-            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" /></svg>,
-            badge: vehicleCount,
+            label: '실적 현황판',
+            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25a2.25 2.25 0 0 1-2.25-2.25v-2.25Z" /></svg>,
         },
         {
             to: '/admin/employees',
             label: '직원 관리',
             icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" /></svg>,
-            badge: employeeCount,
         },
         {
-            to: '/admin/hipass',
-            label: '하이패스 관리',
-            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z" /></svg>,
-            badge: hipassCount,
+            to: '/admin/clients',
+            label: '이용자 관리',
+            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>,
         },
         {
-            to: '/admin/reservations',
-            label: '차량 예약',
-            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" /></svg>,
-            badge: reservationCount,
+            to: '/admin/partners',
+            label: '단체 관리',
+            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" /></svg>,
         },
         {
-            to: '/admin/logs',
-            label: '일지 관리',
-            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" /></svg>,
+            to: '/admin/categories',
+            label: '사업 관리',
+            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-.582-8.243-1.636" /></svg>,
         },
         {
-            to: '/admin/monthly-report',
-            label: '통계',
+            to: '/admin/records',
+            label: '실적 입력',
+            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" /></svg>,
+        },
+        {
+            to: '/admin/bulk-records',
+            label: '대량 실적 입력',
+            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 0 1-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0 1 12 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125m19.5 0v1.5c0 .621-.504 1.125-1.125 1.125M2.25 5.625v1.5c0 .621.504 1.125 1.125 1.125m0 0h17.25m-17.25 0h7.5c.621 0 1.125.504 1.125 1.125M3.375 8.25c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m17.25-3.75h-7.5c-.621 0-1.125.504-1.125 1.125m8.625-1.125c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M12 10.875v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125M13.125 12h7.5m-7.5 0c-.621 0-1.125.504-1.125 1.125M20.625 12c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5M12 14.625v-1.5m0 1.5c0 .621-.504 1.125-1.125 1.125M12 14.625c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m0 1.5v-1.5m0 0c0-.621.504-1.125 1.125-1.125m0 0h7.5" /></svg>,
+        },
+        {
+            to: '/admin/enrollments',
+            label: '출석부 관리',
+            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25zM6.75 12h.008v.008H6.75V12zm0 3h.008v.008H6.75V15zm0 3h.008v.008H6.75V18z" /></svg>,
+        },
+        {
+            to: '/admin/progress',
+            label: '진척률',
             icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>,
         },
         {
-            to: '/admin/analytics',
-            label: '분석',
-            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 18 9 11.25l4.306 4.306a11.95 11.95 0 0 1 5.814-5.518l2.74-1.22m0 0-5.94-2.281m5.94 2.28-2.28 5.941" /></svg>,
-        },
-        {
-            to: '/admin/maintenance',
-            label: '정비 기록',
-            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 0 0 4.486-6.336l-3.276 3.277a3.004 3.004 0 0 1-2.25-2.25l3.276-3.276a4.5 4.5 0 0 0-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437 1.745-1.437m6.615 8.206L15.75 15.75M4.867 19.125h.008v.008h-.008v-.008Z" /></svg>,
+            to: '/admin/master',
+            label: '마스터 데이터',
+            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>,
         },
         {
             to: '/admin/settings',
@@ -129,6 +134,15 @@ export default function AdminLayout() {
         },
     ];
 
+    // employee/instructor인 경우 역할 프리셋에서 허용된 메뉴만 표시
+    const isFullAccess = !userData || userData.role === 'admin' || userData.role === 'teamLeader' || isSuperAdmin;
+    const allowedPageKeys = isFullAccess ? null : ROLE_ADMIN_PAGES[userData?.role ?? 'employee'];
+    const visibleMenuItems = allowedPageKeys
+        ? menuItems.filter(item => {
+            const key = item.to.replace('/admin/', '') as AdminPageKey;
+            return allowedPageKeys.includes(key);
+        })
+        : menuItems;
     return (
         <div className="min-h-screen bg-surface-50 dark:bg-surface-950 flex">
             {/* 모바일 오버레이 */}
@@ -147,19 +161,19 @@ export default function AdminLayout() {
                 <div className="p-4 border-b border-surface-100 dark:border-surface-700" role="banner">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 bg-primary-100 dark:bg-primary-900/40 rounded-xl flex items-center justify-center">
-                            <svg className="w-5 h-5 text-primary-600" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
+                            <svg className="w-5 h-5 text-primary-600 animate-pulse" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.33l-7.5-5-7.5 5V21m3.75-2.25h7.5" />
                             </svg>
                         </div>
                         <div className="min-w-0">
-                            <p className="font-semibold text-surface-900 dark:text-surface-100 text-sm truncate">차량 운행일지</p>
+                            <p className="font-semibold text-surface-900 dark:text-surface-100 text-sm truncate">실적관리 프로그램</p>
                             <p className="text-xs text-surface-400 truncate">{user?.displayName || user?.email}</p>
                         </div>
                     </div>
                 </div>
 
                 <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="관리자 메뉴">
-                    {menuItems.map((item) => (
+                    {visibleMenuItems.map((item) => (
                         <NavItem key={item.to} {...item} onClick={handleNavClick} />
                     ))}
 
@@ -249,18 +263,24 @@ export default function AdminLayout() {
                 <div className="flex-1 p-4 lg:p-6 overflow-y-auto">
                     <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="w-8 h-8 spinner" /></div>}>
                         <Routes>
-                            <Route path="dashboard" element={<AdminDashboard />} />
+                            <Route path="dashboard" element={<RecordsDashboard />} />
                             <Route path="employees" element={<EmployeeManager />} />
-                            <Route path="hipass" element={<HipassManager />} />
-                            <Route path="vehicles" element={<VehicleManager />} />
-                            <Route path="logs" element={<LogManager />} />
-
-                            <Route path="monthly-report" element={<MonthlyReport />} />
-                            <Route path="analytics" element={<AnalyticsDashboard />} />
-                            <Route path="maintenance" element={<MaintenanceLog />} />
-                            <Route path="reservations" element={<ReservationCalendar isAdmin />} />
-                            <Route path="settings" element={<Settings />} />
-                            <Route path="" element={<Navigate to="dashboard" replace />} />
+                            <Route path="categories" element={<CategoryTreeManager />} />
+                            <Route path="progress" element={<ProgressDashboard />} />
+                            <Route path="master" element={<MasterDataManager />} />
+                            <Route path="clients" element={<ClientManager />} />
+                            <Route path="clients/:id" element={<ClientDetailPage />} />
+                            <Route path="partners" element={<PartnerManager />} />
+                            <Route path="records" element={<RecordEntryPage />} />
+                            <Route path="bulk-records" element={<BulkAggregateEntryPage />} />
+                            <Route path="enrollments" element={<EnrollmentManager />} />
+                            {/* 설정은 관리자/팀장만 접근 가능 */}
+                            {isFullAccess && <Route path="settings" element={<Settings />} />}
+                            <Route path="" element={
+                                isFullAccess
+                                    ? <Navigate to="dashboard" replace />
+                                    : <Navigate to={visibleMenuItems[0]?.to.replace('/admin/', '') || 'dashboard'} replace />
+                            } />
                         </Routes>
                     </Suspense>
                 </div>

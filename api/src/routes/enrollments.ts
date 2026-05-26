@@ -1,0 +1,127 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import type { Request, Response, NextFunction } from 'express';
+import { prisma } from '../lib/prisma.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
+
+const router = Router();
+
+const BulkCreateSchema = z.object({
+  categoryId: z.string(),
+  clientIds: z.array(z.string()).min(1).max(500),
+  defaultIsPaid: z.boolean().nullable().optional(),
+  note: z.string().trim().max(200).nullable().optional(),
+});
+
+async function assertCategoryAccess(
+  r: AuthenticatedRequest,
+  categoryId: string,
+): Promise<void> {
+  const category = await prisma.category.findUnique({ where: { id: categoryId } });
+  if (!category || category.organizationId !== r.organizationId) {
+    throw { status: 404, message: '사업을 찾을 수 없습니다.' };
+  }
+  if (!category.isLeaf) {
+    throw { status: 400, message: '명단은 사업 단위(leaf)에만 등록할 수 있습니다.' };
+  }
+  if (r.role === 'instructor' && !category.assignedUserIds.includes(r.uid)) {
+    throw { status: 403, message: '담당 사업이 아닙니다.' };
+  }
+}
+
+// ── 사업별 명단 조회 ────────────────────────────────────────────
+router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const categoryId = req.query.categoryId as string | undefined;
+    if (!categoryId) { res.status(400).json({ error: 'categoryId가 필요합니다.' }); return; }
+
+    try {
+      await assertCategoryAccess(r, categoryId);
+    } catch (e: any) {
+      res.status(e.status).json({ error: e.message });
+      return;
+    }
+
+    const enrollments = await prisma.programEnrollment.findMany({
+      where: { categoryId },
+      include: {
+        client: {
+          select: {
+            id: true,
+            clientNumber: true,
+            name: true,
+            status: true,
+            profile: { select: { gender: true, birthDate: true, phone: true } },
+          },
+        },
+        registeredBy: { select: { id: true, name: true } },
+      },
+      orderBy: { client: { name: 'asc' } },
+    });
+
+    res.json(enrollments);
+  } catch (err) { next(err); }
+});
+
+// ── 명단 등록 (bulk: 여러 이용자 한 번에) ───────────────────────
+router.post('/', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const data = BulkCreateSchema.parse(req.body);
+
+    try {
+      await assertCategoryAccess(r, data.categoryId);
+    } catch (e: any) {
+      res.status(e.status).json({ error: e.message });
+      return;
+    }
+
+    // 같은 기관의 이용자인지 검증
+    const validClients = await prisma.client.findMany({
+      where: { id: { in: data.clientIds }, organizationId: r.organizationId },
+      select: { id: true },
+    });
+    const validIds = new Set(validClients.map((c) => c.id));
+    const filtered = data.clientIds.filter((id) => validIds.has(id));
+
+    // skipDuplicates: 이미 등록된 이용자는 무시
+    const result = await prisma.programEnrollment.createMany({
+      data: filtered.map((clientId) => ({
+        organizationId: r.organizationId!,
+        categoryId: data.categoryId,
+        clientId,
+        defaultIsPaid: data.defaultIsPaid ?? null,
+        note: data.note ?? null,
+        registeredById: r.uid,
+      })),
+      skipDuplicates: true,
+    });
+
+    res.status(201).json({ added: result.count, requested: data.clientIds.length });
+  } catch (err) { next(err); }
+});
+
+// ── 명단 제거 ───────────────────────────────────────────────────
+router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const id = req.params.id as string;
+    const existing = await prisma.programEnrollment.findUnique({ where: { id } });
+    if (!existing || existing.organizationId !== r.organizationId) {
+      res.status(404).json({ error: '명단을 찾을 수 없습니다.' });
+      return;
+    }
+
+    await prisma.programEnrollment.delete({ where: { id } });
+    res.status(204).end();
+  } catch (err) { next(err); }
+});
+
+export default router;

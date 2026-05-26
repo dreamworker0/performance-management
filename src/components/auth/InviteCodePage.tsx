@@ -7,16 +7,16 @@ import { auth } from '../../lib/firebase';
 import { refreshTokenSilently } from '../../lib/tokenRefresh';
 
 export default function InviteCodePage() {
-    const { user } = useAuth();
+    const { user, refreshUserData } = useAuth();
     const [code, setCode] = useState(() => {
         // 1. URL 파라미터가 가장 우선순위 (마운트 시점에 App.tsx가 아직 URL을 비우지 않았을 경우)
         const params = new URLSearchParams(window.location.search);
         const urlCode = params.get('code');
-        if (urlCode) return urlCode.replace(/\s/g, '').toUpperCase().slice(0, 6);
+        if (urlCode) return urlCode.replace(/\s/g, '').toUpperCase().slice(0, 20);
 
         // 2. localStorage 확인 (리다이렉트 등으로 URL에서 파라미터가 유실되었을 경우 복원)
         const savedCode = localStorage.getItem('pendingInviteCode');
-        if (savedCode) return savedCode.replace(/\s/g, '').toUpperCase().slice(0, 6);
+        if (savedCode) return savedCode.replace(/\s/g, '').toUpperCase().slice(0, 20);
 
         return '';
     });
@@ -34,8 +34,8 @@ export default function InviteCodePage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (code.length !== 6) {
-            setError('6자리 초대 코드를 입력해주세요.');
+        if (code.length < 5 || code.length > 20) {
+            setError('5~20자리의 초대 코드를 입력해주세요.');
             return;
         }
 
@@ -51,13 +51,27 @@ export default function InviteCodePage() {
         try {
             const functions = getFunctions(undefined, 'asia-northeast3');
             const joinOrg = httpsCallable(functions, 'joinOrganization');
-            await joinOrg({ code: code.toUpperCase() });
+            const joinRes = await joinOrg({ code: code.toUpperCase() }) as { data: { success: boolean; orgId: string; role: string } };
+
+            // 가입 성공 시 로컬 PostgreSQL RDB 자동 동기화 주입 (registerUser)
+            if (auth.currentUser && joinRes.data?.success) {
+                const { registerUser } = await import('../../lib/api/users');
+                await registerUser({
+                    id: auth.currentUser.uid,
+                    email: auth.currentUser.email || '',
+                    name: auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || '사용자',
+                    role: joinRes.data.role,
+                    organizationId: joinRes.data.orgId
+                });
+            }
 
             // Custom Claims 갱신을 위해 토큰 강제 리프레시
             if (auth.currentUser) await refreshTokenSilently(auth.currentUser);
 
-            // onSnapshot이 자동으로 userData를 업데이트하므로 잠시 대기
-            await new Promise(resolve => setTimeout(resolve, 1000));
+            // AuthContext의 userData 를 즉시 재조회해서 라우터가 /invite 로 되돌리지 않도록 한다.
+            // (과거 Firestore onSnapshot 시절엔 자동 갱신됐으나 PostgreSQL 이전 후엔 명시 호출 필요)
+            await refreshUserData();
+
             navigate('/', { replace: true });
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : '';
@@ -88,7 +102,7 @@ export default function InviteCodePage() {
                     </div>
                     <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100 mb-1">초대 코드 입력</h1>
                     <p className="text-sm text-surface-500 dark:text-surface-400">
-                        기관에서 받은 6자리 코드를 입력하세요
+                        기관에서 받은 6자리 초대 코드를 입력하세요
                     </p>
                 </div>
 
@@ -111,10 +125,10 @@ export default function InviteCodePage() {
                             <input
                                 type="text"
                                 value={code}
-                                onChange={(e) => setCode(e.target.value.replace(/\s/g, '').toUpperCase().slice(0, 6))}
+                                onChange={(e) => setCode(e.target.value.replace(/\s/g, '').toUpperCase().slice(0, 20))}
                                 className="input text-center text-2xl tracking-[0.5em] font-mono uppercase"
                                 placeholder="______"
-                                maxLength={6}
+                                maxLength={20}
                                 autoFocus
                             />
                         </div>
@@ -125,7 +139,7 @@ export default function InviteCodePage() {
 
                         <button
                             type="submit"
-                            disabled={loading || code.length !== 6}
+                            disabled={loading || code.length < 5 || code.length > 20}
                             className="btn-primary w-full"
                         >
                             {loading ? (

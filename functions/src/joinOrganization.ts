@@ -15,6 +15,7 @@ export const joinOrganization = onCall(
     {
         region: "asia-northeast3",
         enforceAppCheck: false,
+        cors: true,
     },
     async (request) => {
         // 1. 인증 확인
@@ -41,10 +42,10 @@ export const joinOrganization = onCall(
 
         // 2. 파라미터 검증
         const { code } = request.data as { code?: string };
-        if (!code || code.length !== 6) {
+        if (!code || code.length < 5 || code.length > 20) {
             throw new HttpsError(
                 "invalid-argument",
-                "6자리 초대 코드를 입력해주세요."
+                "5~20자리의 초대 코드를 입력해주세요."
             );
         }
 
@@ -76,10 +77,19 @@ export const joinOrganization = onCall(
                 .doc(uid)
                 .get();
 
-            if (
-                existingUser.exists &&
-                existingUser.data()?.organizationId
-            ) {
+            const existingOrgId = existingUser.data()?.organizationId;
+            if (existingUser.exists && existingOrgId) {
+                // 같은 기관에 이미 가입돼 있으면 idempotent하게 성공 응답.
+                // (직전 호출에서 Firestore 쓰기는 끝났지만 Postgres registerUser가 실패한 경우 등)
+                if (existingOrgId === orgId) {
+                    const data = existingUser.data() ?? {};
+                    return {
+                        success: true,
+                        orgId,
+                        orgName: orgData.name || "",
+                        role: data.role || "employee",
+                    };
+                }
                 throw new HttpsError(
                     "already-exists",
                     "이미 기관에 소속되어 있습니다."
@@ -99,6 +109,7 @@ export const joinOrganization = onCall(
             // 6. preRegistered 서브컬렉션에서 이메일 매칭
             let preRegName = "";
             let preRegDocId = "";
+            let preRegTeamId = "";
             const preRegSnap = await db
                 .collection("organizations")
                 .doc(orgId)
@@ -110,12 +121,18 @@ export const joinOrganization = onCall(
                 const preRegDoc = preRegSnap.docs[0];
                 preRegName = preRegDoc.data().name || "";
                 preRegDocId = preRegDoc.id;
+                preRegTeamId = preRegDoc.data().teamId || "";
             }
 
             // 7. admin 존재 여부 확인
-            const hasAdmin = membersSnap.docs.some(
-                (d) => d.data().role === "admin"
-            );
+            // superAdmin 은 시스템 전체 관리자이지만 기관에 organizationId 로 묶여 있다면
+            // 사실상 admin 권한 이상이므로 admin 카운트로 함께 본다.
+            // 이렇게 하지 않으면 superAdmin 만 있는 기관의 두 번째 가입자가
+            // 의도치 않게 admin 으로 자동 부여된다.
+            const hasAdmin = membersSnap.docs.some((d) => {
+                const r = d.data().role;
+                return r === "admin" || r === "superAdmin";
+            });
             const role = hasAdmin ? "employee" : "admin";
 
             // 8. 사용자 문서 생성
@@ -130,6 +147,7 @@ export const joinOrganization = onCall(
                     name: finalName,
                     role,
                     organizationId: orgId,
+                    teamId: preRegTeamId || null,
                     phone: "",
                     createdAt: new Date(),
                 });
