@@ -216,7 +216,144 @@ test('랜딩 페이지가 정상 로드된다', async ({ page }) => {
 });
 ```
 
-## 4. 언제 테스트를 작성하는가
+## 4. Cloud Run API 테스트 (Vitest + supertest)
+
+신규 도메인(api/) 라우트는 supertest로 통합 테스트를 작성한다. **DB 없이** prisma를 vi.mock으로 격리해 라우터 분기·권한 게이트만 검증한다.
+
+### 디렉토리
+
+```
+api/src/__tests__/
+├── httpError.test.ts                  ← 순수 함수
+├── canEditRecord.test.ts              ← 순수 함수
+├── scopeCategoriesForRole.test.ts     ← prisma mock 단위 테스트
+└── <도메인>.routes.test.ts            ← supertest 통합 테스트
+```
+
+### 표준 셋업 (라우트 통합 테스트)
+
+```ts
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+// 1. prisma 모킹 — 라우트가 사용하는 model.method만 vi.fn()로
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {
+    client: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    organization: { findUnique: vi.fn() },
+  },
+}));
+// 2. firebase-admin도 stub (auth.ts가 import만 해도 init되어 실 SDK 호출 위험)
+vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
+
+import router from '../routes/clients.js';
+import { prisma } from '../lib/prisma.js';
+import { errorHandler } from '../middleware/errorHandler.js';
+import type { Role } from '../middleware/auth.js';
+
+// 3. 라우터 + 인증 컨텍스트 주입 + errorHandler
+function makeApp(opts: { role: Role; uid: string; organizationId: string | null }) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    Object.assign(req, opts);
+    next();
+  });
+  app.use('/api/clients', router);
+  app.use(errorHandler);  // ZodError → 400 변환 등 운영과 동일
+  return app;
+}
+
+const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' });
+const instructorApp = makeApp({ role: 'instructor', uid: 'inst-uid', organizationId: 'org1' });
+
+beforeEach(() => {
+  vi.mocked(prisma.client.findUnique).mockReset();
+  // ...
+});
+```
+
+### 반드시 검증할 분기 (보안 회귀 안전망)
+
+| 시나리오 | 기대 응답 |
+|---|---|
+| `organizationId` 누락 | 403 |
+| 타 기관 리소스 접근 시도 | 404 (정보 노출 방지) |
+| instructor가 비담당 카테고리 | 403 |
+| Zod 검증 실패 | 400 |
+| Prisma P2002 (unique violation) | 409 + 한국어 메시지 |
+| 정상 흐름 | 2xx + 응답 본문 |
+
+### 자주 쓰는 패턴
+
+**1. Prisma mock 결과 캐스팅** — Category 등 Prisma 모델은 필드가 많아서 부분 객체에 `as never` 캐스팅이 필요하다:
+
+```ts
+vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+  id: 'cat-leaf',
+  organizationId: 'org1',
+  isLeaf: true,
+  isInternal: false,
+  fiscalYear: 2026,
+  assignedUserIds: [],
+  allowNonAssigneeInput: false,
+} as never);
+```
+
+**2. 라우터에 주입된 where 인자 검증** — `mock.calls[0]?.[0]`을 좁은 타입으로 캐스팅:
+
+```ts
+const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as {
+  where: { organizationId: string; categoryId?: string | { in: string[] } };
+};
+expect(arg.where.organizationId).toBe('org1');
+expect(arg.where.categoryId).toEqual({ in: ['leaf-A', 'anc-1'] });
+```
+
+**3. instructor 스코프 검증 — 2단 prisma 호출**:
+
+`scopeCategoriesForRole`은 leaves → ancestors 순으로 `prisma.category.findMany`를 2번 호출한다:
+
+```ts
+vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+  { id: 'leaf-A', path: '/2026/관/항/leaf-A', fiscalYear: 2026 },
+] as never);
+vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+  { id: 'anc-1' },
+] as never);
+```
+
+### vi.mock factory의 hoist 주의
+
+`vi.mock`은 파일 최상단으로 hoist되므로 factory 안에서 외부 변수를 참조하면 ReferenceError. **factory 내부에서 `vi.fn()`을 직접 생성**한 뒤, import한 모듈에서 `vi.mocked()`로 꺼낸다:
+
+```ts
+// ✅ 권장
+vi.mock('../lib/prisma.js', () => ({
+  prisma: { client: { findUnique: vi.fn() } },
+}));
+import { prisma } from '../lib/prisma.js';
+const mockFindUnique = vi.mocked(prisma.client.findUnique);
+```
+
+### 실행
+
+```bash
+cd api && npm test          # 1회 실행
+cd api && npm run test:watch # watch 모드
+```
+
+### 참고 사례
+
+기존 테스트 100개는 모두 같은 패턴을 따른다:
+- [performanceRecords.routes.test.ts](../../../api/src/__tests__/performanceRecords.routes.test.ts) — 5유형 분기 + 권한 게이트
+- [performanceRecordsBulk.routes.test.ts](../../../api/src/__tests__/performanceRecordsBulk.routes.test.ts) — ATTENDANCE 명단 검증
+- [performanceRecordsGet.routes.test.ts](../../../api/src/__tests__/performanceRecordsGet.routes.test.ts) — instructor 스코프
+- [clients.routes.test.ts](../../../api/src/__tests__/clients.routes.test.ts) — 이용자번호 정책 4종
+- [enrollments.routes.test.ts](../../../api/src/__tests__/enrollments.routes.test.ts) — 명단 등록 조직 격리
+
+## 5. 언제 테스트를 작성하는가
 
 > [agents.md §5.3 판단 가이드](../agents.md) 참고
 
@@ -225,14 +362,16 @@ test('랜딩 페이지가 정상 로드된다', async ({ page }) => {
 | 비즈니스 로직이 있는 Hook | ✅ 필수 |
 | 유틸/헬퍼 함수 | ✅ 필수 |
 | Cloud Function (onCall, trigger) | ✅ 필수 |
+| **Cloud Run 라우트 (api/src/routes/)** | ✅ **필수** — 조직 격리·권한 게이트는 회귀 시 보안 사고 |
 | 순수 UI 컴포넌트 (표시만) | ❌ 불필요 |
 | 라우팅/레이아웃 변경 | ❌ 불필요 |
 
-## 5. 실행 명령어
+## 6. 실행 명령어
 
 ```bash
-npm run test         # 프론트엔드 단위 테스트
-npm run test:e2e     # E2E 테스트
+npm run test            # 프론트엔드 단위 테스트
+npm run test:e2e        # E2E 테스트
+cd api && npm test      # Cloud Run API 테스트
 ```
 
 > 전체 테스트 스위트 실행은 `/test` 워크플로우를 사용한다.
