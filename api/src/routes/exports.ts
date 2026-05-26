@@ -1,0 +1,121 @@
+import { Router } from 'express';
+import { prisma } from '../lib/prisma.js';
+import { type AuthenticatedRequest } from '../middleware/auth.js';
+import type { Request, Response, NextFunction } from 'express';
+
+const router = Router();
+
+// CSV 특수 기호 이스케이프 헬퍼
+function escapeCSV(val: any): string {
+  if (val === null || val === undefined) return '';
+  let str = String(val);
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+    str = '"' + str.replace(/"/g, '""') + '"';
+  }
+  return str;
+}
+
+// ── 실적 CSV 내보내기 ─────────────────────────────────────────────
+router.get('/performance.csv', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const from = req.query.from as string | undefined;
+    const to = req.query.to as string | undefined;
+    const categoryId = req.query.categoryId as string | undefined;
+
+    // 날짜 및 카테고리 필터링 조건 구축
+    const where: any = {
+      organizationId: r.organizationId,
+    };
+
+    if (from || to) {
+      where.date = {};
+      if (from) where.date.gte = new Date(from);
+      if (to) where.date.lte = new Date(to);
+    }
+
+    if (categoryId) {
+      // 카테고리가 지정된 경우 하위 노드까지 다 가져올 수 있도록 descendant 조회
+      const selectedCategory = await prisma.category.findUnique({ where: { id: categoryId } });
+      if (selectedCategory) {
+        where.category = {
+          path: { startsWith: selectedCategory.path },
+        };
+      }
+    }
+
+    const records = await prisma.performanceRecord.findMany({
+      where,
+      include: {
+        category: { select: { path: true, name: true } },
+        client: { select: { name: true, clientNumber: true } },
+        participant: { select: { name: true, email: true } },
+        partner: { select: { name: true } },
+        createdBy: { select: { name: true } },
+      },
+      orderBy: [{ date: 'desc' }, { session: 'asc' }],
+    });
+
+    // CSV 헤더
+    const headers = [
+      '날짜',
+      '회차',
+      '사업분류(경로)',
+      '실적유형',
+      '참여자/대상',
+      '인원수(단체/집계)',
+      '유료여부',
+      '작성자',
+      '비고(note)',
+    ];
+
+    const csvRows = [headers.map(escapeCSV).join(',')];
+
+    for (const rec of records) {
+      let targetName = '-';
+      let countText = '-';
+
+      if (rec.recordType === 'INDIVIDUAL' || rec.recordType === 'ATTENDANCE') {
+        targetName = rec.client ? `${rec.client.name}(${rec.client.clientNumber})` : '-';
+      } else if (rec.recordType === 'STAFF') {
+        targetName = rec.participant ? `${rec.participant.name}(직원)` : '-';
+      } else if (rec.recordType === 'PARTNER') {
+        targetName = rec.partner ? `${rec.partner.name}(단체)` : '-';
+        countText = String(rec.headCount ?? 0);
+      } else if (rec.recordType === 'AGGREGATE') {
+        targetName = '단순집계';
+        const freeMale = rec.freeMaleCount ?? 0;
+        const freeFemale = rec.freeFemaleCount ?? 0;
+        const paidMale = rec.paidMaleCount ?? 0;
+        const paidFemale = rec.paidFemaleCount ?? 0;
+        countText = `무료(남:${freeMale}/여:${freeFemale}), 유료(남:${paidMale}/여:${paidFemale})`;
+      }
+
+      const row = [
+        rec.date.toISOString().slice(0, 10),
+        `${rec.session}회차`,
+        rec.category.path,
+        rec.recordType,
+        targetName,
+        countText,
+        rec.isPaid ? '유료' : '무료',
+        rec.createdBy.name,
+        rec.note || '',
+      ];
+
+      csvRows.push(row.map(escapeCSV).join(','));
+    }
+
+    // Excel 한글 깨짐 방지 UTF-8 BOM 추가 (\ufeff)
+    const csvContent = '\ufeff' + csvRows.join('\n');
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename=performance_records_${new Date().toISOString().slice(0, 10)}.csv`);
+    res.status(200).send(csvContent);
+
+  } catch (err) { next(err); }
+});
+
+export default router;

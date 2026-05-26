@@ -2,9 +2,8 @@ import { ReactNode, useMemo } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { SA_TEST_ROLE_KEY } from '../../App';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
 import { logout } from '../../lib/auth';
+import { ROLE_ADMIN_PAGES } from '../../types/user';
 
 /** 비활성화/기관 삭제 등 차단 상태 공통 화면 */
 export function BlockedScreen({ emoji, title, description, uid }: {
@@ -13,15 +12,10 @@ export function BlockedScreen({ emoji, title, description, uid }: {
   description: ReactNode;
   uid: string;
 }) {
+  // TODO: PATCH /api/users/leave-org 엔드포인트 구현 후 연동
   const handleTransferOrg = async () => {
-    try {
-      await updateDoc(doc(db, 'users', uid), {
-        organizationId: null,
-        role: 'employee',
-      });
-    } catch (err) {
-      console.error('기관 이동 실패:', err);
-    }
+    console.warn('[TODO] leave-org API 미구현. uid:', uid);
+    await logout();
   };
   return (
     <div className="min-h-screen bg-surface-50 dark:bg-surface-950 flex items-center justify-center p-4">
@@ -45,11 +39,13 @@ export function BlockedScreen({ emoji, title, description, uid }: {
   );
 }
 
+export type UserRole = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor';
+
 interface AuthGuardProps {
   children: ReactNode;
   requireAuth?: boolean;
   requireGuest?: boolean;
-  allowedRoles?: Array<'employee' | 'admin' | 'superAdmin'>;
+  allowedRoles?: UserRole[];
   requireOrgSetup?: boolean;
 }
 
@@ -65,15 +61,17 @@ export function AuthGuard({
 
   // 1. 비로그인 상태 가드 (Guest 전용 라우트 접근 시 대시보드로 이동)
   if (requireGuest && user) {
-    let effectiveRole = userData?.role;
+    let effectiveRole = userData?.role as UserRole | undefined;
     if (isSuperAdmin && saTestRole) {
       if (saTestRole === 'admin') effectiveRole = 'admin';
       else if (saTestRole === 'employee') effectiveRole = 'employee';
+      else if (saTestRole === 'teamLeader') effectiveRole = 'teamLeader';
+      else if (saTestRole === 'instructor') effectiveRole = 'instructor';
     }
 
     if (effectiveRole === 'superAdmin') return <Navigate to="/super-admin" replace />;
-    if (effectiveRole === 'admin') return <Navigate to="/admin" replace />;
-    if (effectiveRole === 'employee') return <Navigate to="/employee" replace />;
+    if (effectiveRole === 'admin' || effectiveRole === 'teamLeader') return <Navigate to="/admin" replace />;
+    if (effectiveRole === 'employee' || effectiveRole === 'instructor') return <Navigate to="/employee" replace />;
     return <Navigate to="/invite" replace />;
   }
 
@@ -97,13 +95,20 @@ export function AuthGuard({
     }
   }
 
-  // 3. 차단된 사용자 (disabled)
-  if (userData?.status === 'disabled') {
+  // 3. 차단된 사용자 (disabled / resigned)
+  if (userData?.status === 'disabled' || userData?.status === 'resigned') {
+    const isResigned = userData?.status === 'resigned';
     return (
       <BlockedScreen
         emoji="🔒"
-        title="계정이 비활성화되었습니다"
-        description={<>기관 관리자에 의해 계정이 비활성화되었습니다.<br />관리자가 다시 활성화하면 이용하실 수 있습니다.</>}
+        title={isResigned ? '계정 접속이 차단되었습니다' : '계정이 비활성화되었습니다'}
+        description={
+          isResigned ? (
+            <>퇴사 또는 차단 처리된 계정입니다.<br />문의 사항은 기관 관리자에게 연락해 주세요.</>
+          ) : (
+            <>기관 관리자에 의해 계정이 비활성화되었습니다.<br />관리자가 다시 활성화하면 이용하실 수 있습니다.</>
+          )
+        }
         uid={user!.uid}
       />
     );
@@ -134,18 +139,28 @@ export function AuthGuard({
   // 6. Role 권한 파악
   if (allowedRoles && userData) {
     // 슈퍼관리자 테스트 모드 적용
-    let effectiveRole = userData.role;
+    let effectiveRole = userData.role as UserRole;
     if (isSuperAdmin) {
       if (saTestRole === 'admin') effectiveRole = 'admin';
       else if (saTestRole === 'employee') effectiveRole = 'employee';
+      else if (saTestRole === 'teamLeader') effectiveRole = 'teamLeader';
+      else if (saTestRole === 'instructor') effectiveRole = 'instructor';
       else effectiveRole = 'superAdmin';
     }
 
     if (!allowedRoles.includes(effectiveRole)) {
-      // 권한 없음 → 자신의 대시보드로 리다이렉트
-      if (effectiveRole === 'superAdmin') return <Navigate to="/super-admin" replace />;
-      if (effectiveRole === 'admin') return <Navigate to="/admin" replace />;
-      return <Navigate to="/employee" replace />;
+      // employee/instructor가 /admin 경로에 접근할 때:
+      // ROLE_ADMIN_PAGES에 해당 역할의 허용 페이지가 있으면 통과
+      const isAdminRoute = allowedRoles.includes('admin');
+      const hasGrantedPages = !!ROLE_ADMIN_PAGES[effectiveRole]?.length;
+      if (isAdminRoute && (effectiveRole === 'employee' || effectiveRole === 'instructor') && hasGrantedPages) {
+        // 통과 — AdminLayout 내부에서 역할 프리셋 페이지만 노출
+      } else {
+        // 권한 없음 → 자신의 대시보드로 리다이렉트
+        if (effectiveRole === 'superAdmin') return <Navigate to="/super-admin" replace />;
+        if (effectiveRole === 'admin' || effectiveRole === 'teamLeader') return <Navigate to="/admin" replace />;
+        return <Navigate to="/employee" replace />;
+      }
     }
   }
 

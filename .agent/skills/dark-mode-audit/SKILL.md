@@ -65,6 +65,31 @@ grep -rnE "border-(green|blue|red|amber|surface)-[12]00" src/components/ | grep 
 
 ---
 
+## 3-0. 네이티브 입력 폼(Date/Month/Select 등) 다크 모드 제어
+
+> **핵심 원칙**: HTML5 네이티브 `type="date"`, `type="month"`, `type="time"`, `<select>` 등의 입력 폼은 배경색만 바꾼다고 해서 브라우저가 제공하는 달력 팝업이나 드롭다운 메뉴, 아이콘까지 자동으로 어두워지지 않는다.
+> 반드시 **`dark:[color-scheme:dark]`** 속성을 함께 명시해주고, 라이트/다크 텍스트 색상을 완벽하게 대응해야 한다.
+
+### ❌ 잘못된 다크 모드 적용 (배경만 바꿈)
+```tsx
+<input
+  type="month"
+  className="border rounded px-2 py-1 text-sm dark:bg-surface-800 dark:border-surface-600"
+/>
+// 결과: 다크 모드일 때 글자가 보이지 않거나(검은 글자 유지), 달력 📅 아이콘과 팝업 달력만 라이트 모드(허연 창)로 둥둥 뜨게 됨.
+```
+
+### ✅ 올바른 다크 모드 적용 (color-scheme 및 글자색 매핑)
+```tsx
+<input
+  type="month"
+  className="border rounded px-2 py-1 text-sm text-surface-900 dark:text-surface-100 bg-white dark:bg-surface-800 border-surface-300 dark:border-surface-600 dark:[color-scheme:dark]"
+/>
+// 결과: 텍스트가 다크모드 전용 컬러로 깔끔하게 변하고, 브라우저 달력 팝업 및 아이콘까지 완벽한 다크 테마로 일치됨.
+```
+
+---
+
 ## 3-1. 배지(Badge)는 공통 클래스 우선 사용
 
 > **핵심 원칙**: 배지에 `bg-red-100 text-red-700` 같은 인라인 색상을 넣으면 `dark:` 변형을 빼먹기 쉽다. `index.css`에 정의된 **`badge-*` 클래스**를 우선 사용한다.

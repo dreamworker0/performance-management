@@ -107,7 +107,7 @@ firebase functions:log --only ocrDashboard,autoVerifyDocument
 
 - **자동 백업**: `backupFirestore` 함수가 매일 03:00 KST 실행
 - **저장 위치**: Cloud Storage → `backups/firestore/YYYY-MM-DD/`
-- **포함 컬렉션**: organizations, users, vehicles, driveLogs, reservations, notifications
+- **포함 컬렉션**: organizations, users, categories, clients, performance_records, notifications
 
 ```bash
 # Firebase Console에서 확인
@@ -127,6 +127,46 @@ Firestore 백업에서 복구가 필요한 경우:
 1. Cloud Storage에서 해당 날짜의 백업 JSON 다운로드
 2. Firebase Console → Firestore → 수동으로 문서 생성
 3. 또는 Firebase Admin SDK 스크립트로 일괄 복원
+
+### 4.4 PostgreSQL (Cloud SQL) 백업·복구
+
+신규 도메인(이용자·사업·실적·단체)은 Cloud SQL for PostgreSQL에 있으며, Firestore와는 별도의 백업 체계를 따른다.
+
+**자동 백업 (Cloud SQL 내장)**
+- Cloud Console → SQL → 인스턴스 → **백업** 탭에서 활성 상태 확인
+- 일일 자동 백업: 매일 새벽 (인스턴스 설정 윈도우 내)
+- PITR (Point-in-Time Recovery): WAL 보관 7일 — 실수 삭제 시 분 단위 복원 가능
+- 보관: 일일 7개
+
+**백업 상태 점검 (주간 확인 항목)**
+```bash
+gcloud sql backups list --instance=performance-management-db --limit=10
+```
+- 최근 7일 내 backup 상태가 모두 `SUCCESSFUL`인지 확인. 하나라도 `FAILED`면 인스턴스 디스크/IAM 점검.
+
+**스키마·데이터 수동 덤프 (마이그레이션 전 권장)**
+```bash
+# Cloud SQL Auth Proxy 실행 후
+pg_dump "$DATABASE_URL" --no-owner --no-acl --format=custom --file=backup_$(date +%Y%m%d).dump
+# Cloud Storage로 업로드
+gsutil cp backup_*.dump gs://<백업버킷>/pg/
+```
+큰 변경(마이그레이션, 대규모 import) 직전에 반드시 수동 덤프를 한 번 떠둔다.
+
+**복구 절차**
+1. **PITR로 인스턴스 복제** (운영 인스턴스는 절대 직접 덮어쓰지 않음):
+   ```bash
+   gcloud sql instances clone performance-management-db \
+     performance-management-db-restore \
+     --point-in-time='2026-05-26T03:00:00.000Z'
+   ```
+2. 복제 인스턴스에서 `pg_dump`로 필요한 테이블만 추출
+3. 운영 인스턴스에 선택적 `pg_restore` (또는 SQL UPDATE/INSERT)
+4. 검증 후 복제 인스턴스 삭제
+
+**복구 시 주의**
+- `PerformanceRecord`는 부분 UNIQUE / CHECK 제약이 raw SQL로 정의되어 있어 (`api/prisma/migrations/`), `pg_restore --data-only` 시 제약 위반 가능. 전체 복원은 스키마+데이터 모두 복원이 안전.
+- 복원 후 반드시 `npm run api:db:migrate`로 최신 스키마 정렬 상태 확인.
 
 ---
 

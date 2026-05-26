@@ -25,20 +25,28 @@ export default defineConfig({
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webp}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        rollupFormat: 'es',
       },
     }),
   ],
   server: {
+    // Firebase signInWithPopup 가 팝업의 window.closed 를 폴링하는데,
+    // COOP 기본값이 same-origin 으로 동작하면 차단되어 콘솔 경고가 발생한다.
+    // 팝업 통신은 허용하면서 다른 origin의 직접 참조는 막는 표준 설정.
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+    },
     proxy: {
       '/api/holiday': {
         target: 'https://apis.data.go.kr',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/holiday/, '/B090041/openapi/service/SpcdeInfoService'),
       },
-      '/api/tmap': {
-        target: 'https://apis.openapi.sk.com',
+
+      // 백엔드 API (api/ 디렉토리, Cloud Run으로 배포 예정) — 개발용 프록시
+      '/api': {
+        target: 'http://localhost:8080',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/tmap/, '/tmap'),
       },
     },
   },

@@ -10,6 +10,7 @@ export const restoreUser = onCall(
     {
         region: "asia-northeast3",
         enforceAppCheck: false,
+        cors: true,
     },
     async (request) => {
         if (!request.auth) {

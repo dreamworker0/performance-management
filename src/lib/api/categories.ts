@@ -1,0 +1,103 @@
+import { apiFetch } from './client';
+import type { CategoryNode, CategoryYearPolicy } from '../../types/category';
+
+export function getCategories(year?: number): Promise<CategoryNode[]> {
+  const qs = year !== undefined ? `?year=${year}` : '';
+  return apiFetch(`/categories${qs}`);
+}
+
+export function getCategory(id: string): Promise<CategoryNode> {
+  return apiFetch(`/categories/${id}`);
+}
+
+export interface CreateCategoryInput {
+  parentId?: string | null;
+  name: string;
+  year?: number;
+}
+
+export function createCategory(data: CreateCategoryInput): Promise<CategoryNode> {
+  return apiFetch('/categories', { method: 'POST', body: JSON.stringify(data) });
+}
+
+export interface UpdateCategoryInput {
+  name?: string;
+  isInternal?: boolean;
+  isActive?: boolean;
+  targetCount?: number | null;
+  targetUniquePeople?: number | null;
+  targetTotalPeople?: number | null;
+  isPaid?: boolean | null;
+  assignedUserIds?: string[];
+  allowNonAssigneeInput?: boolean;
+}
+
+export function updateCategory(id: string, data: UpdateCategoryInput): Promise<CategoryNode> {
+  return apiFetch(`/categories/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
+}
+
+export function deleteCategory(id: string): Promise<void> {
+  return apiFetch(`/categories/${id}`, { method: 'DELETE' });
+}
+
+export interface BulkCategoryRow {
+  names: string[];
+  isActive?: boolean;
+  isInternal?: boolean;
+  isPaid?: boolean | null;
+  targetCount?: number | null;
+  targetUniquePeople?: number | null;
+  targetTotalPeople?: number | null;
+}
+
+export interface BulkCategoryResult {
+  totalRows: number;
+  successCount: number;
+  skippedCount: number;
+  failedCount: number;
+  pathNodesCreated: number;
+  success: Array<{ row: number; id: string; name: string; path: string; action: 'create' | 'skip' }>;
+  failed: Array<{ row: number; name: string; reason: string }>;
+}
+
+export function bulkCreateCategories(rows: BulkCategoryRow[], year?: number): Promise<BulkCategoryResult> {
+  return apiFetch('/categories/bulk', {
+    method: 'POST',
+    body: JSON.stringify({ rows, ...(year !== undefined ? { year } : {}) }),
+  });
+}
+
+// ── 회계연도별 단계 정책 ─────────────────────────────────────────
+export function getCategoryYearPolicies(): Promise<CategoryYearPolicy[]> {
+  return apiFetch('/categories/policies');
+}
+
+export function getCategoryYearPolicy(year: number): Promise<CategoryYearPolicy | null> {
+  return apiFetch<CategoryYearPolicy>(`/categories/policies/${year}`).catch((err: unknown) => {
+    if (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 404) {
+      return null;
+    }
+    throw err;
+  });
+}
+
+export function upsertCategoryYearPolicy(data: { fiscalYear: number; levelLabels: string[] }): Promise<CategoryYearPolicy> {
+  return apiFetch('/categories/policies', { method: 'PUT', body: JSON.stringify(data) });
+}
+
+export function deleteCategoryYearPolicy(year: number): Promise<void> {
+  return apiFetch(`/categories/policies/${year}`, { method: 'DELETE' });
+}
+
+// 카테고리가 존재하는 회계연도 목록 (선택지용)
+export function getCategoryYears(): Promise<number[]> {
+  return apiFetch('/categories/years');
+}
+
+// 년도 복제 (fromYear → toYear)
+export function copyCategoriesFromYear(fromYear: number, toYear: number): Promise<{ copiedCount: number; toYear: number }> {
+  return apiFetch('/categories/copy-from-year', {
+    method: 'POST',
+    body: JSON.stringify({ fromYear, toYear }),
+  });
+}

@@ -48,6 +48,8 @@ tsc.log
 # Firebase
 .firebase/
 *-adminsdk-*.json
+firebase-service-account.json
+api/firebase-service-account.json
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
@@ -85,3 +87,7 @@ scratch/
 
 # Agent / AI
 .gemini/
+
+# Firebase Auth export — 실제 사용자 데이터 포함, 절대 커밋 금지
+users.json
+*.dump

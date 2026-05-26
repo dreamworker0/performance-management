@@ -1,8 +1,8 @@
-# 🚗 차량 운행일지
+# 📊 사회복지 실적관리 프로그램
 
-사회복지기관·비영리단체를 위한 **무료** 차량 운행일지 웹 애플리케이션 (PWA)
+사회복지기관·비영리단체를 위한 실적관리 웹 애플리케이션 (PWA)
 
-> **서비스 URL**: [vehicle-drive-log.web.app](https://vehicle-drive-log.web.app)
+> **서비스 URL**: https://performance-management-e52ed.web.app
 
 ---
 
@@ -10,18 +10,56 @@
 
 | 기능 | 설명 |
 |------|------|
-| 📝 운행일지 자동화 | 계기판 OCR 촬영으로 주행거리 자동 입력, 목적 프리셋, 동승자 선택, ⚡ 전기차(EV) 자동 감지 |
-| 📅 차량 예약 시스템 | 달력 UI, 구글 캘린더 연동, 시간대 충돌 방지, 다일 및 요일 지정 반복 예약(휴일 제외) 지원 |
-| 📊 통계 & 출력 | 월별·직원별·목적별 통계, 공식 양식 PDF/Excel 다운로드, 결재란 커스터마이징 |
-| 📱 앱처럼 설치 | iPhone/Android 홈 화면에 추가하여 네이티브 앱처럼 사용 (PWA) |
-| 🤖 AI 기관 인증 | 고유번호증/사업자등록증 OCR → 자동 승인/거절 (영리 기업 차단, 단 사업자번호 중간 '82'는 비영리로 인정하여 허용) |
-| 🗺️ 길안내 연동 | 네이버/카카오/티맵 딥링크, 다중 목적지 경로 탐색 (거리·시간·톨비) |
-| 📴 오프라인 지원 | Firestore 오프라인 캐시, 연결 복구 시 자동 동기화 |
-| 🔔 푸시 알림 | 예약 10분 전 알림, 운행일지 미작성 알림, 관리자 공지 (FCM) |
-| 📱 카카오 알림톡 | 기관 승인·리마인드 알림톡 자동 발송 (알리고 API) |
-| 🔧 차량 정비 관리 | 정비/수리 기록, 정비 중 차량 사용 차단 |
-| ⛽ 주유·하이패스 | 주유 기록, 하이패스 충전 관리, 통계 차트 |
-| 🌙 다크 모드 | 신규 사용자 기본 다크 모드 적용, 시스템/사용자 설정 기반 테마 지원, 글꼴 크기 3단계 조절 |
+| 📂 사업(관항목) 관리 | 회계연도별 1~5단계 트리(대/중/소/세목 등), 담당자(강사) 지정, 목표 진척률 |
+| 👥 이용자 관리 | 다중 장애 유형, 소득 구분, 행정동 인구통계, PII 분리(`ClientProfile`) |
+| 📝 5유형 실적 입력 | 개별 / 출석부 / 집계(캠페인·후원) / 단체 협력 / 직원 대상 — 단일 모델로 통합 |
+| 📈 진척률 대시보드 | 사업별 연간·월간 목표 진척률, 유형별 통계 |
+| 🤖 AI 기관 인증 | Gemini OCR 기반 고유번호증·사업자등록증 분석 → 자동 승인 워크플로 |
+| 📊 통계 & 출력 | 월간·사업별 통계, PDF·Excel 내보내기 |
+| 🌙 다크 모드 | 시스템/사용자 설정 기반, 네이티브 입력 폼(`color-scheme`) 대응 |
+| 📱 PWA | 홈 화면 설치, 오프라인 캐시(workbox) |
+
+---
+
+## 아키텍처 (하이브리드)
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  Frontend (Firebase Hosting)                                │
+│  React 19 + Vite 7 + TS + Tailwind + Zustand + workbox PWA  │
+└──────┬──────────────────────────────────────────┬───────────┘
+       │                                          │
+       │ /api/*                                   │ Firestore SDK · onCall
+       ▼                                          ▼
+┌─────────────────────────┐         ┌──────────────────────────┐
+│ Cloud Run               │         │ Cloud Functions          │
+│ performance-management- │         │ (asia-northeast3, Node22)│
+│ api (Express + Prisma)  │         │                          │
+│                         │         │ • OCR (Gemini)           │
+│ • Clients               │         │ • 기관 가입·승인 흐름     │
+│ • Categories (트리)      │         │ • setCustomClaims        │
+│ • Partners              │         │ • 이메일/알림톡/FCM       │
+│ • Enrollments           │         │ • Firestore 백업·아카이브 │
+│ • PerformanceRecord     │         │ • 공휴일 동기화           │
+│ • Counseling            │         └────────┬─────────────────┘
+└──────────┬──────────────┘                  │
+           │                                 │
+           ▼                                 ▼
+   ┌───────────────┐                ┌──────────────────┐
+   │ Cloud SQL     │                │ Firestore        │
+   │ PostgreSQL    │                │                  │
+   │ (Prisma)      │                │ • 기관 신청/승인 │
+   │               │                │ • 피드백         │
+   │ 신규 도메인:   │                │ • 공휴일 캐시    │
+   │ 실적·이용자·  │                │ • 알림 토큰      │
+   │ 사업·단체     │                │ • 슈퍼관리자 캐시│
+   └───────────────┘                └──────────────────┘
+```
+
+**저장소 구분 원칙**
+- **PostgreSQL** — 트랜잭션·관계형 무결성이 중요한 신규 도메인(실적·이용자·사업·단체·상담)
+- **Firestore** — 기관 가입 워크플로, 알림 토큰, 슈퍼관리자 대시보드 캐시 등 문서형·이벤트 친화 영역
+- 두 저장소를 잇는 신규 마이그레이션은 [docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md) 결정 표 참고
 
 ---
 
@@ -29,17 +67,16 @@
 
 | 영역 | 기술 |
 |------|------|
-| 프론트엔드 | Vite 7 + React 19 + TypeScript |
+| 프론트엔드 | Vite 7 + React 19 + TypeScript + TailwindCSS v3 |
 | 상태 관리 | Zustand (글로벌 UI 상태) |
-| 스타일링 | TailwindCSS v3 (반응형, 다크 모드) |
-| 언어 | TypeScript (프론트엔드 + Cloud Functions + 테스트 + 스크립트) |
-| 인증 | Firebase Auth (Google 로그인 전용) |
-| 데이터베이스 | Cloud Firestore (실시간 구독 + 하이브리드 캐시) |
-| 서버리스 | Cloud Functions for Firebase (TypeScript ESM, Node.js 22) |
-| AI/OCR | Gemini 3.1 Flash Lite Preview (Cloud Functions 경유) |
-| 호스팅 | Firebase Hosting |
-| 모니터링 | Sentry (프론트엔드 에러 + Web Vitals) |
-| 알림톡 | 알리고 API + Cafe24 PHP 프록시 (카카오 알림톡) |
+| 인증 | Firebase Auth (Google 로그인) + Custom Claims |
+| 신규 도메인 API | Cloud Run (Express + Prisma + Cloud SQL PostgreSQL) |
+| 사이드이펙트·레거시 | Cloud Functions for Firebase (TypeScript ESM, Node.js 22) |
+| 레거시·캐시 저장소 | Cloud Firestore |
+| AI/OCR | Gemini API (Cloud Functions 경유) |
+| 호스팅 | Firebase Hosting (정적 + `/api/*` Cloud Run rewrite) |
+| 모니터링 | Sentry (Frontend + Functions) |
+| 알림톡 | 알리고 API + Cafe24 PHP 프록시 |
 
 ---
 
@@ -47,9 +84,11 @@
 
 | 역할 | 권한 |
 |------|------|
-| 시스템 관리자 | 기관 신청 승인/거절, 기관·사용자 관리, 서비스 대시보드 |
-| 기관관리자 | 직원·차량 관리, 운행일지 조회/수정/출력, 차량 예약, 설정 |
-| 기관직원 | 운행일지 작성(OCR), 차량 예약, 길안내, 내 기록 조회 |
+| `superAdmin` | 기관 신청 승인/거절, 기관·사용자 관리, 서비스 대시보드 |
+| `admin` | 직원 관리, 사업 관리, 실적 조회/수정/출력, 진척률 분석, 설정 |
+| `teamLeader` | (M5에서 권한 매트릭스 활성) 팀 단위 조회·수정 |
+| `employee` | 실적 입력, 출석부 관리, 내 입력 실적 조회 |
+| `instructor` | 담당 사업(leaf)에 한해 실적 입력 |
 
 ---
 
@@ -57,49 +96,45 @@
 
 ### 사전 요구사항
 
-- **Node.js 22 LTS** (필수, Node 24에서 Rollup 빌드 실패)
+- **Node.js 22 LTS 필수** (Node 24는 Rollup 빌드 실패) — `fnm use 22`
 - Firebase CLI (`npm i -g firebase-tools`)
-- `fnm use 22`로 Node 버전 전환 권장
+- gcloud CLI (Cloud Run 배포용)
+- 로컬 Postgres 또는 Cloud SQL 접근 (API 개발 시)
 
 ### 설치
 
 ```bash
 npm install
+cd api && npm install && cd ..
 cd functions && npm install && cd ..
 ```
 
-### 환경변수 설정
+### 환경변수
 
-루트에 `.env` 파일 생성:
+**루트 `.env`** (프론트엔드 빌드용)
 
 ```env
-# Firebase
 VITE_FIREBASE_API_KEY=...
 VITE_FIREBASE_AUTH_DOMAIN=...
 VITE_FIREBASE_PROJECT_ID=...
 VITE_FIREBASE_STORAGE_BUCKET=...
 VITE_FIREBASE_MESSAGING_SENDER_ID=...
 VITE_FIREBASE_APP_ID=...
-
-# EmailJS (프론트 수동 이메일)
-VITE_EMAILJS_SERVICE_ID=...
-VITE_EMAILJS_TEMPLATE_ID=...
-VITE_EMAILJS_PUBLIC_KEY=...
-
-# 티맵 API
-VITE_TMAP_APP_KEY=...
-
-# 공휴일 API
-VITE_HOLIDAY_API_KEY=...
-
-# Sentry
-VITE_SENTRY_DSN=...
-
-# FCM
 VITE_FIREBASE_VAPID_KEY=...
+VITE_SENTRY_DSN=...
+VITE_API_URL=/api          # 기본값 /api (Hosting rewrite)
 ```
 
-`functions/.env` 파일:
+**`api/.env`** (Cloud Run API)
+
+```env
+DATABASE_URL=postgresql://...
+FIREBASE_PROJECT_ID=performance-management-e52ed
+CORS_ORIGINS=https://performance-management-e52ed.web.app,http://localhost:5173
+KAKAO_REST_API_KEY=...      # 행정동 자동 추론용 (선택)
+```
+
+**`functions/.env`** (Cloud Functions)
 
 ```env
 GEMINI_API_KEY=...
@@ -118,132 +153,122 @@ ALIMTALK_PROXY_TOKEN=...
 
 | 명령어 | 설명 |
 |--------|------|
-| `npm run dev` | 개발 서버 실행 (Vite, localhost:5173) |
-| `npm run build` | 프로덕션 빌드 (prebuild: SW 설정 생성, postbuild: 번들 크기 체크) |
-| `npm run lint` | ESLint 실행 |
+| `npm run dev` | 프론트엔드 + API 동시 실행 (concurrently) |
+| `npm run dev:frontend` | Vite 개발 서버만 (localhost:5173) |
+| `npm run api:dev` | Cloud Run API 로컬 실행 (localhost:8080) |
+| `npm run api:db:migrate` | Prisma 마이그레이션 적용 (개발) |
+| `npm run api:db:studio` | Prisma Studio 실행 |
+| `npm run build` | 프로덕션 빌드 (prebuild: SW 설정, postbuild: 번들 크기 검사) |
+| `npm run lint` | ESLint |
+| `npm run type-check` | `tsc --noEmit` |
 | `npm test` | 단위 테스트 (Vitest) |
 | `npm run test:e2e` | E2E 테스트 (Playwright) |
-| `npm run screenshots` | PWA 스크린샷 생성 (Playwright + sharp) |
-| `npm run audit` | npm 보안 감사 리포트 |
-| `npm run health` | Cloud Functions 상태 점검 |
+| `npm run audit` | 보안 감사 |
+| `npm run screenshots` | PWA 스크린샷 생성 |
 
 ---
 
 ## 배포
 
 ```bash
-# 전체 배포 (프론트 + Functions + Rules)
-fnm use 22
-npm run build
-firebase deploy
+# 1) Node 22 확인
+fnm use 22 && node --version
 
-# Cloud Functions만 배포
+# 2) 프론트엔드 빌드 & 배포
+npm run build
+firebase deploy --only hosting
+
+# 3) Cloud Functions 배포
 firebase deploy --only functions
 
-# 보안 규칙만 배포
+# 4) 보안 규칙 배포
 firebase deploy --only firestore:rules,storage
+
+# 5) Cloud Run API 배포 (gcloud)
+cd api && gcloud run deploy performance-management-api \
+  --source . \
+  --region asia-northeast3 \
+  --allow-unauthenticated
 ```
 
-> ⚠️ 배포 전 반드시 Node 22 확인: `fnm use 22 && node --version`
+> 배포 전 점검은 `pre-deploy-check` 스킬로 자동화. type-check / lint / test / 번들 크기 / 인덱스 / 환경 변수 / CHANGELOG 일괄 확인.
 
 ---
 
 ## 프로젝트 구조
 
 ```
-차량운행일지/
-├── public/
-│   ├── firebase-messaging-sw.js      FCM Service Worker
-│   ├── manifest.json                 PWA 매니페스트
-│   └── icons/                        앱 아이콘
-├── src/
-│   ├── App.tsx                       역할별 라우팅 + 랜딩 페이지
-│   ├── index.css                     TailwindCSS + 커스텀 스타일
-│   ├── main.tsx                      분할 진입점 (인증 상태에 따라 Full/Light 앱 로드)
+실적관리프로그램/
+├── src/                          프론트엔드
+│   ├── App.tsx                   역할별 라우팅 + AuthGuard
 │   ├── components/
-│   │   ├── auth/                     인증 및 라우터 가드 (AuthGuard, 로그인, 랜딩 등)
-│   │   ├── superAdmin/               시스템 관리자 화면 (기관 관리, 대시보드)
-│   │   ├── admin/                    기관관리자 화면 (운행일지, 통계, 분석)
-│   │   ├── employee/                 직원 화면 (모바일 최적화)
-│   │   └── common/                   공통 (알림, 달력, 에러, 오프라인)
-│   ├── store/                        Zustand 전역 상태 (테마, 폰트, Toast, 모달 등)
-│   ├── contexts/                     React 컨텍스트 (Zustand 래퍼 및 레거시 대응)
-│   ├── types/                        TypeScript 타입 정의
-│   ├── hooks/                        커스텀 훅 (비즈니스 로직 분리)
-│   │   └── utils/                    훅에서 추출된 순수 함수
-│   ├── lib/                          유틸리티 (Firestore, 티맵, OCR, PDF/Excel)
-│   │   └── firestore/                Firestore CRUD (도메인별 분리)
-│   └── __tests__/                    단위 테스트 (Vitest)
-├── functions/                        Cloud Functions (TypeScript ESM)
-│   └── src/                          소스 (빌드 → functions/lib/)
-├── e2e/                              E2E 테스트 (Playwright)
-├── scripts/                          빌드/운영 스크립트
-└── .github/workflows/                CI/CD 파이프라인
+│   │   ├── auth/                 로그인·랜딩·약관·초대코드
+│   │   ├── superAdmin/           시스템 관리자 (기관 관리, 서비스 대시보드)
+│   │   ├── admin/                기관관리자 (사업·이용자·실적·통계)
+│   │   ├── employee/             직원 (모바일 최적화)
+│   │   └── common/               공통 (모달, Toast, 에러)
+│   ├── hooks/                    커스텀 훅 (비즈니스 로직 분리)
+│   ├── lib/
+│   │   ├── api/                  Cloud Run API 클라이언트 (신규 도메인)
+│   │   ├── firestore/            Firestore 모듈 (레거시 도메인 한정)
+│   │   ├── pdf/                  PDF 내보내기
+│   │   └── sentry.ts             프론트엔드 Sentry 설정
+│   ├── store/                    Zustand (테마, Toast, 모달)
+│   └── types/                    도메인 타입
+├── api/                          Cloud Run (Express + Prisma)
+│   ├── prisma/schema.prisma      PostgreSQL 스키마
+│   ├── src/routes/               도메인별 라우터
+│   ├── src/middleware/auth.ts    토큰 검증 + 역할 게이트
+│   └── src/lib/prisma.ts         Prisma 싱글톤
+├── functions/                    Cloud Functions (Node.js 22 ESM)
+│   └── src/                      OCR, 가입 흐름, 알림, 배치
+├── e2e/                          Playwright E2E
+├── docs/                         아키텍처·운영 문서
+├── scripts/                      빌드·운영 일회성 스크립트
+└── .github/workflows/            CI/CD
 ```
 
 ---
 
-## Cloud Functions
+## 주요 Cloud Functions
 
 ### 호출형 (onCall)
 
 | 함수명 | 용도 |
 |--------|------|
-| `ocrDashboard` | 계기판 사진 → Gemini OCR → Km/배터리% 추출 |
-| `ocrDocument` | 고유번호증/사업자등록증 OCR 텍스트 추출 |
-| `createReservationSafe` | 서버사이드 예약 생성 (Firestore 트랜잭션, 동시성 안전) |
-| `sendAdminNotice` | 관리자 공지 FCM 전송 |
-| `sendApprovalEmail` | 기관 승인 이메일 발송 (서버사이드) |
-| `sendManualApprovalAlimtalk` | 수동 승인 시 알림톡 발송 |
-| `sendBulkReminder` | 미활성 기관 일괄 알림톡 발송 (superAdmin 전용) |
-| `disableUser` | 사용자 비활성화 (Firebase Auth + Firestore) |
-| `restoreUser` | 비활성화된 사용자 복원 |
-| `joinOrganization` | 초대 코드로 기관 가입 (서버사이드 권한 처리) |
-| `askAI` | FAQ·매뉴얼 기반 AI 챗봇 답변 생성 (Gemini) |
+| `ocrDashboard`, `ocrDocument` | Gemini OCR |
+| `autoVerifyDocument` (트리거) | 고유번호증 AI 검증 → 자동 승인/거절 |
+| `joinOrganization` | 초대 코드 가입 (서버사이드 권한 처리) |
+| `setCustomClaims` (트리거) | 사용자 변경 → Firebase Auth Claims 동기화 |
+| `disableUser`, `restoreUser` | 사용자 비활성화/복원 |
+| `notifyNewApplication` (트리거) | 신규 기관 신청 → 슈퍼관리자 FCM |
+| `sendApprovalEmail`, `sendRejectionEmail`, `sendManualApprovalAlimtalk` | 가입 결과 알림 |
+| `sendAdminNotice` | 관리자 공지 FCM |
+| `generateFeedbackDraft`, `regenerateFeedbackDraft`, `sendFeedbackReply` | 피드백 회신 보조 |
+| `askAI` | FAQ·매뉴얼 기반 AI 챗봇 |
+| `apiHealthCheck` | 함수 헬스 점검 |
 
-### Firestore 트리거
-
-| 함수명 | 용도 |
-|--------|------|
-| `autoVerifyDocument` | 고유번호증 AI 분석 → 자동 승인/거절 → 이메일 |
-| `notifyNewApplication` | 신규 기관 신청 시 시스템 관리자 FCM 알림 |
-| `onReservationCreated` | 예약 생성 → 구글 캘린더 동기화 + FCM 알림 |
-| `onReservationUpdated` | 예약 수정/취소 → 캘린더 업데이트 |
-| `onReservationDeleted` | 예약 삭제 → 캘린더 이벤트 삭제 |
-| `setCustomClaims` | 사용자 문서 변경 시 Firebase Auth Custom Claims 자동 동기화 |
-| `trackFirstEmployee` | 첫 직원 가입 시점 추적 |
-
-### 스케줄 함수
+### 스케줄
 
 | 함수명 | 주기 | 용도 |
 |--------|------|------|
-| `reservationReminder` | 10분 | 예약 10분 전 FCM + 일지 미작성 FCM |
-| `warmupOcr` | 5분 | OCR 함수 콜드 스타트 방지 (근무 시간) |
-| `syncCalendarToApp` | 10분 | 구글 캘린더 → Firestore 역동기화 |
-| `backupFirestore` | 매일 03:00 | Firestore 전체 → Cloud Storage 백업 |
-| `autoPurgeOrgs` | 매일 04:00 | soft delete 30일 경과 기관 영구 삭제 |
-| `archiveDriveLogs` | 매일 04:30 | 3년+ 운행 기록 GCS 아카이빙 |
-| `cleanupCertificateImages` | 매일 04:00 | 승인 30일 경과 기관 고유번호증 이미지 삭제 |
-| `cleanupRateLimits` | 매일 05:00 | 만료된 Rate Limit 문서 정리 |
-| `syncHolidaysScheduled` | 매일 06:00 | 공공데이터포털 공휴일 캐시 |
+| `dailyNightlyBatch` | 매일 새벽 | 정리·아카이브·purge 통합 배치 |
+| `backupFirestore` | 매일 03:00 | Firestore 백업 → Cloud Storage |
+| `syncHolidaysScheduled` | 매일 06:00 | 공휴일 캐시 갱신 |
+| `computeDashboardStats` | 매시간 | 슈퍼관리자 대시보드 통계 캐싱 |
 
-### HTTP 함수
-
-| 함수명 | 용도 |
-|--------|------|
-| `holidayProxy` | 공휴일 API CORS 프록시 |
-| `tmapProxy` | 티맵 경로 탐색 프록시 |
-| `cleanupDuplicateLogs` | 중복 운행 기록 탐지 및 정리 |
-| `backfillOrgCoords` | 기존 기관 좌표 일괄 마이그레이션 (1회성) |
+전체 목록은 [docs/FUNCTIONS_REFERENCE.md](docs/FUNCTIONS_REFERENCE.md) 참고.
 
 ---
 
 ## 테스트
 
-| 종류 | 규모 | 도구 |
+| 종류 | 위치 | 도구 |
 |------|------|------|
-| 단위 테스트 | 49파일 (프론트 39 + Functions 10) | Vitest |
-| E2E 테스트 | 11파일 | Playwright |
+| 프론트엔드 단위 | `src/__tests__/` (~19개) | Vitest + RTL |
+| Functions 단위 | `functions/src/__tests__/` (~14개) | Vitest |
+| E2E | `e2e/` (~16 spec) | Playwright |
+| 보안 규칙 | `firestore-rules.test.ts` (산재) | `@firebase/rules-unit-testing` |
 
 ---
 
@@ -251,20 +276,15 @@ firebase deploy --only firestore:rules,storage
 
 | 문서 | 설명 |
 |------|------|
-| [구현계획서.md](구현계획서.md) | 전체 설계 문서 (아키텍처, DB 스키마, API 명세, 시퀀스 다이어그램) |
-| [OPERATIONS.md](OPERATIONS.md) | 시스템 관리자용 운영 매뉴얼 (백업, 장애 대응, 기관 관리) |
+| [CLAUDE.md](CLAUDE.md) | AI 에이전트·신규 기여자용 작업 가이드 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 개발 참여 가이드 (코딩 컨벤션, PR 규칙, 브랜치 전략) |
+| [OPERATIONS.md](OPERATIONS.md) | 운영 매뉴얼 (백업, 장애 대응, 기관 관리) |
+| [docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md) | Firestore 잔존 모듈 종착지 결정표 |
+| [docs/FUNCTIONS_REFERENCE.md](docs/FUNCTIONS_REFERENCE.md) | Cloud Functions API Reference (자동 생성) |
+| [docs/구현계획서.md](docs/구현계획서.md) | 전체 설계 문서 |
 | [CHANGELOG.md](CHANGELOG.md) | Phase별 변경 이력 |
-| [API_FALLBACK.md](docs/API_FALLBACK.md) | 외부 API 장애 대응 매뉴얼 |
 
 ---
-
-## 서비스 URL
-
-| 환경 | URL |
-|------|-----|
-| 프로덕션 | `https://vehicle-drive-log.web.app` |
-| 개발 서버 | `http://localhost:5173` |
 
 ## 라이선스
 

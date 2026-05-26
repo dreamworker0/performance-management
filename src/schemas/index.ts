@@ -2,21 +2,19 @@ import { z } from 'zod';
 import type { QueryDocumentSnapshot, DocumentData, FirestoreDataConverter } from 'firebase/firestore';
 import { captureError } from '../lib/sentry';
 
-export * from './vehicle';
-export * from './driveLog';
-export * from './reservation';
 export * from './user';
 export * from './organization';
+export * from './timestamp';
 
 /**
  * Zod 스키마를 이용한 Firestore Converter를 생성합니다.
  * @param schema 변환에 사용할 Zod Object Schema
  * @returns FirestoreDataConverter
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 export function createZodConverter<T extends z.ZodObject<any>>(schema: T): FirestoreDataConverter<z.infer<T> & { id: string }> {
     return {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         toFirestore(data: any): DocumentData {
             // Write 단계에서는 기존처럼 그대로 씁니다 (여기서도 원한다면 schema.parse() 사용 가능).
             // id 필드는 Firestore 문서의 id가 되므로 저장 시 제외합니다.

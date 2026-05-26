@@ -29,8 +29,7 @@ export { holidayProxy } from "./holidayProxy";
 // Holiday Sync Scheduler (오전 6시마다 실행)
 export { syncHolidaysScheduled } from "./syncHolidays";
 
-// Tmap Proxy (프로덕션 CORS 해결)
-export { tmapProxy } from "./tmapProxy";
+
 
 // 데이터 백업 & 야간 배치(자동 퍼지/아카이빙/클린업)
 export { backupFirestore } from "./backupFirestore";
@@ -105,12 +104,12 @@ export const computeDashboardStats = onSchedule(
         timeoutSeconds: 300,
     },
     async function () {
-        // 저녁 20시 ~ 아침 8시 사이에는 3시간 단위(hour % 3 === 0)일 때만 실행
+        // 저녁 20시 ~ 아침 8시 사이에는 통계 캐싱 스케줄러 실행을 완전히 건너뜀 (야간 유휴 시간 리소스 및 과금 절감)
         const nowKST = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
         const hour = nowKST.getHours();
         
-        if ((hour > 19 || hour < 9) && hour % 3 !== 0) {
-            await recordHeartbeat("computeDashboardStats (skipped by time policy)");
+        if (hour >= 20 || hour < 8) {
+            await recordHeartbeat("computeDashboardStats (skipped by night time policy)");
             return;
         }
 
@@ -137,8 +136,7 @@ export { joinOrganization } from "./joinOrganization";
 // 첫 직원 등록 시점 추적
 export { trackFirstEmployee } from "./trackFirstEmployee";
 
-// 기존 기관 좌표 마이그레이션 (일회성)
-export { backfillOrgCoords } from "./backfillOrgCoords";
+
 
 // 피드백 AI 답변 초안 생성 (의견 등록 시 자동 실행)
 export { generateFeedbackDraft } from "./generateFeedbackDraft";

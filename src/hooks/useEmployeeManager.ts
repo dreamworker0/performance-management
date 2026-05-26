@@ -7,10 +7,14 @@ import { useAuth } from './useAuth';
 import { useToast } from './useToast';
 import { useConfirm } from './useConfirm';
 import useRetry from './useRetry';
-import { getOrganizationMembers, getOrganization, regenerateInviteCode, updateUser } from '../lib/firestore';
-import { collection, addDoc, getDocs, deleteDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { regenerateInviteCode } from '../lib/firestore';
+import { collection, addDoc, getDocs, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import type { User, UserRole } from '../types/user';
+import type { User, UserRole, EmploymentStatus } from '../types/user';
+import { getMasterItems } from '../lib/api/master';
+import { getUsers, updateEmployee } from '../lib/api/users';
+import { getMyOrganization } from '../lib/api/organizations';
+import type { MasterItem } from '../types/master';
 import type { Organization } from '../types/organization';
 import { captureError } from '../lib/sentry';
 
@@ -21,31 +25,53 @@ export default function useEmployeeManager() {
     const { runWithRetry } = useRetry();
     const [employees, setEmployees] = useState<User[]>([]);
     const [disabledEmployees, setDisabledEmployees] = useState<User[]>([]);
-    const [preRegisteredEmployees, setPreRegisteredEmployees] = useState<{ id: string; name: string; email: string; createdAt: unknown }[]>([]);
+    const [preRegisteredEmployees, setPreRegisteredEmployees] = useState<{ id: string; name: string; email: string; teamId?: string | null; createdAt: unknown }[]>([]);
     const [organization, setOrganization] = useState<Organization | null>(null);
+    const [teams, setTeams] = useState<MasterItem[]>([]);
+    const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
     const [showAddForm, setShowAddForm] = useState(false);
-    const [newEmployee, setNewEmployee] = useState({ name: '', email: '' });
+    const [newEmployee, setNewEmployee] = useState({ name: '', email: '', teamId: '' });
     const [copiedType, setCopiedType] = useState<'none' | 'link' | 'code'>('none');
     const [regenerating, setRegenerating] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
-    const [editForm, setEditForm] = useState({ name: '', email: '' });
+    const [editForm, setEditForm] = useState({ name: '', email: '', teamId: '' });
     const [searchQuery, setSearchQuery] = useState('');
+    const [resolvedOrgId, setResolvedOrgId] = useState<string | null>(null);
 
     const orgId = userData?.organizationId;
 
     const fetchData = async () => {
-        if (!orgId) return;
+        const isSaTest = userData?.role === 'superAdmin' && typeof window !== 'undefined' && localStorage.getItem('sa-test-role');
+        if (!orgId && !isSaTest) return;
         setLoading(true);
         try {
-            const [members, org, preRegSnap] = await Promise.all([
-                getOrganizationMembers(orgId),
-                getOrganization(orgId),
-                getDocs(collection(db, 'organizations', orgId, 'preRegistered')),
+            // 1단계: 백엔드 API를 통해 체험 모드가 보정된 진짜 기관 정보 우선 획득
+            const orgData = await getMyOrganization();
+            const realOrgId = orgData.id;
+            setResolvedOrgId(realOrgId);
+
+            // 2단계: 보정된 진짜 기관 ID를 사용하여 데이터 병렬 조회
+            const [members, preRegSnap, teamList] = await Promise.all([
+                getUsers() as unknown as User[],
+                getDocs(collection(db, 'organizations', realOrgId, 'preRegistered')),
+                getMasterItems<MasterItem>('teams').catch(() => [] as MasterItem[]),
             ]);
-            const nonSuperAdmins = members.filter((m) => m.role !== 'superAdmin');
-            const activeMembers = nonSuperAdmins.filter((m) => m.status !== 'disabled');
-            const disabledMembers = nonSuperAdmins.filter((m) => m.status === 'disabled');
+            
+            setTeams(teamList);
+
+            // 활성 그룹: 재직 중(active) + 휴직(onLeave) — 둘 다 로그인 가능
+            // 비활성 그룹: 퇴사/차단(resigned) + 비활성(disabled) — 둘 다 로그인 불가
+            const isBlocked = (s?: EmploymentStatus) => s === 'disabled' || s === 'resigned';
+            const activeMembers = members.filter((m) => !isBlocked(m.status as EmploymentStatus)).map(m => {
+                const team = teamList.find(t => t.id === m.teamId);
+                return { ...m, teamName: team ? team.name : undefined };
+            });
+            const disabledMembers = members.filter((m) => isBlocked(m.status as EmploymentStatus)).map(m => {
+                const team = teamList.find(t => t.id === m.teamId);
+                return { ...m, teamName: team ? team.name : undefined };
+            });
+
             setEmployees(
                 activeMembers.sort((a, b) => {
                     if (a.role === 'admin' && b.role !== 'admin') return -1;
@@ -57,32 +83,49 @@ export default function useEmployeeManager() {
                 disabledMembers.sort((a, b) => (a.name || '').localeCompare(b.name || '')) as User[]
             );
             setPreRegisteredEmployees(
-                preRegSnap.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; name: string; email: string; createdAt: unknown }))
-                    .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+                preRegSnap.docs.map(d => {
+                    const data = d.data();
+                    const team = teamList.find(t => t.id === data.teamId);
+                    return { 
+                        id: d.id, 
+                        ...data, 
+                        teamName: team ? team.name : undefined 
+                    } as { id: string; name: string; email: string; teamId?: string | null; teamName?: string; createdAt: unknown };
+                }).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
             );
-            setOrganization(org as Organization | null);
+            setOrganization(orgData as unknown as Organization | null);
+            
+            // 선택된 유저 정보가 있다면 최신 상태로 갱신
+            setSelectedEmployee(prev => {
+                if (!prev) return null;
+                const updated = [...activeMembers, ...disabledMembers].find(m => m.id === prev.id);
+                if (!updated) return null;
+                const team = teamList.find(t => t.id === updated.teamId);
+                return { ...updated, teamName: team ? team.name : undefined } as User;
+            });
         } catch (err) {
             console.error('데이터 로드 실패:', err);
-            captureError(err, { context: 'useEmployeeManager.fetchData', orgId });
+            captureError(err, { context: 'useEmployeeManager.fetchData', orgId: orgId || resolvedOrgId });
         } finally {
             setLoading(false);
         }
     };
 
     /* eslint-disable react-hooks/exhaustive-deps */
-    useEffect(() => { fetchData(); }, [orgId]);
+    useEffect(() => { fetchData(); }, [orgId, userData?.role]);
     /* eslint-enable react-hooks/exhaustive-deps */
 
     const handleAddEmployee = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        if (!newEmployee.name.trim()) return;
+        if (!newEmployee.name.trim() || !resolvedOrgId) return;
         await runWithRetry('add-emp', async () => {
-            await addDoc(collection(db, 'organizations', orgId!, 'preRegistered'), {
+            await addDoc(collection(db, 'organizations', resolvedOrgId, 'preRegistered'), {
                 name: newEmployee.name.trim(),
                 email: newEmployee.email.trim().toLowerCase(),
+                teamId: newEmployee.teamId || null,
                 createdAt: serverTimestamp(),
             });
-            setNewEmployee({ name: '', email: '' });
+            setNewEmployee({ name: '', email: '', teamId: '' });
             setShowAddForm(false);
             await fetchData();
         }, { errorMessage: '직원 추가에 실패했습니다.' });
@@ -111,45 +154,79 @@ export default function useEmployeeManager() {
     };
 
     const handleRegenerateCode = async () => {
+        if (!resolvedOrgId) return;
         if (!await confirm({ message: '초대 코드를 재발급하시겠습니까?\n기존 코드는 더 이상 사용할 수 없습니다.', confirmColor: 'warning' })) return;
         setRegenerating(true);
         await runWithRetry('regen-code', async () => {
-            const newCode = await regenerateInviteCode(orgId!);
+            const newCode = await regenerateInviteCode(resolvedOrgId);
             setOrganization(prev => prev ? ({ ...prev, inviteCode: newCode }) : null);
         }, { errorMessage: '코드 재발급에 실패했습니다.' });
         setRegenerating(false);
     };
 
+    const getEmployeeEmoji = (email: string, name: string): string => {
+        const emojis = ['👩‍🦰', '👨', '🧑', '👧', '👩', '👨‍🦱', '👩‍🦱', '👱‍♂️', '👱‍♀️', '👩‍🦲', '👦'];
+        let hash = 0;
+        const str = (email || '') + (name || '');
+        for (let i = 0; i < str.length; i++) {
+            hash = str.charCodeAt(i) + ((hash << 5) - hash);
+        }
+        const index = Math.abs(hash) % emojis.length;
+        return emojis[index];
+    };
+
     const handleEditEmployee = (emp: User) => {
         setEditingId(emp.id);
-        setEditForm({ name: emp.name || '', email: emp.email || '' });
+        setEditForm({ name: emp.name || '', email: emp.email || '', teamId: emp.teamId || '' });
     };
 
     const handleSaveEdit = async (empId: string) => {
         await runWithRetry(`save-edit-${empId}`, async () => {
-            await updateUser(empId, { name: editForm.name.trim() });
+            await updateEmployee(empId, { name: editForm.name.trim() });
             setEditingId(null);
             await fetchData();
         }, { errorMessage: '수정에 실패했습니다.' });
     };
 
+    const handleUpdateEmployee = async (
+        empId: string,
+        data: { name?: string; role?: UserRole; teamId?: string | null; phone?: string; status?: EmploymentStatus }
+    ) => {
+        await runWithRetry(`update-emp-${empId}`, async () => {
+            await updateEmployee(empId, {
+                name: data.name,
+                role: data.role,
+                teamId: data.teamId,
+                phone: data.phone,
+                status: data.status,
+            });
+            showToast('직원 정보가 수정되었습니다.', 'success');
+            await fetchData();
+        }, { errorMessage: '직원 정보 수정에 실패했습니다.' });
+    };
+
     const handleDeleteEmployee = async (emp: User) => {
         // 자기 자신 삭제 금지
         if (emp.id === userData?.uid) {
-            showToast('자기 자신은 비활성화할 수 없습니다.', 'warning');
+            showToast('자기 자신은 삭제할 수 없습니다.', 'warning');
             return;
         }
-        if (!await confirm({ message: `${emp.name || emp.email} 직원을 비활성화하시겠습니까?\n\n비활성 직원은 앱 이용이 차단됩니다.`, confirmColor: 'danger' })) return;
+        if (!await confirm({ message: `${emp.name || emp.email} 직원을 완전히 삭제하시겠습니까?\n\n삭제된 직원은 모든 데이터베이스에서 영구적으로 지워지며 복구할 수 없습니다.`, confirmColor: 'danger' })) return;
         
-        await runWithRetry(`disable-emp-${emp.id}`, async () => {
-            const { getFunctions, httpsCallable } = await import('firebase/functions');
-            const functions = getFunctions(undefined, 'asia-northeast3');
-            const callable = httpsCallable(functions, 'disableUser');
-            await callable({ uid: emp.id });
-            showToast('직원이 비활성화되었습니다.', 'success');
+        await runWithRetry(`delete-emp-${emp.id}`, async () => {
+            const { deleteUser: apiDeleteUser } = await import('../lib/api/users');
+            await apiDeleteUser(emp.id);
+
+            showToast('직원이 완전히 삭제되었습니다.', 'success');
+            
+            // 만약 선택된 직원이 삭제되면 상세 정보 닫기
+            if (selectedEmployee?.id === emp.id) {
+                setSelectedEmployee(null);
+            }
+
             await fetchData();
         }, {
-            errorMessage: '비활성화에 실패했습니다.',
+            errorMessage: '직원 삭제에 실패했습니다.',
             useBackoff: true,
             onError: (err: unknown) => {
                 const message = err instanceof Error ? err.message : null;
@@ -164,7 +241,7 @@ export default function useEmployeeManager() {
     const handleRestoreEmployee = async (emp: User) => {
         if (!await confirm({ message: `${emp.name || emp.email} 직원을 다시 활성화하시겠습니까?` })) return;
         await runWithRetry(`restore-emp-${emp.id}`, async () => {
-            await updateDoc(doc(db, 'users', emp.id), { status: 'active', disabledAt: null });
+            await updateEmployee(emp.id, { status: 'active' });
             showToast('직원이 활성화되었습니다.', 'success');
             await fetchData();
         }, { errorMessage: '활성화에 실패했습니다.' });
@@ -187,16 +264,16 @@ export default function useEmployeeManager() {
             }
         }
         await runWithRetry(`change-role-${emp.id}`, async () => {
-            await updateUser(emp.id, { role: newRole });
+            await updateEmployee(emp.id, { role: newRole });
             await fetchData();
         }, { errorMessage: '역할 변경에 실패했습니다.' });
     };
 
     const handleDeletePreRegistered = async (preRegId: string) => {
-        if (!orgId) return;
+        if (!resolvedOrgId) return;
         if (!await confirm({ message: '사전 등록을 취소하시겠습니까?', confirmColor: 'warning' })) return;
         await runWithRetry(`del-prereg-${preRegId}`, async () => {
-            await deleteDoc(doc(db, 'organizations', orgId, 'preRegistered', preRegId));
+            await deleteDoc(doc(db, 'organizations', resolvedOrgId, 'preRegistered', preRegId));
             showToast('사전 등록이 취소되었습니다.', 'success');
             await fetchData();
         }, { errorMessage: '삭제에 실패했습니다.' });
@@ -278,8 +355,11 @@ export default function useEmployeeManager() {
         searchQuery, setSearchQuery,
         filteredEmployees, admins, regularEmployees,
         unifiedList, filteredUnifiedList, stats,
+        teams, selectedEmployee, setSelectedEmployee,
+        getEmployeeEmoji, handleUpdateEmployee,
         handleAddEmployee, handleCopyInviteCode, handleRegenerateCode,
         handleEditEmployee, handleSaveEdit, handleDeleteEmployee, handleChangeRole,
         handleDeletePreRegistered, handleRestoreEmployee,
+        fetchData,
     };
 }

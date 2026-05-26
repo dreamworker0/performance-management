@@ -1,0 +1,105 @@
+// .env 명시적 로드 — 다른 import보다 먼저 실행돼야 process.env가 채워진 상태로 모듈이 초기화됨.
+// tsx watch는 .env를 자동 로드하지 않고, Prisma의 dotenv는 타이밍이 늦어 다른 키(KAKAO 등)에 닿지 않을 수 있음.
+// cwd 의존성을 피하기 위해 이 파일 위치를 기준으로 ../.env(=api/.env)를 직접 읽어 파싱한다.
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+{
+  const here = dirname(fileURLToPath(import.meta.url));
+  // 개발: src/index.ts → api/.env. 빌드 후: dist/index.js → api/.env. 두 경로 모두 ../.env.
+  const candidates = [resolve(here, '../.env'), resolve(process.cwd(), '.env')];
+  let loaded: string | null = null;
+  for (const path of candidates) {
+    if (!existsSync(path)) continue;
+    try {
+      const text = readFileSync(path, 'utf8');
+      // BOM 제거 + 줄 단위 KEY=VALUE 파싱. 따옴표는 양쪽이 같으면 벗김.
+      const clean = text.replace(/^\uFEFF/, '');
+      for (const rawLine of clean.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eq = line.indexOf('=');
+        if (eq <= 0) continue;
+        const key = line.slice(0, eq).trim();
+        let value = line.slice(eq + 1).trim();
+        if (
+          (value.startsWith('"') && value.endsWith('"')) ||
+          (value.startsWith("'") && value.endsWith("'"))
+        ) {
+          value = value.slice(1, -1);
+        }
+        // 기존 환경변수(예: Cloud Run에서 주입된 값)는 덮어쓰지 않음
+        if (process.env[key] === undefined) process.env[key] = value;
+      }
+      loaded = path;
+      break;
+    } catch (err) {
+      console.error('[API] .env 파싱 실패:', path, err);
+    }
+  }
+  if (loaded) console.log(`[API] .env 로드: ${loaded}`);
+  else console.warn('[API] .env 파일을 찾지 못함 — 운영 환경변수에 의존');
+}
+
+// Sentry는 다른 모듈보다 먼저 init되어야 자동 계측이 정상 동작.
+import { initSentry } from './lib/sentry.js';
+initSentry();
+
+import express from 'express';
+import helmet from 'helmet';
+import compression from 'compression';
+import cors from 'cors';
+import rateLimit from 'express-rate-limit';
+import { errorHandler } from './middleware/errorHandler.js';
+import apiRouter from './routes/index.js';
+
+const app = express();
+const PORT = process.env.PORT ?? 8080;
+
+// ── 보안 헤더 ────────────────────────────────────────────────────
+app.use(helmet());
+
+// ── CORS (프론트엔드 도메인만 허용) ─────────────────────────────
+const allowedOrigins = (process.env.CORS_ORIGINS ?? 'http://localhost:5173').split(',');
+app.use(cors({
+  origin: (origin, cb) => {
+    if (!origin || allowedOrigins.includes(origin)) cb(null, true);
+    else cb(new Error('CORS 허용되지 않는 출처입니다.'));
+  },
+  credentials: true,
+}));
+
+// ── 기본 미들웨어 ────────────────────────────────────────────────
+app.use(compression());
+app.use(express.json({ limit: '1mb' }));
+
+// ── Rate Limit (기관당 분당 300 요청) ───────────────────────────
+app.use('/api', rateLimit({
+  windowMs: 60_000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.' },
+}));
+
+// ── Health Check ─────────────────────────────────────────────────
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+
+// ── API 라우트 ───────────────────────────────────────────────────
+app.use('/api', apiRouter);
+
+// ── 에러 핸들러 ──────────────────────────────────────────────────
+app.use(errorHandler);
+
+app.listen(PORT, () => {
+  console.log(`[API] 실적관리 API 서버 시작 — port ${PORT}`);
+  // 주요 외부 의존성 환경변수 로드 상태 — 누락 시 운영자가 즉시 알 수 있게 표시.
+  const kakaoKey = process.env.KAKAO_REST_API_KEY;
+  if (kakaoKey && kakaoKey.length > 0) {
+    console.log(`[API] KAKAO_REST_API_KEY: 로드됨 (길이 ${kakaoKey.length})`);
+  } else {
+    console.warn('[API] ⚠ KAKAO_REST_API_KEY 미설정 — 행정동 자동 추론 비활성');
+  }
+});
+
+export default app;

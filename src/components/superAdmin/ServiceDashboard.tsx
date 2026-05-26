@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import { lazy, Suspense, useState } from 'react';
 import useServiceDashboard from '../../hooks/useServiceDashboard';
 import { ORG_PAGE_SIZE } from './dashboard/dashboardUtils';

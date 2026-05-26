@@ -8,12 +8,11 @@ import { getFirestore } from "firebase-admin/firestore";
 import { sendApprovalAlimtalk } from "./sendAlimtalk";
 import {
     maskName, maskEmail, classifyByBizNumber,
-    downloadFileAsBase64, searchAddressByTmap, geocodeByTmap,
+    downloadFileAsBase64,
     sendApprovalEmailServer, sendRejectionEmail,
 } from "./verifyHelpers";
 
 const geminiApiKey = defineString("GEMINI_API_KEY");
-const tmapApiKey = defineString("TMAP_API_KEY");
 
 // ── 화이트리스트 / 블랙리스트 상수 ──
 
@@ -193,40 +192,9 @@ export const autoVerifyDocument = onDocumentWritten(
                 console.warn("[AutoVerify] JSON 파싱 실패:", parseErr);
             }
 
-            // 좌표 저장용 변수
-            let geoLat = 0;
-            let geoLng = 0;
-
-            // OCR이 주소를 추출하지 못한 경우 Tmap POI 검색으로 폴백
-            if (!result.address && orgName) {
-                try {
-                    const tmapResult = await searchAddressByTmap(orgName, tmapApiKey.value());
-                    if (tmapResult) {
-                        result.address = tmapResult.address;
-                        geoLat = tmapResult.lat;
-                        geoLng = tmapResult.lng;
-                        console.log(`[AutoVerify] Tmap 주소 폴백 성공: ${tmapResult.address} (${geoLat}, ${geoLng})`);
-                    } else {
-                        console.log(`[AutoVerify] Tmap 주소 폴백: 검색 결과 없음 (${orgName})`);
-                    }
-                } catch (tmapErr: unknown) {
-                    console.warn("[AutoVerify] Tmap 주소 폴백 실패:", (tmapErr as Error).message);
-                }
-            }
-
-            // OCR에서 주소를 추출했지만 좌표가 없는 경우 → Tmap Geocoding
-            if (result.address && !geoLat) {
-                try {
-                    const coords = await geocodeByTmap(result.address, tmapApiKey.value());
-                    if (coords) {
-                        geoLat = coords.lat;
-                        geoLng = coords.lng;
-                        console.log(`[AutoVerify] Tmap geocoding 성공: ${result.address} → (${geoLat}, ${geoLng})`);
-                    }
-                } catch (geoErr: unknown) {
-                    console.warn("[AutoVerify] Tmap geocoding 실패:", (geoErr as Error).message);
-                }
-            }
+            // 좌표 저장용 변수 (티맵 제거로 인해 기본값 0 유지)
+            const geoLat = 0;
+            const geoLng = 0;
 
             const bizScore = classifyByBizNumber(result.uniqueNumber, result.extractedName, result.documentType);
 

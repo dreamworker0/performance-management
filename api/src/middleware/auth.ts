@@ -1,0 +1,232 @@
+import type { Request, Response, NextFunction } from 'express';
+import { auth } from '../lib/firebaseAdmin.js';
+import { prisma } from '../lib/prisma.js';
+
+export type Role = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor';
+
+export interface AuthenticatedRequest extends Request {
+  uid: string;
+  organizationId: string | null;
+  role: Role;
+}
+
+/**
+ * Firebase 토큰만 검증해 req.uid를 채우는 경량 미들웨어.
+ * DB 미등록 사용자도 통과하므로 신규 가입 라우트(POST /api/users) 전용으로만 사용.
+ */
+export async function verifyToken(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) {
+    res.status(401).json({ error: '인증 토큰이 없습니다.' });
+    return;
+  }
+  const token = authHeader.slice(7);
+  try {
+    // checkRevoked=false(기본값): revokeRefreshTokens를 사용하지 않는 이 앱에서는
+    // 추가 RTT 비용 없이 JWT 서명만 검증한다. 사용자 삭제(auth.deleteUser) 처리는
+    // 클라이언트의 30초 토큰 갱신 체크가 감지한다.
+    const decoded = await auth.verifyIdToken(token);
+    (req as Request & { uid: string }).uid = decoded.uid;
+    next();
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? 'unknown';
+    console.error('[verifyToken] Firebase Auth 검증 실패:', code, (err as Error)?.message);
+    res.status(401).json({ error: '유효하지 않은 토큰입니다.' });
+  }
+}
+
+export async function authenticate(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) {
+    res.status(401).json({ error: '인증 토큰이 없습니다.' });
+    return;
+  }
+
+  const token = authHeader.slice(7);
+  try {
+    // checkRevoked=false(기본값): JWT 서명만 검증. 사용자 삭제 감지는 클라이언트 30초 체크 담당.
+    const decoded = await auth.verifyIdToken(token);
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.uid },
+      select: { id: true, role: true, organizationId: true, status: true },
+    });
+
+    if (!user) {
+      // DB 미등록 = 신규 사용자(아직 초대 코드를 입력하지 않은 상태).
+      // 404로 반환해 클라이언트가 가입 흐름(/invite)으로 라우팅하도록 한다.
+      // 403은 "접근 차단"(비활성/퇴사) 의미로 보존.
+      res.status(404).json({ error: '등록되지 않은 사용자입니다.' });
+      return;
+    }
+
+    if (user.status === 'disabled' || user.status === 'resigned') {
+      res.status(403).json({ error: '비활성화되었거나 퇴사 처리된 계정입니다. 관리자에게 문의하세요.' });
+      return;
+    }
+
+    const r = req as AuthenticatedRequest;
+    r.uid = user.id;
+    r.role = user.role as Role;
+    r.organizationId = user.organizationId;
+
+    // 슈퍼관리자 체험 모드(테스트 모드) 지원
+    const saTestRole = req.headers['x-sa-test-role'] as string | undefined;
+    if (user.role === 'superAdmin' && saTestRole) {
+      r.role = saTestRole as Role;
+      // 첫 번째 기관을 임시로 할당하여 체험 데이터 조회 가능하도록 지원
+      const firstOrg = await prisma.organization.findFirst({
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      });
+      if (firstOrg) {
+        r.organizationId = firstOrg.id;
+      }
+      // 감사 로그 — 슈퍼관리자가 타 기관 데이터를 어떤 역할로 조회/변경했는지 추적.
+      // Cloud Logging에서 jsonPayload.event=sa_test_mode 로 필터링 가능.
+      if (req.method !== 'GET') {
+        console.log(JSON.stringify({
+          event: 'sa_test_mode',
+          uid: user.id,
+          email: decoded.email ?? null,
+          assumedRole: saTestRole,
+          organizationId: r.organizationId,
+          method: req.method,
+          path: req.originalUrl,
+          ip: req.ip ?? null,
+          ts: new Date().toISOString(),
+        }));
+      }
+    }
+
+    next();
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? 'unknown';
+    console.error('[authenticate] Firebase Auth 검증 실패:', code, (err as Error)?.message);
+    res.status(401).json({ error: '유효하지 않은 토큰입니다.' });
+  }
+}
+
+/**
+ * 슈퍼관리자 전용 라우트 보호
+ */
+export function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
+  const r = req as AuthenticatedRequest;
+  if (r.role !== 'superAdmin') {
+    res.status(403).json({ error: '슈퍼관리자 권한이 필요합니다.' });
+    return;
+  }
+  next();
+}
+
+/**
+ * 기관 관리자 이상 권한 보호 (superAdmin, admin)
+ * — 하위 호환을 위해 유지. 신규 코드는 requireRole 사용 권장.
+ */
+export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  const r = req as AuthenticatedRequest;
+  if (r.role !== 'superAdmin' && r.role !== 'admin') {
+    res.status(403).json({ error: '관리자 권한이 필요합니다.' });
+    return;
+  }
+  next();
+}
+
+/**
+ * 일반화 역할 게이트 — 허용 역할 목록 중 하나여야 통과.
+ * 예: requireRole('superAdmin','admin','teamLeader')
+ */
+export function requireRole(...roles: Role[]) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const r = req as AuthenticatedRequest;
+    if (!roles.includes(r.role)) {
+      res.status(403).json({ error: '권한이 없습니다.' });
+      return;
+    }
+    next();
+  };
+}
+
+/**
+ * 카테고리(사업) 트리에 대한 역할 스코프 필터.
+ * — instructor: leaf의 assignedUserIds에 본인 uid가 포함된 사업만
+ * — 그 외: 기관 전체
+ *
+ * 반환값을 prisma where에 spread해서 사용한다.
+ *   const scope = await scopeCategoriesForRole(orgId, role, uid);
+ *   prisma.category.findMany({ where: { organizationId: orgId, ...scope } });
+ */
+export async function scopeCategoriesForRole(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  fiscalYear?: number,
+): Promise<Record<string, unknown>> {
+  if (role !== 'instructor') return {};
+  // instructor: 본인 담당 leaf + "담당자 외에도 입력 허용"이 켜진 leaf. parent/ancestor는 ID로 미리 모아서 OR 조건.
+  const leafWhere: Record<string, unknown> = {
+    organizationId,
+    isLeaf: true,
+    OR: [
+      { assignedUserIds: { has: uid } },
+      { allowNonAssigneeInput: true },
+    ],
+  };
+  if (fiscalYear !== undefined) leafWhere.fiscalYear = fiscalYear;
+
+  const leaves = await prisma.category.findMany({
+    where: leafWhere as never,
+    select: { id: true, path: true, fiscalYear: true },
+  });
+  const ids = leaves.map((c) => c.id);
+  // 조상 카테고리 ID 도 모은다(트리 뷰 표시용). 같은 회계연도 안에서만.
+  const ancestorKeys = new Map<string, Set<string>>(); // fiscalYear → set of paths
+  for (const l of leaves) {
+    const parts = l.path.split('/').filter(Boolean);
+    let acc = '';
+    if (!ancestorKeys.has(String(l.fiscalYear))) {
+      ancestorKeys.set(String(l.fiscalYear), new Set());
+    }
+    const set = ancestorKeys.get(String(l.fiscalYear))!;
+    for (let i = 0; i < parts.length - 1; i++) {
+      acc += '/' + parts[i];
+      set.add(acc);
+    }
+  }
+  const ancestorIds: string[] = [];
+  for (const [yr, paths] of ancestorKeys.entries()) {
+    if (paths.size === 0) continue;
+    const ancestors = await prisma.category.findMany({
+      where: {
+        organizationId,
+        fiscalYear: Number(yr),
+        path: { in: Array.from(paths) },
+      },
+      select: { id: true },
+    });
+    ancestorIds.push(...ancestors.map((a) => a.id));
+  }
+  return { id: { in: [...ids, ...ancestorIds] } };
+}
+
+/**
+ * 실적 row에 대한 수정·삭제 가능 여부.
+ * — superAdmin/admin/teamLeader: 항상 가능
+ * — employee/instructor: createdById === uid 일 때만
+ */
+export function canEditRecord(
+  record: { createdById: string },
+  req: AuthenticatedRequest,
+): boolean {
+  if (req.role === 'superAdmin' || req.role === 'admin' || req.role === 'teamLeader') {
+    return true;
+  }
+  return record.createdById === req.uid;
+}

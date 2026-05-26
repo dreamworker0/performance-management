@@ -1,210 +1,52 @@
-/**
- * TodayDashboard — 오늘의 운행 페이지
- * 로직은 useTodayDashboard 훅 사용
- * 서브 컴포넌트: WelcomeGuide, ReservationCard, WeekReservationList
- */
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { format } from 'date-fns';
+import { ko } from 'date-fns/locale';
 import { useAuth } from '../../hooks/useAuth';
-import useTodayDashboard from '../../hooks/useTodayDashboard';
-import { updateUser } from '../../lib/firestore';
-import { SkeletonCard, SkeletonBox } from '../common/Skeleton';
-import WelcomeGuide from './WelcomeGuide';
-import ReservationCard from './ReservationCard';
-import WeekReservationList from './WeekReservationList';
-import ReservationPatternBanner from './ReservationPatternBanner';
-import ConfirmModal from '../common/ConfirmModal';
-import type { Reservation } from '../../types/reservation';
-import type { Vehicle } from '../../types/vehicle';
+import { useNavigate } from 'react-router-dom';
+
+// TODO: 오늘 입력한 실적 요약 (4종 집계), 최근 실적 목록, 빠른 입력 버튼 구현 예정
 
 export default function TodayDashboard() {
-    const { user, userData } = useAuth();
-    const {
-        vehicles, startingId, cancellingId,
-        myReservations, weekGrouped, todayLabel,
-        incompleteAlerts, hasActiveDrive,
-        handleStartDrive, handleStartNavigation,
-        handleCancelWeekReservation, handleCancelTodayReservation,
-        navigateToArrival, navigateToReservations, navigateToQuickDrive,
-        myLogsCount,
-    } = useTodayDashboard();
+    const { userData } = useAuth();
     const navigate = useNavigate();
-    const [cancelTarget, setCancelTarget] = useState<{ reservation: Reservation; type: 'today' | 'week' } | null>(null);
-
-    // 웰컴 가이드 (첫 방문 시 1회 표시)
-    // 웰컴 가이드 표시 여부
-    const [showWelcome, setShowWelcome] = useState(() => {
-        if (userData?.welcomeDismissed) return false;
-        try { return localStorage.getItem('employee-welcome-dismissed') !== 'true'; } catch { return true; }
-    });
-
-    const dismissWelcome = useCallback(() => {
-        setShowWelcome(false);
-        try { localStorage.setItem('employee-welcome-dismissed', 'true'); } catch { /* noop */ }
-        if (user?.uid && !userData?.welcomeDismissed) {
-            updateUser(user.uid, { welcomeDismissed: true }).catch(console.error);
-        }
-    }, [user, userData]);
-
-    // 주행 기록을 3회 이상 남긴 사용자는 시스템에 익숙한 것으로 간주하여 가이드를 자동 종료 및 마킹
-    useEffect(() => {
-        if (showWelcome && myLogsCount >= 3) {
-            setTimeout(dismissWelcome, 0);
-        }
-    }, [showWelcome, myLogsCount, dismissWelcome]);
+    const today = format(new Date(), 'yyyy년 M월 d일 (EEEE)', { locale: ko });
 
     return (
-        <div className="max-w-lg mx-auto animate-fade-in">
-            <div className="flex items-center justify-between mb-5">
-                <div className="flex items-baseline gap-2">
-                    <h1 className="text-lg font-bold text-surface-900 dark:text-surface-100">오늘의 운행</h1>
-                    <p className="text-sm text-surface-400">{todayLabel}</p>
-                </div>
-                {!hasActiveDrive && (
-                    <button
-                        onClick={navigateToQuickDrive}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition-colors text-xs font-medium"
-                    >
-                        <span className="text-sm">🚀</span>
-                        <span>바로 운행</span>
-                    </button>
-                )}
+        <div className="space-y-4">
+            <div>
+                <p className="text-xs text-surface-400">{today}</p>
+                <h1 className="text-lg font-semibold text-surface-900 dark:text-surface-100 mt-0.5">
+                    안녕하세요, {userData?.name ?? ''}님
+                </h1>
             </div>
 
-            {/* 첫 방문 웰컴 가이드 */}
-            {showWelcome && <WelcomeGuide onDismiss={dismissWelcome} />}
-
-            {/* 미작성 알림 */}
-            {incompleteAlerts.length > 0 && (
-                <div className="mb-6 space-y-3">
-                    {incompleteAlerts.map((alert: Reservation & { type: string }, idx: number) => (
-                        <div key={alert.id || idx} className="relative overflow-hidden bg-gradient-to-br from-red-500 to-rose-600 rounded-2xl p-4 shadow-md flex items-center gap-4 animate-fade-in group">
-                            {/* 배경 효과 */}
-                            <div className="absolute -right-4 -top-4 w-24 h-24 bg-white opacity-10 rounded-full blur-xl mix-blend-overlay group-hover:scale-150 transition-transform duration-700"></div>
-                            
-                            <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center text-2xl flex-shrink-0 z-10 backdrop-blur-sm">
-                                📝
-                            </div>
-                            <div className="flex-1 min-w-0 z-10">
-                                <p className="text-base font-bold text-white tracking-tight">작성 대기중인 운행일지!</p>
-                                <p className="text-sm text-red-100 truncate mt-0.5 opacity-90">
-                                    {`${alert.vehicleName || ''} · ${alert.date || ''} ${alert.startTime || ''}~${alert.endTime || ''}`}
-                                </p>
-                            </div>
-                            <button
-                                onClick={() => {
-                                    const vehicle = vehicles.find((v: Vehicle) => v.id === alert.vehicleId);
-                                    navigate('/employee/drive-log', {
-                                        state: {
-                                            reservationId: alert.id,
-                                            vehicleId: alert.vehicleId,
-                                            vehicleName: alert.vehicleName,
-                                            purpose: alert.purpose || '',
-                                            destination: alert.destination || '',
-                                            currentKm: vehicle?.currentKm || 0,
-                                            actualStartTime: alert.actualStartTime || '',
-                                        },
-                                    });
-                                }}
-                                className="z-10 bg-white text-red-600 hover:bg-red-50 px-4 py-2 rounded-xl text-sm font-bold shadow-sm transition-transform active:scale-95 whitespace-nowrap"
-                            >
-                                바로 작성
-                            </button>
-                        </div>
-                    ))}
-                </div>
-            )}
-
-            {/* (바로 운행 버튼은 상단 타이틀 영역으로 이동됨) */}
-
-            {/* 내 예약 */}
-            {myReservations.length > 0 && (
-                <div className="mb-6">
-                    <h2 className="text-sm font-semibold text-surface-600 dark:text-surface-400 mb-3 flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-primary-500" />
-                        내 예약
-                    </h2>
-                    <div className="space-y-2">
-                        {myReservations.map((res: Reservation) => {
-                            const vehicle = vehicles.find((v: Vehicle) => v.id === res.vehicleId);
-                            return (
-                                <ReservationCard
-                                    key={res.id}
-                                    reservation={res}
-                                    vehicle={vehicle}
-                                    isInProgress={res.status === 'in_progress'}
-                                    disabled={hasActiveDrive && res.status !== 'in_progress'}
-                                    startingId={startingId}
-                                    cancellingId={cancellingId}
-                                    onStartDrive={handleStartDrive}
-                                    onStartNavigation={handleStartNavigation}
-                                    onArrival={navigateToArrival}
-                                    onCancel={(res) => setCancelTarget({ reservation: res, type: 'today' })}
-                                />
-                            );
-                        })}
+            {/* 오늘 실적 요약 (TODO) */}
+            <div className="grid grid-cols-2 gap-3">
+                {[
+                    { label: '프로그램 참여', color: 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300' },
+                    { label: '상담', color: 'bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300' },
+                    { label: '급식·식사', color: 'bg-orange-50 dark:bg-orange-950 text-orange-700 dark:text-orange-300' },
+                    { label: '방문·재가', color: 'bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300' },
+                ].map(card => (
+                    <div key={card.label} className={`${card.color} rounded-xl p-4`}>
+                        <p className="text-xs font-medium opacity-70">{card.label}</p>
+                        <p className="text-2xl font-bold mt-1">—</p>
+                        <p className="text-xs opacity-60">오늘</p>
                     </div>
-                </div>
-            )}
+                ))}
+            </div>
 
-            {/* 예약이 없을 때 안내 */}
-            {myReservations.length === 0 && (
-                <div className="glass-card px-5 py-5 border-l-4 border-l-primary-400">
-                    <div className="flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-4 min-w-0 flex-1">
-                            <span className="w-11 h-11 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center text-lg flex-shrink-0">📋</span>
-                            <div className="min-w-0">
-                                <p className="font-semibold text-surface-800 dark:text-surface-200 text-base">오늘 예약 없음</p>
-                                <p className="text-sm text-surface-500 dark:text-surface-400 mt-0.5">새 예약을 등록해보세요</p>
-                            </div>
-                        </div>
-                        <button
-                            onClick={navigateToReservations}
-                            className="reservation-cta-btn flex-shrink-0"
-                        >
-                            <span className="reservation-cta-glow" />
-                            <span className="relative z-10 flex items-center gap-1.5">
-                                <span>📅</span>
-                                <span>예약</span>
-                            </span>
-                        </button>
-                    </div>
-                </div>
-            )}
+            {/* 빠른 실적 입력 */}
+            <button
+                onClick={() => navigate('/employee/input')}
+                className="w-full py-3 rounded-xl bg-primary-600 text-white font-medium text-sm hover:bg-primary-700 active:bg-primary-800 transition-colors"
+            >
+                + 실적 입력하기
+            </button>
 
-
-
-            {/* 이번 주 예약 */}
-            <WeekReservationList
-                weekGrouped={weekGrouped}
-                vehicles={vehicles}
-                cancellingId={cancellingId}
-                onCancelReservation={(res) => setCancelTarget({ reservation: res, type: 'week' })}
-            />
-
-            {/* 예약 추천 (화면 맨 아래로 배치) */}
-            {!hasActiveDrive && (
-                <ReservationPatternBanner />
-            )}
-
-            {/* 예약 취소 확인 모달 */}
-            <ConfirmModal
-                open={!!cancelTarget}
-                title="예약 취소"
-                message={cancelTarget ? `${cancelTarget.reservation.vehicleName} 예약을 취소하시겠습니까?` : ''}
-                confirmText="취소하기"
-                confirmColor="danger"
-                onCancel={() => setCancelTarget(null)}
-                onConfirm={() => {
-                    if (!cancelTarget) return;
-                    if (cancelTarget.type === 'today') {
-                        handleCancelTodayReservation(cancelTarget.reservation);
-                    } else {
-                        handleCancelWeekReservation(cancelTarget.reservation);
-                    }
-                    setCancelTarget(null);
-                }}
-            />
+            {/* 최근 입력 실적 목록 (TODO) */}
+            <div className="rounded-xl border border-surface-200 dark:border-surface-700 p-4 text-center text-surface-400 text-sm">
+                최근 입력 실적이 여기에 표시됩니다.
+            </div>
         </div>
     );
 }

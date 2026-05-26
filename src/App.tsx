@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import ConfirmModal from './components/common/ConfirmModal';
 import { useConfirmStore } from './store/useConfirmStore';
 import { useThemeStore } from './store/useThemeStore';
@@ -8,7 +8,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
 import { useOrientationLock } from './hooks/useOrientationLock';
 import { AuthGuard } from './components/auth/AuthGuard';
-import { updateUser } from './lib/firestore/users';
+// TODO: Firestore 의존성 제거 후 API 기반 사용자 설정 저장 구현
+// import { updateUserTheme } from './lib/api/users';
 import { isInAppBrowser } from './lib/inAppBrowser';
 import InAppBrowserWarning from './components/common/InAppBrowserWarning';
 
@@ -16,7 +17,6 @@ import InAppBrowserWarning from './components/common/InAppBrowserWarning';
 const SuperAdminLayout = lazyWithRetry(() => import('./components/superAdmin/SuperAdminLayout'));
 const AdminLayout = lazyWithRetry(() => import('./components/admin/AdminLayout'));
 const EmployeeLayout = lazyWithRetry(() => import('./components/employee/EmployeeLayout'));
-const CancelReservationHandler = lazyWithRetry(() => import('./components/common/CancelReservationHandler'));
 
 // auth 페이지 (lazy 전환 — 번들 최적화)
 const LoginPage = lazyWithRetry(() => import('./components/auth/LoginPage'));
@@ -57,7 +57,8 @@ export function LoadingScreen() {
   );
 }
 
-/** 컴포넌트 마운트 에러 캐치용 Fallback (필요시 ErrorBoundary 추가 가능) */
+/** 알 수 없는 경로 진입 시 역할별 대시보드로 보내는 리다이렉트 컴포넌트.
+ *  실제 마운트 에러 캐치는 appEntry.tsx의 ErrorBoundary가 담당한다. */
 function RouteFallback() {
   const { user, userData } = useAuth();
   if (!user) return <Navigate to="/" replace />;
@@ -174,40 +175,10 @@ export default function App() {
 }
 
 function AppContent() {
-  const { user, userData, loading } = useAuth();
+  const { loading } = useAuth();
   useOrientationLock();
-  const theme = useThemeStore(state => state.theme);
-  const setTheme = useThemeStore(state => state.setTheme);
 
-  // Firestore DB <-> 로컬 테마 상태 양방향 동기화
-  const isThemeFirstSynced = useRef(false);
-
-  useEffect(() => {
-    if (!user || !userData) {
-      isThemeFirstSynced.current = false;
-      return;
-    }
-
-    // 1. 로그인 직후(초기 1회): DB 테마 정보가 있다면 로컬 스토어에 반영
-    if (!isThemeFirstSynced.current && userData.theme) {
-      if (userData.theme !== theme) {
-        setTheme(userData.theme as 'light' | 'dark');
-      }
-      isThemeFirstSynced.current = true;
-      return;
-    }
-
-    // 2. 초기 동기화 이후: 로컬 테마 변경 시 DB에 업데이트
-    if (isThemeFirstSynced.current || !userData.theme) {
-      if (userData.theme !== theme) {
-        updateUser(user.uid, { theme }).catch(err => {
-          console.error('테마 설정 DB 동기화 실패:', err);
-        });
-        // 테마가 없던 사용자가 처음 설정한 경우에도 이후엔 동기화된 것으로 간주
-        if (!isThemeFirstSynced.current) isThemeFirstSynced.current = true;
-      }
-    }
-  }, [user, userData, theme, setTheme]);
+  // 테마 상태는 localStorage가 단일 출처(SoT). DB 동기화는 M6 사용자 설정 API와 함께 재도입 예정.
 
   // 이메일 링크의 ?code= 파라미터를 localStorage에 저장
   // (Google 로그인 리다이렉트 도메인 횡단 시 sessionStorage 증발 방지)
@@ -264,12 +235,12 @@ function AppContent() {
           </AuthGuard>
         } />
         <Route path="/admin/*" element={
-          <AuthGuard requireAuth requireOrgSetup allowedRoles={['admin']}>
+          <AuthGuard requireAuth requireOrgSetup allowedRoles={['admin', 'teamLeader']}>
             <AdminLayout />
           </AuthGuard>
         } />
         <Route path="/employee/*" element={
-          <AuthGuard requireAuth requireOrgSetup allowedRoles={['admin', 'employee']}>
+          <AuthGuard requireAuth requireOrgSetup allowedRoles={['admin', 'teamLeader', 'employee', 'instructor']}>
             <EmployeeLayout />
           </AuthGuard>
         } />
@@ -280,11 +251,6 @@ function AppContent() {
         {/* Catch-all - 권한에 맞는 대시보드로 자동 리다이렉트 */}
         <Route path="*" element={<RouteFallback />} />
       </Routes>
-      
-      {/* 캘린더 예약 취소 핸들러 (관리자, 직원 전용 UI 헬퍼) */}
-      {(userData?.role === 'admin' || userData?.role === 'employee') && (
-        <Suspense fallback={null}><CancelReservationHandler /></Suspense>
-      )}
     </Suspense>
   );
 }

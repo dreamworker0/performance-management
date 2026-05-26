@@ -8,7 +8,7 @@ export default function PrivacyPage() {
         <div className="min-h-screen bg-gradient-to-br from-surface-50 to-primary-50 py-8 px-4">
             <SEOHead
                 title="개인정보 처리방침"
-                description="차량 운행일지 서비스의 개인정보 수집·이용·보호에 관한 방침입니다."
+                description="사회복지 실적관리 프로그램 서비스의 개인정보 수집·이용·보호에 관한 방침입니다."
                 path="/privacy"
             />
             <div className="w-full max-w-2xl mx-auto animate-fade-in">
@@ -67,8 +67,8 @@ export default function PrivacyPage() {
                             <ul className="list-disc list-inside space-y-1 ml-2">
                                 <li>서비스 이용자 식별 및 인증</li>
                                 <li>기관 사용 신청 처리 및 승인 연락</li>
-                                <li>운행일지 작성자 기록</li>
-                                <li>차량 예약 관리</li>
+                                <li>프로그램 실적 작성 및 담당자 기록</li>
+                                <li>프로그램 일정 및 사업 관리</li>
                                 <li>서비스 운영 관련 공지 전달</li>
                             </ul>
                         </div>
@@ -79,11 +79,11 @@ export default function PrivacyPage() {
                         <h2 className="text-lg font-semibold text-surface-800 dark:text-surface-200">제3조 (AI 처리 및 이미지 데이터)</h2>
                         <div className="text-sm text-surface-600 dark:text-surface-400 leading-relaxed space-y-3">
                             <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 dark:bg-amber-900/20 dark:border-amber-800">
-                                <p className="font-medium text-amber-800 dark:text-amber-300 mb-2">📷 계기판 사진 처리</p>
+                                <p className="font-medium text-amber-800 dark:text-amber-300 mb-2">📄 실적 증빙 문서/이미지 분석</p>
                                 <ul className="list-disc list-inside space-y-1 ml-2 text-amber-700 dark:text-amber-400 text-xs">
-                                    <li>계기판 사진은 <strong>Google Gemini API</strong>를 통해 서버사이드에서 분석됩니다.</li>
-                                    <li>분석 목적: 누적 주행거리(Km), 배터리 잔량(%) 숫자 추출</li>
-                                    <li>사진은 분석 완료 후 <strong>즉시 폐기</strong>되며, 서버나 스토리지에 저장되지 않습니다.</li>
+                                    <li>활동 증빙 사진이나 서류 사본은 <strong>Google Gemini API</strong>를 통해 정제 및 텍스트 추출을 위해 사용될 수 있습니다.</li>
+                                    <li>분석 목적: 활동 날짜, 시간, 참여 인원수 등 실적 데이터 자동 입력 지원</li>
+                                    <li>이미지 데이터는 임시 분석 후 <strong>즉시 파기</strong>되며, 서버에 무단 보관되지 않습니다.</li>
                                 </ul>
                             </div>
 
@@ -105,7 +105,7 @@ export default function PrivacyPage() {
                             <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 dark:bg-green-900/20 dark:border-green-800">
                                 <p className="font-medium text-green-800 dark:text-green-300 mb-2">🏢 데이터 소유</p>
                                 <p className="text-green-700 dark:text-green-400 text-xs">
-                                    서비스 내 모든 운행일지, 차량 정보, 예약 데이터는 <strong>해당 기관의 소유</strong>입니다.
+                                    서비스 내 모든 실적 기록, 프로그램 정보, 대상자 데이터는 <strong>해당 기관의 소유</strong>입니다.
                                     기관 삭제 시 해당 기관의 모든 데이터가 완전히 삭제됩니다.
                                 </p>
                             </div>
@@ -114,7 +114,7 @@ export default function PrivacyPage() {
                                 <p className="font-medium text-surface-700 dark:text-surface-300">보존 기간</p>
                                 <ul className="list-disc list-inside space-y-1 ml-2">
                                     <li>
-                                        운행일지 데이터: 지자체 감사 대응을 위해 <strong>최소 3년~5년</strong> 보존을 권장합니다.
+                                        실적 및 프로그램 데이터: 지자체 감사 및 평가 대응을 위해 <strong>최소 3년~5년</strong> 보존을 권장합니다.
                                     </li>
                                     <li>기관 삭제를 요청하지 않는 한 데이터는 유지됩니다.</li>
                                 </ul>
@@ -127,10 +127,10 @@ export default function PrivacyPage() {
                         <h2 className="text-lg font-semibold text-surface-800 dark:text-surface-200">제5조 (탑승자 정보 정책)</h2>
                         <div className="text-sm text-surface-600 dark:text-surface-400 leading-relaxed">
                             <div className="bg-purple-50 border border-purple-200 rounded-xl px-4 py-3 dark:bg-purple-900/20 dark:border-purple-800">
-                                <p className="font-medium text-purple-800 dark:text-purple-300 mb-2">👥 탑승자 이름 기록 원칙</p>
+                                <p className="font-medium text-purple-800 dark:text-purple-300 mb-2">👥 이용자 개인정보 최소화 원칙</p>
                                 <ul className="list-disc list-inside space-y-1 ml-2 text-purple-700 dark:text-purple-400 text-xs">
-                                    <li>운행일지의 탑승자란에는 <strong>소속 직원의 이름만</strong> 기록합니다.</li>
-                                    <li>서비스 이용자(클라이언트)의 이름은 개인정보 보호를 위해 <strong>기록하지 않습니다</strong>.</li>
+                                    <li>이용자(대상자)의 실명은 개인정보 보호를 위해 최소한으로 가명 처리하거나 식별 기호로 관리하는 것을 권장합니다.</li>
+                                    <li>민감한 주민등록번호 등 식별 정보는 서비스 내에 절대로 직접 기록하지 않습니다.</li>
                                 </ul>
                             </div>
                         </div>
@@ -151,7 +151,7 @@ export default function PrivacyPage() {
                         <div className="text-sm text-surface-600 dark:text-surface-400 leading-relaxed">
                             <ul className="list-disc list-inside space-y-1 ml-2">
                                 <li>기관 삭제 시 해당 기관의 모든 사용자 정보와 데이터가 완전히 삭제됩니다.</li>
-                                <li>계기판 사진은 AI 분석 직후 즉시 파기됩니다.</li>
+                                <li>실적 증빙용 임시 이미지는 AI 분석 직후 즉시 파기됩니다.</li>
                                 <li>비영리 증빙서류(고유번호증/사업자등록증) 사본은 <strong>승인 후 30일 경과 시 자동 파기</strong>됩니다.</li>
                             </ul>
                         </div>
