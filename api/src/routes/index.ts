@@ -12,6 +12,7 @@ import performanceRecordsRouter from './performanceRecords.js';
 import importsRouter from './imports.js';
 import exportsRouter from './exports.js';
 import addressLookupRouter from './addressLookup.js';
+import paymentsRouter from './payments.js';
 
 const router = Router();
 
@@ -39,5 +40,6 @@ router.use('/performance-records', performanceRecordsRouter);
 router.use('/import', importsRouter);
 router.use('/exports', exportsRouter);
 router.use('/address', addressLookupRouter);
+router.use('/payments', paymentsRouter);
 
 export default router;

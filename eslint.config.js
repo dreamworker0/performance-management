@@ -87,4 +87,29 @@ export default defineConfig([
       },
     },
   },
+  // ─────────────────────────────────────────────────────────────────────
+  // [GUARD-3] fetch() 직접 호출 금지 — CLAUDE.md 절대 규칙 #6
+  // src/components/ 안에서 fetch() 또는 axios() 직접 호출 시 에러.
+  // src/lib/api/ 의 apiFetch 래퍼를 통해서만 HTTP 요청할 것.
+  // ─────────────────────────────────────────────────────────────────────
+  {
+    files: ['src/components/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.name='fetch']",
+          message:
+            '[GUARD-3] 컴포넌트에서 fetch() 직접 호출 금지 (CLAUDE.md 절대 규칙 #6). ' +
+            'src/lib/api/ 의 apiFetch 래퍼를 사용하세요.',
+        },
+        {
+          selector: "CallExpression[callee.object.name='axios']",
+          message:
+            '[GUARD-3] 컴포넌트에서 axios() 직접 호출 금지 (CLAUDE.md 절대 규칙 #6). ' +
+            'src/lib/api/ 의 apiFetch 래퍼를 사용하세요.',
+        },
+      ],
+    },
+  },
 ])

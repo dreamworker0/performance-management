@@ -18,12 +18,6 @@ export interface UnifiedMember {
 interface Props {
     member: UnifiedMember;
     selfUid?: string;
-    editingId: string | null;
-    editForm: { name: string; email: string; teamId: string };
-    setEditForm: React.Dispatch<React.SetStateAction<{ name: string; email: string; teamId: string }>>;
-    onEdit: (member: User) => void;
-    onSaveEdit: (uid: string) => void;
-    onCancelEdit: () => void;
     onDelete: (member: User) => void;
     onChangeRole: (member: User, role: UserRole) => void | Promise<void>;
     onDeletePreRegistered: (id: string) => void;
@@ -38,12 +32,6 @@ interface Props {
 export default function EmployeeListItem({
     member,
     selfUid,
-    editingId,
-    editForm,
-    setEditForm,
-    onEdit,
-    onSaveEdit,
-    onCancelEdit,
     onDelete,
     onChangeRole,
     onDeletePreRegistered,
@@ -79,28 +67,7 @@ export default function EmployeeListItem({
             onClick={() => onSelectEmployee && member.original && onSelectEmployee(member.original)}
             className={`glass-card rounded-lg p-4 transition-all cursor-pointer border ${cardBorder} ${cardOpacity} ${cardHighlight}`}
         >
-            {/* 편집 모드 (활성 직원만) */}
-            {isActive && editingId === member.id ? (
-                <div className="flex flex-col sm:flex-row gap-3" onClick={e => e.stopPropagation()}>
-                    <input
-                        type="text"
-                        value={editForm.name}
-                        onChange={e => setEditForm({ ...editForm, name: e.target.value })}
-                        className="input flex-1 rounded-lg"
-                        placeholder="이름"
-                        autoFocus
-                    />
-                    <div className="flex gap-2">
-                        <button onClick={() => onSaveEdit(member.id)} className="btn-primary btn-sm">
-                            저장
-                        </button>
-                        <button onClick={onCancelEdit} className="btn-secondary btn-sm">
-                            취소
-                        </button>
-                    </div>
-                </div>
-            ) : (
-                <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4">
                     {/* 이모지 아바타 */}
                     <div
                         className={`w-10 h-10 rounded-full ${avatarBg} flex items-center justify-center text-xl flex-shrink-0 select-none`}
@@ -155,7 +122,7 @@ export default function EmployeeListItem({
 
                     {/* 액션 버튼 */}
                     <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
-                        {/* 활성 직원: 역할 변경 + 편집 + 비활성화 */}
+                        {/* 활성 직원: 역할 변경 + 비활성화 */}
                         {isActive && (
                             <>
                                 <select
@@ -172,25 +139,6 @@ export default function EmployeeListItem({
                                     <option value="instructor">강사</option>
                                     <option value="admin">관리자</option>
                                 </select>
-                                <button
-                                    onClick={() => onEdit(member.original!)}
-                                    className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 font-medium rounded bg-primary-50 text-primary-700 hover:bg-primary-100 dark:bg-primary-900/20 dark:text-primary-300 dark:hover:bg-primary-900/40 transition-colors"
-                                >
-                                    <svg
-                                        className="w-3.5 h-3.5"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        strokeWidth={2.5}
-                                        stroke="currentColor"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"
-                                        />
-                                    </svg>
-                                    수정
-                                </button>
                                 <button
                                     onClick={() => onDelete(member.original!)}
                                     disabled={isSelf}
@@ -272,7 +220,6 @@ export default function EmployeeListItem({
                         )}
                     </div>
                 </div>
-            )}
         </div>
     );
 }

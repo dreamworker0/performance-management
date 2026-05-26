@@ -20,6 +20,8 @@ export interface ApiOrganization {
   createdAt: string;
   clientNumberPolicy?: ClientNumberPolicy;
   clientExtraFieldsDef?: ClientExtraFieldDef[] | null;
+  /** 관리자가 선언한 활성 회계연도. null/undefined이면 현재 시스템 연도를 사용. */
+  activeFiscalYear?: number | null;
   _count?: { users: number };
 }
 

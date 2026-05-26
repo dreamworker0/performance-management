@@ -1,6 +1,6 @@
 ---
 name: write-test
-description: React 단위 테스트(Vitest) 및 E2E 테스트(Playwright) 작성 컨벤션과 Mocking 가이드
+description: React 단위 테스트(Vitest) 및 E2E 테스트(Playwright) 작성 컨벤션과 Mocking 가이드. 사용자가 "테스트 작성", "테스트 추가", "단위 테스트", "E2E 테스트", "테스트 커버리지" 등을 요청하거나 새 훅·유틸 함수를 추가할 때 발동한다.
 ---
 
 # 테스트 작성 가이드

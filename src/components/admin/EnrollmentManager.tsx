@@ -5,6 +5,7 @@ import { getClients } from '../../lib/api/clients';
 import { getEnrollments, addEnrollments, deleteEnrollment, getAttendanceMatrix } from '../../lib/api/performance';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
+import { GENDER_LABEL, computeAge } from '../../types/client';
 import type { Enrollment, AttendanceMatrix } from '../../types/performance';
 import { useConfirm } from '../../hooks/useConfirm';
 
@@ -15,7 +16,7 @@ export default function EnrollmentManager() {
   const [tab, setTab] = useState<'enrollment' | 'matrix'>('enrollment');
 
   useEffect(() => {
-    getCategories().then((rows) => {
+    getCategories(undefined, true).then((rows) => {
       const leafs = rows.filter((c) => c.isLeaf && c.isActive && !c.isInternal && c.level === 5);
       setCategories(leafs);
       if (leafs.length > 0) setCategoryId(leafs[0].id);
@@ -39,7 +40,7 @@ export default function EnrollmentManager() {
         >
           {categories.length === 0 && <option value="">활성 사업이 없습니다</option>}
           {categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.path}</option>
+            <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
         <div className="flex gap-1 bg-surface-100 dark:bg-surface-800 p-1 rounded">
@@ -66,6 +67,22 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const { confirm } = useConfirm();
+
+  // Enter 입력 시 검색된 결과 중 첫 번째 이용자를 자동 체크(선택)하고 검색어 리셋
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const firstAvailable = available.find((c) => !selectedIds.has(c.id));
+      if (firstAvailable) {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          next.add(firstAvailable.id);
+          return next;
+        });
+        setSearch(''); // 연속 추가가 편리하도록 검색창 리셋
+      }
+    }
+  };
 
 
   const load = useCallback(async () => {
@@ -136,8 +153,10 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
           <table className="w-full text-sm">
             <thead className="bg-surface-50 dark:bg-surface-800/50 text-xs text-surface-600 dark:text-surface-400">
               <tr>
-                <th className="px-4 py-2 text-left">이용자번호</th>
                 <th className="px-4 py-2 text-left">이름</th>
+                <th className="px-4 py-2 text-left">이용자번호</th>
+                <th className="px-4 py-2 text-left">성별</th>
+                <th className="px-4 py-2 text-left">나이</th>
                 <th className="px-4 py-2 text-left">등록자</th>
                 <th className="px-4 py-2 text-right">관리</th>
               </tr>
@@ -145,8 +164,14 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
             <tbody className="divide-y divide-surface-200 dark:divide-surface-700">
               {enrollments.map((e) => (
                 <tr key={e.id} className="hover:bg-surface-50 dark:hover:bg-surface-800/50">
-                  <td className="px-4 py-2 font-mono text-xs">{e.client.clientNumber}</td>
                   <td className="px-4 py-2 text-surface-900 dark:text-surface-100">{e.client.name}</td>
+                  <td className="px-4 py-2 font-mono text-xs">{e.client.clientNumber}</td>
+                  <td className="px-4 py-2 text-surface-900 dark:text-surface-100">
+                    {e.client.profile?.gender ? GENDER_LABEL[e.client.profile.gender as keyof typeof GENDER_LABEL] : '-'}
+                  </td>
+                  <td className="px-4 py-2 text-surface-900 dark:text-surface-100">
+                    {e.client.profile?.birthDate ? `${computeAge(e.client.profile.birthDate)}세` : '-'}
+                  </td>
                   <td className="px-4 py-2 text-surface-500">{e.registeredBy.name}</td>
                   <td className="px-4 py-2 text-right">
                     <button onClick={() => handleRemove(e)} className="text-xs px-2 py-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">제거</button>
@@ -166,31 +191,49 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="이름 또는 번호 검색"
+              onKeyDown={handleKeyDown}
+              placeholder="이름 또는 번호 검색 후 Enter로 연속 선택..."
+              autoFocus
               className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm"
             />
             <div className="border border-surface-200 dark:border-surface-700 rounded max-h-64 overflow-y-auto">
               {available.length === 0 ? (
                 <p className="p-3 text-sm text-surface-500">추가 가능한 이용자가 없습니다.</p>
               ) : (
-                available.map((c) => (
-                  <label key={c.id} className="flex items-center gap-2 px-3 py-2 hover:bg-surface-50 dark:hover:bg-surface-800/50 cursor-pointer border-b border-surface-100 dark:border-surface-700 last:border-0">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(c.id)}
-                      onChange={(e) => {
-                        setSelectedIds((prev) => {
-                          const next = new Set(prev);
-                          if (e.target.checked) next.add(c.id);
-                          else next.delete(c.id);
-                          return next;
-                        });
-                      }}
-                    />
-                    <span className="text-sm text-surface-900 dark:text-surface-100 flex-1">{c.name}</span>
-                    <span className="text-xs text-surface-500 font-mono">{c.clientNumber}</span>
-                  </label>
-                ))
+                available.map((c) => {
+                  const extraInfo = [
+                    c.profile?.gender ? GENDER_LABEL[c.profile.gender] : null,
+                    c.profile?.birthDate ? `${computeAge(c.profile.birthDate)}세` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+
+                  return (
+                    <label key={c.id} className="flex items-center gap-2 px-3 py-2 hover:bg-surface-50 dark:hover:bg-surface-800/50 cursor-pointer border-b border-surface-100 dark:border-surface-700 last:border-0">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(c.id)}
+                        onChange={(e) => {
+                          setSelectedIds((prev) => {
+                            const next = new Set(prev);
+                            if (e.target.checked) next.add(c.id);
+                            else next.delete(c.id);
+                            return next;
+                          });
+                        }}
+                      />
+                      <span className="text-sm text-surface-900 dark:text-surface-100 flex-1">
+                        {c.name}
+                        {extraInfo && (
+                          <span className="text-xs text-surface-500 font-normal ml-1.5">
+                            ({extraInfo})
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-xs text-surface-500 font-mono">{c.clientNumber}</span>
+                    </label>
+                  );
+                })
               )}
             </div>
             <div className="flex justify-end gap-2 pt-2">

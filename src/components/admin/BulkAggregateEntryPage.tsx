@@ -205,7 +205,7 @@ export default function BulkAggregateEntryPage() {
             >
               <option value="">(선택 안 함)</option>
               {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.path}</option>
+                <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
           </label>
@@ -284,7 +284,7 @@ export default function BulkAggregateEntryPage() {
                       >
                         <option value="">선택...</option>
                         {categories.map((c) => (
-                          <option key={c.id} value={c.id}>{c.path}</option>
+                          <option key={c.id} value={c.id}>{c.name}</option>
                         ))}
                       </select>
                     </td>

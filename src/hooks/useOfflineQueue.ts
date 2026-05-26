@@ -1,0 +1,135 @@
+import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import { useOfflineQueueStore, type PerformanceDraft } from '../store/useOfflineQueueStore';
+import { createPerformanceRecord } from '../lib/api/performance';
+
+export interface UseOfflineQueueResult {
+  isOnline: boolean;
+  queue: PerformanceDraft[];
+  syncing: boolean;
+  addToQueue: (draft: Omit<PerformanceDraft, 'id' | 'createdAt'>) => void;
+  removeFromQueue: (id: string) => void;
+  clearQueue: () => void;
+  syncAll: () => Promise<{ successCount: number; skippedCount: number; failedCount: number }>;
+}
+
+export function useOfflineQueue(): UseOfflineQueueResult {
+  const { queue, addToQueue, removeFromQueue, clearQueue } = useOfflineQueueStore();
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      toast.success('네트워크가 복구되었습니다. 임시 보관된 실적의 동기화가 가능합니다.', {
+        id: 'network-restored',
+        duration: 4000,
+      });
+    };
+
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast.error('네트워크 연결이 끊겼습니다. 오프라인 입력 모드로 자동 전환됩니다.', {
+        id: 'network-disconnected',
+        duration: 4000,
+      });
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  async function syncAll() {
+    if (queue.length === 0) return { successCount: 0, skippedCount: 0, failedCount: 0 };
+    if (!isOnline) {
+      toast.error('오프라인 상태에서는 동기화를 진행할 수 없습니다.');
+      return { successCount: 0, skippedCount: 0, failedCount: 0 };
+    }
+
+    setSyncing(true);
+    let successCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+
+    // 순차 동기화 진행 (병렬로 쏘면 API 503이나 RDBMS Lock 우려가 있어 순차가 안전합니다.)
+    const draftsToSync = [...queue];
+    for (const draft of draftsToSync) {
+      try {
+        const payload: Record<string, unknown> = {
+          recordType: draft.recordType,
+          categoryId: draft.categoryId,
+          date: draft.date,
+          session: draft.session,
+          note: draft.note,
+          clientId: draft.clientId,
+          participantUserId: draft.participantUserId,
+          partnerId: draft.partnerId,
+          headCount: draft.headCount,
+          freeMaleCount: draft.freeMaleCount,
+          freeFemaleCount: draft.freeFemaleCount,
+          paidMaleCount: draft.paidMaleCount,
+          paidFemaleCount: draft.paidFemaleCount,
+          extraValues: draft.extraValues,
+          isPaid: draft.isPaid,
+        };
+
+        // 불필요한 null/undefined 필드 축소 정제
+        Object.keys(payload).forEach((key) => {
+          if (payload[key] === undefined || payload[key] === null) {
+            delete payload[key];
+          }
+        });
+
+        await createPerformanceRecord(payload as never);
+        successCount++;
+        removeFromQueue(draft.id); // 성공 시 보관함에서 소거
+      } catch (err: unknown) {
+        // HTTP 409(중복 등록) 혹은 Zod 스키마 검증 에러 등은 클라이언트 에러로 간주해 스킵 소거합니다.
+        const status = (err as { status?: number })?.status;
+        const message = (err as { error?: string; message?: string })?.error || (err as Error)?.message || '';
+
+        const isConflict = status === 409 || message.includes('이미 등록') || message.includes('중복');
+        if (isConflict) {
+          skippedCount++;
+          removeFromQueue(draft.id); // 이미 서버에 있으므로 보관함에서 중단 소거
+          console.warn(`[OfflineSync] 중복 데이터 자동 건너뜀 처리: ${draft.categoryName} (${draft.date})`);
+        } else {
+          // 일시적 네트워크 순단이나 500/503 에러 등의 경우, 큐에 안전히 보존하고 루프 탈출
+          failedCount++;
+          console.error('[OfflineSync] 동기화 중 일시적 전송 지연 발생:', err);
+          toast.error(`일부 실적 동기화 지연: "${draft.categoryName}" 건 전송 실패 (서버 불안정). 남은 건들은 보관함에 보존됩니다.`);
+          break;
+        }
+      }
+    }
+
+    setSyncing(false);
+
+    if (successCount > 0 || skippedCount > 0) {
+      toast.success(
+        `실적 동기화 완료: 성공 ${successCount}건 ${
+          skippedCount > 0 ? `· 중복 자동 제외 ${skippedCount}건` : ''
+        }`
+      );
+    }
+
+    return { successCount, skippedCount, failedCount };
+  }
+
+  return {
+    isOnline,
+    queue,
+    syncing,
+    addToQueue,
+    removeFromQueue,
+    clearQueue,
+    syncAll,
+  };
+}

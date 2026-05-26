@@ -7,12 +7,10 @@ import { useAuth } from './useAuth';
 import { useToast } from './useToast';
 import { useConfirm } from './useConfirm';
 import useRetry from './useRetry';
-import { regenerateInviteCode } from '../lib/firestore';
-import { collection, addDoc, getDocs, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../lib/firebase';
-import type { User, UserRole, EmploymentStatus } from '../types/user';
+import { regenerateInviteCode, getPreRegisteredEmployees, addPreRegisteredEmployee, deletePreRegisteredEmployee } from '../lib/firestore';
+import type { User, UserRole, EmploymentStatus, AdminPagePermissions } from '../types/user';
 import { getMasterItems } from '../lib/api/master';
-import { getUsers, updateEmployee } from '../lib/api/users';
+import { getUsers, updateEmployee, updatePagePermissions } from '../lib/api/users';
 import { getMyOrganization } from '../lib/api/organizations';
 import type { MasterItem } from '../types/master';
 import type { Organization } from '../types/organization';
@@ -34,8 +32,6 @@ export default function useEmployeeManager() {
     const [newEmployee, setNewEmployee] = useState({ name: '', email: '', teamId: '' });
     const [copiedType, setCopiedType] = useState<'none' | 'link' | 'code'>('none');
     const [regenerating, setRegenerating] = useState(false);
-    const [editingId, setEditingId] = useState<string | null>(null);
-    const [editForm, setEditForm] = useState({ name: '', email: '', teamId: '' });
     const [searchQuery, setSearchQuery] = useState('');
     const [resolvedOrgId, setResolvedOrgId] = useState<string | null>(null);
 
@@ -52,9 +48,9 @@ export default function useEmployeeManager() {
             setResolvedOrgId(realOrgId);
 
             // 2단계: 보정된 진짜 기관 ID를 사용하여 데이터 병렬 조회
-            const [members, preRegSnap, teamList] = await Promise.all([
+            const [members, preRegList, teamList] = await Promise.all([
                 getUsers() as unknown as User[],
-                getDocs(collection(db, 'organizations', realOrgId, 'preRegistered')),
+                getPreRegisteredEmployees(realOrgId),
                 getMasterItems<MasterItem>('teams').catch(() => [] as MasterItem[]),
             ]);
             
@@ -83,12 +79,10 @@ export default function useEmployeeManager() {
                 disabledMembers.sort((a, b) => (a.name || '').localeCompare(b.name || '')) as User[]
             );
             setPreRegisteredEmployees(
-                preRegSnap.docs.map(d => {
-                    const data = d.data();
-                    const team = teamList.find(t => t.id === data.teamId);
+                preRegList.map(pre => {
+                    const team = teamList.find(t => t.id === pre.teamId);
                     return { 
-                        id: d.id, 
-                        ...data, 
+                        ...pre, 
                         teamName: team ? team.name : undefined 
                     } as { id: string; name: string; email: string; teamId?: string | null; teamName?: string; createdAt: unknown };
                 }).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
@@ -119,11 +113,10 @@ export default function useEmployeeManager() {
         e.preventDefault();
         if (!newEmployee.name.trim() || !resolvedOrgId) return;
         await runWithRetry('add-emp', async () => {
-            await addDoc(collection(db, 'organizations', resolvedOrgId, 'preRegistered'), {
+            await addPreRegisteredEmployee(resolvedOrgId, {
                 name: newEmployee.name.trim(),
                 email: newEmployee.email.trim().toLowerCase(),
                 teamId: newEmployee.teamId || null,
-                createdAt: serverTimestamp(),
             });
             setNewEmployee({ name: '', email: '', teamId: '' });
             setShowAddForm(false);
@@ -173,19 +166,6 @@ export default function useEmployeeManager() {
         }
         const index = Math.abs(hash) % emojis.length;
         return emojis[index];
-    };
-
-    const handleEditEmployee = (emp: User) => {
-        setEditingId(emp.id);
-        setEditForm({ name: emp.name || '', email: emp.email || '', teamId: emp.teamId || '' });
-    };
-
-    const handleSaveEdit = async (empId: string) => {
-        await runWithRetry(`save-edit-${empId}`, async () => {
-            await updateEmployee(empId, { name: editForm.name.trim() });
-            setEditingId(null);
-            await fetchData();
-        }, { errorMessage: '수정에 실패했습니다.' });
     };
 
     const handleUpdateEmployee = async (
@@ -269,11 +249,19 @@ export default function useEmployeeManager() {
         }, { errorMessage: '역할 변경에 실패했습니다.' });
     };
 
+    const handleUpdatePagePermissions = async (empId: string, permissions: AdminPagePermissions) => {
+        await runWithRetry(`update-perms-${empId}`, async () => {
+            await updatePagePermissions(empId, permissions);
+            showToast('메뉴 권한이 수정되었습니다.', 'success');
+            await fetchData();
+        }, { errorMessage: '메뉴 권한 수정에 실패했습니다.' });
+    };
+
     const handleDeletePreRegistered = async (preRegId: string) => {
         if (!resolvedOrgId) return;
         if (!await confirm({ message: '사전 등록을 취소하시겠습니까?', confirmColor: 'warning' })) return;
         await runWithRetry(`del-prereg-${preRegId}`, async () => {
-            await deleteDoc(doc(db, 'organizations', resolvedOrgId, 'preRegistered', preRegId));
+            await deletePreRegisteredEmployee(resolvedOrgId, preRegId);
             showToast('사전 등록이 취소되었습니다.', 'success');
             await fetchData();
         }, { errorMessage: '삭제에 실패했습니다.' });
@@ -351,15 +339,15 @@ export default function useEmployeeManager() {
         showAddForm, setShowAddForm,
         newEmployee, setNewEmployee,
         copiedType, regenerating,
-        editingId, setEditingId, editForm, setEditForm,
         searchQuery, setSearchQuery,
         filteredEmployees, admins, regularEmployees,
         unifiedList, filteredUnifiedList, stats,
         teams, selectedEmployee, setSelectedEmployee,
         getEmployeeEmoji, handleUpdateEmployee,
         handleAddEmployee, handleCopyInviteCode, handleRegenerateCode,
-        handleEditEmployee, handleSaveEdit, handleDeleteEmployee, handleChangeRole,
+        handleDeleteEmployee, handleChangeRole,
         handleDeletePreRegistered, handleRestoreEmployee,
+        handleUpdatePagePermissions,
         fetchData,
     };
 }

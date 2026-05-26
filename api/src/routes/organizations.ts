@@ -39,6 +39,8 @@ const OrgUpdateSchema = z.object({
   address: z.string().max(200).optional(),
   phone: z.string().max(20).optional(),
   clientNumberPolicy: z.enum(['AUTO', 'MANUAL', 'HYBRID', 'HIDDEN']).optional(),
+  // 관리자가 선언한 활성 회계연도. null로 PATCH하면 시스템 시계(현재 연도)로 초기화.
+  activeFiscalYear: z.number().int().min(2000).max(2100).nullable().optional(),
   // 빈 배열로 PATCH하면 전체 제거. null도 같은 의미.
   clientExtraFieldsDef: z
     .array(ClientExtraFieldDefSchema)

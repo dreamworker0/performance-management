@@ -28,6 +28,8 @@ const TermsPage = lazyWithRetry(() => import('./components/auth/TermsPage'));
 const PrivacyPage = lazyWithRetry(() => import('./components/auth/PrivacyPage'));
 const ReleaseNotesPage = lazyWithRetry(() => import('./components/auth/ReleaseNotesPage'));
 const FAQPage = lazyWithRetry(() => import('./components/auth/FAQPage'));
+const PaymentSuccess = lazyWithRetry(() => import('./components/payment/PaymentSuccess'));
+const PaymentFail = lazyWithRetry(() => import('./components/payment/PaymentFail'));
 
 // 슈퍼관리자 테스트 모드: 기관 관리자·직원 UI 체험 (sessionStorage key)
 export const SA_TEST_ROLE_KEY = 'sa-test-role' as const;
@@ -74,6 +76,9 @@ const legalRoutes = [
   <Route key="privacy" path="/privacy" element={<PrivacyPage />} />,
   <Route key="release-notes" path="/release-notes" element={<ReleaseNotesPage />} />,
   <Route key="faq" path="/faq" element={<FAQPage />} />,
+  // 토스페이먼츠 결제 콜백 (인증 불필요 — 리다이렉트 URL로 사용됨)
+  <Route key="payment-success" path="/payment/success" element={<PaymentSuccess />} />,
+  <Route key="payment-fail" path="/payment/fail" element={<PaymentFail />} />,
 ];
 
 

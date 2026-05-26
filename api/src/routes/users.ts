@@ -209,4 +209,50 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
   } catch (err) { next(err); }
 });
 
+
+// ── 관리자 메뉴 페이지 권한 설정 (관리자) ─────────────────────────────
+const AdminPagePermissionLevelSchema = z.enum(['none', 'read', 'write']);
+
+const ADMIN_PAGE_KEYS = [
+  'dashboard', 'employees', 'clients', 'partners', 'categories',
+  'records', 'bulk-records', 'enrollments', 'progress', 'master',
+] as const;
+
+const PagePermissionsSchema = z.record(
+  z.enum(ADMIN_PAGE_KEYS),
+  AdminPagePermissionLevelSchema,
+).optional();
+
+router.patch('/:id/page-permissions', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    const id = req.params.id as string;
+
+    const { permissions } = z
+      .object({ permissions: PagePermissionsSchema })
+      .parse(req.body);
+
+    // 대상 사용자 조회
+    const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true, organizationId: true } });
+    if (!target || target.organizationId !== r.organizationId) {
+      res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
+      return;
+    }
+
+    // employee / instructor 역할에만 적용 가능
+    if (target.role !== 'employee' && target.role !== 'instructor') {
+      res.status(400).json({ error: '직원(employee/instructor) 역할에만 메뉴 권한을 설정할 수 있습니다.' });
+      return;
+    }
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data: { adminPagePermissions: permissions ?? {} },
+    });
+
+    res.json(updated);
+  } catch (err) { next(err); }
+});
+
 export default router;
+

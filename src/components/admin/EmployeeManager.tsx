@@ -7,7 +7,21 @@ import { createMasterItem, deleteMasterItem } from '../../lib/api/master';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../hooks/useConfirm';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
-import type { UserRole, EmploymentStatus } from '../../types/user';
+import type { UserRole, EmploymentStatus, AdminPageKey, AdminPagePermissionLevel } from '../../types/user';
+import EmptyDetailPanel from '../common/EmptyDetailPanel';
+
+const PAGE_LABELS: Record<string, string> = {
+    dashboard: '📊 실적 현황판',
+    employees: '👥 직원 관리',
+    clients: '👤 이용자 관리',
+    partners: '🏢 단체 관리',
+    categories: '📂 사업 관리',
+    records: '✏️ 실적 입력',
+    'bulk-records': '📦 대량 실적 입력',
+    enrollments: '📅 출석부 관리',
+    progress: '📈 진척률',
+    master: '⚙️ 마스터 데이터',
+};
 
 export default function EmployeeManager() {
     const {
@@ -15,14 +29,14 @@ export default function EmployeeManager() {
         showAddForm, setShowAddForm,
         newEmployee, setNewEmployee,
         copiedType, regenerating,
-        editingId, setEditingId, editForm, setEditForm,
         searchQuery, setSearchQuery,
         filteredUnifiedList, stats,
         teams, selectedEmployee, setSelectedEmployee,
         getEmployeeEmoji, handleUpdateEmployee,
         handleAddEmployee, handleCopyInviteCode, handleRegenerateCode,
-        handleEditEmployee, handleSaveEdit, handleDeleteEmployee, handleChangeRole,
+        handleDeleteEmployee, handleChangeRole,
         handleDeletePreRegistered, handleRestoreEmployee,
+        handleUpdatePagePermissions,
         fetchData
     } = useEmployeeManager();
     const { userData } = useAuth();
@@ -340,12 +354,6 @@ export default function EmployeeManager() {
                                     key={`${member.memberStatus}-${member.id}`}
                                     member={member}
                                     selfUid={selfUid}
-                                    editingId={editingId}
-                                    editForm={editForm}
-                                    setEditForm={setEditForm}
-                                    onEdit={handleEditEmployee}
-                                    onSaveEdit={handleSaveEdit}
-                                    onCancelEdit={() => setEditingId(null)}
                                     onDelete={handleDeleteEmployee}
                                     onChangeRole={handleChangeRole}
                                     onDeletePreRegistered={handleDeletePreRegistered}
@@ -364,15 +372,11 @@ export default function EmployeeManager() {
                 {/* 우측 서브 패널 (직원 상세 편집 폼) */}
                 <aside className="lg:sticky lg:top-4 lg:self-start w-full">
                     {!selectedEmployee ? (
-                        <div className="border border-dashed border-surface-300 dark:border-surface-700 rounded-lg p-8 text-center min-h-[400px] flex flex-col items-center justify-center">
-                            <div className="w-16 h-16 rounded-full bg-surface-100 dark:bg-surface-800 flex items-center justify-center mb-3">
-                                <svg className="w-8 h-8 text-surface-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                                </svg>
-                            </div>
-                            <p className="text-sm font-medium text-surface-700 dark:text-surface-300">직원 정보</p>
-                            <p className="text-xs text-surface-500 mt-1">왼쪽 목록에서 직원을 선택하면<br />상세 정보가 표시됩니다</p>
-                        </div>
+                        <EmptyDetailPanel
+                          title="직원 정보"
+                          description={`왼쪽 목록에서 직원을 선택하면\n상세 정보가 표시됩니다`}
+                          type="employee"
+                        />
                     ) : (
                         <form
                             onSubmit={e => { e.preventDefault(); handleSaveDetail(); }}
@@ -554,6 +558,62 @@ export default function EmployeeManager() {
                                         </div>
                                     )}
                                 </EmpSection>
+
+                                {/* 관리자 메뉴 접근 권한 섹션 */}
+                                {(selectedEmployee.role === 'employee' || selectedEmployee.role === 'instructor') && (
+                                    <EmpSection title="관리자 메뉴 접근 권한">
+                                        <div className="space-y-1 border border-surface-200/80 dark:border-surface-700/80 rounded-xl p-3.5 bg-surface-50/50 dark:bg-surface-900/40 select-none">
+                                            {Object.entries(PAGE_LABELS).map(([key, label]) => {
+                                                const currentPerm = selectedEmployee.adminPagePermissions?.[key as AdminPageKey] ?? 'none';
+                                                const opts: { value: AdminPagePermissionLevel; label: string }[] = [
+                                                    { value: 'none', label: '숨김' },
+                                                    { value: 'read', label: '보기' },
+                                                    { value: 'write', label: '쓰기' },
+                                                ];
+                                                return (
+                                                    <div key={key} className="flex items-center justify-between py-2 border-b border-surface-200/40 dark:border-surface-800/40 last:border-0">
+                                                        <span className="text-xs font-semibold text-surface-800 dark:text-surface-200 flex-1 min-w-0 truncate pr-2">{label}</span>
+                                                        <div className="flex items-center rounded-lg overflow-hidden border border-surface-200 dark:border-surface-700 flex-shrink-0">
+                                                            {opts.map((opt, idx) => {
+                                                                const isActive = currentPerm === opt.value;
+                                                                const colorMap: Record<string, string> = {
+                                                                    none: isActive
+                                                                        ? 'bg-surface-500 dark:bg-surface-500 text-white'
+                                                                        : 'bg-white dark:bg-surface-800 text-surface-400 dark:text-surface-500 hover:bg-surface-100 dark:hover:bg-surface-700',
+                                                                    read: isActive
+                                                                        ? 'bg-primary-500 dark:bg-primary-600 text-white'
+                                                                        : 'bg-white dark:bg-surface-800 text-surface-400 dark:text-surface-500 hover:bg-primary-50 dark:hover:bg-primary-950/30',
+                                                                    write: isActive
+                                                                        ? 'bg-accent-500 dark:bg-accent-600 text-white'
+                                                                        : 'bg-white dark:bg-surface-800 text-surface-400 dark:text-surface-500 hover:bg-accent-50 dark:hover:bg-accent-950/30',
+                                                                };
+                                                                return (
+                                                                    <button
+                                                                        key={opt.value}
+                                                                        type="button"
+                                                                        onClick={async () => {
+                                                                            if (isActive) return;
+                                                                            const updatedPerms = {
+                                                                                ...(selectedEmployee.adminPagePermissions || {}),
+                                                                                [key]: opt.value,
+                                                                            };
+                                                                            await handleUpdatePagePermissions(selectedEmployee.id, updatedPerms);
+                                                                        }}
+                                                                        className={`text-[11px] font-semibold px-2.5 py-1 transition-colors ${
+                                                                            idx === 0 ? '' : 'border-l border-surface-200 dark:border-surface-700'
+                                                                        } ${colorMap[opt.value]}`}
+                                                                    >
+                                                                        {opt.label}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </EmpSection>
+                                )}
                             </div>
                         </form>
                     )}

@@ -35,8 +35,18 @@
 | D20 | 800줄 이상의 거대한 React 단일 파일 생성 | 커스텀 훅 및 Helpers/Sub-components로 의무 분할 | [refactoring-guideline](skills/refactoring-guideline/SKILL.md) |
 | D21 | 불필요하거나 쓰이지 않는 대규모 마스터 데이터 호출 | 렌더링에 필요한 컬렉션만 선별 조회하여 비용/성능 최적화 | [api-query-minimization](skills/api-query-minimization/SKILL.md) |
 
+### 1.4 Claude Code hook 미러링 가드 (Antigravity 자율 점검)
 
-### 1.3 충돌 해소 원칙
+> Antigravity는 `.claude/hooks/`의 프로세스 훅 보호를 받지 못한다.  
+> 아래 세 가드 규칙을 **코드 생성·수정 직후** 반드시 자율 점검한다.
+
+| 가드 | 설명 | 규칙 파일 |
+|---|---|---|
+| **GUARD-1** 시크릿 평문 탐지 | `DATABASE_URL`, `GEMINI_API_KEY`, PEM 블록 등 평문 하드코딩 감지 → 즉시 중단 후 보고 | [secret-guard.md](rules/secret-guard.md) |
+| **GUARD-2** 배포 전 검증 강제 | `firebase deploy` / `gcloud run deploy` 전 type-check → lint → test → build 순서 통과 확인 | [deploy-guard.md](rules/deploy-guard.md) |
+| **GUARD-3** fetch() 직접 호출 감지 | `src/components/` 내 `fetch()` / `axios()` 직접 호출 탐지 → ESLint 자동 차단 + 에이전트 점검 | [fetch-guard.md](rules/fetch-guard.md) |
+
+### 1.5 충돌 해소 원칙
 
 Don'ts 항목 간 충돌, 또는 금지 항목과 기능 요구가 충돌할 때의 우선순위:
 

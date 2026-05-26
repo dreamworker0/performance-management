@@ -70,6 +70,30 @@ const BulkAttendanceSchema = z.object({
   ).min(1).max(500),
 });
 
+type IndividualData = z.infer<typeof IndividualSchema>;
+type AggregateData = z.infer<typeof AggregateSchema>;
+type PartnerData = z.infer<typeof PartnerSchema>;
+type StaffData = z.infer<typeof StaffSchema>;
+type PerformancePayload = IndividualData | AggregateData | PartnerData | StaffData;
+
+interface PerformanceRecordInput {
+  categoryId?: string;
+  date?: string;
+  session?: number;
+  recordType?: "INDIVIDUAL" | "ATTENDANCE" | "AGGREGATE" | "PARTNER" | "STAFF";
+  clientId?: string;
+  participantUserId?: string;
+  partnerId?: string;
+  headCount?: number;
+  freeMaleCount?: number;
+  freeFemaleCount?: number;
+  paidMaleCount?: number;
+  paidFemaleCount?: number;
+  extraValues?: Record<string, string | number>;
+  isPaid?: boolean | null;
+  note?: string | null;
+}
+
 // 대량 집계(AGGREGATE) 일괄 등록: 행마다 사업·날짜·4칸이 다르다.
 const BulkAggregateSchema = z.object({
   rows: z.array(
@@ -104,12 +128,19 @@ async function assertValidCategory(
   if (recordType === 'STAFF' && !category.isInternal) {
     throw { status: 400, message: 'STAFF 유형은 직원 대상 사업(isInternal=true)에만 입력할 수 있습니다.' };
   }
-  if (
-    r.role === 'instructor' &&
-    !category.assignedUserIds.includes(r.uid) &&
-    !category.allowNonAssigneeInput
-  ) {
-    throw { status: 403, message: '담당 사업이 아닙니다.' };
+  if (r.role === 'instructor') {
+    // 개인 담당자이면 허용
+    if (category.assignedUserIds.includes(r.uid)) {
+      // ok
+    } else if (category.assignedUserIds.length === 0 && category.assignedTeamIds.length === 0) {
+      // 미지정(전원 허용)
+    } else {
+      // 팀 담당 여부 확인 (미들웨어 캐싱을 통해 DB 추가 조회 제거)
+      const teamId = r.teamId;
+      if (!teamId || !category.assignedTeamIds.includes(teamId)) {
+        throw { status: 403, message: '담당 사업이 아닙니다.' };
+      }
+    }
   }
   // 회계연도 일치 검증 — 입력일자의 회계연도(양력 1월 시작)가 카테고리 fiscalYear와 같아야 한다.
   if (dateStr) {
@@ -144,15 +175,19 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const { categoryId, recordType, from, to } = req.query as Record<string, string | undefined>;
+    const { categoryId, recordType, from, to, mode, limit, offset } = req.query as Record<string, string | undefined>;
 
-    // instructor 스코프: 본인 담당 카테고리에 한정
-    const scope = await scopeCategoriesForRole(r.organizationId, r.role, r.uid);
+    // instructor 스코프: 본인 담당 카테고리에 한정 (미들웨어 teamId 전달로 쿼리 최적화)
+    const scope = await scopeCategoriesForRole(r.organizationId, r.role, r.uid, undefined, r.teamId);
     const scopedCategoryFilter = scope.id
       ? { categoryId: scope.id as { in: string[] } }
       : {};
 
-    const records = await prisma.performanceRecord.findMany({
+    const takeVal = limit ? Math.min(Number(limit), 1000) : 1000;
+    const skipVal = offset ? Number(offset) : undefined;
+
+    // 경량(light) 모드 파라미터 분기 처리 - include 조인 항목 최소화로 DB CPU 및 메모리 절감
+    const queryOptions: Record<string, unknown> = {
       where: {
         organizationId: r.organizationId,
         ...scopedCategoryFilter,
@@ -160,7 +195,46 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
         ...(recordType && { recordType: recordType as never }),
         ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
       },
-      include: {
+      orderBy: [{ date: 'desc' }, { session: 'asc' }],
+      take: takeVal,
+      skip: skipVal,
+    };
+
+    if (mode === 'light') {
+      // 대량 데이터/통계 가시화 시 필요한 최소한의 구조적 바인딩만 수집
+      queryOptions.select = {
+        id: true,
+        categoryId: true,
+        date: true,
+        session: true,
+        recordType: true,
+        clientId: true,
+        participantUserId: true,
+        partnerId: true,
+        headCount: true,
+        freeMaleCount: true,
+        freeFemaleCount: true,
+        paidMaleCount: true,
+        paidFemaleCount: true,
+        isPaid: true,
+        note: true,
+        client: {
+          select: {
+            id: true,
+            clientNumber: true,
+            name: true,
+          },
+        },
+        category: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      };
+    } else {
+      // 기존 하위 호환성을 100% 충족하는 Full Include
+      queryOptions.include = {
         client: {
           select: {
             id: true,
@@ -173,11 +247,10 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
         participant: { select: { id: true, name: true } },
         category: { select: { id: true, name: true, path: true } },
         createdBy: { select: { id: true, name: true } },
-      },
-      orderBy: [{ date: 'desc' }, { session: 'asc' }],
-      take: 1000,
-    });
+      };
+    }
 
+    const records = await prisma.performanceRecord.findMany(queryOptions as never);
     res.json(records);
   } catch (err) { next(err); }
 });
@@ -191,10 +264,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     const recordType = req.body?.recordType;
     if (!recordType) { res.status(400).json({ error: 'recordType이 필요합니다.' }); return; }
 
-    // 5유형 union을 그대로 쓰면 호출처마다 recordType으로 narrowing해야 한다.
-    // 본 라우터는 union의 모든 필드를 옵셔널로 접근하므로 any로 두고 검증은 위쪽 Zod parse가 보장.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let data: any;
+    let data: PerformancePayload;
     switch (recordType) {
       case 'INDIVIDUAL':
       case 'ATTENDANCE':
@@ -218,8 +288,9 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 
     // ATTENDANCE는 명단(ProgramEnrollment)에 등록된 이용자만 허용
     if (recordType === 'ATTENDANCE') {
+      const pData = data as PerformanceRecordInput;
       const enrolled = await prisma.programEnrollment.findUnique({
-        where: { categoryId_clientId: { categoryId: data.categoryId, clientId: data.clientId } },
+        where: { categoryId_clientId: { categoryId: data.categoryId, clientId: pData.clientId! } },
       });
       if (!enrolled) {
         res.status(400).json({ error: '명단에 등록되지 않은 이용자입니다.' });
@@ -227,24 +298,25 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       }
     }
 
+    const pData = data as PerformanceRecordInput;
     const created = await prisma.performanceRecord.create({
       data: {
         organizationId: r.organizationId,
-        categoryId: data.categoryId,
-        date: new Date(data.date),
-        session: data.session,
-        recordType: data.recordType,
-        clientId: data.clientId ?? null,
-        participantUserId: data.participantUserId ?? null,
-        partnerId: data.partnerId ?? null,
-        headCount: data.headCount ?? null,
-        freeMaleCount: data.freeMaleCount ?? null,
-        freeFemaleCount: data.freeFemaleCount ?? null,
-        paidMaleCount: data.paidMaleCount ?? null,
-        paidFemaleCount: data.paidFemaleCount ?? null,
-        extraValues: data.extraValues ?? null,
-        isPaid: data.isPaid ?? null,
-        note: data.note ?? null,
+        categoryId: pData.categoryId!,
+        date: new Date(pData.date!),
+        session: pData.session!,
+        recordType: pData.recordType! as "INDIVIDUAL" | "ATTENDANCE" | "AGGREGATE" | "PARTNER" | "STAFF",
+        clientId: pData.clientId ?? null,
+        participantUserId: pData.participantUserId ?? null,
+        partnerId: pData.partnerId ?? null,
+        headCount: pData.headCount ?? null,
+        freeMaleCount: pData.freeMaleCount ?? null,
+        freeFemaleCount: pData.freeFemaleCount ?? null,
+        paidMaleCount: pData.paidMaleCount ?? null,
+        paidFemaleCount: pData.paidFemaleCount ?? null,
+        extraValues: (pData.extraValues as never) ?? null, // json compatibility via typed bypass
+        isPaid: pData.isPaid ?? null,
+        note: pData.note ?? null,
         createdById: r.uid,
       },
     });
@@ -320,9 +392,12 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
     const uniqueIds = Array.from(new Set(data.rows.map((row) => row.categoryId)));
     const categories = await prisma.category.findMany({
       where: { id: { in: uniqueIds }, organizationId: r.organizationId },
-      select: { id: true, name: true, isLeaf: true, assignedUserIds: true, allowNonAssigneeInput: true, fiscalYear: true },
+      select: { id: true, name: true, isLeaf: true, assignedUserIds: true, assignedTeamIds: true, fiscalYear: true },
     });
     const categoryMap = new Map(categories.map((c) => [c.id, c]));
+
+    // instructor 권한 체크용 teamId (미들웨어 캐싱을 통해 DB 추가 조회 제거)
+    const instructorTeamId = r.role === 'instructor' ? r.teamId : null;
 
     const errors: Array<{ index: number; message: string }> = [];
     data.rows.forEach((row, i) => {
@@ -335,13 +410,15 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
         errors.push({ index: i, message: `${i + 1}행: 실적은 사업 단위(leaf)에만 입력할 수 있습니다. (${category.name})` });
         return;
       }
-      if (
-        r.role === 'instructor' &&
-        !category.assignedUserIds.includes(r.uid) &&
-        !category.allowNonAssigneeInput
-      ) {
-        errors.push({ index: i, message: `${i + 1}행: 담당 사업이 아닙니다. (${category.name})` });
-        return;
+      if (r.role === 'instructor') {
+        const isPersonalAssignee = category.assignedUserIds.includes(r.uid);
+        const isUnassigned = category.assignedUserIds.length === 0 && category.assignedTeamIds.length === 0;
+        if (!isPersonalAssignee && !isUnassigned) {
+          if (!instructorTeamId || !category.assignedTeamIds.includes(instructorTeamId)) {
+            errors.push({ index: i, message: `${i + 1}행: 담당 사업이 아닙니다. (${category.name})` });
+            return;
+          }
+        }
       }
       const fy = fiscalYearOf(new Date(row.date + 'T00:00:00Z'));
       if (category.fiscalYear !== fy) {
@@ -353,6 +430,7 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
         errors.push({ index: i, message: `${i + 1}행: 인원(4칸 중 하나) 또는 메모는 최소 하나 입력해야 합니다.` });
         return;
       }
+
     });
 
     if (errors.length > 0) {

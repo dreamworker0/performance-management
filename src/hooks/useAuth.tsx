@@ -7,7 +7,8 @@ import { handleRedirectResult } from '../lib/auth';
 import { setSentryUser } from '../lib/sentry';
 import { getMe } from '../lib/api/users';
 import { ApiError } from '../lib/api/client';
-import type { User as UserDoc } from '../types/user';
+import type { User as UserDoc, AdminPageKey, AdminPagePermissionLevel } from '../types/user';
+import { ROLE_ADMIN_PAGES } from '../types/user';
 
 interface AuthContextType {
     user: FirebaseUser | null;
@@ -16,6 +17,7 @@ interface AuthContextType {
     isSuperAdmin: boolean;
     orgDeleted: boolean;
     refreshUserData: () => Promise<void>;
+    getPagePermission: (key: AdminPageKey) => AdminPagePermissionLevel;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -43,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 organizationId: apiUser.organizationId,
                 theme: (apiUser.theme as 'light' | 'dark') ?? 'light',
                 status: 'active',
+                adminPagePermissions: apiUser.adminPagePermissions ?? undefined,
             };
 
             setUserData(userDoc);
@@ -163,11 +166,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const isSuperAdmin = userData?.role === 'superAdmin';
 
+    /**
+     * 현재 사용자의 특정 관리자 메뉴 접근 권한을 반환한다.
+     * - admin/teamLeader/superAdmin은 항상 'write'
+     * - adminPagePermissions가 없으면 기본 프리셋(ROLE_ADMIN_PAGES) 기반으로 'write' or 'none'
+     */
+    const getPagePermission = (key: AdminPageKey): AdminPagePermissionLevel => {
+        if (!userData) return 'none';
+        if (userData.role === 'superAdmin' || userData.role === 'admin' || userData.role === 'teamLeader') {
+            return 'write';
+        }
+        const perms = userData.adminPagePermissions;
+        if (perms && Object.keys(perms).length > 0) {
+            return perms[key] ?? 'none';
+        }
+        // adminPagePermissions 미설정 시: 기존 ROLE_ADMIN_PAGES 프리셋으로 폴백
+        const presetPages = ROLE_ADMIN_PAGES[userData.role] ?? [];
+        return (presetPages as readonly string[]).includes(key) ? 'write' : 'none';
+    };
+
     return (
         <AuthContext.Provider value={{
             user, userData, loading, isSuperAdmin,
             orgDeleted: false, // TODO: API에서 기관 상태 체크 추가 시 구현
             refreshUserData,
+            getPagePermission,
         }}>
             {children}
         </AuthContext.Provider>

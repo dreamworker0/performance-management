@@ -1,8 +1,11 @@
 import { apiFetch } from './client';
 import type { CategoryNode, CategoryYearPolicy } from '../../types/category';
 
-export function getCategories(year?: number): Promise<CategoryNode[]> {
-  const qs = year !== undefined ? `?year=${year}` : '';
+export function getCategories(year?: number, myScope?: boolean): Promise<CategoryNode[]> {
+  const params = new URLSearchParams();
+  if (year !== undefined) params.set('year', String(year));
+  if (myScope) params.set('myScope', 'true');
+  const qs = params.toString() ? `?${params.toString()}` : '';
   return apiFetch(`/categories${qs}`);
 }
 
@@ -29,7 +32,7 @@ export interface UpdateCategoryInput {
   targetTotalPeople?: number | null;
   isPaid?: boolean | null;
   assignedUserIds?: string[];
-  allowNonAssigneeInput?: boolean;
+  assignedTeamIds?: string[];
 }
 
 export function updateCategory(id: string, data: UpdateCategoryInput): Promise<CategoryNode> {

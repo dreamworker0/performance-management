@@ -46,7 +46,7 @@ const CategoryUpdateSchema = z.object({
   targetTotalPeople: z.number().int().min(0).nullable().optional(),
   isPaid: z.boolean().nullable().optional(),
   assignedUserIds: z.array(z.string()).max(50).optional(),
-  allowNonAssigneeInput: z.boolean().optional(),
+  assignedTeamIds: z.array(z.string()).max(20).optional(),
 });
 
 const CategoryBulkRowSchema = z.object({
@@ -199,13 +199,22 @@ async function getEffectiveLevelCount(organizationId: string, year: number): Pro
 }
 
 // ── 전체 트리 조회 (instructor 스코프 적용, ?year= 또는 현재 회계연도) ──
+// ?myScope=true → 역할 무관하게 "내 담당 또는 내 팀 담당 또는 미지정(전원 허용)" 사업만 반환
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
     const year = resolveYear(req);
+    const myScope = req.query.myScope === 'true';
 
-    const scope = await scopeCategoriesForRole(r.organizationId, r.role, r.uid, year);
+    let scope: Record<string, unknown>;
+    if (myScope) {
+      // 역할 무관: 내 uid 담당 OR 내 팀 담당 OR 미지정 사업만
+      scope = await scopeCategoriesForRole(r.organizationId, 'instructor', r.uid, year);
+    } else {
+      scope = await scopeCategoriesForRole(r.organizationId, r.role, r.uid, year);
+    }
+
     const rows = await prisma.category.findMany({
       where: { organizationId: r.organizationId, fiscalYear: year, ...scope },
       orderBy: [{ level: 'asc' }, { path: 'asc' }],
@@ -217,6 +226,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     next(err);
   }
 });
+
 
 // ── 진척률 (사업 단위, 1년) ─────────────────────────────────────
 router.get('/:id/progress', async (req: Request, res: Response, next: NextFunction) => {
@@ -237,8 +247,14 @@ router.get('/:id/progress', async (req: Request, res: Response, next: NextFuncti
     }
 
     if (r.role === 'instructor') {
-      if (!cat.assignedUserIds.includes(r.uid)) {
-        res.status(403).json({ error: '담당 사업이 아닙니다.' }); return;
+      const isPersonalAssignee = cat.assignedUserIds.includes(r.uid);
+      const isUnassigned = cat.assignedUserIds.length === 0 && cat.assignedTeamIds.length === 0;
+      if (!isPersonalAssignee && !isUnassigned) {
+        const user = await prisma.user.findUnique({ where: { id: r.uid }, select: { teamId: true } });
+        const teamId = user?.teamId ?? null;
+        if (!teamId || !cat.assignedTeamIds.includes(teamId)) {
+          res.status(403).json({ error: '담당 사업이 아닙니다.' }); return;
+        }
       }
     }
 
@@ -707,12 +723,18 @@ router.get('/:id/attendance-matrix', async (req: Request, res: Response, next: N
       return;
     }
     if (
-      r.role === 'instructor' &&
-      !category.assignedUserIds.includes(r.uid) &&
-      !category.allowNonAssigneeInput
+      r.role === 'instructor'
     ) {
-      res.status(403).json({ error: '담당 사업이 아닙니다.' });
-      return;
+      const isPersonalAssignee = category.assignedUserIds.includes(r.uid);
+      const isUnassigned = category.assignedUserIds.length === 0 && category.assignedTeamIds.length === 0;
+      if (!isPersonalAssignee && !isUnassigned) {
+        const user = await prisma.user.findUnique({ where: { id: r.uid }, select: { teamId: true } });
+        const teamId = user?.teamId ?? null;
+        if (!teamId || !category.assignedTeamIds.includes(teamId)) {
+          res.status(403).json({ error: '담당 사업이 아닙니다.' });
+          return;
+        }
+      }
     }
 
     const from = new Date(Date.UTC(year, month - 1, 1));

@@ -8,6 +8,7 @@ export interface AuthenticatedRequest extends Request {
   uid: string;
   organizationId: string | null;
   role: Role;
+  teamId: string | null;
 }
 
 /**
@@ -56,7 +57,7 @@ export async function authenticate(
     const decoded = await auth.verifyIdToken(token);
     const user = await prisma.user.findUnique({
       where: { id: decoded.uid },
-      select: { id: true, role: true, organizationId: true, status: true },
+      select: { id: true, role: true, organizationId: true, status: true, teamId: true },
     });
 
     if (!user) {
@@ -76,6 +77,7 @@ export async function authenticate(
     r.uid = user.id;
     r.role = user.role as Role;
     r.organizationId = user.organizationId;
+    r.teamId = user.teamId;
 
     // 슈퍼관리자 체험 모드(테스트 모드) 지원
     const saTestRole = req.headers['x-sa-test-role'] as string | undefined;
@@ -156,7 +158,10 @@ export function requireRole(...roles: Role[]) {
 
 /**
  * 카테고리(사업) 트리에 대한 역할 스코프 필터.
- * — instructor: leaf의 assignedUserIds에 본인 uid가 포함된 사업만
+ * — instructor: 다음 중 하나를 만족하는 leaf만
+ *     1) assignedUserIds에 본인 uid 포함
+ *     2) assignedTeamIds에 본인 teamId 포함
+ *     3) assignedUserIds AND assignedTeamIds 둘 다 빈 배열 (담당자 미지정 = 전원 허용)
  * — 그 외: 기관 전체
  *
  * 반환값을 prisma where에 spread해서 사용한다.
@@ -168,18 +173,42 @@ export async function scopeCategoriesForRole(
   role: Role,
   uid: string,
   fiscalYear?: number,
+  teamId: string | null = null,
 ): Promise<Record<string, unknown>> {
   if (role !== 'instructor') return {};
-  // instructor: 본인 담당 leaf + "담당자 외에도 입력 허용"이 켜진 leaf. parent/ancestor는 ID로 미리 모아서 OR 조건.
+
+  // instructor의 teamId 조회
+  let resolvedTeamId = teamId;
+  if (resolvedTeamId === null && prisma.user) {
+    const user = await prisma.user.findUnique({
+      where: { id: uid },
+      select: { teamId: true },
+    });
+    resolvedTeamId = user?.teamId ?? null;
+  }
+
+  // 담당 leaf 필터: 개인 담당 OR 팀 담당 OR 미지정(전원 허용)
+  const orConditions: Record<string, unknown>[] = [
+    { assignedUserIds: { has: uid } },
+    // 담당자/팀 모두 미지정 = 전원 허용
+    {
+      AND: [
+        { assignedUserIds: { isEmpty: true } },
+        { assignedTeamIds: { isEmpty: true } },
+      ],
+    },
+  ];
+  // 팀에 소속된 경우만 팀 조건 추가
+  if (resolvedTeamId) {
+    orConditions.push({ assignedTeamIds: { has: resolvedTeamId } });
+  }
+
   const leafWhere: Record<string, unknown> = {
     organizationId,
     isLeaf: true,
-    OR: [
-      { assignedUserIds: { has: uid } },
-      { allowNonAssigneeInput: true },
-    ],
+    OR: orConditions,
   };
-  if (fiscalYear !== undefined) leafWhere.fiscalYear = fiscalYear;
+  if (fiscalYear !== undefined) leafWhere.fiscalYear = leafWhere.fiscalYear = fiscalYear;
 
   const leaves = await prisma.category.findMany({
     where: leafWhere as never,
