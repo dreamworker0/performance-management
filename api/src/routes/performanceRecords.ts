@@ -5,13 +5,9 @@ import { prisma } from '../lib/prisma.js';
 import { canEditRecord, scopeCategoriesForRole } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
+import { isHttpError } from '../lib/httpError.js';
 
 const router = Router();
-
-// 라우터 내부에서 status/message를 가진 객체로 throw하는 패턴을 좁히는 가드.
-function isHttpError(err: unknown): err is { status: number; message: string } {
-  return !!err && typeof err === 'object' && 'status' in err && 'message' in err;
-}
 
 
 // ── Zod 스키마 (유형별 분기) ────────────────────────────────────
