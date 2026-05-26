@@ -9,5 +9,54 @@
   },
   "enabledPlugins": {
     "firebase@firebase": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/block-secrets.mjs",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/deploy-warning.mjs",
+            "if": "Bash(firebase deploy*)",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node .claude/hooks/deploy-warning.mjs",
+            "if": "Bash(gcloud run deploy*)",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node .claude/hooks/deploy-warning.mjs",
+            "if": "Bash(npx firebase deploy*)",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/fetch-in-components.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
   }
 }
