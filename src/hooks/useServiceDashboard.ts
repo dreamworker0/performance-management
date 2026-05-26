@@ -5,6 +5,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db, firebaseFunctions } from '../lib/firebase';
 import type { SortKey } from '../components/superAdmin/dashboard/dashboardUtils';
 import type { OrgStat, CachedDashboardStats, CachedDashboardTimeSeries, CachedDashboardOrgRankings } from './serviceDashboard/types';
+import type { FuelStatsData, HipassStatsData, NotifSummaryData } from '../components/superAdmin/dashboard/dashboardUtils';
 import { loadNotificationStats } from './serviceDashboard/loadNotificationStats';
 
 /** 
@@ -32,8 +33,13 @@ export type DashboardRankingsState = Omit<Partial<CachedDashboardOrgRankings>, '
     topOrgs: OrgStat[];
 };
 export type DashboardExternalState = {
-    fuelStats: any | null; hipassStats: any | null; dailyFuelCost: any[]; dailyHipassAmount: any[];
-    notifSummary: any | null; dailyNotifStats: any[]; notifTypeStats: any[];
+    fuelStats: FuelStatsData | null;
+    hipassStats: HipassStatsData | null;
+    dailyFuelCost: Array<{ date: string; cost: number }>;
+    dailyHipassAmount: Array<{ date: string; amount: number }>;
+    notifSummary: NotifSummaryData | null;
+    dailyNotifStats: Array<{ date: string; sent: number; read: number }>;
+    notifTypeStats: Array<{ type: string; count: number; color: string }>;
 };
 
 export default function useServiceDashboard(orgFilterId: string = 'ALL') {

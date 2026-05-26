@@ -37,8 +37,8 @@ export default function ClientNumberPolicySettings() {
       await updateMyOrganization({ clientNumberPolicy: next });
       toast.success(`이용자번호 정책을 "${CLIENT_NUMBER_POLICY_LABEL[next]}"으로 변경했습니다.`);
       await refresh();
-    } catch (err: any) {
-      toast.error(err?.message ?? '저장에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
     } finally {
       setSaving(false);
     }

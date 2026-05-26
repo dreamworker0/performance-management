@@ -6,6 +6,12 @@ import type { AuthenticatedRequest } from '../middleware/auth.js';
 
 const router = Router();
 
+// 라우터 내부에서 status/message를 가진 객체로 throw하는 패턴을 좁히는 가드.
+function isHttpError(err: unknown): err is { status: number; message: string } {
+  return !!err && typeof err === 'object' && 'status' in err && 'message' in err;
+}
+
+
 const BulkCreateSchema = z.object({
   categoryId: z.string(),
   clientIds: z.array(z.string()).min(1).max(500),
@@ -40,9 +46,12 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
 
     try {
       await assertCategoryAccess(r, categoryId);
-    } catch (e: any) {
-      res.status(e.status).json({ error: e.message });
-      return;
+    } catch (e) {
+      if (isHttpError(e)) {
+        res.status(e.status).json({ error: e.message });
+        return;
+      }
+      throw e;
     }
 
     const enrollments = await prisma.programEnrollment.findMany({
@@ -76,9 +85,12 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 
     try {
       await assertCategoryAccess(r, data.categoryId);
-    } catch (e: any) {
-      res.status(e.status).json({ error: e.message });
-      return;
+    } catch (e) {
+      if (isHttpError(e)) {
+        res.status(e.status).json({ error: e.message });
+        return;
+      }
+      throw e;
     }
 
     // 같은 기관의 이용자인지 검증

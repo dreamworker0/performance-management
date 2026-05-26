@@ -19,14 +19,14 @@ export function parseTimestampToDate(ts: TimestampLike): Date | null {
     }
     
     // 2. seconds 필드를 가지고 있는 경우 (Zod를 거친 Plain Object 등 가장 흔한 케이스)
-    if (typeof ts === 'object' && 'seconds' in ts && typeof (ts as any).seconds === 'number') {
-        return new Date((ts as any).seconds * 1000);
+    if (typeof ts === 'object' && ts !== null && 'seconds' in ts && typeof (ts as { seconds: unknown }).seconds === 'number') {
+        return new Date((ts as { seconds: number }).seconds * 1000);
     }
-    
+
     // 3. toDate() 함수가 있는 경우 (에러 방어막과 함께 호출)
-    if (typeof ts === 'object' && 'toDate' in ts && typeof (ts as any).toDate === 'function') {
+    if (typeof ts === 'object' && ts !== null && 'toDate' in ts && typeof (ts as { toDate: unknown }).toDate === 'function') {
         try {
-            return (ts as any).toDate();
+            return (ts as { toDate: () => Date }).toDate();
         } catch (e) {
             // toDate 호출 시 this 바인딩 에러 등이 나면 무시하고 다음으로 패스
             console.warn('parseTimestampToDate: toDate() failed, falling back', e);

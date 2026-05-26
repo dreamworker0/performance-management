@@ -561,6 +561,8 @@ router.post('/bulk', requireAdmin, async (req: Request, res: Response, next: Nex
               continue;
             }
 
+            // tx의 Prisma 컨텍스트가 inline switch 안에서 노드 타입을 너무 길게 추론 — let-bind로 단순화.
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const node: any = await tx.category.create({
               data: {
                 organizationId: r.organizationId!,

@@ -23,7 +23,7 @@ export interface PaginatedClientsResult {
 
 export function getClients(params: ListClientsParams & { page: number; limit: number }): Promise<PaginatedClientsResult>;
 export function getClients(params?: ListClientsParams): Promise<ClientListItem[]>;
-export function getClients(params: ListClientsParams = {}): Promise<any> {
+export function getClients(params: ListClientsParams = {}): Promise<ClientListItem[] | PaginatedClientsResult> {
   const q = new URLSearchParams();
   if (params.status) q.set('status', params.status);
   if (params.search) q.set('search', params.search);

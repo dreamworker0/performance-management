@@ -15,6 +15,9 @@ const NameWithOrderSchema = NameSchema.extend({ order: z.number().int().min(0).d
 type MasterModel = 'adminDistrict' | 'disabilityType' | 'incomeBracket' | 'partnerType' | 'team';
 
 
+// 5종 마스터 테이블이 같은 CRUD 패턴을 가져 model 변수로 동적 dispatch한다.
+// Prisma Client는 정적 키 인덱싱만 지원하므로 이 함수 안에서만 any를 허용한다.
+/* eslint-disable @typescript-eslint/no-explicit-any */
 function makeCrudRoutes(model: MasterModel, hasOrder = false) {
   const sub = Router();
   const schema = hasOrder ? NameWithOrderSchema : NameSchema;
@@ -112,3 +115,4 @@ router.use('/partner-types', makeCrudRoutes('partnerType'));
 router.use('/teams', makeCrudRoutes('team'));
 
 export default router;
+/* eslint-enable @typescript-eslint/no-explicit-any */

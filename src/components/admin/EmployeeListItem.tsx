@@ -3,16 +3,16 @@
  * EmployeeManager에서 분리된 서브 컴포넌트
  */
 import React from 'react';
-import type { UserRole } from '../../types';
+import type { UserRole, User } from '../../types';
 
-/** 통합 직원 목록 항목 타입 (EmployeeManager에서 가져온 형태와 일치해야 함) */
+/** 통합 직원 목록 항목 — original은 active/disabled에서는 User, pending에서는 미사용. */
 export interface UnifiedMember {
     id: string;
     memberStatus: 'active' | 'pending' | 'disabled';
     name?: string;
     email?: string;
     role?: string;
-    original?: any;  
+    original?: User & { teamName?: string };
 }
 
 interface Props {
@@ -21,16 +21,16 @@ interface Props {
     editingId: string | null;
     editForm: { name: string; email: string; teamId: string };
     setEditForm: React.Dispatch<React.SetStateAction<{ name: string; email: string; teamId: string }>>;
-    onEdit: (member: any) => void;  
+    onEdit: (member: User) => void;
     onSaveEdit: (uid: string) => void;
     onCancelEdit: () => void;
-    onDelete: (member: any) => void;  
-    onChangeRole: (member: any, role: UserRole) => void;  
+    onDelete: (member: User) => void;
+    onChangeRole: (member: User, role: UserRole) => void | Promise<void>;
     onDeletePreRegistered: (id: string) => void;
-    onRestore: (member: any) => void;  
-    
+    onRestore: (member: User) => void;
+
     // 추가 Props
-    onSelectEmployee?: (emp: any) => void;
+    onSelectEmployee?: (emp: User) => void;
     selectedEmployeeId?: string | null;
     getEmoji?: (email: string, name: string) => string;
 }
@@ -76,7 +76,7 @@ export default function EmployeeListItem({
 
     return (
         <div 
-            onClick={() => onSelectEmployee && onSelectEmployee(member.original)}
+            onClick={() => onSelectEmployee && member.original && onSelectEmployee(member.original)}
             className={`glass-card rounded-lg p-4 transition-all cursor-pointer border ${cardBorder} ${cardOpacity} ${cardHighlight}`}
         >
             {/* 편집 모드 (활성 직원만) */}
@@ -161,7 +161,7 @@ export default function EmployeeListItem({
                                 <select
                                     value={member.role || 'employee'}
                                     onChange={e =>
-                                        onChangeRole(member.original, e.target.value as UserRole)
+                                        onChangeRole(member.original!, e.target.value as UserRole)
                                     }
                                     disabled={isSelf}
                                     title={isSelf ? '자신의 역할은 변경할 수 없습니다' : ''}
@@ -173,7 +173,7 @@ export default function EmployeeListItem({
                                     <option value="admin">관리자</option>
                                 </select>
                                 <button
-                                    onClick={() => onEdit(member.original)}
+                                    onClick={() => onEdit(member.original!)}
                                     className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 font-medium rounded bg-primary-50 text-primary-700 hover:bg-primary-100 dark:bg-primary-900/20 dark:text-primary-300 dark:hover:bg-primary-900/40 transition-colors"
                                 >
                                     <svg
@@ -192,7 +192,7 @@ export default function EmployeeListItem({
                                     수정
                                 </button>
                                 <button
-                                    onClick={() => onDelete(member.original)}
+                                    onClick={() => onDelete(member.original!)}
                                     disabled={isSelf}
                                     title={isSelf ? '자기 자신은 삭제할 수 없습니다' : ''}
                                     className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 font-medium rounded bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/40 transition-colors ${isSelf ? 'opacity-40 cursor-not-allowed' : ''}`}
@@ -243,13 +243,13 @@ export default function EmployeeListItem({
                         {isDisabled && (
                             <div className="flex items-center gap-1.5">
                                 <button
-                                    onClick={() => onRestore(member.original)}
+                                    onClick={() => onRestore(member.original!)}
                                     className="btn-sm text-xs px-3 py-1.5 bg-accent-50 text-accent-700 hover:bg-accent-100 dark:bg-accent-900/30 dark:text-accent-400 dark:hover:bg-accent-900/50 rounded-lg font-medium transition-colors"
                                 >
                                     활성화
                                 </button>
                                 <button
-                                    onClick={() => onDelete(member.original)}
+                                    onClick={() => onDelete(member.original!)}
                                     className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 font-medium rounded bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/40 transition-colors"
                                     title="완전 삭제"
                                 >

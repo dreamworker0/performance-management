@@ -115,8 +115,8 @@ function MasterPanel({ kind }: { kind: MasterKind }) {
       }
       reset();
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '저장에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
     }
   }
 
@@ -130,8 +130,8 @@ function MasterPanel({ kind }: { kind: MasterKind }) {
       await deleteMasterItem(kind, id);
       toast.success('삭제되었습니다.');
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '삭제에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '삭제에 실패했습니다.');
     }
   }
 

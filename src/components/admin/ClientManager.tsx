@@ -14,6 +14,7 @@ import {
   removeClientDisability,
   type PaginatedClientsResult,
 } from '../../lib/api/clients';
+import { ApiError } from '../../lib/api';
 import type {
   BulkClientRow,
   BulkPreviewResult,
@@ -79,8 +80,8 @@ export default function ClientManager() {
       const name = result.kakao.adminDongName;
       setForm((prev) => ({ ...prev, adminDistrictName: name }));
       if (!silent) toast.success(`행정동: ${name}`);
-    } catch (err: any) {
-      if (!silent) toast.error(err?.message ?? '행정동 조회에 실패했습니다.');
+    } catch (err) {
+      if (!silent) toast.error(err instanceof Error ? err.message : '행정동 조회에 실패했습니다.');
     } finally {
       setLookingUpDistrict(false);
     }
@@ -116,8 +117,8 @@ export default function ClientManager() {
       const name = result.kakao.adminDongName;
       setNewProfile((prev) => ({ ...prev, adminDistrictName: name }));
       if (!silent) toast.success(`행정동: ${name}`);
-    } catch (err: any) {
-      if (!silent) toast.error(err?.message ?? '행정동 조회에 실패했습니다.');
+    } catch (err) {
+      if (!silent) toast.error(err instanceof Error ? err.message : '행정동 조회에 실패했습니다.');
     } finally {
       setNewLookingUpDistrict(false);
     }
@@ -210,19 +211,19 @@ export default function ClientManager() {
               힌트: '"(아파트명)" "110-509" 같은 부속 정보를 빼면 인식되는 경우 많음',
             });
           }
-        } catch (err: any) {
+        } catch (err) {
           // 진단용: ApiError.body에 서버가 담은 추가 필드(kakaoDetail, keyLength, keyPrefix)가 들어있다.
+          const apiErr = err instanceof ApiError ? err : null;
           console.warn('[행정동 자동 조회 실패]', {
-            status: err?.status,
-            message: err?.message,
+            status: apiErr?.status,
+            message: err instanceof Error ? err.message : String(err),
             address: profileAddress,
-            body: err?.body,
+            body: apiErr?.body,
           });
           // 503(설정 문제)는 세션당 한 번만 알려준다. 그 외(네트워크 등)는 무음.
-          const status = err?.status;
-          if (status === 503 && !districtConfigWarnedRef.current) {
+          if (apiErr?.status === 503 && !districtConfigWarnedRef.current) {
             districtConfigWarnedRef.current = true;
-            toast.error(err?.message ?? '행정동 자동 조회가 비활성화되어 있습니다.', {
+            toast.error(apiErr.message || '행정동 자동 조회가 비활성화되어 있습니다.', {
               duration: 6000,
             });
           }
@@ -292,8 +293,8 @@ export default function ClientManager() {
       toast.success('저장되었습니다.');
       setEditMode('none');
       await loadDetail(detail.id);
-    } catch (err: any) {
-      toast.error(err?.message ?? '저장에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
     } finally {
       setSavingProfile(false);
     }
@@ -305,8 +306,8 @@ export default function ClientManager() {
       await addClientDisability(detail.id, pendingDisability);
       setPendingDisability('');
       await loadDetail(detail.id);
-    } catch (err: any) {
-      toast.error(err?.message ?? '장애유형 추가에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '장애유형 추가에 실패했습니다.');
     }
   }
 
@@ -315,8 +316,8 @@ export default function ClientManager() {
     try {
       await removeClientDisability(detail.id, typeId);
       await loadDetail(detail.id);
-    } catch (err: any) {
-      toast.error(err?.message ?? '장애유형 제거에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '장애유형 제거에 실패했습니다.');
     }
   }
 
@@ -397,9 +398,9 @@ export default function ClientManager() {
       if (Object.keys(profilePayload).length > 0) {
         try {
           await updateClientProfile(created.id, profilePayload);
-        } catch (err: any) {
+        } catch (err) {
           // 프로필 저장 실패해도 본 등록은 성공 — 부분 실패만 경고
-          toast.error(err?.message ?? '프로필 저장에 실패했습니다.');
+          toast.error(err instanceof Error ? err.message : '프로필 저장에 실패했습니다.');
         }
       }
 
@@ -407,9 +408,9 @@ export default function ClientManager() {
       for (const typeId of newDisabilities) {
         try {
           await addClientDisability(created.id, typeId);
-        } catch (err: any) {
+        } catch (err) {
           // 한 건 실패해도 나머지 진행
-          toast.error(err?.message ?? '장애유형 등록에 실패했습니다.');
+          toast.error(err instanceof Error ? err.message : '장애유형 등록에 실패했습니다.');
         }
       }
 
@@ -418,8 +419,8 @@ export default function ClientManager() {
       setShowCreate(false);
       await load(1);
       setSelectedId(created.id);
-    } catch (err: any) {
-      toast.error(err?.message ?? '등록에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '등록에 실패했습니다.');
     } finally {
       setCreating(false);
     }
@@ -439,8 +440,8 @@ export default function ClientManager() {
       await reactivateClient(detail.id);
       toast.success('재활성화 되었습니다.');
       await Promise.all([load(currentPage), loadDetail(detail.id)]);
-    } catch (err: any) {
-      toast.error(err?.message ?? '재활성화에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '재활성화에 실패했습니다.');
     }
   }
 
@@ -519,8 +520,8 @@ export default function ClientManager() {
       setShowCloseModal(false);
       setClosureReason('');
       await Promise.all([load(), loadDetail(detail.id)]);
-    } catch (err: any) {
-      toast.error(err?.message ?? '종결 처리에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '종결 처리에 실패했습니다.');
     }
   }
 
@@ -543,9 +544,9 @@ export default function ClientManager() {
       setSelectedId(null);
       setDetail(null);
       await load();
-    } catch (err: any) {
+    } catch (err) {
       // 서버가 409로 차단한 경우 안내 — apiFetch 에러 메시지가 그대로 옴
-      toast.error(err?.message ?? '삭제에 실패했습니다.');
+      toast.error(err instanceof Error ? err.message : '삭제에 실패했습니다.');
     }
   }
 

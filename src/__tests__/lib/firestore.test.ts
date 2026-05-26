@@ -67,7 +67,7 @@ describe('Firestore 유틸리티 함수 - 에러 핸들링 및 롤백 검증', (
             
             // 유저 0명으로 설정하여 배치 호출까지 가도록 함
              
-            vi.mocked(getDocs).mockResolvedValue({ docs: [] } as any);
+            vi.mocked(getDocs).mockResolvedValue({ docs: [] } as unknown as Awaited<ReturnType<typeof getDocs>>);
             
             const mockBatch = {
                 delete: vi.fn(),
@@ -75,7 +75,7 @@ describe('Firestore 유틸리티 함수 - 에러 핸들링 및 롤백 검증', (
                 commit: vi.fn().mockRejectedValue(new Error("Firebase Permission Denied")),
             };
              
-            vi.mocked(writeBatch).mockReturnValue(mockBatch as any);
+            vi.mocked(writeBatch).mockReturnValue(mockBatch as unknown as ReturnType<typeof writeBatch>);
 
             await expect(deleteOrganization('org1')).rejects.toThrow("Firebase Permission Denied");
             

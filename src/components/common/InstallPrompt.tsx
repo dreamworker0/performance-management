@@ -35,7 +35,7 @@ export default function InstallPrompt() {
         // 이미 standalone 모드(설치됨)이면 표시 안 함
         if (window.matchMedia?.('(display-mode: standalone)')?.matches) return;
          
-        if ((navigator as any).standalone) return; // iOS standalone
+        if ((navigator as Navigator & { standalone?: boolean }).standalone) return; // iOS standalone
 
         // 2주 이내에 닫기를 누른 적이 있으면 표시하지 않음
         const dismissedAt = localStorage.getItem(DISMISS_KEY);
@@ -55,12 +55,12 @@ export default function InstallPrompt() {
         };
 
          
-        window.addEventListener('beforeinstallprompt' as any, handleBeforeInstall as any);
+        // beforeinstallprompt는 표준 DOM에 없어 EventListener로 캐스팅한다.
+        window.addEventListener('beforeinstallprompt', handleBeforeInstall as EventListener);
         window.addEventListener('appinstalled', handleAppInstalled);
 
         return () => {
-             
-            window.removeEventListener('beforeinstallprompt' as any, handleBeforeInstall as any);
+            window.removeEventListener('beforeinstallprompt', handleBeforeInstall as EventListener);
             window.removeEventListener('appinstalled', handleAppInstalled);
         };
     }, []);
