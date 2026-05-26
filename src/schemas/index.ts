@@ -12,12 +12,11 @@ export * from './timestamp';
  * @returns FirestoreDataConverter
  */
  
-export function createZodConverter<T extends z.ZodObject<any>>(schema: T): FirestoreDataConverter<z.infer<T> & { id: string }> {
+export function createZodConverter<T extends z.ZodObject<z.ZodRawShape>>(schema: T): FirestoreDataConverter<z.infer<T> & { id: string }> {
     return {
-         
-        toFirestore(data: any): DocumentData {
-            // Write 단계에서는 기존처럼 그대로 씁니다 (여기서도 원한다면 schema.parse() 사용 가능).
-            // id 필드는 Firestore 문서의 id가 되므로 저장 시 제외합니다.
+        // Firestore의 WithFieldValue<...> 시그니처가 너무 복잡해 inferred 타입 매칭이 어렵다.
+        // 런타임 동작은 단순 객체 펼치기뿐이므로 입력은 DocumentData로 받는다.
+        toFirestore(data: DocumentData): DocumentData {
             const { id: _id, ...rest } = data;
             return rest;
         },

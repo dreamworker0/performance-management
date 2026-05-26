@@ -124,8 +124,8 @@ export default function ClientExtraFieldsSettings() {
       await updateMyOrganization({ clientExtraFieldsDef: defs });
       toast.success('저장되었습니다.');
       await refresh();
-    } catch (err: any) {
-      toast.error(err?.message ?? '저장에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
     } finally {
       setSaving(false);
     }

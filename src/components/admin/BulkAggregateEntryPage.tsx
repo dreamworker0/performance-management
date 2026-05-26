@@ -164,8 +164,8 @@ export default function BulkAggregateEntryPage() {
       );
       toast.success(`${res.added}건 등록되었습니다.`);
       setRows([makeEmptyRow(defaultDate, defaultCategoryId)]);
-    } catch (e: any) {
-      toast.error(e?.message ?? '등록에 실패했습니다.');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : '등록에 실패했습니다.');
     } finally {
       setSaving(false);
     }

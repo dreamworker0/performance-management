@@ -8,6 +8,12 @@ import { fiscalYearOf } from '../lib/fiscalYear.js';
 
 const router = Router();
 
+// 라우터 내부에서 status/message를 가진 객체로 throw하는 패턴을 좁히는 가드.
+function isHttpError(err: unknown): err is { status: number; message: string } {
+  return !!err && typeof err === 'object' && 'status' in err && 'message' in err;
+}
+
+
 // ── Zod 스키마 (유형별 분기) ────────────────────────────────────
 const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -189,6 +195,9 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     const recordType = req.body?.recordType;
     if (!recordType) { res.status(400).json({ error: 'recordType이 필요합니다.' }); return; }
 
+    // 5유형 union을 그대로 쓰면 호출처마다 recordType으로 narrowing해야 한다.
+    // 본 라우터는 union의 모든 필드를 옵셔널로 접근하므로 any로 두고 검증은 위쪽 Zod parse가 보장.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let data: any;
     switch (recordType) {
       case 'INDIVIDUAL':
@@ -245,8 +254,8 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     });
 
     res.status(201).json(created);
-  } catch (err: any) {
-    if (err?.status && err?.message) { res.status(err.status).json({ error: err.message }); return; }
+  } catch (err) {
+    if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     if (isPrismaError(err) && err.code === 'P2002') {
       sendUniqueError(res, req.body?.recordType ?? '');
       return;
@@ -297,8 +306,8 @@ router.post('/bulk', async (req: Request, res: Response, next: NextFunction) => 
       requested: data.entries.length,
       skipped: data.entries.length - validEntries.length,
     });
-  } catch (err: any) {
-    if (err?.status && err?.message) { res.status(err.status).json({ error: err.message }); return; }
+  } catch (err) {
+    if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);
   }
 });
@@ -373,8 +382,8 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
 
     const result = await prisma.performanceRecord.createMany({ data: records });
     res.status(201).json({ added: result.count, requested: data.rows.length });
-  } catch (err: any) {
-    if (err?.status && err?.message) { res.status(err.status).json({ error: err.message }); return; }
+  } catch (err) {
+    if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);
   }
 });

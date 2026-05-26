@@ -99,7 +99,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const status = req.query.status as any;
+    const status = req.query.status as 'active' | 'closed' | undefined;
     const search = (req.query.search as string | undefined)?.trim();
     const page = req.query.page ? parseInt(req.query.page as string, 10) : undefined;
     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
@@ -887,7 +887,10 @@ router.patch('/:id/profile', async (req: Request, res: Response, next: NextFunct
 
     const profile = await prisma.clientProfile.upsert({
       where: { clientId: (req.params.id as string) },
+      // Zod 출력 타입과 Prisma 입력 타입의 JSON/nullable 차이로 정확 매핑이 어려움 — Zod가 사전 검증.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       update: profileData as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       create: { clientId: (req.params.id as string), ...profileData } as any,
       include: {
         adminDistrict: { select: { id: true, name: true } },

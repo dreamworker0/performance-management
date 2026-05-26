@@ -99,8 +99,8 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
       setSelectedIds(new Set());
       setShowAdd(false);
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '추가에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '추가에 실패했습니다.');
     }
   }
 
@@ -114,8 +114,8 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
       await deleteEnrollment(e.id);
       toast.success('제거되었습니다.');
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '제거에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '제거에 실패했습니다.');
     }
   }
 

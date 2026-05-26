@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { type AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
@@ -6,7 +7,7 @@ import type { Request, Response, NextFunction } from 'express';
 const router = Router();
 
 // CSV 특수 기호 이스케이프 헬퍼
-function escapeCSV(val: any): string {
+function escapeCSV(val: unknown): string {
   if (val === null || val === undefined) return '';
   let str = String(val);
   if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
@@ -26,7 +27,7 @@ router.get('/performance.csv', async (req: Request, res: Response, next: NextFun
     const categoryId = req.query.categoryId as string | undefined;
 
     // 날짜 및 카테고리 필터링 조건 구축
-    const where: any = {
+    const where: Prisma.PerformanceRecordWhereInput = {
       organizationId: r.organizationId,
     };
 

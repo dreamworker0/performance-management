@@ -79,8 +79,8 @@ export default function PartnerManager() {
       toast.success('등록되었습니다.');
       closeForm();
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '저장에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
     }
   }
 
@@ -120,8 +120,8 @@ export default function PartnerManager() {
       toast.success('수정되었습니다.');
       setEditMode('none');
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '저장에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
     } finally {
       setSaving(false);
     }
@@ -139,8 +139,8 @@ export default function PartnerManager() {
       toast.success('삭제되었습니다.');
       setSelectedId(null);
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '삭제에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '삭제에 실패했습니다.');
     }
   }
 

@@ -80,8 +80,8 @@ export default function ClientDetailPage() {
       toast.success('저장되었습니다.');
       setEditing(false);
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '저장에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
     }
   }
 
@@ -92,8 +92,8 @@ export default function ClientDetailPage() {
       toast.success('장애유형이 추가되었습니다.');
       setPendingDisability('');
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '추가에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '추가에 실패했습니다.');
     }
   }
 
@@ -102,8 +102,8 @@ export default function ClientDetailPage() {
     try {
       await removeClientDisability(id, typeId);
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '제거에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '제거에 실패했습니다.');
     }
   }
 
@@ -120,8 +120,8 @@ export default function ClientDetailPage() {
       setShowCloseModal(false);
       setClosureReason('');
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '종결 처리에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '종결 처리에 실패했습니다.');
     }
   }
 
@@ -135,8 +135,8 @@ export default function ClientDetailPage() {
       await reactivateClient(id);
       toast.success('재활성화 되었습니다.');
       await load();
-    } catch (err: any) {
-      toast.error(err?.message ?? '재활성화에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '재활성화에 실패했습니다.');
     }
   }
 

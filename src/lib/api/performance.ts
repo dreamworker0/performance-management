@@ -17,7 +17,15 @@ export function getPerformanceRecords(params: ListRecordsParams = {}): Promise<P
   return apiFetch(`/performance-records${qs ? `?${qs}` : ''}`);
 }
 
-export function createPerformanceRecord(data: any): Promise<PerformanceRecord> {
+export type CreatePerformanceRecordInput = {
+  recordType: RecordType;
+  categoryId: string;
+  date: string;
+  session?: number;
+  note?: string | null;
+} & Record<string, unknown>;
+
+export function createPerformanceRecord(data: CreatePerformanceRecordInput): Promise<PerformanceRecord> {
   return apiFetch('/performance-records', { method: 'POST', body: JSON.stringify(data) });
 }
 

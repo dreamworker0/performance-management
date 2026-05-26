@@ -61,8 +61,8 @@ export default function ProgressDashboard() {
       window.URL.revokeObjectURL(url);
       
       toast.success('CSV 파일이 다운로드되었습니다.');
-    } catch (err: any) {
-      toast.error(err?.message || '다운로드 중 오류가 발생했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '다운로드 중 오류가 발생했습니다.');
     } finally {
       setExporting(false);
     }

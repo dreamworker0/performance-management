@@ -183,9 +183,9 @@ export function useClientBulkUpload(
       setDbDecisions(initDb);
       setGroupDecisions(initGroups);
       setBulkStep('preview');
-    } catch (err: any) {
+    } catch (err) {
       console.error('[bulk upload] failed', err);
-      toast.error(err?.message ?? '엑셀 처리에 실패했습니다.');
+      toast.error(err instanceof Error ? err.message : '엑셀 처리에 실패했습니다.');
     } finally {
       setBulkUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -277,8 +277,8 @@ export function useClientBulkUpload(
       } else {
         toast.error('등록된 이용자가 없습니다.');
       }
-    } catch (err: any) {
-      toast.error(err?.message ?? '등록 처리에 실패했습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '등록 처리에 실패했습니다.');
     } finally {
       setBulkSubmitting(false);
     }

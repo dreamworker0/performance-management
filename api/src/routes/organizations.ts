@@ -97,6 +97,8 @@ router.patch('/me', requireAdmin, async (req: Request, res: Response, next: Next
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const data = OrgUpdateSchema.parse(req.body);
+    // Zod 출력 타입과 Prisma 입력 타입의 nullable/JSON 처리 차이로 정확 매핑이 어려움 — 검증은 Zod가 보장.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const org = await prisma.organization.update({ where: { id: r.organizationId }, data: data as any });
     res.json(org);
   } catch (err) { next(err); }
