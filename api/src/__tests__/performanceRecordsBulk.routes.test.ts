@@ -1,0 +1,269 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {
+    category: { findUnique: vi.fn() },
+    performanceRecord: { createMany: vi.fn() },
+    programEnrollment: { findMany: vi.fn() },
+  },
+}));
+vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
+
+import router from '../routes/performanceRecords.js';
+import { prisma } from '../lib/prisma.js';
+import { errorHandler } from '../middleware/errorHandler.js';
+import type { Role } from '../middleware/auth.js';
+
+function makeApp(opts: { role: Role; uid: string; organizationId: string | null }) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    Object.assign(req, opts);
+    next();
+  });
+  app.use('/api/performance-records', router);
+  app.use(errorHandler);
+  return app;
+}
+
+const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' });
+const instructorApp = makeApp({ role: 'instructor', uid: 'inst-uid', organizationId: 'org1' });
+
+const leafExternal = {
+  id: 'cat-leaf',
+  organizationId: 'org1',
+  isLeaf: true,
+  isInternal: false,
+  fiscalYear: 2026,
+  assignedUserIds: [] as string[],
+  allowNonAssigneeInput: false,
+};
+
+const leafInternal = { ...leafExternal, id: 'cat-staff', isInternal: true };
+
+beforeEach(() => {
+  vi.mocked(prisma.category.findUnique).mockReset();
+  vi.mocked(prisma.performanceRecord.createMany).mockReset();
+  vi.mocked(prisma.programEnrollment.findMany).mockReset();
+});
+
+describe('POST /api/performance-records/bulk — 일괄 등록', () => {
+  describe('입력 검증', () => {
+    it('organizationId 없으면 403', async () => {
+      const app = makeApp({ role: 'admin', uid: 'x', organizationId: null });
+      const res = await request(app).post('/api/performance-records/bulk').send({});
+      expect(res.status).toBe(403);
+    });
+
+    it('recordType이 ATTENDANCE/STAFF 외면 Zod 거부(400)', async () => {
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'INDIVIDUAL',
+          categoryId: 'cat',
+          date: '2026-01-01',
+          entries: [{ clientId: 'c1' }],
+        });
+      expect(res.status).toBe(400);
+    });
+
+    it('entries가 비어있으면 Zod 거부 (min 1)', async () => {
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'ATTENDANCE',
+          categoryId: 'cat',
+          date: '2026-01-01',
+          entries: [],
+        });
+      expect(res.status).toBe(400);
+    });
+
+    it('entries가 500개를 초과하면 Zod 거부 (max 500)', async () => {
+      const entries = Array.from({ length: 501 }, (_, i) => ({ clientId: `c${i}` }));
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'ATTENDANCE',
+          categoryId: 'cat',
+          date: '2026-01-01',
+          entries,
+        });
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe('ATTENDANCE — 명단 필터링', () => {
+    it('명단에 등록된 이용자만 추가되고, 나머지는 skipped로 카운트된다', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafExternal as never);
+      // 명단에 등록된 이용자는 c1, c3
+      vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([
+        { clientId: 'c1' },
+        { clientId: 'c3' },
+      ] as never);
+      vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 2 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'ATTENDANCE',
+          categoryId: leafExternal.id,
+          date: '2026-01-01',
+          entries: [
+            { clientId: 'c1' }, // 명단 ✓
+            { clientId: 'c2' }, // 명단 ✗
+            { clientId: 'c3' }, // 명단 ✓
+            { clientId: 'c4' }, // 명단 ✗
+          ],
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({
+        added: 2,
+        requested: 4,
+        skipped: 2,
+      });
+
+      // createMany에 전달된 records는 명단 통과한 2건만
+      const createArg = vi.mocked(prisma.performanceRecord.createMany).mock.calls[0]?.[0] as {
+        data: Array<{ clientId: string }>;
+        skipDuplicates: boolean;
+      };
+      expect(createArg.data).toHaveLength(2);
+      expect(createArg.data.map((d) => d.clientId).sort()).toEqual(['c1', 'c3']);
+      expect(createArg.skipDuplicates).toBe(true);
+    });
+
+    it('명단에 아무도 없으면 added=0, skipped=전체', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafExternal as never);
+      vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([] as never);
+      vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 0 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'ATTENDANCE',
+          categoryId: leafExternal.id,
+          date: '2026-01-01',
+          entries: [{ clientId: 'c1' }, { clientId: 'c2' }],
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ added: 0, requested: 2, skipped: 2 });
+    });
+
+    it('createMany skipDuplicates=true 이므로 added < records.length 가능 (이미 등록된 출석)', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafExternal as never);
+      vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([
+        { clientId: 'c1' },
+        { clientId: 'c2' },
+      ] as never);
+      // 2건 보냈는데 1건은 이미 같은 날 출석 기록 있음 → Prisma가 skip
+      vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'ATTENDANCE',
+          categoryId: leafExternal.id,
+          date: '2026-01-01',
+          entries: [{ clientId: 'c1' }, { clientId: 'c2' }],
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.added).toBe(1);
+      // requested - validEntries.length 계산이라 skipped는 0(둘 다 명단 통과). 중복 1건은 added로만 반영.
+      expect(res.body.requested).toBe(2);
+      expect(res.body.skipped).toBe(0);
+    });
+  });
+
+  describe('STAFF — 명단 검증 없음', () => {
+    it('명단 조회 없이 모든 직원이 그대로 등록된다', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafInternal as never);
+      vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 3 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'STAFF',
+          categoryId: leafInternal.id,
+          date: '2026-01-01',
+          entries: [
+            { participantUserId: 'u1' },
+            { participantUserId: 'u2' },
+            { participantUserId: 'u3' },
+          ],
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ added: 3, requested: 3, skipped: 0 });
+      // ProgramEnrollment.findMany는 STAFF 경로에서 호출되지 않음
+      expect(vi.mocked(prisma.programEnrollment.findMany)).not.toHaveBeenCalled();
+
+      // STAFF는 participantUserId, clientId=null
+      const createArg = vi.mocked(prisma.performanceRecord.createMany).mock.calls[0]?.[0] as {
+        data: Array<{ participantUserId: string; clientId: null }>;
+      };
+      expect(createArg.data[0].participantUserId).toBe('u1');
+      expect(createArg.data[0].clientId).toBeNull();
+    });
+
+    it('STAFF 유형을 외부 사업(isInternal=false)에 보내면 400', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafExternal as never);
+
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'STAFF',
+          categoryId: leafExternal.id,
+          date: '2026-01-01',
+          entries: [{ participantUserId: 'u1' }],
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('STAFF');
+    });
+  });
+
+  describe('카테고리·권한 격리', () => {
+    it('타 기관 카테고리는 404 (조직 격리)', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafExternal,
+        organizationId: 'org-OTHER',
+      } as never);
+
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'ATTENDANCE',
+          categoryId: leafExternal.id,
+          date: '2026-01-01',
+          entries: [{ clientId: 'c1' }],
+        });
+
+      expect(res.status).toBe(404);
+    });
+
+    it('instructor가 비담당 카테고리에 일괄 입력 시도 — 403', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafExternal,
+        assignedUserIds: ['other-uid'],
+        allowNonAssigneeInput: false,
+      } as never);
+
+      const res = await request(instructorApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'ATTENDANCE',
+          categoryId: leafExternal.id,
+          date: '2026-01-01',
+          entries: [{ clientId: 'c1' }],
+        });
+
+      expect(res.status).toBe(403);
+    });
+  });
+});
