@@ -180,6 +180,7 @@ gsutil cp backup_*.dump gs://<백업버킷>/pg/
 | `EMAILJS_*` | 키 만료 시 | EmailJS 대시보드에서 재발급 → `.env` 수정 |
 | `VITE_TMAP_APP_KEY` | 키 만료 시 | 티맵 개발자센터에서 재발급 → `.env` 수정 → 빌드+배포 |
 | `VITE_SENTRY_DSN` | 프로젝트 변경 시 | Sentry 대시보드 → `.env` 수정 → 빌드+배포 |
+| `SENTRY_DSN_API` | Cloud Run API용 — 프로젝트 변경 시 | Sentry → `performance-management-api` 프로젝트 → Cloud Run 콘솔 → 서비스 → 새 버전 수정 및 배포 → 변수 및 보안 비밀 |
 
 ### 5.2 Firebase 보안 규칙
 
@@ -205,7 +206,8 @@ firebase deploy --only firestore:rules,storage
 | 도구 | 대상 | URL |
 |------|------|-----|
 | Firebase Console | Firestore, Auth, Functions, Hosting | [console.firebase.google.com](https://console.firebase.google.com) |
-| Sentry | 프론트엔드 런타임 에러 | Sentry 프로젝트 대시보드 |
+| Sentry (프론트) | 프론트엔드 런타임 에러 | Sentry `performance-management` 프로젝트 |
+| Sentry (API) | Cloud Run API 5xx 에러 | Sentry `performance-management-api` 프로젝트 |
 | GitHub Actions | CI/CD 파이프라인 상태 | GitHub → Actions 탭 |
 | Cloud Storage | 백업 데이터 | Firebase Console → Storage |
 
