@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories } from '../../lib/api/categories';
 import { getClients } from '../../lib/api/clients';
@@ -68,7 +68,7 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
   const { confirm } = useConfirm();
 
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const [e, c] = await Promise.all([
@@ -76,14 +76,14 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
         getClients({ status: 'active' }),
       ]);
       setEnrollments(e);
-      setAllClients(c);
+      // getClients는 페이지네이션 옵션 없을 때 ClientListItem[]를 반환한다.
+      setAllClients(c as ClientListItem[]);
     } catch {
       toast.error('명단을 불러오지 못했습니다.');
     } finally { setLoading(false); }
-  }
+  }, [categoryId]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load();   }, [categoryId]);
+  useEffect(() => { load(); }, [load]);
 
   const enrolledIds = useMemo(() => new Set(enrollments.map((e) => e.clientId)), [enrollments]);
   const available = useMemo(() => {
@@ -213,7 +213,7 @@ function MatrixPanel({ categoryId }: { categoryId: string }) {
   const [matrix, setMatrix] = useState<AttendanceMatrix | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const m = await getAttendanceMatrix(categoryId, year, month);
@@ -221,10 +221,9 @@ function MatrixPanel({ categoryId }: { categoryId: string }) {
     } catch {
       toast.error('매트릭스를 불러오지 못했습니다.');
     } finally { setLoading(false); }
-  }
+  }, [categoryId, year, month]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load();   }, [categoryId, year, month]);
+  useEffect(() => { load(); }, [load]);
 
   return (
     <div className="space-y-3">

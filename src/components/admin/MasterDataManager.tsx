@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   getMasterItems,
@@ -75,7 +75,7 @@ function MasterPanel({ kind }: { kind: MasterKind }) {
   const { confirm } = useConfirm();
 
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const rows = await getMasterItems(kind);
@@ -85,12 +85,11 @@ function MasterPanel({ kind }: { kind: MasterKind }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [kind]);
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind]);
+  }, [load]);
 
   function reset() {
     setName('');
