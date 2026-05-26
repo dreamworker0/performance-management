@@ -1,0 +1,251 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {
+    category: { findUnique: vi.fn() },
+    client: { findMany: vi.fn() },
+    programEnrollment: { findMany: vi.fn(), findUnique: vi.fn(), createMany: vi.fn(), delete: vi.fn() },
+  },
+}));
+vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
+
+import router from '../routes/enrollments.js';
+import { prisma } from '../lib/prisma.js';
+import { errorHandler } from '../middleware/errorHandler.js';
+import type { Role } from '../middleware/auth.js';
+
+function makeApp(opts: { role: Role; uid: string; organizationId: string | null }) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    Object.assign(req, opts);
+    next();
+  });
+  app.use('/api/enrollments', router);
+  app.use(errorHandler);
+  return app;
+}
+
+const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' });
+const instructorApp = makeApp({ role: 'instructor', uid: 'inst-uid', organizationId: 'org1' });
+
+const leafCategory = {
+  id: 'cat-leaf',
+  organizationId: 'org1',
+  isLeaf: true,
+  assignedUserIds: [] as string[],
+};
+
+beforeEach(() => {
+  vi.mocked(prisma.category.findUnique).mockReset();
+  vi.mocked(prisma.client.findMany).mockReset();
+  vi.mocked(prisma.programEnrollment.findMany).mockReset().mockResolvedValue([] as never);
+  vi.mocked(prisma.programEnrollment.findUnique).mockReset();
+  vi.mocked(prisma.programEnrollment.createMany).mockReset();
+  vi.mocked(prisma.programEnrollment.delete).mockReset();
+});
+
+describe('GET /api/enrollments — 명단 조회', () => {
+  it('organizationId 없으면 403', async () => {
+    const app = makeApp({ role: 'admin', uid: 'x', organizationId: null });
+    const res = await request(app).get('/api/enrollments').query({ categoryId: 'cat' });
+    expect(res.status).toBe(403);
+  });
+
+  it('categoryId 쿼리 누락 시 400', async () => {
+    const res = await request(adminApp).get('/api/enrollments');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('categoryId');
+  });
+
+  it('타 기관 카테고리 조회 시도 → 404', async () => {
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      ...leafCategory,
+      organizationId: 'org-OTHER',
+    } as never);
+
+    const res = await request(adminApp).get('/api/enrollments').query({ categoryId: leafCategory.id });
+    expect(res.status).toBe(404);
+  });
+
+  it('leaf 아닌 카테고리 → 400', async () => {
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      ...leafCategory,
+      isLeaf: false,
+    } as never);
+
+    const res = await request(adminApp).get('/api/enrollments').query({ categoryId: leafCategory.id });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('leaf');
+  });
+
+  it('instructor 비담당 카테고리 조회 시도 → 403', async () => {
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      ...leafCategory,
+      assignedUserIds: ['other-uid'],
+    } as never);
+
+    const res = await request(instructorApp).get('/api/enrollments').query({ categoryId: leafCategory.id });
+    expect(res.status).toBe(403);
+  });
+
+  it('정상 조회 — 200', async () => {
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+
+    const res = await request(adminApp).get('/api/enrollments').query({ categoryId: leafCategory.id });
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+  });
+});
+
+describe('POST /api/enrollments — 명단 등록', () => {
+  describe('입력 검증', () => {
+    it('organizationId 없으면 403', async () => {
+      const app = makeApp({ role: 'admin', uid: 'x', organizationId: null });
+      const res = await request(app).post('/api/enrollments').send({ categoryId: 'cat', clientIds: ['c1'] });
+      expect(res.status).toBe(403);
+    });
+
+    it('clientIds가 빈 배열이면 Zod 거부 (min 1)', async () => {
+      const res = await request(adminApp)
+        .post('/api/enrollments')
+        .send({ categoryId: 'cat', clientIds: [] });
+      expect(res.status).toBe(400);
+    });
+
+    it('clientIds가 500개를 초과하면 Zod 거부 (max 500)', async () => {
+      const ids = Array.from({ length: 501 }, (_, i) => `c${i}`);
+      const res = await request(adminApp)
+        .post('/api/enrollments')
+        .send({ categoryId: 'cat', clientIds: ids });
+      expect(res.status).toBe(400);
+    });
+
+    it('note가 200자를 초과하면 Zod 거부', async () => {
+      const res = await request(adminApp)
+        .post('/api/enrollments')
+        .send({ categoryId: 'cat', clientIds: ['c1'], note: 'x'.repeat(201) });
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe('카테고리 검증', () => {
+    it('카테고리 없음 → 404', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(null);
+
+      const res = await request(adminApp)
+        .post('/api/enrollments')
+        .send({ categoryId: 'missing', clientIds: ['c1'] });
+
+      expect(res.status).toBe(404);
+    });
+
+    it('instructor 비담당 카테고리 → 403', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafCategory,
+        assignedUserIds: ['other-uid'],
+      } as never);
+
+      const res = await request(instructorApp)
+        .post('/api/enrollments')
+        .send({ categoryId: leafCategory.id, clientIds: ['c1'] });
+
+      expect(res.status).toBe(403);
+    });
+  });
+
+  describe('이용자 조직 격리', () => {
+    it('타 기관 이용자 ID는 자동으로 걸러진다 (added 카운트에서 제외)', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      // c1만 같은 기관 소속, c2/c3는 다른 기관이라 findMany 결과에 없음
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([{ id: 'c1' }] as never);
+      vi.mocked(prisma.programEnrollment.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/enrollments')
+        .send({ categoryId: leafCategory.id, clientIds: ['c1', 'c2', 'c3'] });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ added: 1, requested: 3 });
+
+      // createMany에 전달된 records는 같은 기관 이용자(c1)만
+      const createArg = vi.mocked(prisma.programEnrollment.createMany).mock.calls[0]?.[0] as {
+        data: Array<{ clientId: string; organizationId: string }>;
+        skipDuplicates: boolean;
+      };
+      expect(createArg.data).toHaveLength(1);
+      expect(createArg.data[0].clientId).toBe('c1');
+      expect(createArg.data[0].organizationId).toBe('org1');
+      expect(createArg.skipDuplicates).toBe(true);
+
+      // client.findMany는 organizationId 격리 조건과 함께 호출됨
+      const findManyArg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as {
+        where: { organizationId: string };
+      };
+      expect(findManyArg.where.organizationId).toBe('org1');
+    });
+
+    it('중복 등록은 skipDuplicates로 무시 — added < requested 가능', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([
+        { id: 'c1' },
+        { id: 'c2' },
+      ] as never);
+      // 둘 다 같은 기관인데 c1은 이미 등록되어 있어 skip
+      vi.mocked(prisma.programEnrollment.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/enrollments')
+        .send({ categoryId: leafCategory.id, clientIds: ['c1', 'c2'] });
+
+      expect(res.status).toBe(201);
+      expect(res.body.added).toBe(1);
+      expect(res.body.requested).toBe(2);
+    });
+  });
+});
+
+describe('DELETE /api/enrollments/:id — 명단 제거', () => {
+  it('organizationId 없으면 403', async () => {
+    const app = makeApp({ role: 'admin', uid: 'x', organizationId: null });
+    const res = await request(app).delete('/api/enrollments/e1');
+    expect(res.status).toBe(403);
+  });
+
+  it('미존재 enrollment → 404', async () => {
+    vi.mocked(prisma.programEnrollment.findUnique).mockResolvedValueOnce(null);
+
+    const res = await request(adminApp).delete('/api/enrollments/missing');
+
+    expect(res.status).toBe(404);
+    expect(vi.mocked(prisma.programEnrollment.delete)).not.toHaveBeenCalled();
+  });
+
+  it('타 기관 enrollment 삭제 시도 → 404 + delete 미호출 (조직 격리)', async () => {
+    vi.mocked(prisma.programEnrollment.findUnique).mockResolvedValueOnce({
+      id: 'e1',
+      organizationId: 'org-OTHER',
+    } as never);
+
+    const res = await request(adminApp).delete('/api/enrollments/e1');
+
+    expect(res.status).toBe(404);
+    expect(vi.mocked(prisma.programEnrollment.delete)).not.toHaveBeenCalled();
+  });
+
+  it('정상 제거 → 204', async () => {
+    vi.mocked(prisma.programEnrollment.findUnique).mockResolvedValueOnce({
+      id: 'e1',
+      organizationId: 'org1',
+    } as never);
+    vi.mocked(prisma.programEnrollment.delete).mockResolvedValueOnce({ id: 'e1' } as never);
+
+    const res = await request(adminApp).delete('/api/enrollments/e1');
+
+    expect(res.status).toBe(204);
+    expect(vi.mocked(prisma.programEnrollment.delete)).toHaveBeenCalledWith({ where: { id: 'e1' } });
+  });
+});
