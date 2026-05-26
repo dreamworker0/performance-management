@@ -108,7 +108,7 @@
 | 작업 | 참고 |
 |---|---|
 | 새 실적 필드 추가 | `api/prisma/schema.prisma` 수정 → 마이그레이션 → `src/types/records.ts` 타입 업데이트 → API 라우트 수정 |
-| 새 API 엔드포인트 추가 | `api/src/routes/` 파일 작성 → `routes/index.ts` 등록 |
+| 새 API 엔드포인트 추가 | [.agent/skills/add-api-route/SKILL.md](.agent/skills/add-api-route/SKILL.md) |
 | 커스텀 훅 추가 | [.agent/skills/add-hook/SKILL.md](.agent/skills/add-hook/SKILL.md) |
 | 컴포넌트 추가 | [.agent/skills/add-component/SKILL.md](.agent/skills/add-component/SKILL.md) |
 | PDF/Excel 내보내기 | [.agent/skills/add-pdf-export/SKILL.md](.agent/skills/add-pdf-export/SKILL.md), [.agent/skills/add-excel-export/SKILL.md](.agent/skills/add-excel-export/SKILL.md) |
