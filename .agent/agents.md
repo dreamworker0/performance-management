@@ -21,8 +21,8 @@
 |---|----------|------|------|
 | D7 | Tailwind 기본 색상 직접 사용 (`blue-500`, `green-600` 등) | 커스텀 토큰 (`primary-*`, `surface-*`, `accent-*`) | [design-system §1](rules/design-system.md) |
 | D8 | 인라인 색상에 `dark:` 변형 누락 | 반드시 라이트/다크 페어링 | [design-system §1](rules/design-system.md) |
-| D9 | 컴포넌트 내부에서 직접 Firestore 호출 | `lib/firestore/` 도메인 파일에 함수 작성 후 import | [coding-conventions §3.1](rules/coding-conventions.md) |
-| D10 | `organizationId` 없는 Firestore 쿼리 | 모든 쿼리에 조직 격리 조건 포함 | [coding-conventions §3.3](rules/coding-conventions.md) |
+| D9 | 컴포넌트 내부에서 직접 Firestore/API 호출 | 신규 도메인은 `lib/api/{domain}.ts`(Cloud Run API), 레거시 도메인은 `lib/firestore/{domain}.ts` 모듈에 함수 작성 후 import | [coding-conventions §3.1](rules/coding-conventions.md) |
+| D10 | `organizationId` 없는 DB 쿼리 (Prisma·Firestore 공통) | 모든 쿼리에 조직 격리 조건 포함. Cloud Run API는 `req.organizationId`, Firestore는 `where('organizationId', '==', orgId)` | [coding-conventions §3.3](rules/coding-conventions.md) |
 | D11 | 프론트엔드 UI 가림만으로 권한 제어 | 백엔드(Rules/Functions)에서 반드시 재검증 | [role-based-access §2](rules/role-based-access.md) |
 | D12 | 특정 UID/이메일 하드코딩 | 상수 또는 환경변수로 관리 (superAdmin 이메일 제외) | [firestore-rules §6](rules/firestore-rules.md) |
 | D13 | `index.ts`에 비즈니스 로직 작성 (Cloud Functions) | 개별 모듈 파일로 분리, index.ts는 export만 | [cloud-functions §2](rules/cloud-functions.md) |
@@ -32,6 +32,9 @@
 | D17 | TailwindCSS v4 문법 사용 | v3 문법만 (`@apply`, `@layer`) | [coding-conventions §7](rules/coding-conventions.md) |
 | D18 | 브라우저 서브 에이전트 자의적 실행 | 사용자 명시적 요청 시에만 | [browser-subagent](rules/browser-subagent.md) |
 | D19 | 사용자에게 질문/확인을 요청한 뒤 승인 없이 임의 단계 진행 | 반드시 사용자의 명확한 답변/승인을 기다린 후 다음 태스크 수행 | [user_global](rules) |
+| D20 | 800줄 이상의 거대한 React 단일 파일 생성 | 커스텀 훅 및 Helpers/Sub-components로 의무 분할 | [refactoring-guideline](skills/refactoring-guideline/SKILL.md) |
+| D21 | 불필요하거나 쓰이지 않는 대규모 마스터 데이터 호출 | 렌더링에 필요한 컬렉션만 선별 조회하여 비용/성능 최적화 | [api-query-minimization](skills/api-query-minimization/SKILL.md) |
+
 
 ### 1.3 충돌 해소 원칙
 
@@ -47,6 +50,8 @@ Don'ts 항목 간 충돌, 또는 금지 항목과 기능 요구가 충돌할 때
 - **상위 등급은 절대 양보하지 않는다** (보안 > 무결성 > 품질 > 편의)
 - 같은 등급 내 충돌 시 → 사용자에게 확인
 - 긴급 배포 시에도 🔴 보안 항목은 반드시 준수
+
+> **프로젝트 SoT 분리**: 본 헌법(`agents.md`)은 *행동 패턴*의 SoT, [CLAUDE.md](../CLAUDE.md)는 *프로젝트 메타*(스택·디렉토리·명령어·도메인 5유형 실적 모델)의 SoT. 도메인 규칙(예: `organizationId` 격리)이 양쪽에 동시 등장하면 본 문서가 우선한다.
 
 ---
 
@@ -151,7 +156,9 @@ Git 커밋 시 `Husky` + `lint-staged`가 스테이징 파일에 ESLint를 자�
 ### 배포 시
 
 - [ ] 이번 배포에 포함된 업데이트 소식, FAQ 변경사항 반영 (`src/lib/faqData.ts` 등)
-- [ ] `구현계획서.md` 체크리스트 및 히스토리 최신 상태로 갱신
+- [ ] 도메인 확장 플랜([docs/plans/2026-05-22-domain-expansion.md](../docs/plans/2026-05-22-domain-expansion.md))의 진행 상태표·변경 이력 최신화
+- [ ] Prisma 스키마 변경 시 `npm run api:db:migrate` 적용 여부 확인
+- [ ] 신규 API 라우트 [api/src/routes/index.ts](../api/src/routes/index.ts) 등록 확인
 - [ ] Git 스테이징 → 커밋 → 푸시 (원격 백업)
 - [ ] Node.js 22 확인: `fnm use 22 && node --version`
 - [ ] 자동 교정 루프 전체 통과 → §2
@@ -215,3 +222,49 @@ Git 커밋 시 `Husky` + `lint-staged`가 스테이징 파일에 ESLint를 자�
 | §5.4 경계선 판단 | ✅ 필수 | `[판단: 번들 8KB이므로 자동 추가]` |
 | §5.4 "스스로 결정 가능" 범위 내 | ❌ 불필요 | — |
 | 가이드에 명시된 대로 행동 | ❌ 불필요 | — |
+
+---
+
+## §6. 서브 에이전트 활용 정책
+
+메인 컨텍스트 보존이 작업 품질을 결정한다. 거대 코드베이스 탐색·조사·계획 단계는 적극적으로 서브 에이전트에 위임한다.
+
+### 6.1 어느 서브 에이전트를 쓸까?
+
+| 서브 에이전트 | 용도 | 발동 조건 |
+|---|---|---|
+| **`Explore`** (read-only) | 코드베이스 탐색, 심볼 위치 찾기, 거대 파일 진단, "어디에 X가 정의돼 있나" 류 질문 | 3쿼리 이상 걸릴 광범위 탐색 / `refactor-check` 1·2단계 / 미지의 도메인 첫 진입 |
+| **`Plan`** | 구현 전 단계별 설계, 거대 컴포넌트 분리 계획, 아키텍처 트레이드오프 검토 | 변경 파일 5개 이상 예상 / 단일 파일 1,200줄 이상 분리 / 신규 도메인 추가 |
+| **`general-purpose`** | 키워드·파일을 첫 시도에 못 찾을 것 같은 모호한 검색, 다단계 자율 작업 | 메인 스레드가 2회 이상 검색 실패 시 |
+| **claude-code-guide** | Claude Code CLI / Claude Agent SDK / Anthropic API 질의 | 사용자가 Claude Code 자체에 관한 질문 |
+
+### 6.2 위임 vs 메인 스레드 직접 처리 기준
+
+```
+변경 파일 수가 명확한가?
+   ├─ 1~2개 + 경로 확실 → 메인 스레드 직접 처리 (Read/Edit)
+   └─ 다중 파일 / 경로 모호
+        ├─ read-only 탐색만 필요 → Explore 위임
+        └─ 설계/계획 필요 → Plan 위임 후 메인 스레드가 구현
+```
+
+### 6.3 위임 금지 케이스
+
+- **단순 한 파일 수정** — 위임 오버헤드가 커진다.
+- **사용자가 직접 보고 결정해야 할 판단** (D19 위반 위험) — 서브 에이전트에 결정을 떠넘기지 않는다.
+- **민감 정보 노출 위험 작업** — 시크릿/권한 게이트 변경은 메인 스레드에서 직접.
+- **테스트 작성** — `.agent/skills/write-test/SKILL.md` 기준을 메인 스레드가 준수해야 함.
+
+### 6.4 위임 시 프롬프트 작성 원칙
+
+서브 에이전트는 현재 대화 컨텍스트를 보지 못한다. 자기 완결적으로 브리핑한다.
+
+- ✅ 목표·이미 시도한 것·결정해야 할 것을 명시
+- ✅ 응답 분량 캡 명시 (예: "350단어 이하로 보고")
+- ✅ 파일 경로·줄 번호 등 구체 사실 포함
+- ❌ "분석 결과 기반으로 구현해" 같은 이해 떠넘기기 금지
+- ❌ 모호한 "X 좀 봐줘" 류 단문 금지
+
+### 6.5 병렬 위임
+
+독립적 조사는 한 메시지에서 다수 서브 에이전트 동시 호출 (parallel tool use). 종속성이 있는 경우에만 순차 실행.
