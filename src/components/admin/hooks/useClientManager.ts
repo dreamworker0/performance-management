@@ -1,0 +1,346 @@
+import { useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
+import {
+  getClients,
+  getClient,
+  closeClient,
+  reactivateClient,
+  deleteClient,
+  updateClientProfile,
+  addClientDisability,
+  removeClientDisability,
+  type PaginatedClientsResult,
+} from '../../../lib/api/clients';
+import { ApiError } from '../../../lib/api';
+import type {
+  ClientListItem,
+  ClientDetail,
+  ProfileUpdateInput,
+} from '../../../types/client';
+import { getMasterItems } from '../../../lib/api/master';
+import { lookupAdminDistrict } from '../../../lib/api/addressLookup';
+import type { IncomeBracket, DisabilityType } from '../../../types/master';
+import { useConfirm } from '../../../hooks/useConfirm';
+
+export type EditMode = 'none' | 'edit';
+
+function profileToForm(c: ClientDetail): ProfileUpdateInput {
+  return {
+    gender: c.profile?.gender ?? null,
+    birthDate: c.profile?.birthDate ? c.profile.birthDate.slice(0, 10) : null,
+    phone: c.profile?.phone ?? null,
+    address: c.profile?.address ?? null,
+    // 화면에선 이름 기반으로 다루고, 서버가 ID로 변환. id 필드는 더 이상 사용 안 함.
+    adminDistrictName: c.profile?.adminDistrict?.name ?? null,
+    incomeBracketId: c.profile?.incomeBracketId ?? null,
+    note: c.profile?.note ?? null,
+    // 기관 커스텀 필드는 PATCH 시 함께 전송돼야 일부 필드만 수정해도 나머지 값이 보존된다.
+    extraValues: c.profile?.extraValues ?? null,
+  };
+}
+
+export function useClientManager() {
+  const { confirm } = useConfirm();
+
+  const [clients, setClients] = useState<ClientListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const limit = 20;
+
+  // 우측 패널
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ClientDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  // 인라인 편집
+  const [editMode, setEditMode] = useState<EditMode>('none');
+  const [form, setForm] = useState<ProfileUpdateInput>({});
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [pendingDisability, setPendingDisability] = useState('');
+  const [lookingUpDistrict, setLookingUpDistrict] = useState(false);
+  // self-heal에서 Kakao 503(키 문제)이 떴는지 — 세션당 한 번만 안내해서 토스트 도배 방지
+  const districtConfigWarnedRef = useRef(false);
+
+  const [incomes, setIncomes] = useState<IncomeBracket[]>([]);
+  const [disabilityTypes, setDisabilityTypes] = useState<DisabilityType[]>([]);
+  const [mastersLoaded, setMastersLoaded] = useState(false);
+
+  async function load(pageToLoad = currentPage) {
+    setLoading(true);
+    try {
+      const res = await getClients({
+        search: search.trim() || undefined,
+        page: pageToLoad,
+        limit,
+      });
+      if (res && typeof res === 'object' && 'clients' in res) {
+        const paginated = res as PaginatedClientsResult;
+        setClients(paginated.clients);
+        setTotal(paginated.total);
+      } else {
+        const list = (res || []) as ClientListItem[];
+        setClients(list);
+        setTotal(list.length);
+      }
+    } catch {
+      toast.error('이용자 목록을 불러오지 못했습니다.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadDetail(id: string) {
+    setDetailLoading(true);
+    try {
+      let c = await getClient(id);
+      // Self-heal: 주소가 있지만 행정동이 비어있으면 Kakao로 자동 추론 후 저장.
+      // 기존 데이터·수동 입력 누락 케이스를 첫 조회 시점에 한 번에 보정한다.
+      const profileAddress = c.profile?.address;
+      if (profileAddress && !c.profile?.adminDistrict) {
+        try {
+          const lookup = await lookupAdminDistrict(profileAddress);
+          if (lookup.kakao && lookup.masterMatch) {
+            await updateClientProfile(id, { adminDistrictName: lookup.kakao.adminDongName });
+            c = await getClient(id);
+          } else {
+            // Kakao가 주소를 인식하지 못함 — 괄호·아파트 동호수 등 비표준 형식 가능성
+            console.info('[행정동 자동 조회] Kakao 결과 없음', {
+              address: profileAddress,
+              힌트: '"(아파트명)" "110-509" 같은 부속 정보를 빼면 인식되는 경우 많음',
+            });
+          }
+        } catch (err) {
+          // 진단용: ApiError.body에 서버가 담은 추가 필드(kakaoDetail, keyLength, keyPrefix)가 들어있다.
+          const apiErr = err instanceof ApiError ? err : null;
+          console.warn('[행정동 자동 조회 실패]', {
+            status: apiErr?.status,
+            message: err instanceof Error ? err.message : String(err),
+            address: profileAddress,
+            body: apiErr?.body,
+          });
+          // 503(설정 문제)는 세션당 한 번만 알려준다. 그 외(네트워크 등)는 무음.
+          if (apiErr?.status === 503 && !districtConfigWarnedRef.current) {
+            districtConfigWarnedRef.current = true;
+            toast.error(apiErr.message || '행정동 자동 조회가 비활성화되어 있습니다.', {
+              duration: 6000,
+            });
+          }
+        }
+      }
+      setDetail(c);
+      setForm(profileToForm(c));
+    } catch {
+      toast.error('이용자 정보를 불러오지 못했습니다.');
+      setDetail(null);
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function ensureMastersLoaded() {
+    if (mastersLoaded) return;
+    try {
+      const [i, dt] = await Promise.all([
+        getMasterItems<IncomeBracket>('income-brackets'),
+        getMasterItems<DisabilityType>('disability-types'),
+      ]);
+      setIncomes(i);
+      setDisabilityTypes(dt);
+      setMastersLoaded(true);
+    } catch {
+      toast.error('마스터 데이터를 불러오지 못했습니다.');
+    }
+  }
+
+  // 주소 → 행정동 자동 조회 (편집 모드용). form.adminDistrictName에 결과 채움.
+  // silent=true 면 빈 주소나 실패에 대해 토스트를 띄우지 않음 (blur 트리거).
+  async function handleLookupDistrict(silent = false) {
+    const address = (form.address ?? '').trim();
+    if (!address) {
+      if (!silent) toast.error('주소를 먼저 입력해주세요.');
+      return;
+    }
+    setLookingUpDistrict(true);
+    try {
+      const result = await lookupAdminDistrict(address);
+      if (!result.kakao) {
+        if (!silent) toast.error('주소에서 행정동을 찾지 못했습니다.');
+        return;
+      }
+      const name = result.kakao.adminDongName;
+      setForm((prev) => ({ ...prev, adminDistrictName: name }));
+      if (!silent) toast.success(`행정동: ${name}`);
+    } catch (err) {
+      if (!silent) toast.error(err instanceof Error ? err.message : '행정동 조회에 실패했습니다.');
+    } finally {
+      setLookingUpDistrict(false);
+    }
+  }
+
+  async function enterEdit() {
+    if (!detail) return;
+    setForm(profileToForm(detail));
+    setPendingDisability('');
+    await ensureMastersLoaded();
+    setEditMode('edit');
+  }
+
+  function cancelEdit() {
+    if (detail) setForm(profileToForm(detail));
+    setPendingDisability('');
+    setEditMode('none');
+  }
+
+  async function handleProfileSave() {
+    if (!detail) return;
+    setSavingProfile(true);
+    try {
+      await updateClientProfile(detail.id, form);
+      toast.success('저장되었습니다.');
+      setEditMode('none');
+      await loadDetail(detail.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleAddDisability() {
+    if (!detail || !pendingDisability) return;
+    try {
+      await addClientDisability(detail.id, pendingDisability);
+      setPendingDisability('');
+      await loadDetail(detail.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '장애유형 추가에 실패했습니다.');
+    }
+  }
+
+  async function handleRemoveDisability(typeId: string) {
+    if (!detail) return;
+    try {
+      await removeClientDisability(detail.id, typeId);
+      await loadDetail(detail.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '장애유형 제거에 실패했습니다.');
+    }
+  }
+
+  useEffect(() => {
+    load(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setEditMode('none');
+    setPendingDisability('');
+    if (selectedId) loadDetail(selectedId);
+    else setDetail(null);
+    // loadDetail은 컴포넌트 내부 안정 함수 — selectedId 변경 시에만 재호출.
+  }, [selectedId]);
+
+  function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setCurrentPage(1);
+    load(1);
+  }
+
+  // 종결은 모달에서 사유 입력 후 호출됨. 활성 → 종결 전환 자체는 부모가 모달을 띄움.
+  async function reactivate() {
+    if (!detail) return;
+    const ok = await confirm({
+      message: '재활성화 하시겠습니까?',
+    });
+    if (!ok) return;
+    try {
+      await reactivateClient(detail.id);
+      toast.success('재활성화 되었습니다.');
+      await Promise.all([load(currentPage), loadDetail(detail.id)]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '재활성화에 실패했습니다.');
+    }
+  }
+
+  async function handleCloseConfirm(reason: string): Promise<boolean> {
+    if (!detail) return false;
+    try {
+      await closeClient(detail.id, reason);
+      toast.success('종결 처리되었습니다.');
+      await Promise.all([load(), loadDetail(detail.id)]);
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '종결 처리에 실패했습니다.');
+      return false;
+    }
+  }
+
+  // 이용자 영구 삭제 — 실적·상담 기록이 1건이라도 있으면 서버가 409로 거부한다.
+  // 부속 데이터(프로필·장애·상태이력·사업명단)는 onDelete:Cascade로 자동 정리됨.
+  async function handleDelete() {
+    if (!detail) return;
+    const ok = await confirm({
+      title: '이용자 삭제',
+      message: `${detail.name} 이용자를 완전히 삭제합니다.\n\n실적·상담 기록이 1건이라도 있으면 삭제할 수 없습니다.\n프로필·장애유형·상태 변경 이력·사업 명단은 함께 제거됩니다.\n\n이 작업은 되돌릴 수 없습니다.`,
+      confirmText: '삭제',
+      cancelText: '취소',
+      confirmColor: 'danger',
+    });
+    if (ok !== true) return;
+
+    try {
+      await deleteClient(detail.id);
+      toast.success('삭제되었습니다.');
+      setSelectedId(null);
+      setDetail(null);
+      await load();
+    } catch (err) {
+      // 서버가 409로 차단한 경우 안내 — apiFetch 에러 메시지가 그대로 옴
+      toast.error(err instanceof Error ? err.message : '삭제에 실패했습니다.');
+    }
+  }
+
+  return {
+    // 목록/쿼리
+    clients,
+    loading,
+    search,
+    setSearch,
+    currentPage,
+    setCurrentPage,
+    total,
+    limit,
+    load,
+    handleSearchSubmit,
+    // 선택/상세
+    selectedId,
+    setSelectedId,
+    detail,
+    detailLoading,
+    // 인라인 편집
+    editMode,
+    form,
+    setForm,
+    savingProfile,
+    pendingDisability,
+    setPendingDisability,
+    enterEdit,
+    cancelEdit,
+    handleProfileSave,
+    handleAddDisability,
+    handleRemoveDisability,
+    // 행정동 조회
+    lookingUpDistrict,
+    handleLookupDistrict,
+    // 마스터
+    incomes,
+    disabilityTypes,
+    ensureMastersLoaded,
+    // 도메인 액션
+    reactivate,
+    handleCloseConfirm,
+    handleDelete,
+  };
+}
