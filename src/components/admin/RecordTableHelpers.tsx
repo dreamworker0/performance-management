@@ -1,0 +1,237 @@
+import { GENDER_LABEL, computeAge } from '../../types/client';
+import type { PerformanceRecord } from '../../types/performance';
+
+// ── 공통 삭제 버튼 ───────────────────────────────────────────────
+export function DeleteButton({ onDelete }: { onDelete: () => void }) {
+  return (
+    <button
+      onClick={onDelete}
+      className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 font-medium rounded bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
+      title="삭제"
+    >
+      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
+        />
+      </svg>
+      삭제
+    </button>
+  );
+}
+
+// ── 전체/개별/출석 탭 행 ─────────────────────────────────────────
+export function RecordRow({
+  record,
+  onDelete,
+}: {
+  record: PerformanceRecord;
+  onDelete: () => void;
+}) {
+  // 이름: 이용자/직원/단체 우선순위로 표시. 집계는 유형 뱃지로 표시.
+  let name: string;
+  let nameSub: string | null = null;
+  const isAggregate = record.recordType === 'AGGREGATE';
+
+  if (record.client) {
+    name = record.client.name;
+    nameSub = record.client.clientNumber;
+  } else if (record.participant) {
+    name = record.participant.name;
+    nameSub = '직원';
+  } else if (record.partner) {
+    name = record.partner.name;
+    const head = record.headCount ? `${record.headCount}명` : null;
+    nameSub = head ? `단체 · ${head}` : '단체';
+  } else {
+    name = '';
+  }
+
+  const gender = record.client?.profile?.gender
+    ? (GENDER_LABEL[record.client.profile.gender as keyof typeof GENDER_LABEL] ?? '-')
+    : '-';
+  const age = record.client?.profile?.birthDate
+    ? computeAge(record.client.profile.birthDate)
+    : null;
+
+  const isPaidLabel =
+    record.isPaid === true ? '유료' : record.isPaid === false ? '무료' : '-';
+  const isPaidClass =
+    record.isPaid === true
+      ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+      : record.isPaid === false
+        ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+        : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400';
+
+  return (
+    <tr className="border-b border-surface-100 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-800/40">
+      <td className="px-3 py-2">
+        {isAggregate ? (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 font-medium">
+              집계
+            </span>
+            <span className="text-xs text-surface-500">
+              {(() => {
+                const fm = record.freeMaleCount ?? 0;
+                const ff = record.freeFemaleCount ?? 0;
+                const pm = record.paidMaleCount ?? 0;
+                const pf = record.paidFemaleCount ?? 0;
+                return `무료 ${fm + ff} · 유료 ${pm + pf}`;
+              })()}
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="text-surface-900 dark:text-surface-100">{name}</div>
+            {nameSub && (
+              <div className="text-xs text-surface-500 font-mono">{nameSub}</div>
+            )}
+          </>
+        )}
+      </td>
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
+        {isAggregate ? '-' : gender}
+      </td>
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
+        {isAggregate ? '-' : (age ?? '-')}
+      </td>
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
+        {record.date.slice(0, 10)}
+      </td>
+      <td className="px-3 py-2">
+        <div className="text-surface-900 dark:text-surface-100">
+          {record.category?.name ?? '-'}
+        </div>
+      </td>
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
+        {record.session}
+      </td>
+      <td className="px-3 py-2">
+        {isAggregate ? (
+          <span className="text-xs text-surface-400">-</span>
+        ) : (
+          <span className={`text-xs px-1.5 py-0.5 rounded ${isPaidClass}`}>
+            {isPaidLabel}
+          </span>
+        )}
+      </td>
+      <td className="px-3 py-2">
+        <DeleteButton onDelete={onDelete} />
+      </td>
+    </tr>
+  );
+}
+
+// ── 집계 탭 전용 행 ──────────────────────────────────────────────
+export function AggregateRow({
+  record,
+  onDelete,
+}: {
+  record: PerformanceRecord;
+  onDelete: () => void;
+}) {
+  const fm = record.freeMaleCount ?? 0;
+  const ff = record.freeFemaleCount ?? 0;
+  const pm = record.paidMaleCount ?? 0;
+  const pf = record.paidFemaleCount ?? 0;
+  const total = fm + ff + pm + pf;
+
+  return (
+    <tr className="border-b border-surface-100 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-800/40">
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
+        {record.date.slice(0, 10)}
+      </td>
+      <td className="px-3 py-2 text-surface-900 dark:text-surface-100">
+        {record.category?.name ?? '-'}
+      </td>
+      <td className="px-3 py-2 text-right text-surface-700 dark:text-surface-300">{fm}</td>
+      <td className="px-3 py-2 text-right text-surface-700 dark:text-surface-300">{ff}</td>
+      <td className="px-3 py-2 text-right text-surface-700 dark:text-surface-300">{pm}</td>
+      <td className="px-3 py-2 text-right text-surface-700 dark:text-surface-300">{pf}</td>
+      <td className="px-3 py-2 text-right font-semibold text-surface-900 dark:text-surface-100">
+        {total}
+      </td>
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">{record.session}</td>
+      <td className="px-3 py-2">
+        <DeleteButton onDelete={onDelete} />
+      </td>
+    </tr>
+  );
+}
+
+// ── 단체 탭 전용 행 ──────────────────────────────────────────────
+export function PartnerRow({
+  record,
+  onDelete,
+}: {
+  record: PerformanceRecord;
+  onDelete: () => void;
+}) {
+  const isPaidLabel =
+    record.isPaid === true ? '유료' : record.isPaid === false ? '무료' : '-';
+  const isPaidClass =
+    record.isPaid === true
+      ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+      : record.isPaid === false
+        ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+        : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400';
+
+  return (
+    <tr className="border-b border-surface-100 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-800/40">
+      <td className="px-3 py-2">
+        <div className="text-surface-900 dark:text-surface-100">
+          {record.partner?.name ?? '-'}
+        </div>
+      </td>
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
+        {record.date.slice(0, 10)}
+      </td>
+      <td className="px-3 py-2 text-surface-900 dark:text-surface-100">
+        {record.category?.name ?? '-'}
+      </td>
+      <td className="px-3 py-2 text-right text-surface-700 dark:text-surface-300">
+        {record.headCount != null ? `${record.headCount}명` : '-'}
+      </td>
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">{record.session}</td>
+      <td className="px-3 py-2">
+        <span className={`text-xs px-1.5 py-0.5 rounded ${isPaidClass}`}>
+          {isPaidLabel}
+        </span>
+      </td>
+      <td className="px-3 py-2">
+        <DeleteButton onDelete={onDelete} />
+      </td>
+    </tr>
+  );
+}
+
+// ── 직원 탭 전용 행 ──────────────────────────────────────────────
+export function StaffRow({
+  record,
+  onDelete,
+}: {
+  record: PerformanceRecord;
+  onDelete: () => void;
+}) {
+  return (
+    <tr className="border-b border-surface-100 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-800/40">
+      <td className="px-3 py-2">
+        <div className="text-surface-900 dark:text-surface-100">
+          {record.participant?.name ?? '-'}
+        </div>
+      </td>
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
+        {record.date.slice(0, 10)}
+      </td>
+      <td className="px-3 py-2 text-surface-900 dark:text-surface-100">
+        {record.category?.name ?? '-'}
+      </td>
+      <td className="px-3 py-2 text-surface-700 dark:text-surface-300">{record.session}</td>
+      <td className="px-3 py-2">
+        <DeleteButton onDelete={onDelete} />
+      </td>
+    </tr>
+  );
+}
