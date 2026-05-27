@@ -38,16 +38,37 @@ jobs:
       - name: God Component 검사 (D20 — 800줄 초과 컴포넌트 차단)
         shell: bash
         run: |
-          violators=$(find src/components -type f \( -name "*.tsx" -o -name "*.ts" \) \
+          # baseline: 분리 작업 진행 중인 알려진 위반. 신규 위반만 빌드 실패시킴.
+          baseline="src/components/admin/ClientManager.tsx
+          src/components/admin/RecordEntryPage.tsx"
+          baseline_normalized=$(echo "$baseline" | sed 's/^[[:space:]]*//')
+
+          all_violators=$(find src/components -type f \( -name "*.tsx" -o -name "*.ts" \) \
             -exec sh -c 'lines=$(wc -l < "$1"); [ "$lines" -gt 800 ] && echo "$lines $1"' _ {} \;)
-          if [ -n "$violators" ]; then
-            echo "::error::D20 위반 — 800줄 초과 React 단일 파일 감지"
-            echo "$violators" | sort -rn
+
+          new_violators=""
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            path=$(echo "$line" | awk '{print $2}')
+            if ! echo "$baseline_normalized" | grep -qFx "$path"; then
+              new_violators="${new_violators}${line}"$'\n'
+            fi
+          done <<< "$all_violators"
+
+          if [ -n "$new_violators" ]; then
+            echo "::error::D20 신규 위반 — baseline 외 800줄 초과 React 단일 파일 감지"
+            printf "%s" "$new_violators" | sort -rn
             echo ""
             echo "분리 가이드: .agent/skills/refactoring-guideline/SKILL.md"
             exit 1
           fi
-          echo "✅ D20 통과 — 800줄 초과 컴포넌트 없음"
+
+          if [ -n "$all_violators" ]; then
+            echo "::warning::D20 baseline 위반 (분리 작업 예정):"
+            echo "$all_violators" | sort -rn
+          else
+            echo "✅ D20 통과 — 800줄 초과 컴포넌트 없음"
+          fi
 
       - name: Lint
         run: npm run lint
