@@ -129,6 +129,44 @@ export function createBulkAggregate(rows: BulkAggregateRow[]): Promise<BulkAggre
   });
 }
 
+// ── 대량 개별(INDIVIDUAL) 일괄 등록 ──────────────────────────────
+// 이용자 식별: clientNumber 우선, 없으면 clientName(+ clientBirthDate 동명이인 식별).
+export interface BulkIndividualRow {
+  categoryId: string;
+  date: string;
+  session?: number;
+  clientNumber?: string;
+  clientName?: string;
+  clientBirthDate?: string;
+  isPaid?: boolean | null;
+  note?: string | null;
+}
+
+export function createBulkIndividual(rows: BulkIndividualRow[]): Promise<BulkAggregateResult> {
+  return apiFetch('/performance-records/bulk-individual', {
+    method: 'POST',
+    body: JSON.stringify({ rows }),
+  });
+}
+
+// ── 대량 단체(PARTNER) 일괄 등록 ─────────────────────────────────
+export interface BulkPartnerRow {
+  categoryId: string;
+  date: string;
+  session?: number;
+  partnerName: string;
+  headCount: number;
+  isPaid?: boolean | null;
+  note?: string | null;
+}
+
+export function createBulkPartner(rows: BulkPartnerRow[]): Promise<BulkAggregateResult> {
+  return apiFetch('/performance-records/bulk-partner', {
+    method: 'POST',
+    body: JSON.stringify({ rows }),
+  });
+}
+
 export function deletePerformanceRecord(id: string): Promise<void> {
   return apiFetch(`/performance-records/${id}`, { method: 'DELETE' });
 }

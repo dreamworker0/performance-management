@@ -1,5 +1,5 @@
 /**
- * StaffForm — 직원 대상(STAFF) 실적 입력 폼. isInternal=true leaf 사업 전용.
+ * StaffForm — 직원 대상(STAFF) 실적 입력 폼. 직원을 다중 선택해서 일괄 등록.
  */
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -65,7 +65,7 @@ export function StaffForm({
   return (
     <div className="space-y-3">
       <p className="text-xs text-surface-500">
-        직원 대상 사업(isInternal=true leaf)에만 입력 가능. 이용자 사업과 격리됩니다.
+        체크한 직원을 참여자로 일괄 등록합니다.
       </p>
       <div className="flex items-center justify-between">
         <p className="text-xs text-surface-600 dark:text-surface-400">

@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import type { RecordType } from '../../types/performance';
+import type { RecordType, PerformanceRecord } from '../../types/performance';
 import RecordBulkUploadModal from './RecordBulkUploadModal';
-import RecordEntryModal from './RecordEntryModal';
+import RecordBulkRegisterModal from './RecordBulkRegisterModal';
+import RecordCreatePanel from './RecordCreatePanel';
+import RecordDetailPanel from './RecordDetailPanel';
 import {
   RecordRow,
   AggregateRow,
@@ -16,13 +17,17 @@ const TABS: Array<{ type: RecordType | ''; label: string }> = [
   { type: '', label: '전체' },
   { type: 'INDIVIDUAL', label: '개별' },
   { type: 'ATTENDANCE', label: '출석' },
-  { type: 'AGGREGATE', label: '집계' },
+  { type: 'AGGREGATE', label: '인원·건수' },
   { type: 'PARTNER', label: '단체' },
   { type: 'STAFF', label: '직원' },
 ];
 
+type PanelMode =
+  | { type: 'empty' }
+  | { type: 'create' }
+  | { type: 'view'; record: PerformanceRecord };
+
 export default function RecordEntryPage() {
-  const navigate = useNavigate();
   const {
     categories,
     records,
@@ -48,7 +53,30 @@ export default function RecordEntryPage() {
   } = useRecordEntry();
 
   const [showUpload, setShowUpload] = useState(false);
-  const [showEntry, setShowEntry] = useState(false);
+  const [showBulkRegister, setShowBulkRegister] = useState(false);
+  const [panel, setPanel] = useState<PanelMode>({ type: 'empty' });
+
+  function openCreate() {
+    setPanel({ type: 'create' });
+  }
+
+  function selectRecord(r: PerformanceRecord) {
+    setPanel({ type: 'view', record: r });
+  }
+
+  function closePanel() {
+    setPanel({ type: 'empty' });
+  }
+
+  async function handleRowDelete(id: string) {
+    await handleDelete(id);
+    // 패널이 같은 레코드를 보고 있었다면 닫는다
+    if (panel.type === 'view' && panel.record.id === id) {
+      setPanel({ type: 'empty' });
+    }
+  }
+
+  const isSelected = (id: string) => panel.type === 'view' && panel.record.id === id;
 
   return (
     <div className="p-4 space-y-4">
@@ -99,7 +127,7 @@ export default function RecordEntryPage() {
           <button
             onClick={() => setShowUpload(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
-            title="엑셀(.xlsx)로 집계형 실적 일괄 업로드"
+            title="엑셀(.xlsx)로 인원·건수 실적 일괄 업로드"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -112,22 +140,17 @@ export default function RecordEntryPage() {
             일괄 업로드
           </button>
           <button
-            onClick={() => navigate('/admin/bulk-records')}
+            onClick={() => setShowBulkRegister(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
-            title="시트처럼 여러 행을 한 번에 입력"
+            title="표에 직접 타이핑·붙여넣어 일괄 등록"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-              />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
             일괄 등록
           </button>
           <button
-            onClick={() => setShowEntry(true)}
+            onClick={openCreate}
             className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
           >
             + 실적 입력
@@ -218,117 +241,153 @@ export default function RecordEntryPage() {
         })}
       </div>
 
-      {/* 데이터 테이블 */}
-      <div className="border border-surface-200 dark:border-surface-700 rounded-lg overflow-hidden bg-white dark:bg-surface-900">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-50 dark:bg-surface-800 border-b border-surface-200 dark:border-surface-700">
-              {typeFilter === 'AGGREGATE' ? (
-                <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
-                  <th className="px-3 py-2 font-medium">날짜</th>
-                  <th className="px-3 py-2 font-medium">사업</th>
-                  <th className="px-3 py-2 font-medium text-right">무료(남)</th>
-                  <th className="px-3 py-2 font-medium text-right">무료(여)</th>
-                  <th className="px-3 py-2 font-medium text-right">유료(남)</th>
-                  <th className="px-3 py-2 font-medium text-right">유료(여)</th>
-                  <th className="px-3 py-2 font-medium text-right">합계</th>
-                  <th className="px-3 py-2 font-medium">회차</th>
-                  <th className="px-3 py-2 font-medium w-16"></th>
-                </tr>
-              ) : typeFilter === 'PARTNER' ? (
-                <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
-                  <th className="px-3 py-2 font-medium">단체명</th>
-                  <th className="px-3 py-2 font-medium">날짜</th>
-                  <th className="px-3 py-2 font-medium">사업</th>
-                  <th className="px-3 py-2 font-medium text-right">인원수</th>
-                  <th className="px-3 py-2 font-medium">회차</th>
-                  <th className="px-3 py-2 font-medium">유료/무료</th>
-                  <th className="px-3 py-2 font-medium w-16"></th>
-                </tr>
-              ) : typeFilter === 'STAFF' ? (
-                <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
-                  <th className="px-3 py-2 font-medium">직원명</th>
-                  <th className="px-3 py-2 font-medium">날짜</th>
-                  <th className="px-3 py-2 font-medium">사업</th>
-                  <th className="px-3 py-2 font-medium">회차</th>
-                  <th className="px-3 py-2 font-medium w-16"></th>
-                </tr>
-              ) : (
-                <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
-                  <th className="px-3 py-2 font-medium">이름</th>
-                  <th className="px-3 py-2 font-medium">성별</th>
-                  <th className="px-3 py-2 font-medium">나이</th>
-                  <th className="px-3 py-2 font-medium">날짜</th>
-                  <th className="px-3 py-2 font-medium">사업</th>
-                  <th className="px-3 py-2 font-medium">회차</th>
-                  <th className="px-3 py-2 font-medium">유료/무료</th>
-                  <th className="px-3 py-2 font-medium w-16"></th>
-                </tr>
-              )}
-            </thead>
-            <tbody>
-              {(() => {
-                const colSpan =
-                  typeFilter === 'AGGREGATE' ? 9
-                  : typeFilter === 'PARTNER' ? 7
-                  : typeFilter === 'STAFF' ? 5
-                  : 8;
-                if (loadingRecs) {
-                  return (
-                    <tr>
-                      <td colSpan={colSpan} className="px-3 py-8 text-center text-sm text-surface-500">
-                        불러오는 중...
-                      </td>
-                    </tr>
-                  );
-                }
-                if (filtered.length === 0) {
-                  return (
-                    <tr>
-                      <td colSpan={colSpan} className="px-3 py-8 text-center text-sm text-surface-500">
-                        {records.length === 0
-                          ? '조건에 맞는 실적이 없습니다. 우상단 [+ 실적 입력]으로 추가하세요.'
-                          : '검색 결과가 없습니다.'}
-                      </td>
-                    </tr>
-                  );
-                }
-                return filtered.map((r) => {
-                  if (typeFilter === 'AGGREGATE') {
-                    return <AggregateRow key={r.id} record={r} onDelete={() => handleDelete(r.id)} />;
+      {/* 좌측 목록 + 우측 상세 패널 */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-4">
+        {/* 데이터 테이블 */}
+        <div className="border border-surface-200 dark:border-surface-700 rounded-lg overflow-hidden bg-white dark:bg-surface-900">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-surface-50 dark:bg-surface-800 border-b border-surface-200 dark:border-surface-700">
+                {typeFilter === 'AGGREGATE' ? (
+                  <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
+                    <th className="px-3 py-2 font-medium">날짜</th>
+                    <th className="px-3 py-2 font-medium">사업</th>
+                    <th className="px-3 py-2 font-medium text-right">무료(남)</th>
+                    <th className="px-3 py-2 font-medium text-right">무료(여)</th>
+                    <th className="px-3 py-2 font-medium text-right">유료(남)</th>
+                    <th className="px-3 py-2 font-medium text-right">유료(여)</th>
+                    <th className="px-3 py-2 font-medium text-right">합계</th>
+                    <th className="px-3 py-2 font-medium">회차</th>
+                    <th className="px-3 py-2 font-medium w-16"></th>
+                  </tr>
+                ) : typeFilter === 'PARTNER' ? (
+                  <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
+                    <th className="px-3 py-2 font-medium">단체명</th>
+                    <th className="px-3 py-2 font-medium">날짜</th>
+                    <th className="px-3 py-2 font-medium">사업</th>
+                    <th className="px-3 py-2 font-medium text-right">인원수</th>
+                    <th className="px-3 py-2 font-medium">회차</th>
+                    <th className="px-3 py-2 font-medium">유료/무료</th>
+                    <th className="px-3 py-2 font-medium w-16"></th>
+                  </tr>
+                ) : typeFilter === 'STAFF' ? (
+                  <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
+                    <th className="px-3 py-2 font-medium">직원명</th>
+                    <th className="px-3 py-2 font-medium">날짜</th>
+                    <th className="px-3 py-2 font-medium">사업</th>
+                    <th className="px-3 py-2 font-medium">회차</th>
+                    <th className="px-3 py-2 font-medium w-16"></th>
+                  </tr>
+                ) : (
+                  <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
+                    <th className="px-3 py-2 font-medium">이름</th>
+                    <th className="px-3 py-2 font-medium">성별</th>
+                    <th className="px-3 py-2 font-medium">나이</th>
+                    <th className="px-3 py-2 font-medium">날짜</th>
+                    <th className="px-3 py-2 font-medium">사업</th>
+                    <th className="px-3 py-2 font-medium">회차</th>
+                    <th className="px-3 py-2 font-medium">유료/무료</th>
+                    <th className="px-3 py-2 font-medium w-16"></th>
+                  </tr>
+                )}
+              </thead>
+              <tbody>
+                {(() => {
+                  const colSpan =
+                    typeFilter === 'AGGREGATE' ? 9
+                    : typeFilter === 'PARTNER' ? 7
+                    : typeFilter === 'STAFF' ? 5
+                    : 8;
+                  if (loadingRecs) {
+                    return (
+                      <tr>
+                        <td colSpan={colSpan} className="px-3 py-8 text-center text-sm text-surface-500">
+                          불러오는 중...
+                        </td>
+                      </tr>
+                    );
                   }
-                  if (typeFilter === 'PARTNER') {
-                    return <PartnerRow key={r.id} record={r} onDelete={() => handleDelete(r.id)} />;
+                  if (filtered.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={colSpan} className="px-3 py-8 text-center text-sm text-surface-500">
+                          {records.length === 0
+                            ? '조건에 맞는 실적이 없습니다. 우상단 [+ 실적 입력]으로 추가하세요.'
+                            : '검색 결과가 없습니다.'}
+                        </td>
+                      </tr>
+                    );
                   }
-                  if (typeFilter === 'STAFF') {
-                    return <StaffRow key={r.id} record={r} onDelete={() => handleDelete(r.id)} />;
-                  }
-                  return <RecordRow key={r.id} record={r} onDelete={() => handleDelete(r.id)} />;
-                });
-              })()}
-            </tbody>
-          </table>
+                  return filtered.map((r) => {
+                    const rowProps = {
+                      record: r,
+                      onDelete: () => handleRowDelete(r.id),
+                      onClick: () => selectRecord(r),
+                      selected: isSelected(r.id),
+                    };
+                    if (typeFilter === 'AGGREGATE') return <AggregateRow key={r.id} {...rowProps} />;
+                    if (typeFilter === 'PARTNER') return <PartnerRow key={r.id} {...rowProps} />;
+                    if (typeFilter === 'STAFF') return <StaffRow key={r.id} {...rowProps} />;
+                    return <RecordRow key={r.id} {...rowProps} />;
+                  });
+                })()}
+              </tbody>
+            </table>
+          </div>
         </div>
+
+        {/* 우측 패널 */}
+        <aside className="lg:sticky lg:top-4 lg:self-start">
+          {panel.type === 'create' ? (
+            <RecordCreatePanel
+              categories={categories}
+              onClose={closePanel}
+              onSaved={(shouldClose) => {
+                fetchRecords();
+                if (shouldClose !== false) closePanel();
+              }}
+            />
+          ) : panel.type === 'view' ? (
+            <RecordDetailPanel
+              record={panel.record}
+              onClose={closePanel}
+              onDelete={handleRowDelete}
+            />
+          ) : (
+            <div className="border border-dashed border-surface-300 dark:border-surface-700 rounded-lg p-8 text-center min-h-[400px] flex flex-col items-center justify-center">
+              <div className="w-16 h-16 rounded-full bg-surface-100 dark:bg-surface-800 flex items-center justify-center mb-3">
+                <svg className="w-8 h-8 text-surface-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+              </div>
+              <p className="text-sm font-medium text-surface-700 dark:text-surface-300">실적 정보</p>
+              <p className="text-xs text-surface-500 mt-1">
+                왼쪽 목록에서 실적을 선택하면<br />상세 정보가 표시됩니다.
+              </p>
+              <button
+                onClick={openCreate}
+                className="mt-4 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
+              >
+                + 실적 입력
+              </button>
+            </div>
+          )}
+        </aside>
       </div>
 
       <RecordBulkUploadModal
         open={showUpload}
         onClose={() => setShowUpload(false)}
         categories={categories}
+        onCompleted={() => { void fetchRecords(); }}
       />
 
-      {showEntry && (
-        <RecordEntryModal
-          categories={categories}
-          onClose={() => setShowEntry(false)}
-          onSaved={(shouldClose) => {
-            fetchRecords();
-            if (shouldClose !== false) {
-              setShowEntry(false);
-            }
-          }}
-        />
-      )}
+      <RecordBulkRegisterModal
+        open={showBulkRegister}
+        onClose={() => setShowBulkRegister(false)}
+        categories={categories}
+        onCompleted={() => { void fetchRecords(); }}
+      />
     </div>
   );
 }
