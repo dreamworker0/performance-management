@@ -1,0 +1,159 @@
+import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import { getCategories } from '../../lib/api/categories';
+import { getPerformanceRecords } from '../../lib/api/performance';
+import { downloadPerformanceExcel } from '../../lib/excelExport';
+import type { CategoryNode, CategoryTreeItem } from '../../types/category';
+import { buildCategoryTree } from '../../types/category';
+import CategoryStatsTab from './statistics/CategoryStatsTab';
+import ClientStatsTab from './statistics/ClientStatsTab';
+import AgeStatsTab from './statistics/AgeStatsTab';
+
+type TabKey = 'category' | 'client' | 'age';
+
+const TABS: Array<{ key: TabKey; label: string }> = [
+  { key: 'category', label: '사업 분류별 실적' },
+  { key: 'client', label: '이용자별 서비스 현황' },
+  { key: 'age', label: '나이대별 실적' },
+];
+
+export default function StatisticsDashboard() {
+  const currentYear = new Date().getFullYear();
+  const [startDate, setStartDate] = useState(`${currentYear}-01-01`);
+  const [endDate, setEndDate] = useState(`${currentYear}-12-31`);
+  const [activeTab, setActiveTab] = useState<TabKey>('category');
+  const [tree, setTree] = useState<CategoryTreeItem[]>([]);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [selectedNode, setSelectedNode] = useState<CategoryNode | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const rows = await getCategories();
+        setTree(buildCategoryTree(rows));
+      } catch {
+        toast.error('사업 트리를 불러오지 못했습니다.');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  function toggleExpand(id: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function handleExportExcel() {
+    setExporting(true);
+    try {
+      const records = await getPerformanceRecords({
+        categoryId: selectedNode?.isLeaf ? selectedNode.id : undefined,
+        from: startDate,
+        to: endDate,
+      });
+      const success = await downloadPerformanceExcel(
+        records,
+        `실적내역_${selectedNode ? selectedNode.name : '전체'}_${startDate}_${endDate}`,
+        { onError: (msg) => toast.error(msg) },
+      );
+      if (success) toast.success('엑셀 파일이 다운로드되었습니다.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '다운로드 중 오류가 발생했습니다.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  if (loading) {
+    return <div className="p-8 text-gray-500">불러오는 중...</div>;
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      <header className="flex flex-col gap-3 px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">통계</h1>
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              onClick={handleExportExcel}
+              disabled={exporting}
+              className="btn-secondary btn-sm flex items-center gap-1.5 border-surface-300 dark:border-surface-700 hover:border-primary-500 text-surface-700 dark:text-surface-300 rounded-lg text-sm px-3 py-1"
+            >
+              {exporting ? (
+                <span className="w-3.5 h-3.5 border-2 border-surface-500/30 border-t-surface-500 rounded-full animate-spin" />
+              ) : (
+                <svg className="w-4 h-4 text-surface-500" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+              )}
+              실적 엑셀 내보내기
+            </button>
+            <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">기간</label>
+            <div className="flex items-center gap-1">
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1 text-sm text-gray-900 dark:text-gray-100"
+              />
+              <span className="text-gray-500 text-sm">~</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1 text-sm text-gray-900 dark:text-gray-100"
+              />
+            </div>
+          </div>
+        </div>
+        <nav className="flex gap-1 -mb-4">
+          {TABS.map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors
+                ${activeTab === tab.key
+                  ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                  : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'}`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      {activeTab === 'category' && (
+        <CategoryStatsTab
+          tree={tree}
+          startDate={startDate}
+          endDate={endDate}
+          selectedNode={selectedNode}
+          onSelectNode={setSelectedNode}
+          expanded={expanded}
+          onToggle={toggleExpand}
+        />
+      )}
+      {activeTab === 'client' && (
+        <ClientStatsTab startDate={startDate} endDate={endDate} />
+      )}
+      {activeTab === 'age' && (
+        <AgeStatsTab
+          tree={tree}
+          startDate={startDate}
+          endDate={endDate}
+          selectedNode={selectedNode}
+          onSelectNode={setSelectedNode}
+          expanded={expanded}
+          onToggle={toggleExpand}
+        />
+      )}
+    </div>
+  );
+}

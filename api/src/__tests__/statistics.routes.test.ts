@@ -1,0 +1,150 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {
+    category: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
+    client: { findFirst: vi.fn() },
+    performanceRecord: { findMany: vi.fn() },
+    user: { findUnique: vi.fn() },
+  },
+}));
+vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
+
+import router from '../routes/statistics.js';
+import { prisma } from '../lib/prisma.js';
+import { errorHandler } from '../middleware/errorHandler.js';
+import type { Role } from '../middleware/auth.js';
+
+function makeApp(opts: { role: Role; uid: string; organizationId: string | null; teamId?: string | null }) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    Object.assign(req, { ...opts, teamId: opts.teamId ?? null });
+    next();
+  });
+  app.use('/api/statistics', router);
+  app.use(errorHandler);
+  return app;
+}
+
+const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' });
+
+beforeEach(() => {
+  vi.mocked(prisma.category.findFirst).mockReset();
+  vi.mocked(prisma.category.findMany).mockReset();
+  vi.mocked(prisma.client.findFirst).mockReset();
+  vi.mocked(prisma.performanceRecord.findMany).mockReset();
+});
+
+describe('GET /api/statistics/by-category', () => {
+  it('organizationId 없으면 403', async () => {
+    const app = makeApp({ role: 'admin', uid: 'x', organizationId: null });
+    const res = await request(app).get('/api/statistics/by-category?from=2026-01-01&to=2026-12-31');
+    expect(res.status).toBe(403);
+  });
+
+  it('from/to 누락 시 400', async () => {
+    const res = await request(adminApp).get('/api/statistics/by-category');
+    expect(res.status).toBe(400);
+  });
+
+  it('5유형 집계 규칙을 적용하여 rows를 반환한다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: 10, targetUniquePeople: 5, targetTotalPeople: 100 },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      // INDIVIDUAL: 같은 클라이언트 2번 → 실인원 1, 연인원 2
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', date: new Date('2026-03-01'), session: 1, clientId: 'c1', partnerId: null, headCount: null, isPaid: true, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c1', profile: { gender: 'male' } } },
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', date: new Date('2026-03-02'), session: 1, clientId: 'c1', partnerId: null, headCount: null, isPaid: true, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c1', profile: { gender: 'male' } } },
+      // ATTENDANCE: 여자 무료 1명
+      { categoryId: 'leaf1', recordType: 'ATTENDANCE', date: new Date('2026-03-01'), session: 1, clientId: 'c2', partnerId: null, headCount: null, isPaid: false, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c2', profile: { gender: 'female' } } },
+      // AGGREGATE: 4칸
+      { categoryId: 'leaf1', recordType: 'AGGREGATE', date: new Date('2026-04-01'), session: 1, clientId: null, partnerId: null, headCount: null, isPaid: null, freeMaleCount: 3, freeFemaleCount: 2, paidMaleCount: 1, paidFemaleCount: 4, client: null },
+      // PARTNER: 단체 1, headCount 20
+      { categoryId: 'leaf1', recordType: 'PARTNER', date: new Date('2026-05-01'), session: 1, clientId: null, partnerId: 'p1', headCount: 20, isPaid: null, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
+      // STAFF: 직원 1회
+      { categoryId: 'leaf1', recordType: 'STAFF', date: new Date('2026-06-01'), session: 1, clientId: null, partnerId: null, headCount: null, isPaid: null, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
+    ] as never);
+
+    const res = await request(adminApp).get('/api/statistics/by-category?from=2026-01-01&to=2026-12-31');
+    expect(res.status).toBe(200);
+    const row = res.body.rows[0];
+    expect(row.categoryId).toBe('leaf1');
+    expect(row.uniquePaidMale).toBe(1); // c1
+    expect(row.totalPaidMale).toBe(2 + 1); // INDIVIDUAL 2 + AGGREGATE 1
+    expect(row.uniqueFreeFemale).toBe(1); // c2
+    expect(row.totalFreeFemale).toBe(1 + 2); // ATTENDANCE 1 + AGGREGATE 2
+    expect(row.totalFreeMale).toBe(3); // AGGREGATE
+    expect(row.totalPaidFemale).toBe(4); // AGGREGATE
+    expect(row.partnerCount).toBe(1);
+    expect(row.partnerHead).toBe(20);
+    expect(row.staffSessions).toBe(1);
+    expect(row.staffCount).toBe(1);
+    expect(row.target).toEqual({ count: 10, uniquePeople: 5, totalPeople: 100 });
+  });
+});
+
+describe('GET /api/statistics/by-client/:clientId', () => {
+  it('이용자 없으면 404', async () => {
+    vi.mocked(prisma.client.findFirst).mockResolvedValueOnce(null);
+    const res = await request(adminApp).get('/api/statistics/by-client/missing?from=2026-01-01&to=2026-12-31');
+    expect(res.status).toBe(404);
+  });
+
+  it('프로그램별 횟수와 날짜별 목록을 집계한다', async () => {
+    vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
+      id: 'c1',
+      clientNumber: 'K8M3-A2D9',
+      name: '김은희',
+      status: 'active',
+      profile: {
+        gender: 'female',
+        birthDate: new Date('1973-01-11'),
+        phone: '010',
+        address: '강서구',
+        adminDistrict: null,
+        incomeBracket: null,
+      },
+    } as never);
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      { date: new Date('2026-01-10'), session: 1, categoryId: 'cat1', category: { id: 'cat1', name: '집단슈퍼비전', path: '/A/B/cat1' } },
+      { date: new Date('2026-01-16'), session: 1, categoryId: 'cat1', category: { id: 'cat1', name: '집단슈퍼비전', path: '/A/B/cat1' } },
+      { date: new Date('2026-01-24'), session: 1, categoryId: 'cat2', category: { id: 'cat2', name: '임원진 간담회', path: '/A/B/cat2' } },
+    ] as never);
+
+    const res = await request(adminApp).get('/api/statistics/by-client/c1?from=2026-01-01&to=2026-12-31');
+    expect(res.status).toBe(200);
+    expect(res.body.client.name).toBe('김은희');
+    expect(res.body.byCategory).toHaveLength(2);
+    expect(res.body.byCategory[0]).toEqual({ categoryId: 'cat1', name: '집단슈퍼비전', path: '/A/B/cat1', sessions: 2 });
+    expect(res.body.timeline).toHaveLength(3);
+  });
+});
+
+describe('GET /api/statistics/by-age', () => {
+  it('10년 구간으로 이용자를 분류한다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: null, targetUniquePeople: null, targetTotalPeople: null },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      // 50대 여자 유료
+      { clientId: 'c1', isPaid: true, client: { id: 'c1', profile: { gender: 'female', birthDate: new Date('1973-01-11') } } },
+      // 같은 c1 한 번 더 → 실인원 1, 연인원 2
+      { clientId: 'c1', isPaid: true, client: { id: 'c1', profile: { gender: 'female', birthDate: new Date('1973-01-11') } } },
+      // 70대 남자 무료
+      { clientId: 'c2', isPaid: false, client: { id: 'c2', profile: { gender: 'male', birthDate: new Date('1954-05-10') } } },
+    ] as never);
+
+    const res = await request(adminApp).get('/api/statistics/by-age?from=2026-01-01&to=2026-12-31');
+    expect(res.status).toBe(200);
+    const rows = res.body.rows as Array<{ ageBand: string; uniquePaidFemale: number; totalPaidFemale: number; uniqueFreeMale: number; totalFreeMale: number }>;
+    const band50 = rows.find((r) => r.ageBand === '50대')!;
+    expect(band50.uniquePaidFemale).toBe(1);
+    expect(band50.totalPaidFemale).toBe(2);
+    const band70 = rows.find((r) => r.ageBand === '70대')!;
+    expect(band70.uniqueFreeMale).toBe(1);
+    expect(band70.totalFreeMale).toBe(1);
+  });
+});

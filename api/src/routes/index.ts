@@ -13,6 +13,7 @@ import importsRouter from './imports.js';
 import exportsRouter from './exports.js';
 import addressLookupRouter from './addressLookup.js';
 import paymentsRouter from './payments.js';
+import statisticsRouter from './statistics.js';
 
 const router = Router();
 
@@ -41,5 +42,6 @@ router.use('/import', importsRouter);
 router.use('/exports', exportsRouter);
 router.use('/address', addressLookupRouter);
 router.use('/payments', paymentsRouter);
+router.use('/statistics', statisticsRouter);
 
 export default router;
