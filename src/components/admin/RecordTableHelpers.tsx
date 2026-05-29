@@ -1,11 +1,23 @@
 import { GENDER_LABEL, computeAge } from '../../types/client';
 import type { PerformanceRecord } from '../../types/performance';
 
+// 행 공통 클래스 + 선택 표시
+function rowClass(selected: boolean | undefined): string {
+  return `border-b border-surface-100 dark:border-surface-800 cursor-pointer transition-colors ${
+    selected
+      ? 'bg-primary-50/60 dark:bg-primary-950/30 hover:bg-primary-50 dark:hover:bg-primary-950/40'
+      : 'hover:bg-surface-50 dark:hover:bg-surface-800/40'
+  }`;
+}
+
 // ── 공통 삭제 버튼 ───────────────────────────────────────────────
 export function DeleteButton({ onDelete }: { onDelete: () => void }) {
   return (
     <button
-      onClick={onDelete}
+      onClick={(e) => {
+        e.stopPropagation();
+        onDelete();
+      }}
       className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 font-medium rounded bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
       title="삭제"
     >
@@ -25,11 +37,15 @@ export function DeleteButton({ onDelete }: { onDelete: () => void }) {
 export function RecordRow({
   record,
   onDelete,
+  onClick,
+  selected,
 }: {
   record: PerformanceRecord;
   onDelete: () => void;
+  onClick?: () => void;
+  selected?: boolean;
 }) {
-  // 이름: 이용자/직원/단체 우선순위로 표시. 집계는 유형 뱃지로 표시.
+  // 이름: 이용자/직원/단체 우선순위로 표시. 인원·건수는 유형 뱃지로 표시.
   let name: string;
   let nameSub: string | null = null;
   const isAggregate = record.recordType === 'AGGREGATE';
@@ -65,12 +81,12 @@ export function RecordRow({
         : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400';
 
   return (
-    <tr className="border-b border-surface-100 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-800/40">
+    <tr onClick={onClick} className={rowClass(selected)}>
       <td className="px-3 py-2">
         {isAggregate ? (
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 font-medium">
-              집계
+              인원·건수
             </span>
             <span className="text-xs text-surface-500">
               {(() => {
@@ -124,13 +140,17 @@ export function RecordRow({
   );
 }
 
-// ── 집계 탭 전용 행 ──────────────────────────────────────────────
+// ── 인원·건수 탭 전용 행 ──────────────────────────────────────────────
 export function AggregateRow({
   record,
   onDelete,
+  onClick,
+  selected,
 }: {
   record: PerformanceRecord;
   onDelete: () => void;
+  onClick?: () => void;
+  selected?: boolean;
 }) {
   const fm = record.freeMaleCount ?? 0;
   const ff = record.freeFemaleCount ?? 0;
@@ -139,7 +159,7 @@ export function AggregateRow({
   const total = fm + ff + pm + pf;
 
   return (
-    <tr className="border-b border-surface-100 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-800/40">
+    <tr onClick={onClick} className={rowClass(selected)}>
       <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
         {record.date.slice(0, 10)}
       </td>
@@ -165,9 +185,13 @@ export function AggregateRow({
 export function PartnerRow({
   record,
   onDelete,
+  onClick,
+  selected,
 }: {
   record: PerformanceRecord;
   onDelete: () => void;
+  onClick?: () => void;
+  selected?: boolean;
 }) {
   const isPaidLabel =
     record.isPaid === true ? '유료' : record.isPaid === false ? '무료' : '-';
@@ -179,7 +203,7 @@ export function PartnerRow({
         : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400';
 
   return (
-    <tr className="border-b border-surface-100 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-800/40">
+    <tr onClick={onClick} className={rowClass(selected)}>
       <td className="px-3 py-2">
         <div className="text-surface-900 dark:text-surface-100">
           {record.partner?.name ?? '-'}
@@ -211,12 +235,16 @@ export function PartnerRow({
 export function StaffRow({
   record,
   onDelete,
+  onClick,
+  selected,
 }: {
   record: PerformanceRecord;
   onDelete: () => void;
+  onClick?: () => void;
+  selected?: boolean;
 }) {
   return (
-    <tr className="border-b border-surface-100 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-800/40">
+    <tr onClick={onClick} className={rowClass(selected)}>
       <td className="px-3 py-2">
         <div className="text-surface-900 dark:text-surface-100">
           {record.participant?.name ?? '-'}

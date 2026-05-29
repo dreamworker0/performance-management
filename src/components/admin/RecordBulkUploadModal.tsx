@@ -1,18 +1,28 @@
 /**
  * 실적 일괄 업로드 모달 (Excel)
  *
- * 후원·홍보·캠페인 등 집계형(AGGREGATE) 실적을 엑셀(.xlsx)로 일괄 등록한다.
- * 1) 템플릿 다운로드 → 2) 파일 업로드 + 미리보기 → 3) 확정 등록(서버 createBulkAggregate 1회 호출).
+ * 3가지 실적 유형을 엑셀(.xlsx)로 일괄 등록한다.
+ *   - 개별(INDIVIDUAL)   : 이용자번호 또는 이름으로 식별
+ *   - 인원·건수(AGGREGATE): 무료남·무료여·유료남·유료여 4칸
+ *   - 단체(PARTNER)      : 단체명 + 참여인원
  *
- * 열 순서: 사업경로 | 날짜(YYYY-MM-DD) | 회차 | 무료남 | 무료여 | 유료남 | 유료여 | 메모
- * - 사업경로는 활성 leaf 사업의 `path`로 매칭. 직원 사업(isInternal)은 AGGREGATE에 부적합하므로 제외.
- * - 한 행이라도 오류면 등록 버튼 비활성화.
+ * UI는 이용자 일괄 업로드와 동일한 3단계 (템플릿 다운로드 → 정보 추가 → 파일 업로드).
+ * 유형별로 컬럼 구성과 템플릿 파일이 다르다.
  */
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
-import { createBulkAggregate } from '../../lib/api/performance';
+import {
+  createBulkAggregate,
+  createBulkIndividual,
+  createBulkPartner,
+  type BulkAggregateRow,
+  type BulkIndividualRow,
+  type BulkPartnerRow,
+} from '../../lib/api/performance';
 import type { CategoryNode } from '../../types/category';
+
+type UploadType = 'INDIVIDUAL' | 'AGGREGATE' | 'PARTNER';
 
 interface Props {
   open: boolean;
@@ -27,24 +37,44 @@ interface ParsedRow {
   categoryId: string | null;
   date: string;
   session: number;
-  freeMale: number;
-  freeFemale: number;
-  paidMale: number;
-  paidFemale: number;
+  // INDIVIDUAL
+  clientNumber?: string;
+  clientName?: string;
+  clientBirthDate?: string;
+  isPaid?: boolean | null;
+  // AGGREGATE
+  freeMale?: number;
+  freeFemale?: number;
+  paidMale?: number;
+  paidFemale?: number;
+  // PARTNER
+  partnerName?: string;
+  headCount?: number;
+  // 공통
   note: string;
   error: string | null;
 }
 
-const HEADERS: string[] = [
-  '사업경로',
-  '날짜',
-  '회차',
-  '무료남',
-  '무료여',
-  '유료남',
-  '유료여',
-  '메모',
-];
+const TYPE_META: Record<UploadType, { label: string; sub: string; headers: string[]; sample: (sampleLeafName: string, today: string) => Array<string | number>; }> = {
+  INDIVIDUAL: {
+    label: '개별',
+    sub: '이용자 1명씩 등록. 이용자번호 또는 이름으로 식별합니다.',
+    headers: ['세부사업명', '날짜', '회차', '이용자번호', '이름', '생년월일', '유료여부', '메모'],
+    sample: (sampleLeafName, today) => [sampleLeafName, today, 1, '', '홍길동', '1950-03-15', '무료', '예시 메모 (필수 아님)'],
+  },
+  AGGREGATE: {
+    label: '인원·건수',
+    sub: '후원·홍보·캠페인 등 대상자 식별이 없는 집계형 실적.',
+    headers: ['세부사업명', '날짜', '회차', '무료남', '무료여', '유료남', '유료여', '메모'],
+    sample: (sampleLeafName, today) => [sampleLeafName, today, 1, 5, 3, 0, 0, '예시 메모 (필수 아님)'],
+  },
+  PARTNER: {
+    label: '단체',
+    sub: '단체 협력 실적. 단체는 단체 관리에 미리 등록되어 있어야 합니다.',
+    headers: ['세부사업명', '날짜', '회차', '단체명', '참여인원', '유료여부', '메모'],
+    sample: (sampleLeafName, today) => [sampleLeafName, today, 1, '나눔의집', 10, '무료', '예시 메모 (필수 아님)'],
+  },
+};
 
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
@@ -67,28 +97,37 @@ function toInt(raw: unknown, fallback = 0): number {
   return Math.max(0, Math.floor(n));
 }
 
+// "유료"/"무료"/"O"/"X"/공란 등을 boolean|null로 정규화
+function normalizePaid(raw: unknown): boolean | null {
+  const v = String(raw ?? '').trim().toLowerCase();
+  if (!v) return null;
+  if (['유료', 'paid', 'true', 'o', 'y', 'yes', '1'].includes(v)) return true;
+  if (['무료', 'free', 'false', 'x', 'n', 'no', '0'].includes(v)) return false;
+  return null;
+}
+
 export default function RecordBulkUploadModal({ open, onClose, categories, onCompleted }: Props) {
+  const [uploadType, setUploadType] = useState<UploadType>('INDIVIDUAL');
   const [rows, setRows] = useState<ParsedRow[]>([]);
   const [fileName, setFileName] = useState('');
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // 일반 leaf만 (직원 사업은 AGGREGATE 부적합 → 제외) — BulkAggregateEntryPage와 동일 정책
-  const aggregatable = useMemo(
-    () => categories.filter((c) => c.isLeaf && c.isActive && !c.isInternal),
+  const leaves = useMemo(
+    () => categories.filter((c) => c.isLeaf && c.isActive),
     [categories],
   );
 
-  const pathToCategoryId = useMemo(() => {
+  // 세부사업명(leaf name) → categoryId. 같은 (org, fiscalYear) 안에서 leaf name은 unique.
+  // 만일 templates 컬럼 데이터 중 같은 이름이 여러 회계연도에 걸쳐 있다면 첫 매칭만 사용.
+  const nameToCategoryId = useMemo(() => {
     const map = new Map<string, string>();
-    aggregatable.forEach((c) => {
-      map.set(c.path.trim(), c.id);
-      // 선행 슬래시 차이 흡수
-      if (c.path.startsWith('/')) map.set(c.path.slice(1).trim(), c.id);
-      else map.set(`/${c.path.trim()}`, c.id);
+    leaves.forEach((c) => {
+      const key = c.name.trim();
+      if (!map.has(key)) map.set(key, c.id);
     });
     return map;
-  }, [aggregatable]);
+  }, [leaves]);
 
   function reset() {
     setRows([]);
@@ -101,26 +140,73 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
     onClose();
   }
 
+  function switchType(t: UploadType) {
+    if (saving || parsing) return;
+    if (t === uploadType) return;
+    setUploadType(t);
+    reset();
+  }
+
   function downloadTemplate() {
-    const sample = aggregatable[0]?.path ?? '/사업/경로/예시';
-    const data = [
-      HEADERS,
-      [sample, todayStr(), 1, 5, 3, 0, 0, '예시 메모 (필수 아님)'],
+    const meta = TYPE_META[uploadType];
+    const sample = leaves[0]?.name ?? '세부사업명-예시';
+    const data: Array<Array<string | number>> = [
+      meta.headers,
+      meta.sample(sample, todayStr()),
     ];
     const ws = XLSX.utils.aoa_to_sheet(data);
-    ws['!cols'] = [
-      { wch: 32 }, // 사업경로
-      { wch: 12 }, // 날짜
-      { wch: 6 },  // 회차
-      { wch: 8 },  // 무료남
-      { wch: 8 },  // 무료여
-      { wch: 8 },  // 유료남
-      { wch: 8 },  // 유료여
-      { wch: 30 }, // 메모
-    ];
+    ws['!cols'] = meta.headers.map((h) => ({ wch: Math.max(10, h.length * 2) }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '실적');
-    XLSX.writeFile(wb, `실적_일괄업로드_템플릿_${todayStr()}.xlsx`);
+    XLSX.writeFile(wb, `실적_${meta.label}_일괄업로드_${todayStr()}.xlsx`);
+  }
+
+  function parseRow(type: UploadType, rowIndex: number, r: Record<string, unknown>): ParsedRow {
+    const rawName = String(r['세부사업명'] ?? '').trim();
+    const date = normalizeDate(String(r['날짜'] ?? ''));
+    const session = Math.max(1, toInt(r['회차'], 1));
+    const note = String(r['메모'] ?? '').trim();
+    const categoryId = nameToCategoryId.get(rawName) ?? null;
+
+    const base: ParsedRow = {
+      rowIndex,
+      rawPath: rawName,
+      categoryId,
+      date,
+      session,
+      note,
+      error: null,
+    };
+
+    if (!rawName) { base.error = '세부사업명이 비어 있습니다.'; return base; }
+    if (!categoryId) { base.error = `세부사업명을 찾을 수 없습니다: "${rawName}"`; return base; }
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { base.error = '날짜 형식이 올바르지 않습니다 (YYYY-MM-DD).'; return base; }
+
+    if (type === 'INDIVIDUAL') {
+      base.clientNumber = String(r['이용자번호'] ?? '').trim() || undefined;
+      base.clientName = String(r['이름'] ?? '').trim() || undefined;
+      base.clientBirthDate = normalizeDate(String(r['생년월일'] ?? '')) || undefined;
+      base.isPaid = normalizePaid(r['유료여부']);
+      if (!base.clientNumber && !base.clientName) {
+        base.error = '이용자번호 또는 이름 중 하나는 필요합니다.';
+      }
+    } else if (type === 'AGGREGATE') {
+      base.freeMale = toInt(r['무료남']);
+      base.freeFemale = toInt(r['무료여']);
+      base.paidMale = toInt(r['유료남']);
+      base.paidFemale = toInt(r['유료여']);
+      const sum = base.freeMale + base.freeFemale + base.paidMale + base.paidFemale;
+      if (sum === 0 && !note) {
+        base.error = '인원(4칸) 또는 메모는 최소 하나 필요합니다.';
+      }
+    } else if (type === 'PARTNER') {
+      base.partnerName = String(r['단체명'] ?? '').trim() || undefined;
+      base.headCount = toInt(r['참여인원']);
+      base.isPaid = normalizePaid(r['유료여부']);
+      if (!base.partnerName) base.error = '단체명이 비어 있습니다.';
+      else if (!base.headCount || base.headCount < 1) base.error = '참여인원은 1명 이상이어야 합니다.';
+    }
+    return base;
   }
 
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -137,38 +223,10 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
       const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '', raw: false });
 
       const parsed: ParsedRow[] = [];
-      json.forEach((r, idx) => {
-        const rawPath = String(r['사업경로'] ?? '').trim();
-        if (!rawPath) return; // 빈 행은 건너뜀
-
-        const date = normalizeDate(String(r['날짜'] ?? ''));
-        const session = Math.max(1, toInt(r['회차'], 1));
-        const freeMale = toInt(r['무료남']);
-        const freeFemale = toInt(r['무료여']);
-        const paidMale = toInt(r['유료남']);
-        const paidFemale = toInt(r['유료여']);
-        const note = String(r['메모'] ?? '').trim();
-        const categoryId = pathToCategoryId.get(rawPath) ?? null;
-
-        let error: string | null = null;
-        if (!categoryId) error = `사업경로를 찾을 수 없습니다: "${rawPath}"`;
-        else if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) error = '날짜 형식이 올바르지 않습니다 (YYYY-MM-DD).';
-        else if (freeMale + freeFemale + paidMale + paidFemale === 0 && !note)
-          error = '인원(4칸) 또는 메모는 최소 하나 필요합니다.';
-
-        parsed.push({
-          rowIndex: idx + 2, // 헤더 다음 행부터
-          rawPath,
-          categoryId,
-          date,
-          session,
-          freeMale,
-          freeFemale,
-          paidMale,
-          paidFemale,
-          note,
-          error,
-        });
+      json.forEach((row, idx) => {
+        const rawName = String(row['세부사업명'] ?? '').trim();
+        if (!rawName) return; // 완전 빈 행은 건너뜀
+        parsed.push(parseRow(uploadType, idx + 2, row));
       });
 
       if (parsed.length === 0) {
@@ -195,20 +253,48 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
     if (rows.length === 0 || errorCount > 0) return;
     setSaving(true);
     try {
-      const res = await createBulkAggregate(
-        rows.map((r) => ({
+      let added = 0;
+      if (uploadType === 'AGGREGATE') {
+        const payload: BulkAggregateRow[] = rows.map((r) => ({
           categoryId: r.categoryId as string,
           date: r.date,
           session: r.session,
-          freeMaleCount: r.freeMale,
-          freeFemaleCount: r.freeFemale,
-          paidMaleCount: r.paidMale,
-          paidFemaleCount: r.paidFemale,
+          freeMaleCount: r.freeMale ?? 0,
+          freeFemaleCount: r.freeFemale ?? 0,
+          paidMaleCount: r.paidMale ?? 0,
+          paidFemaleCount: r.paidFemale ?? 0,
           note: r.note || null,
-        })),
-      );
-      toast.success(`${res.added}건 등록되었습니다.`);
-      onCompleted?.(res.added);
+        }));
+        const res = await createBulkAggregate(payload);
+        added = res.added;
+      } else if (uploadType === 'INDIVIDUAL') {
+        const payload: BulkIndividualRow[] = rows.map((r) => ({
+          categoryId: r.categoryId as string,
+          date: r.date,
+          session: r.session,
+          clientNumber: r.clientNumber,
+          clientName: r.clientName,
+          clientBirthDate: r.clientBirthDate,
+          isPaid: r.isPaid ?? null,
+          note: r.note || null,
+        }));
+        const res = await createBulkIndividual(payload);
+        added = res.added;
+      } else {
+        const payload: BulkPartnerRow[] = rows.map((r) => ({
+          categoryId: r.categoryId as string,
+          date: r.date,
+          session: r.session,
+          partnerName: r.partnerName as string,
+          headCount: r.headCount as number,
+          isPaid: r.isPaid ?? null,
+          note: r.note || null,
+        }));
+        const res = await createBulkPartner(payload);
+        added = res.added;
+      }
+      toast.success(`${added}건 등록되었습니다.`);
+      onCompleted?.(added);
       reset();
       onClose();
     } catch (err) {
@@ -221,66 +307,159 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
 
   if (!open) return null;
 
+  const meta = TYPE_META[uploadType];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-4xl max-h-[90vh] bg-white dark:bg-surface-900 rounded-lg shadow-xl flex flex-col">
+    <div
+      className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+      onClick={() => { if (!parsing && !saving) close(); }}
+    >
+      <div
+        className={`bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full ${rows.length > 0 ? 'max-w-4xl' : 'max-w-2xl'} max-h-[90vh] overflow-hidden flex flex-col`}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* 헤더 */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-surface-200 dark:border-surface-700">
-          <div>
-            <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100">
-              실적 일괄 업로드 (Excel)
-            </h2>
-            <p className="text-xs text-surface-500 mt-0.5">
-              집계형(후원·홍보·캠페인 등) 실적 전용. 이용자 사업·직원 사업은 지원하지 않습니다.
-            </p>
-          </div>
+        <div className="flex items-center justify-between px-5 py-3 bg-primary-600 text-white">
+          <h2 className="text-base font-semibold flex items-center gap-2">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            실적 일괄 업로드
+            <span className="text-xs font-normal opacity-80">· {meta.label}</span>
+          </h2>
           <button
             onClick={close}
-            disabled={saving}
-            className="text-surface-400 hover:text-surface-600 dark:hover:text-surface-200 text-2xl leading-none"
+            disabled={parsing || saving}
+            className="hover:bg-white/10 rounded p-1"
+            aria-label="닫기"
           >
             ×
           </button>
         </div>
 
-        {/* 본문 */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {/* 액션 행 */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={downloadTemplate}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm rounded border border-surface-300 dark:border-surface-600"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              템플릿 다운로드
-            </button>
-            <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm rounded cursor-pointer">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
-              </svg>
-              엑셀 파일 선택
-              <input
-                type="file"
-                accept=".xlsx,.xls"
-                onChange={handleFile}
+        <div className="overflow-y-auto p-5 space-y-5">
+          {/* 유형 선택 */}
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(TYPE_META) as UploadType[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => switchType(t)}
                 disabled={parsing || saving}
-                className="hidden"
-              />
-            </label>
-            {fileName && (
-              <span className="text-xs text-surface-600 dark:text-surface-400 truncate">
-                {fileName} · {rows.length}행
-              </span>
-            )}
+                className={`px-3 py-1.5 text-sm rounded border transition-colors ${
+                  uploadType === t
+                    ? 'bg-primary-600 border-primary-600 text-white'
+                    : 'bg-white dark:bg-surface-800 border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-300 hover:border-primary-400'
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
+              >
+                {TYPE_META[t].label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-surface-500 -mt-3">{meta.sub}</p>
+
+          {/* 1. 템플릿 다운로드 */}
+          <div className="flex gap-3">
+            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
+            <div className="flex-1 space-y-2">
+              <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">
+                {meta.label} 템플릿 다운로드
+              </p>
+              <p className="text-xs text-surface-500">
+                유형마다 컬럼 구성이 다릅니다. 다른 유형으로 바꾸면 템플릿도 새로 받으세요.
+              </p>
+              <button
+                onClick={downloadTemplate}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium rounded"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" />
+                </svg>
+                빈 틀 다운로드
+              </button>
+            </div>
           </div>
 
-          <p className="text-xs text-surface-500">
-            열 순서: <strong>사업경로 / 날짜(YYYY-MM-DD) / 회차 / 무료남 / 무료여 / 유료남 / 유료여 / 메모</strong>
-            <br />
-            사업경로는 사업 관리 화면에 표시된 경로 그대로 입력해야 합니다 (예: <code>/지역사업/캠페인/희망나눔</code>).
-          </p>
+          <div className="border-t border-surface-200 dark:border-surface-700" />
+
+          {/* 2. 정보 추가 가이드 */}
+          <div className="flex gap-3">
+            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
+            <div className="flex-1 space-y-2">
+              <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀에 실적 입력</p>
+              <div className="overflow-x-auto border border-surface-200 dark:border-surface-700 rounded">
+                <table className="w-full text-xs">
+                  <thead className="bg-surface-50 dark:bg-surface-800/50 text-surface-600 dark:text-surface-400">
+                    <tr>
+                      {meta.headers.map((h) => (
+                        <th key={h} className="px-2 py-1.5 text-left font-medium whitespace-nowrap">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="text-surface-700 dark:text-surface-300">
+                    <tr>
+                      {meta.sample(leaves[0]?.name ?? '세부사업명-예시', todayStr()).map((v, i) => (
+                        <td key={i} className="px-2 py-1.5 whitespace-nowrap">{v}</td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-surface-500">
+                <strong>세부사업명</strong>은 사업 관리의 가장 아래 단계(leaf) 이름을 그대로 입력해야 합니다 (예: <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">{leaves[0]?.name ?? '방화2동사례관리-점검'}</code>).
+              </p>
+              {uploadType === 'INDIVIDUAL' && (
+                <p className="text-xs text-surface-500">
+                  <strong>이용자번호</strong>가 있으면 그것만으로 식별됩니다. 없을 때는 <strong>이름</strong>만 입력해도 되지만, 동명이인이 있으면 <strong>생년월일</strong>(YYYY-MM-DD)까지 채워야 식별됩니다. 유료여부는 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">유료</code>·<code className="px-1 rounded bg-surface-100 dark:bg-surface-800">무료</code>·공란(무관).
+                </p>
+              )}
+              {uploadType === 'AGGREGATE' && (
+                <p className="text-xs text-surface-500">
+                  4칸(무료남·무료여·유료남·유료여) 중 최소 1개에 0 이상 숫자를 넣거나, 메모만 채워도 행 1건으로 등록됩니다.
+                </p>
+              )}
+              {uploadType === 'PARTNER' && (
+                <p className="text-xs text-surface-500">
+                  <strong>단체명</strong>은 단체 관리에 등록된 이름과 정확히 일치해야 합니다. 미등록 단체는 단체 관리에서 먼저 추가하세요.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-surface-200 dark:border-surface-700" />
+
+          {/* 3. 파일 업로드 */}
+          <div className="flex gap-3">
+            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">3</span>
+            <div className="flex-1 space-y-2">
+              <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 업로드</p>
+              <label
+                className={`block border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
+                  parsing || saving
+                    ? 'border-surface-300 dark:border-surface-700 opacity-50 cursor-not-allowed'
+                    : 'border-surface-300 dark:border-surface-600 hover:border-primary-500 hover:bg-primary-50/30 dark:hover:bg-primary-900/10'
+                }`}
+              >
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  disabled={parsing || saving}
+                  onChange={handleFile}
+                  className="hidden"
+                />
+                <svg className="w-8 h-8 mx-auto text-surface-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
+                </svg>
+                <p className="text-sm font-medium text-surface-700 dark:text-surface-300">
+                  {parsing ? '미리보기 준비 중...' : '파일 첨부하기'}
+                </p>
+                <p className="text-xs text-surface-500 mt-1">
+                  .xlsx 또는 .xls 파일을 클릭하여 선택하세요
+                  {fileName && <span className="block mt-1 text-surface-700 dark:text-surface-300">{fileName} · {rows.length}행</span>}
+                </p>
+              </label>
+            </div>
+          </div>
 
           {/* 미리보기 */}
           {rows.length > 0 && (
@@ -298,18 +477,29 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
                   초기화
                 </button>
               </div>
-              <div className="max-h-96 overflow-auto">
+              <div className="max-h-72 overflow-auto">
                 <table className="w-full text-xs">
                   <thead className="bg-surface-50 dark:bg-surface-800/50 sticky top-0">
                     <tr className="text-left text-surface-600 dark:text-surface-400">
                       <th className="px-2 py-1.5 font-medium">행</th>
-                      <th className="px-2 py-1.5 font-medium">사업경로</th>
+                      <th className="px-2 py-1.5 font-medium">세부사업명</th>
                       <th className="px-2 py-1.5 font-medium">날짜</th>
                       <th className="px-2 py-1.5 font-medium">회차</th>
-                      <th className="px-2 py-1.5 font-medium text-right">무료남</th>
-                      <th className="px-2 py-1.5 font-medium text-right">무료여</th>
-                      <th className="px-2 py-1.5 font-medium text-right">유료남</th>
-                      <th className="px-2 py-1.5 font-medium text-right">유료여</th>
+                      {uploadType === 'INDIVIDUAL' && (<>
+                        <th className="px-2 py-1.5 font-medium">이용자</th>
+                        <th className="px-2 py-1.5 font-medium">유료</th>
+                      </>)}
+                      {uploadType === 'AGGREGATE' && (<>
+                        <th className="px-2 py-1.5 font-medium text-right">무료남</th>
+                        <th className="px-2 py-1.5 font-medium text-right">무료여</th>
+                        <th className="px-2 py-1.5 font-medium text-right">유료남</th>
+                        <th className="px-2 py-1.5 font-medium text-right">유료여</th>
+                      </>)}
+                      {uploadType === 'PARTNER' && (<>
+                        <th className="px-2 py-1.5 font-medium">단체명</th>
+                        <th className="px-2 py-1.5 font-medium text-right">인원</th>
+                        <th className="px-2 py-1.5 font-medium">유료</th>
+                      </>)}
                       <th className="px-2 py-1.5 font-medium">메모</th>
                       <th className="px-2 py-1.5 font-medium">상태</th>
                     </tr>
@@ -323,21 +513,37 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
                         }`}
                       >
                         <td className="px-2 py-1.5 text-surface-500 font-mono">{r.rowIndex}</td>
-                        <td className="px-2 py-1.5 text-surface-700 dark:text-surface-300 truncate max-w-[200px]">
-                          {r.rawPath}
-                        </td>
+                        <td className="px-2 py-1.5 text-surface-700 dark:text-surface-300 truncate max-w-[180px]">{r.rawPath}</td>
                         <td className="px-2 py-1.5 text-surface-700 dark:text-surface-300">{r.date}</td>
                         <td className="px-2 py-1.5 text-surface-700 dark:text-surface-300">{r.session}</td>
-                        <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.freeMale}</td>
-                        <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.freeFemale}</td>
-                        <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.paidMale}</td>
-                        <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.paidFemale}</td>
+                        {uploadType === 'INDIVIDUAL' && (<>
+                          <td className="px-2 py-1.5 text-surface-700 dark:text-surface-300 truncate max-w-[140px]">
+                            {r.clientNumber ? <span className="font-mono">{r.clientNumber}</span> : null}
+                            {r.clientNumber && r.clientName ? ' · ' : null}
+                            {r.clientName}
+                            {r.clientBirthDate && <span className="text-surface-400"> ({r.clientBirthDate})</span>}
+                          </td>
+                          <td className="px-2 py-1.5 text-surface-700 dark:text-surface-300">
+                            {r.isPaid === true ? '유료' : r.isPaid === false ? '무료' : '-'}
+                          </td>
+                        </>)}
+                        {uploadType === 'AGGREGATE' && (<>
+                          <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.freeMale}</td>
+                          <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.freeFemale}</td>
+                          <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.paidMale}</td>
+                          <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.paidFemale}</td>
+                        </>)}
+                        {uploadType === 'PARTNER' && (<>
+                          <td className="px-2 py-1.5 text-surface-700 dark:text-surface-300 truncate max-w-[140px]">{r.partnerName}</td>
+                          <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.headCount}</td>
+                          <td className="px-2 py-1.5 text-surface-700 dark:text-surface-300">
+                            {r.isPaid === true ? '유료' : r.isPaid === false ? '무료' : '-'}
+                          </td>
+                        </>)}
                         <td className="px-2 py-1.5 text-surface-500 truncate max-w-[160px]">{r.note}</td>
                         <td className="px-2 py-1.5">
                           {r.error ? (
-                            <span className="text-rose-600 dark:text-rose-400" title={r.error}>
-                              오류
-                            </span>
+                            <span className="text-rose-600 dark:text-rose-400" title={r.error}>오류</span>
                           ) : (
                             <span className="text-emerald-600 dark:text-emerald-400">정상</span>
                           )}
@@ -352,7 +558,6 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
                   <p className="text-xs text-rose-700 dark:text-rose-300">
                     오류가 있는 행이 있어 등록할 수 없습니다. 파일을 수정한 뒤 다시 업로드하세요.
                   </p>
-                  {/* 첫 번째 오류만 자세히 표시 */}
                   <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
                     예) {rows.find((r) => r.error)?.rowIndex}행: {rows.find((r) => r.error)?.error}
                   </p>

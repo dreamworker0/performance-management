@@ -54,8 +54,7 @@ export default function BulkAggregateEntryPage() {
     setLoading(true);
     getCategories()
       .then((all) => {
-        // 일반 leaf만 (직원 사업 isInternal은 AGGREGATE에 안 어울리므로 제외)
-        const leaves = all.filter((c) => c.isLeaf && c.isActive && !c.isInternal);
+        const leaves = all.filter((c) => c.isLeaf && c.isActive);
         // path 기준 가나다 정렬
         leaves.sort((a, b) => a.path.localeCompare(b.path, 'ko'));
         setCategories(leaves);

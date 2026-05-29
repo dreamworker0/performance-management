@@ -3,7 +3,7 @@ export type RecordType = 'INDIVIDUAL' | 'ATTENDANCE' | 'AGGREGATE' | 'PARTNER' |
 export const RECORD_TYPE_LABEL: Record<RecordType, string> = {
   INDIVIDUAL: '개별',
   ATTENDANCE: '출석부 일괄',
-  AGGREGATE: '집계',
+  AGGREGATE: '인원·건수',
   PARTNER: '단체',
   STAFF: '직원',
 };
@@ -11,9 +11,9 @@ export const RECORD_TYPE_LABEL: Record<RecordType, string> = {
 export const RECORD_TYPE_DESC: Record<RecordType, string> = {
   INDIVIDUAL: '이용자 1명씩 입력',
   ATTENDANCE: '명단 기반 다수 체크',
-  AGGREGATE: '캠페인·후원 등 식별 안 함 (4칸 + 메트릭)',
+  AGGREGATE: '캠페인·후원 등 대상자 식별 없음 (인원·건수 입력)',
   PARTNER: '협력 단체 + 참여 인원수',
-  STAFF: '직원 대상 사업 (isInternal 활성 사업만)',
+  STAFF: '직원이 참여자인 실적 (직원 1명씩 입력)',
 };
 
 export interface PerformanceRecord {
