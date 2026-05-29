@@ -50,3 +50,37 @@
 4. 동기화 결과(성공/중복/실패 건수)를 사용자에게 토스트로 안내하고 있는가?
 
 요구사항이 분명치 않다면 사용자와 위 항목들을 먼저 논의하세요.
+
+## 5. PWA 서비스워커 및 네트워크 감지 패턴
+
+### 네트워크 상태 훅
+
+단순 `navigator.onLine`을 직접 사용하지 않습니다. `useOfflineQueue` 훅의 `isOnline`을 활용하거나, 아래 패턴으로 전역 상태를 관리합니다.
+
+```typescript
+// src/hooks/useNetworkStatus.ts
+import { useState, useEffect } from 'react';
+
+export function useNetworkStatus() {
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  return isOnline;
+}
+```
+
+### 서비스워커 업데이트
+
+- **자동 업데이트 모드**: `vite-plugin-pwa`의 `autoUpdate` 활성화를 기본으로 합니다.
+- **리로드 프롬프트**: 중요 로직 수정 시 사용자 화면 하단에 "최신 버전이 있습니다. 새로고침하세요" 스낵바(Toast) 로직을 추가합니다.
+- **오프라인 폴백**: "오프라인에서 글 작성" 요청 시 `IndexedDB` 또는 `dexie.js` 기반 저장소 로직을 제안하며, UI 변경에 그치지 않고 Firebase Sync 지연(Timeout) 재시도(`useRetry`)도 병행 설계합니다.
