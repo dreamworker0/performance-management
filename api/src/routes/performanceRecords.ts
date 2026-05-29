@@ -6,6 +6,12 @@ import { canEditRecord, scopeCategoriesForRole } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
 import { isHttpError } from '../lib/httpError.js';
+import {
+  bulkCreateAggregate,
+  bulkCreateIndividual,
+  bulkCreatePartner,
+  type BulkContext,
+} from '../services/performanceBulkService.js';
 
 const router = Router();
 
@@ -111,22 +117,56 @@ const BulkAggregateSchema = z.object({
   ).min(1).max(500),
 });
 
-// ── 유틸: leaf 검증 + isInternal 체크 + 회계연도 일치 검증 ───────
+// 개별(INDIVIDUAL) 일괄 등록: 행마다 사업·날짜·이용자가 다르다.
+// 이용자는 clientNumber 또는 name+birthDate 중 하나로 식별. 서버에서 organizationId 스코프로 매칭.
+const BulkIndividualSchema = z.object({
+  rows: z.array(
+    z.object({
+      categoryId: z.string(),
+      date: DateStr,
+      session: z.number().int().min(1).default(1),
+      clientNumber: z.string().trim().optional(),
+      clientName: z.string().trim().optional(),
+      clientBirthDate: z.string().trim().optional(),
+      isPaid: z.boolean().nullable().optional(),
+      note: z.string().trim().max(500).nullable().optional(),
+    }).refine((v) => !!v.clientNumber || !!v.clientName, {
+      message: '이용자번호 또는 이름 중 하나는 필요합니다.',
+    }),
+  ).min(1).max(500),
+});
+
+// 단체(PARTNER) 일괄 등록: 행마다 사업·날짜·단체명·인원수가 다르다.
+// 단체는 name으로 매칭. 없으면 오류.
+const BulkPartnerSchema = z.object({
+  rows: z.array(
+    z.object({
+      categoryId: z.string(),
+      date: DateStr,
+      session: z.number().int().min(1).default(1),
+      partnerName: z.string().trim().min(1),
+      headCount: z.number().int().min(1),
+      isPaid: z.boolean().nullable().optional(),
+      note: z.string().trim().max(500).nullable().optional(),
+    }),
+  ).min(1).max(500),
+});
+
+// ── 유틸: leaf 검증 + 회계연도 일치 검증 ───────
 async function assertValidCategory(
   r: AuthenticatedRequest,
   categoryId: string,
   recordType: string,
   dateStr?: string,
 ) {
+  // recordType 자체는 더 이상 카테고리 속성으로 제한하지 않는다 (isInternal 제거).
+  void recordType;
   const category = await prisma.category.findUnique({ where: { id: categoryId } });
   if (!category || category.organizationId !== r.organizationId) {
     throw { status: 404, message: '사업을 찾을 수 없습니다.' };
   }
   if (!category.isLeaf) {
     throw { status: 400, message: '실적은 사업 단위(leaf)에만 입력할 수 있습니다.' };
-  }
-  if (recordType === 'STAFF' && !category.isInternal) {
-    throw { status: 400, message: 'STAFF 유형은 직원 대상 사업(isInternal=true)에만 입력할 수 있습니다.' };
   }
   if (r.role === 'instructor') {
     // 개인 담당자이면 허용
@@ -388,74 +428,57 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const data = BulkAggregateSchema.parse(req.body);
-
-    const uniqueIds = Array.from(new Set(data.rows.map((row) => row.categoryId)));
-    const categories = await prisma.category.findMany({
-      where: { id: { in: uniqueIds }, organizationId: r.organizationId },
-      select: { id: true, name: true, isLeaf: true, assignedUserIds: true, assignedTeamIds: true, fiscalYear: true },
-    });
-    const categoryMap = new Map(categories.map((c) => [c.id, c]));
-
-    // instructor 권한 체크용 teamId (미들웨어 캐싱을 통해 DB 추가 조회 제거)
-    const instructorTeamId = r.role === 'instructor' ? r.teamId : null;
-
-    const errors: Array<{ index: number; message: string }> = [];
-    data.rows.forEach((row, i) => {
-      const category = categoryMap.get(row.categoryId);
-      if (!category) {
-        errors.push({ index: i, message: `${i + 1}행: 사업을 찾을 수 없습니다.` });
-        return;
-      }
-      if (!category.isLeaf) {
-        errors.push({ index: i, message: `${i + 1}행: 실적은 사업 단위(leaf)에만 입력할 수 있습니다. (${category.name})` });
-        return;
-      }
-      if (r.role === 'instructor') {
-        const isPersonalAssignee = category.assignedUserIds.includes(r.uid);
-        const isUnassigned = category.assignedUserIds.length === 0 && category.assignedTeamIds.length === 0;
-        if (!isPersonalAssignee && !isUnassigned) {
-          if (!instructorTeamId || !category.assignedTeamIds.includes(instructorTeamId)) {
-            errors.push({ index: i, message: `${i + 1}행: 담당 사업이 아닙니다. (${category.name})` });
-            return;
-          }
-        }
-      }
-      const fy = fiscalYearOf(new Date(row.date + 'T00:00:00Z'));
-      if (category.fiscalYear !== fy) {
-        errors.push({ index: i, message: `${i + 1}행: 사업이 ${category.fiscalYear}년도용이라 ${fy}년도 일자(${row.date})로는 입력할 수 없습니다.` });
-        return;
-      }
-      const sum = row.freeMaleCount + row.freeFemaleCount + row.paidMaleCount + row.paidFemaleCount;
-      if (sum === 0 && !row.note?.trim()) {
-        errors.push({ index: i, message: `${i + 1}행: 인원(4칸 중 하나) 또는 메모는 최소 하나 입력해야 합니다.` });
-        return;
-      }
-
-    });
-
-    if (errors.length > 0) {
+    const ctx: BulkContext = { organizationId: r.organizationId, role: r.role, uid: r.uid, teamId: r.teamId };
+    const result = await bulkCreateAggregate(ctx, data.rows);
+    if (!result.ok) {
       // ApiError가 body.error만 보관하므로 첫 행 메시지를 합쳐서 전달
-      res.status(400).json({ error: errors[0]!.message, errors });
+      res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
+    res.status(201).json({ added: result.added, requested: result.requested });
+  } catch (err) {
+    if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
+    next(err);
+  }
+});
 
-    const records = data.rows.map((row) => ({
-      organizationId: r.organizationId!,
-      categoryId: row.categoryId,
-      date: new Date(row.date),
-      session: row.session,
-      recordType: 'AGGREGATE' as const,
-      freeMaleCount: row.freeMaleCount,
-      freeFemaleCount: row.freeFemaleCount,
-      paidMaleCount: row.paidMaleCount,
-      paidFemaleCount: row.paidFemaleCount,
-      extraValues: row.extraValues ?? undefined,
-      note: row.note?.trim() || null,
-      createdById: r.uid,
-    }));
+// ── 일괄 등록 (개별 INDIVIDUAL) ──────────────────────────────────
+// 행마다 (사업, 날짜, 회차, 이용자, 유료여부, 메모). 이용자번호 또는 이름으로 매칭.
+// 1행이라도 실패하면 전체 거부.
+router.post('/bulk-individual', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const result = await prisma.performanceRecord.createMany({ data: records });
-    res.status(201).json({ added: result.count, requested: data.rows.length });
+    const data = BulkIndividualSchema.parse(req.body);
+    const ctx: BulkContext = { organizationId: r.organizationId, role: r.role, uid: r.uid, teamId: r.teamId };
+    const result = await bulkCreateIndividual(ctx, data.rows);
+    if (!result.ok) {
+      res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
+      return;
+    }
+    res.status(201).json({ added: result.added, requested: result.requested });
+  } catch (err) {
+    if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
+    next(err);
+  }
+});
+
+// ── 일괄 등록 (단체 PARTNER) ─────────────────────────────────────
+// 행마다 (사업, 날짜, 회차, 단체명, 인원수, 유료여부, 메모). 단체는 name으로 매칭.
+router.post('/bulk-partner', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const data = BulkPartnerSchema.parse(req.body);
+    const ctx: BulkContext = { organizationId: r.organizationId, role: r.role, uid: r.uid, teamId: r.teamId };
+    const result = await bulkCreatePartner(ctx, data.rows);
+    if (!result.ok) {
+      res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
+      return;
+    }
+    res.status(201).json({ added: result.added, requested: result.requested });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);
