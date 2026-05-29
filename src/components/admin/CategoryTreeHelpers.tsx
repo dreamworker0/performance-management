@@ -15,7 +15,6 @@ export interface FullCreatePayload {
   names: string[]; // 단계 수만큼. 빈 문자열이면 미입력
   meta: {
     isActive: boolean;
-    isInternal: boolean;
     isPaid: 'null' | 'true' | 'false';
     targetCount: string;
     targetUniquePeople: string;
@@ -460,7 +459,6 @@ export function FullCreateForm({
   const maxLevel = levelLabels.length;
   const [names, setNames] = useState<string[]>(() => Array.from({ length: maxLevel }, () => ''));
   const [isActive, setIsActive] = useState(true);
-  const [isInternal, setIsInternal] = useState(false);
   const [isPaid, setIsPaid] = useState<'null' | 'true' | 'false'>('null');
   const [targetCount, setTargetCount] = useState('');
   const [targetUniquePeople, setTargetUniquePeople] = useState('');
@@ -487,7 +485,7 @@ export function FullCreateForm({
         e.preventDefault();
         onSubmit({
           names,
-          meta: { isActive, isInternal, isPaid, targetCount, targetUniquePeople, targetTotalPeople },
+          meta: { isActive, isPaid, targetCount, targetUniquePeople, targetTotalPeople },
         });
       }}
       className="space-y-5"
@@ -546,21 +544,6 @@ export function FullCreateForm({
           </span>
         </div>
         <div className="space-y-3">
-          <label className="flex items-start gap-2 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isInternal}
-              onChange={(e) => setIsInternal(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span className="text-surface-700 dark:text-surface-300">
-              직원 대상 사업
-              <span className="block text-xs text-surface-500 mt-0.5">
-                직원 실적(STAFF)을 이 사업에만 입력 가능.
-              </span>
-            </span>
-          </label>
-
           <div>
             <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">유료/무료</label>
             <select

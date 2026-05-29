@@ -7,15 +7,16 @@ export interface CategoryNode {
   path: string; // 예: "/교육/평생교육/한글교실"
   name: string;
   isLeaf: boolean;
-  isInternal: boolean; // true면 STAFF 입력 허용 (직원 대상 사업)
   isActive: boolean;
   targetCount: number | null;
   targetUniquePeople: number | null;
   targetTotalPeople: number | null;
   isPaid: boolean | null; // null=무관, true=유료, false=무료
-  assignedUserIds: string[];   // 개인 담당자 uid 목록
+  assignedUserIds: string[];   // 개인 담당자 uid 목록 (권한·instructor 스코프 필터)
   assignedTeamIds: string[];   // 담당 팀 id 목록
   // 둘 다 비어 있으면 담당자 미지정 = 해당 기관 instructor 전원 입력 허용
+  // 사업의 실제 강사(수업 진행자). 담당자(권한)과 별개 개념.
+  instructorUserIds: string[];
   sessionLabels: string[];
   extraFieldsDef: unknown | null;
   createdAt: string;

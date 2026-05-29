@@ -25,7 +25,6 @@ export function createCategory(data: CreateCategoryInput): Promise<CategoryNode>
 
 export interface UpdateCategoryInput {
   name?: string;
-  isInternal?: boolean;
   isActive?: boolean;
   targetCount?: number | null;
   targetUniquePeople?: number | null;
@@ -33,6 +32,7 @@ export interface UpdateCategoryInput {
   isPaid?: boolean | null;
   assignedUserIds?: string[];
   assignedTeamIds?: string[];
+  instructorUserIds?: string[];
 }
 
 export function updateCategory(id: string, data: UpdateCategoryInput): Promise<CategoryNode> {
@@ -46,7 +46,6 @@ export function deleteCategory(id: string): Promise<void> {
 export interface BulkCategoryRow {
   names: string[];
   isActive?: boolean;
-  isInternal?: boolean;
   isPaid?: boolean | null;
   targetCount?: number | null;
   targetUniquePeople?: number | null;

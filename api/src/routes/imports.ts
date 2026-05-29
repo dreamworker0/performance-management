@@ -78,7 +78,6 @@ router.post('/categories', requireAdmin, async (req: Request, res: Response, nex
       row: number;
       path: string[];
       isPaid: boolean | null;
-      isInternal: boolean;
     }> = [];
 
     for (let i = 0; i < dataRows.length; i++) {
@@ -90,7 +89,6 @@ router.post('/categories', requireAdmin, async (req: Request, res: Response, nex
       const 소 = row[2]?.trim() || '';
       const 세 = row[3]?.trim() || '';
       const 유료 = row[4]?.trim() || '';
-      const 내부 = row[5]?.trim() || '';
 
       if (!대) {
         errors.push({ row: rowNo, reason: '대분류가 비어있습니다.' });
@@ -113,13 +111,10 @@ router.post('/categories', requireAdmin, async (req: Request, res: Response, nex
       if (유료 === '유료') isPaid = true;
       else if (유료 === '무료') isPaid = false;
 
-      const isInternal = 내부 === 'Y' || 내부 === 'yes' || 내부 === '참';
-
       validRows.push({
         row: rowNo,
         path,
         isPaid,
-        isInternal,
       });
     }
 
@@ -166,7 +161,6 @@ router.post('/categories', requireAdmin, async (req: Request, res: Response, nex
                 name,
                 isLeaf,
                 fiscalYear: year,
-                isInternal: isLeaf ? item.isInternal : false,
                 isPaid: isLeaf ? item.isPaid : null,
               },
             });
@@ -176,7 +170,6 @@ router.post('/categories', requireAdmin, async (req: Request, res: Response, nex
             await tx.category.update({
               where: { id: category.id },
               data: {
-                isInternal: item.isInternal,
                 isPaid: item.isPaid,
               },
             });

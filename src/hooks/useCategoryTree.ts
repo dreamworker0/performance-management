@@ -225,10 +225,9 @@ export function useCategoryTree(): UseCategoryTreeResult {
       }
 
       if (lastCreated) {
-        const { isActive, isInternal, isPaid, targetCount, targetUniquePeople, targetTotalPeople } = payload.meta;
+        const { isActive, isPaid, targetCount, targetUniquePeople, targetTotalPeople } = payload.meta;
         const hasMetaChange =
           !isActive ||
-          isInternal ||
           isPaid !== 'null' ||
           targetCount.trim() !== '' ||
           targetUniquePeople.trim() !== '' ||
@@ -236,7 +235,6 @@ export function useCategoryTree(): UseCategoryTreeResult {
         if (hasMetaChange) {
           await updateCategory(lastCreated.id, {
             isActive,
-            isInternal,
             isPaid: isPaid === 'null' ? null : isPaid === 'true',
             targetCount: targetCount.trim() ? Number(targetCount) : null,
             targetUniquePeople: targetUniquePeople.trim() ? Number(targetUniquePeople) : null,
