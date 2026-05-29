@@ -63,8 +63,13 @@ app.use(helmet());
 const allowedOrigins = (process.env.CORS_ORIGINS ?? 'http://localhost:5173').split(',');
 app.use(cors({
   origin: (origin, cb) => {
-    if (!origin || allowedOrigins.includes(origin)) cb(null, true);
-    else cb(new Error('CORS 허용되지 않는 출처입니다.'));
+    // origin이 없으면 같은 서버 또는 curl 등 → 허용
+    if (!origin) { cb(null, true); return; }
+    // 명시적 허용 목록
+    if (allowedOrigins.includes(origin)) { cb(null, true); return; }
+    // 개발 편의: localhost는 포트 무관 허용 (Vite가 5173→5174→... 로 자동 변경할 수 있음)
+    if (/^http:\/\/localhost(:\d+)?$/.test(origin)) { cb(null, true); return; }
+    cb(new Error('CORS 허용되지 않는 출처입니다.'));
   },
   credentials: true,
 }));

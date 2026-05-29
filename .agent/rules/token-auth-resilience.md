@@ -35,32 +35,13 @@ const res = await fetch('/api/performance-records', { ... });
 
 ## 3. ApiError 처리 패턴
 
-`apiFetch`는 비정상 응답 시 `ApiError(status, message, body)`를 throw한다. `instanceof`로 좁혀서 분기한다:
+`apiFetch`는 비정상 응답 시 `ApiError(status, message, body)`를 throw한다. HTTP 상태 코드별 분기 방법과 Sentry 연동 패턴은 **[`rules/error-handling.md §3`](./error-handling.md#3-프론트엔드-react-패턴)** 을 참조한다.
 
-```ts
-import { apiFetch, ApiError } from '../lib/api/client';
-import toast from 'react-hot-toast';
-import { captureError } from '../lib/sentry';
-
-try {
-  await apiFetch('/some-endpoint', { method: 'POST', body: JSON.stringify(data) });
-} catch (err) {
-  if (err instanceof ApiError) {
-    if (err.status === 409) {
-      toast.error('이미 등록된 항목입니다.');
-      return;
-    }
-    if (err.status === 401) {
-      // apiFetch가 이미 자동 로그아웃 처리함 — 추가 처리 불필요
-      return;
-    }
-    toast.error(err.message || '요청에 실패했습니다.');
-  } else {
-    captureError(err, { context: 'handleSave' });
-    toast.error('저장 중 오류가 발생했습니다.');
-  }
-}
-```
+핵심 원칙:
+- `err instanceof ApiError` + `err.status` 분기로 처리
+- `401`은 `apiFetch`가 자동 `signOut()` 처리 → 추가 코드 불필요
+- `409`는 "이미 등록된 항목" 토스트 표시 후 `return`
+- 그 외는 `captureError(err, { context })` + `toast.error()`
 
 ## 4. 오프라인 상태에서의 토큰 처리
 

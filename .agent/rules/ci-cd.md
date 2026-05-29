@@ -1,10 +1,16 @@
 ---
 description: 차량운행일지 GitHub Actions 기반 CI/CD 파이프라인 규칙 및 배포 시나리오별 지침
+triggers:
+  - ".github/workflows/ 파일을 생성하거나 수정할 때"
+  - "CI/CD 파이프라인, GitHub Actions, Dependabot, Sentry 소스맵에 관한 질문"
+  - "Node.js 버전 고정, Cloud Functions 빌드 최적화 문의"
 ---
 
 # 🚀 CI/CD 파이프라인 규칙
 
 이 문서는 차량운행일지 프로젝트의 GitHub Actions 워크플로우를 다룰 때 에이전트와 개발자가 준수해야 할 규칙이다.
+
+> **에이전트 발동 조건**: `.github/workflows/` 파일을 생성·수정하거나, GitHub Actions·Dependabot·Sentry 소스맵·Node.js CI 버전과 관련된 요청이 들어올 때 이 파일을 참조한다.
 
 ---
 
