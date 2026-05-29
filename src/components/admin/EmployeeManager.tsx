@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 import useEmployeeManager from '../../hooks/useEmployeeManager';
 import { useAuth } from '../../hooks/useAuth';
 import { SkeletonList, SkeletonBox } from '../common/Skeleton';
@@ -7,21 +7,15 @@ import { createMasterItem, deleteMasterItem } from '../../lib/api/master';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../hooks/useConfirm';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
-import type { UserRole, EmploymentStatus, AdminPageKey, AdminPagePermissionLevel } from '../../types/user';
+import type {
+    UserRole,
+    EmploymentStatus,
+    OverridableRole,
+} from '../../types/user';
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
+import { EmpSection, EmpInfoRow, EmpEditField, PermissionsPanel } from './EmployeeManagerHelpers';
+import { EmployeeAddModal, TeamManageModal } from './EmployeeManagerModals';
 
-const PAGE_LABELS: Record<string, string> = {
-    dashboard: '📊 실적 현황판',
-    employees: '👥 직원 관리',
-    clients: '👤 이용자 관리',
-    partners: '🏢 단체 관리',
-    categories: '📂 사업 관리',
-    records: '✏️ 실적 입력',
-    'bulk-records': '📦 대량 실적 입력',
-    enrollments: '📅 출석부 관리',
-    progress: '📈 진척률',
-    master: '⚙️ 마스터 데이터',
-};
 
 export default function EmployeeManager() {
     const {
@@ -154,7 +148,7 @@ export default function EmployeeManager() {
             await createMasterItem('teams', { name: trimmed });
             toast.success('부서/팀이 추가되었습니다.');
             setNewTeamName('');
-            await fetchData(); // 훅 내의 데이터를 새로고침하여 드롭다운 및 상태 연동
+            await fetchData(true); // 훅 내의 데이터를 새로고침하여 드롭다운 및 상태 연동
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : '저장에 실패했습니다.';
             toast.error(message);
@@ -173,7 +167,7 @@ export default function EmployeeManager() {
         try {
             await deleteMasterItem('teams', teamId);
             toast.success('부서가 삭제되었습니다.');
-            await fetchData();
+            await fetchData(true);
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : '삭제에 실패했습니다. 사용 중인 부서인지 확인해 주세요.';
             toast.error(message);
@@ -560,58 +554,15 @@ export default function EmployeeManager() {
                                 </EmpSection>
 
                                 {/* 관리자 메뉴 접근 권한 섹션 */}
-                                {(selectedEmployee.role === 'employee' || selectedEmployee.role === 'instructor') && (
-                                    <EmpSection title="관리자 메뉴 접근 권한">
-                                        <div className="space-y-1 border border-surface-200/80 dark:border-surface-700/80 rounded-xl p-3.5 bg-surface-50/50 dark:bg-surface-900/40 select-none">
-                                            {Object.entries(PAGE_LABELS).map(([key, label]) => {
-                                                const currentPerm = selectedEmployee.adminPagePermissions?.[key as AdminPageKey] ?? 'none';
-                                                const opts: { value: AdminPagePermissionLevel; label: string }[] = [
-                                                    { value: 'none', label: '숨김' },
-                                                    { value: 'read', label: '보기' },
-                                                    { value: 'write', label: '쓰기' },
-                                                ];
-                                                return (
-                                                    <div key={key} className="flex items-center justify-between py-2 border-b border-surface-200/40 dark:border-surface-800/40 last:border-0">
-                                                        <span className="text-xs font-semibold text-surface-800 dark:text-surface-200 flex-1 min-w-0 truncate pr-2">{label}</span>
-                                                        <div className="flex items-center rounded-lg overflow-hidden border border-surface-200 dark:border-surface-700 flex-shrink-0">
-                                                            {opts.map((opt, idx) => {
-                                                                const isActive = currentPerm === opt.value;
-                                                                const colorMap: Record<string, string> = {
-                                                                    none: isActive
-                                                                        ? 'bg-surface-500 dark:bg-surface-500 text-white'
-                                                                        : 'bg-white dark:bg-surface-800 text-surface-400 dark:text-surface-500 hover:bg-surface-100 dark:hover:bg-surface-700',
-                                                                    read: isActive
-                                                                        ? 'bg-primary-500 dark:bg-primary-600 text-white'
-                                                                        : 'bg-white dark:bg-surface-800 text-surface-400 dark:text-surface-500 hover:bg-primary-50 dark:hover:bg-primary-950/30',
-                                                                    write: isActive
-                                                                        ? 'bg-accent-500 dark:bg-accent-600 text-white'
-                                                                        : 'bg-white dark:bg-surface-800 text-surface-400 dark:text-surface-500 hover:bg-accent-50 dark:hover:bg-accent-950/30',
-                                                                };
-                                                                return (
-                                                                    <button
-                                                                        key={opt.value}
-                                                                        type="button"
-                                                                        onClick={async () => {
-                                                                            if (isActive) return;
-                                                                            const updatedPerms = {
-                                                                                ...(selectedEmployee.adminPagePermissions || {}),
-                                                                                [key]: opt.value,
-                                                                            };
-                                                                            await handleUpdatePagePermissions(selectedEmployee.id, updatedPerms);
-                                                                        }}
-                                                                        className={`text-[11px] font-semibold px-2.5 py-1 transition-colors ${
-                                                                            idx === 0 ? '' : 'border-l border-surface-200 dark:border-surface-700'
-                                                                        } ${colorMap[opt.value]}`}
-                                                                    >
-                                                                        {opt.label}
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
+                                {(selectedEmployee.role === 'employee' || selectedEmployee.role === 'instructor' || selectedEmployee.role === 'teamLeader') && (
+                                    <EmpSection title="관리자 메뉴 접근 권한" collapsible defaultOpen={false}>
+                                        <PermissionsPanel
+                                            employeeId={selectedEmployee.id}
+                                            employeeRole={selectedEmployee.role as OverridableRole}
+                                            userOverride={selectedEmployee.adminPagePermissions ?? null}
+                                            orgTemplates={userData?.rolePermissionTemplates ?? null}
+                                            onUpdate={handleUpdatePagePermissions}
+                                        />
                                     </EmpSection>
                                 )}
                             </div>
@@ -622,151 +573,27 @@ export default function EmployeeManager() {
 
             {/* 직원 사전 등록 폼 모달 */}
             {showAddForm && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
-                    <div className="glass-card rounded-lg p-6 w-full max-w-md animate-scale-in">
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-lg font-semibold text-surface-900 dark:text-surface-100">직원 사전 등록</h3>
-                            <button
-                                type="button"
-                                onClick={() => setShowAddForm(false)}
-                                className="p-1.5 rounded-lg text-surface-400 hover:text-surface-600 hover:bg-surface-100 dark:hover:text-surface-300 dark:hover:bg-surface-700 transition-colors"
-                                aria-label="닫기"
-                            >
-                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                                </svg>
-                            </button>
-                        </div>
-                        <p className="text-sm text-surface-500 dark:text-surface-400 mb-4">
-                            직원 이름과 이메일, 그리고 부서를 지정해 두면 가입 시 해당 정보가 자동 매칭됩니다.
-                        </p>
-                        <form onSubmit={handleAddEmployee} className="space-y-4">
-                            <div>
-                                <label className="label">이름 <span className="text-red-500">*</span></label>
-                                <input type="text" value={newEmployee.name} onChange={e => setNewEmployee({ ...newEmployee, name: e.target.value })} className="input rounded-lg" placeholder="홍길동" required autoFocus />
-                            </div>
-                            <div>
-                                <label className="label">이메일 <span className="text-red-500">*</span></label>
-                                <input type="email" value={newEmployee.email} onChange={e => setNewEmployee({ ...newEmployee, email: e.target.value })} className="input rounded-lg" placeholder="example@gmail.com" required />
-                            </div>
-                            <div>
-                                <label className="label">소속 부서/팀</label>
-                                <select 
-                                    value={newEmployee.teamId} 
-                                    onChange={e => setNewEmployee({ ...newEmployee, teamId: e.target.value })} 
-                                    className="select rounded-lg"
-                                >
-                                    <option value="" className="bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100">미지정</option>
-                                    {teams.map(team => (
-                                        <option key={team.id} value={team.id} className="bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100">
-                                            {team.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="flex gap-3 pt-2">
-                                <button type="button" onClick={() => setShowAddForm(false)} className="btn-secondary flex-1 rounded-lg">취소</button>
-                                <button type="submit" className="btn-primary flex-1 rounded-lg">등록</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+                <EmployeeAddModal
+                    onClose={() => setShowAddForm(false)}
+                    onSubmit={handleAddEmployee}
+                    newEmployee={newEmployee}
+                    setNewEmployee={setNewEmployee}
+                    teams={teams}
+                />
             )}
 
             {/* 부서/팀 관리 컴팩트 모달 */}
             {showTeamModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={() => setShowTeamModal(false)}>
-                    <div className="glass-card rounded-lg p-6 w-full max-w-md animate-scale-in" onClick={e => e.stopPropagation()}>
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-lg font-bold text-surface-900 dark:text-surface-100 flex items-center gap-1.5">
-                                <svg className="w-5 h-5 text-primary-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 21v-4.875c0-.621.504-1.125 1.125-1.125h5.25c.621 0 1.125.504 1.125 1.125V21m0 0h4.5V3.545M2.25 21h1.5m18 0h-18" />
-                                </svg>
-                                부서/팀 관리
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={() => setShowTeamModal(false)}
-                                className="p-1.5 rounded-lg text-surface-400 hover:text-surface-600 dark:hover:text-surface-300 transition-colors"
-                            >
-                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                                </svg>
-                            </button>
-                        </div>
-
-                        {/* 부서 등록 폼 */}
-                        <form onSubmit={handleAddTeam} className="flex gap-2 mb-4">
-                            <input 
-                                type="text" 
-                                value={newTeamName} 
-                                onChange={e => setNewTeamName(e.target.value)} 
-                                placeholder="예: 기획팀, 운영1팀"
-                                className="input flex-1"
-                                required
-                                maxLength={50}
-                            />
-                            <button 
-                                type="submit" 
-                                disabled={savingTeam}
-                                className="btn-primary px-4 whitespace-nowrap"
-                            >
-                                {savingTeam ? '추가 중...' : '추가'}
-                            </button>
-                        </form>
-
-                        {/* 부서 목록 */}
-                        <div className="max-h-60 overflow-y-auto border border-surface-200/80 dark:border-surface-800 rounded-xl divide-y divide-surface-200/60 dark:divide-surface-800/60">
-                            {teams.length === 0 ? (
-                                <p className="p-6 text-center text-sm text-surface-450 dark:text-surface-550 select-none">등록된 부서/팀이 없습니다</p>
-                            ) : (
-                                teams.map(team => (
-                                    <div key={team.id} className="flex items-center justify-between px-4 py-3 hover:bg-surface-50/50 dark:hover:bg-surface-800/30">
-                                        <span className="text-sm font-semibold text-surface-800 dark:text-surface-200">{team.name}</span>
-                                        <button 
-                                            onClick={() => handleDeleteTeam(team.id, team.name)} 
-                                            className="p-1.5 text-surface-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors"
-                                            title="부서 삭제"
-                                        >
-                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                                            </svg>
-                                        </button>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-                    </div>
-                </div>
+                <TeamManageModal
+                    onClose={() => setShowTeamModal(false)}
+                    teams={teams}
+                    newTeamName={newTeamName}
+                    setNewTeamName={setNewTeamName}
+                    savingTeam={savingTeam}
+                    onAddTeam={handleAddTeam}
+                    onDeleteTeam={handleDeleteTeam}
+                />
             )}
-        </div>
-    );
-}
-
-// 우측 상세 패널 공통 헬퍼 — 이용자 관리 패널과 동일한 시각 패턴(.agent/skills/detail-panel-pattern)
-function EmpSection({ title, children }: { title: string; children: React.ReactNode }) {
-    return (
-        <div>
-            <p className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-2">{title}</p>
-            {children}
-        </div>
-    );
-}
-
-function EmpInfoRow({ label, value }: { label: string; value: React.ReactNode }) {
-    return (
-        <div>
-            <p className="text-xs text-surface-500 mb-0.5">{label}</p>
-            <div className="text-sm text-surface-900 dark:text-surface-100">{value}</div>
-        </div>
-    );
-}
-
-function EmpEditField({ label, children, colSpan }: { label: string; children: React.ReactNode; colSpan?: boolean }) {
-    return (
-        <div className={colSpan ? 'col-span-2' : ''}>
-            <p className="text-xs text-surface-500 mb-1">{label}</p>
-            {children}
         </div>
     );
 }

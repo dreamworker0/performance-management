@@ -1,13 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { getCategories } from '../../lib/api/categories';
+import { getCategories, getCategory, updateCategory } from '../../lib/api/categories';
 import { getClients } from '../../lib/api/clients';
-import { getEnrollments, addEnrollments, deleteEnrollment, getAttendanceMatrix } from '../../lib/api/performance';
+import { getOrgMembers, type OrgMember } from '../../lib/api/users';
+import { getEnrollments, deleteEnrollment } from '../../lib/api/performance';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
-import type { Enrollment, AttendanceMatrix } from '../../types/performance';
+import type { Enrollment } from '../../types/performance';
 import { useConfirm } from '../../hooks/useConfirm';
+import { useAuth } from '../../hooks/useAuth';
+import { MatrixPanel } from './EnrollmentMatrixPanel';
+import {
+  EnrollmentAddPanel,
+  EnrollmentDetailPanel,
+  AssignedInstructors,
+  InstructorAddPanel,
+} from './EnrollmentPanels';
 
 
 export default function EnrollmentManager() {
@@ -17,7 +26,9 @@ export default function EnrollmentManager() {
 
   useEffect(() => {
     getCategories(undefined, true).then((rows) => {
-      const leafs = rows.filter((c) => c.isLeaf && c.isActive && !c.isInternal && c.level === 5);
+      // leaf는 조직 단계 정책에 따라 level이 1~5로 다양하므로 isLeaf만 기준으로 한다.
+      const leafs = rows.filter((c) => c.isLeaf && c.isActive);
+      leafs.sort((a, b) => a.path.localeCompare(b.path, 'ko'));
       setCategories(leafs);
       if (leafs.length > 0) setCategoryId(leafs[0].id);
     }).catch(() => toast.error('사업 목록을 불러오지 못했습니다.'));
@@ -59,31 +70,66 @@ export default function EnrollmentManager() {
   );
 }
 
+type PanelMode =
+  | { type: 'empty' }
+  | { type: 'add' }
+  | { type: 'add-instructor' }
+  | { type: 'view'; enrollment: Enrollment };
+
 function EnrollmentPanel({ categoryId }: { categoryId: string }) {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [allClients, setAllClients] = useState<ClientListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showAdd, setShowAdd] = useState(false);
-  const [search, setSearch] = useState('');
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [panel, setPanel] = useState<PanelMode>({ type: 'empty' });
   const { confirm } = useConfirm();
+  const { userData } = useAuth();
+  const canEditInstructors =
+    userData?.role === 'admin' || userData?.role === 'teamLeader' || userData?.role === 'superAdmin';
 
-  // Enter 입력 시 검색된 결과 중 첫 번째 이용자를 자동 체크(선택)하고 검색어 리셋
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const firstAvailable = available.find((c) => !selectedIds.has(c.id));
-      if (firstAvailable) {
-        setSelectedIds((prev) => {
-          const next = new Set(prev);
-          next.add(firstAvailable.id);
-          return next;
-        });
-        setSearch(''); // 연속 추가가 편리하도록 검색창 리셋
-      }
+  // 강사 — 카테고리 + 기관 멤버를 공유 상태로 (칩 표시·우측 추가 패널 양쪽에서 사용)
+  const [category, setCategory] = useState<CategoryNode | null>(null);
+  const [members, setMembers] = useState<OrgMember[]>([]);
+  const [instructorLoading, setInstructorLoading] = useState(true);
+  const [instructorSaving, setInstructorSaving] = useState(false);
+
+  const loadInstructors = useCallback(async () => {
+    setInstructorLoading(true);
+    try {
+      const [cat, mems] = await Promise.all([getCategory(categoryId), getOrgMembers()]);
+      setCategory(cat);
+      setMembers(mems);
+    } catch {
+      // 조용히 — 칩만 비어 보이게.
+    } finally {
+      setInstructorLoading(false);
     }
-  };
+  }, [categoryId]);
 
+  useEffect(() => { loadInstructors(); }, [loadInstructors]);
+
+  async function updateInstructors(nextIds: string[]) {
+    if (!category) return;
+    setInstructorSaving(true);
+    try {
+      const updated = await updateCategory(category.id, { instructorUserIds: nextIds });
+      setCategory(updated);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '강사 변경에 실패했습니다.');
+    } finally {
+      setInstructorSaving(false);
+    }
+  }
+
+  async function handleAddInstructor(memberId: string) {
+    const current = category?.instructorUserIds ?? [];
+    if (current.includes(memberId)) return;
+    await updateInstructors([...current, memberId]);
+  }
+
+  async function handleRemoveInstructor(memberId: string) {
+    const current = category?.instructorUserIds ?? [];
+    await updateInstructors(current.filter((id) => id !== memberId));
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -102,24 +148,10 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const enrolledIds = useMemo(() => new Set(enrollments.map((e) => e.clientId)), [enrollments]);
-  const available = useMemo(() => {
-    const s = search.toLowerCase();
-    return allClients.filter((c) => !enrolledIds.has(c.id) && (!s || c.name.toLowerCase().includes(s) || c.clientNumber.toLowerCase().includes(s)));
-  }, [allClients, enrolledIds, search]);
-
-  async function handleAdd() {
-    if (selectedIds.size === 0) { toast.error('추가할 이용자를 선택해주세요.'); return; }
-    try {
-      const result = await addEnrollments({ categoryId, clientIds: Array.from(selectedIds) });
-      toast.success(`${result.added}명 추가`);
-      setSelectedIds(new Set());
-      setShowAdd(false);
-      await load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '추가에 실패했습니다.');
-    }
-  }
+  // 카테고리 바뀌면 패널 닫기
+  useEffect(() => {
+    setPanel({ type: 'empty' });
+  }, [categoryId]);
 
   async function handleRemove(e: Enrollment) {
     const ok = await confirm({
@@ -130,196 +162,147 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
     try {
       await deleteEnrollment(e.id);
       toast.success('제거되었습니다.');
+      setPanel({ type: 'empty' });
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '제거에 실패했습니다.');
     }
   }
 
+  const isSelected = (id: string) => panel.type === 'view' && panel.enrollment.id === id;
 
   return (
     <div className="space-y-3">
+      <AssignedInstructors
+        category={category}
+        members={members}
+        loading={instructorLoading}
+        saving={instructorSaving}
+        canEdit={canEditInstructors}
+        onRemove={handleRemoveInstructor}
+      />
       <div className="flex items-center justify-between">
         <p className="text-sm text-surface-700 dark:text-surface-300">등록된 명단: {enrollments.length}명</p>
-        <button onClick={() => setShowAdd(true)} className="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded">
-          + 이용자 추가
-        </button>
+        <div className="flex items-center gap-2">
+          {canEditInstructors && (
+            <button
+              onClick={() => setPanel({ type: 'add-instructor' })}
+              className="px-3 py-1.5 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 border border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-300 text-sm font-medium rounded"
+            >
+              + 강사 추가
+            </button>
+          )}
+          <button
+            onClick={() => setPanel({ type: 'add' })}
+            className="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
+          >
+            + 이용자 추가
+          </button>
+        </div>
       </div>
 
-      {loading ? <p className="text-sm text-surface-500">불러오는 중...</p> : enrollments.length === 0 ? (
-        <p className="text-sm text-surface-500">등록된 이용자가 없습니다.</p>
-      ) : (
-        <div className="border border-surface-200 dark:border-surface-700 rounded overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-50 dark:bg-surface-800/50 text-xs text-surface-600 dark:text-surface-400">
-              <tr>
-                <th className="px-4 py-2 text-left">이름</th>
-                <th className="px-4 py-2 text-left">이용자번호</th>
-                <th className="px-4 py-2 text-left">성별</th>
-                <th className="px-4 py-2 text-left">나이</th>
-                <th className="px-4 py-2 text-left">등록자</th>
-                <th className="px-4 py-2 text-right">관리</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-200 dark:divide-surface-700">
-              {enrollments.map((e) => (
-                <tr key={e.id} className="hover:bg-surface-50 dark:hover:bg-surface-800/50">
-                  <td className="px-4 py-2 text-surface-900 dark:text-surface-100">{e.client.name}</td>
-                  <td className="px-4 py-2 font-mono text-xs">{e.client.clientNumber}</td>
-                  <td className="px-4 py-2 text-surface-900 dark:text-surface-100">
-                    {e.client.profile?.gender ? GENDER_LABEL[e.client.profile.gender as keyof typeof GENDER_LABEL] : '-'}
-                  </td>
-                  <td className="px-4 py-2 text-surface-900 dark:text-surface-100">
-                    {e.client.profile?.birthDate ? `${computeAge(e.client.profile.birthDate)}세` : '-'}
-                  </td>
-                  <td className="px-4 py-2 text-surface-500">{e.registeredBy.name}</td>
-                  <td className="px-4 py-2 text-right">
-                    <button onClick={() => handleRemove(e)} className="text-xs px-2 py-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">제거</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {showAdd && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setShowAdd(false)}>
-          <div className="bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-lg p-6 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-100">명단에 이용자 추가</h2>
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="이름 또는 번호 검색 후 Enter로 연속 선택..."
-              autoFocus
-              className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm"
-            />
-            <div className="border border-surface-200 dark:border-surface-700 rounded max-h-64 overflow-y-auto">
-              {available.length === 0 ? (
-                <p className="p-3 text-sm text-surface-500">추가 가능한 이용자가 없습니다.</p>
-              ) : (
-                available.map((c) => {
-                  const extraInfo = [
-                    c.profile?.gender ? GENDER_LABEL[c.profile.gender] : null,
-                    c.profile?.birthDate ? `${computeAge(c.profile.birthDate)}세` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-
-                  return (
-                    <label key={c.id} className="flex items-center gap-2 px-3 py-2 hover:bg-surface-50 dark:hover:bg-surface-800/50 cursor-pointer border-b border-surface-100 dark:border-surface-700 last:border-0">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(c.id)}
-                        onChange={(e) => {
-                          setSelectedIds((prev) => {
-                            const next = new Set(prev);
-                            if (e.target.checked) next.add(c.id);
-                            else next.delete(c.id);
-                            return next;
-                          });
-                        }}
-                      />
-                      <span className="text-sm text-surface-900 dark:text-surface-100 flex-1">
-                        {c.name}
-                        {extraInfo && (
-                          <span className="text-xs text-surface-500 font-normal ml-1.5">
-                            ({extraInfo})
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-xs text-surface-500 font-mono">{c.clientNumber}</span>
-                    </label>
-                  );
-                })
-              )}
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setShowAdd(false)} className="px-4 py-2 bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600 text-sm font-medium rounded">취소</button>
-              <button onClick={handleAdd} disabled={selectedIds.size === 0} className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-medium rounded">
-                {selectedIds.size}명 추가
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MatrixPanel({ categoryId }: { categoryId: string }) {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
-  const [matrix, setMatrix] = useState<AttendanceMatrix | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const m = await getAttendanceMatrix(categoryId, year, month);
-      setMatrix(m);
-    } catch {
-      toast.error('매트릭스를 불러오지 못했습니다.');
-    } finally { setLoading(false); }
-  }, [categoryId, year, month]);
-
-  useEffect(() => { load(); }, [load]);
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-24 px-2 py-1.5 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm" />
-        <span className="text-sm">년</span>
-        <input type="number" min={1} max={12} value={month} onChange={(e) => setMonth(Math.min(12, Math.max(1, Number(e.target.value))))} className="w-20 px-2 py-1.5 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm" />
-        <span className="text-sm">월</span>
-      </div>
-
-      {loading ? <p className="text-sm text-surface-500">불러오는 중...</p> : !matrix ? null : matrix.rows.length === 0 ? (
-        <p className="text-sm text-surface-500">명단이 없습니다.</p>
-      ) : (
-        <div className="overflow-x-auto border border-surface-200 dark:border-surface-700 rounded">
-          <table className="text-xs">
-            <thead className="bg-surface-50 dark:bg-surface-800/50 sticky top-0">
-              <tr>
-                <th className="px-2 py-1 text-left sticky left-0 bg-surface-50 dark:bg-surface-800/50 z-10 border-r border-surface-200 dark:border-surface-700">이름</th>
-                {Array.from({ length: matrix.daysInMonth }, (_, i) => i + 1).map((d) => (
-                  <th key={d} className="px-1 py-1 text-center min-w-[24px]">{d}</th>
-                ))}
-                <th className="px-2 py-1 text-center font-semibold border-l border-surface-200 dark:border-surface-700">합계</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-100 dark:divide-surface-700">
-              {matrix.rows.map((r) => (
-                <tr key={r.client.id}>
-                  <td className="px-2 py-1 sticky left-0 bg-white dark:bg-surface-900 z-10 border-r border-surface-200 dark:border-surface-700 whitespace-nowrap">{r.client.name}</td>
-                  {r.cells.map((c, i) => (
-                    <td key={i} className="px-1 py-1 text-center">
-                      {c === 1 ? (
-                        <span className="inline-block w-5 h-5 leading-5 bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 rounded font-semibold">O</span>
-                      ) : (
-                        <span className="text-surface-300 dark:text-surface-700">/</span>
-                      )}
-                    </td>
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-4">
+        <div>
+          {loading ? (
+            <p className="text-sm text-surface-500">불러오는 중...</p>
+          ) : enrollments.length === 0 ? (
+            <p className="text-sm text-surface-500">등록된 이용자가 없습니다.</p>
+          ) : (
+            <div className="border border-surface-200 dark:border-surface-700 rounded overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-surface-50 dark:bg-surface-800/50 text-xs text-surface-600 dark:text-surface-400">
+                  <tr>
+                    <th className="px-4 py-2 text-left">이름</th>
+                    <th className="px-4 py-2 text-left">이용자번호</th>
+                    <th className="px-4 py-2 text-left">성별</th>
+                    <th className="px-4 py-2 text-left">나이</th>
+                    <th className="px-4 py-2 text-left">등록자</th>
+                    <th className="px-4 py-2 text-right">관리</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-200 dark:divide-surface-700">
+                  {enrollments.map((e) => (
+                    <tr
+                      key={e.id}
+                      onClick={() => setPanel({ type: 'view', enrollment: e })}
+                      className={`cursor-pointer ${
+                        isSelected(e.id)
+                          ? 'bg-primary-50 dark:bg-primary-900/20'
+                          : 'hover:bg-surface-50 dark:hover:bg-surface-800/50'
+                      }`}
+                    >
+                      <td className="px-4 py-2 text-surface-900 dark:text-surface-100">{e.client.name}</td>
+                      <td className="px-4 py-2 font-mono text-xs">{e.client.clientNumber}</td>
+                      <td className="px-4 py-2 text-surface-900 dark:text-surface-100">
+                        {e.client.profile?.gender ? GENDER_LABEL[e.client.profile.gender as keyof typeof GENDER_LABEL] : '-'}
+                      </td>
+                      <td className="px-4 py-2 text-surface-900 dark:text-surface-100">
+                        {e.client.profile?.birthDate ? `${computeAge(e.client.profile.birthDate)}세` : '-'}
+                      </td>
+                      <td className="px-4 py-2 text-surface-500">{e.registeredBy.name}</td>
+                      <td className="px-4 py-2 text-right">
+                        <button
+                          onClick={(ev) => { ev.stopPropagation(); handleRemove(e); }}
+                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 font-medium rounded bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
+                          title="명단에서 제거"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
+                            />
+                          </svg>
+                          제거
+                        </button>
+                      </td>
+                    </tr>
                   ))}
-                  <td className="px-2 py-1 text-center font-semibold border-l border-surface-200 dark:border-surface-700">{r.rowTotal}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="bg-surface-50 dark:bg-surface-800/50 font-semibold">
-              <tr>
-                <td className="px-2 py-1 sticky left-0 bg-surface-50 dark:bg-surface-800/50 z-10 border-r border-surface-200 dark:border-surface-700">합계</td>
-                {matrix.colTotals.map((t, i) => (
-                  <td key={i} className="px-1 py-1 text-center">{t || ''}</td>
-                ))}
-                <td className="px-2 py-1 text-center border-l border-surface-200 dark:border-surface-700">{matrix.grandTotal}</td>
-              </tr>
-            </tfoot>
-          </table>
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      )}
+
+        <aside className="lg:sticky lg:top-4 lg:self-start">
+          {panel.type === 'add' ? (
+            <EnrollmentAddPanel
+              categoryId={categoryId}
+              allClients={allClients}
+              enrollments={enrollments}
+              onClose={() => setPanel({ type: 'empty' })}
+              onSaved={async () => {
+                await load();
+                setPanel({ type: 'empty' });
+              }}
+            />
+          ) : panel.type === 'add-instructor' ? (
+            <InstructorAddPanel
+              category={category}
+              members={members}
+              saving={instructorSaving}
+              onAdd={handleAddInstructor}
+              onClose={() => setPanel({ type: 'empty' })}
+            />
+          ) : panel.type === 'view' ? (
+            <EnrollmentDetailPanel
+              enrollment={panel.enrollment}
+              onClose={() => setPanel({ type: 'empty' })}
+              onRemove={handleRemove}
+            />
+          ) : (
+            <div className="border border-dashed border-surface-300 dark:border-surface-700 rounded-lg p-8 text-center min-h-[400px] flex flex-col items-center justify-center">
+              <div className="w-16 h-16 rounded-full bg-surface-100 dark:bg-surface-800 flex items-center justify-center mb-3">
+                <svg className="w-8 h-8 text-surface-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+              </div>
+              <p className="text-sm font-medium text-surface-700 dark:text-surface-300">이용자 정보</p>
+              <p className="text-xs text-surface-500 mt-1">왼쪽 명단에서 이용자를 선택하거나<br />+ 이용자 추가 버튼을 눌러주세요</p>
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }
