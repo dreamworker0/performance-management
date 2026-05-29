@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { requireAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
 import { auth } from '../lib/firebaseAdmin.js';
@@ -21,10 +22,29 @@ router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
     const r = req as AuthenticatedRequest;
     const user = await prisma.user.findUnique({
       where: { id: r.uid },
-      include: { organization: { select: { id: true, name: true, code: true } } },
+      include: {
+        organization: {
+          select: { id: true, name: true, code: true, rolePermissionTemplates: true },
+        },
+      },
     });
     if (!user) { res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return; }
     res.json(user);
+  } catch (err) { next(err); }
+});
+
+// ── 같은 기관 멤버 라이트 조회 (모든 인증 사용자) ────────────────
+// 사업별 담당 강사 표기 등 비기밀 용도. role/teamId만 노출, 연락처·status는 제외.
+router.get('/members', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const users = await prisma.user.findMany({
+      where: { organizationId: r.organizationId, status: 'active' },
+      select: { id: true, name: true, role: true, teamId: true },
+      orderBy: { name: 'asc' },
+    });
+    res.json(users);
   } catch (err) { next(err); }
 });
 
@@ -49,6 +69,7 @@ router.get('/', requireAdmin, async (req: Request, res: Response, next: NextFunc
         status: true,
         disabledAt: true,
         createdAt: true,
+        adminPagePermissions: true,
       },
       orderBy: { name: 'asc' },
     });
@@ -215,13 +236,16 @@ const AdminPagePermissionLevelSchema = z.enum(['none', 'read', 'write']);
 
 const ADMIN_PAGE_KEYS = [
   'dashboard', 'employees', 'clients', 'partners', 'categories',
-  'records', 'bulk-records', 'enrollments', 'progress', 'master',
+  'records', 'enrollments', 'progress', 'master',
 ] as const;
 
+// permissions:
+//   객체 → 사용자 개별 override 저장
+//   null → override 제거 (기관 직책 기본값 사용)
 const PagePermissionsSchema = z.record(
   z.enum(ADMIN_PAGE_KEYS),
   AdminPagePermissionLevelSchema,
-).optional();
+).nullable();
 
 router.patch('/:id/page-permissions', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -247,10 +271,43 @@ router.patch('/:id/page-permissions', requireAdmin, async (req: Request, res: Re
 
     const updated = await prisma.user.update({
       where: { id },
-      data: { adminPagePermissions: permissions ?? {} },
+      data: { adminPagePermissions: permissions === null ? Prisma.JsonNull : permissions },
     });
 
     res.json(updated);
+  } catch (err) { next(err); }
+});
+
+// ── 기관 직책별 권한 기본값 (관리자) ─────────────────────────────
+const OVERRIDABLE_ROLES = ['employee', 'instructor', 'teamLeader'] as const;
+const RolePermissionTemplatesSchema = z.record(
+  z.enum(OVERRIDABLE_ROLES),
+  z.record(z.enum(ADMIN_PAGE_KEYS), AdminPagePermissionLevelSchema),
+);
+
+router.get('/role-permissions', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(400).json({ error: '기관 정보가 없습니다.' }); return; }
+    const org = await prisma.organization.findUnique({
+      where: { id: r.organizationId },
+      select: { rolePermissionTemplates: true },
+    });
+    res.json(org?.rolePermissionTemplates ?? {});
+  } catch (err) { next(err); }
+});
+
+router.put('/role-permissions', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(400).json({ error: '기관 정보가 없습니다.' }); return; }
+    const templates = RolePermissionTemplatesSchema.parse(req.body);
+    const updated = await prisma.organization.update({
+      where: { id: r.organizationId },
+      data: { rolePermissionTemplates: templates },
+      select: { rolePermissionTemplates: true },
+    });
+    res.json(updated.rolePermissionTemplates);
   } catch (err) { next(err); }
 });
 

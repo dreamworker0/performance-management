@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { AdminPagePermissions } from '../../types/user';
+import type { AdminPagePermissions, RolePermissionTemplates } from '../../types/user';
 
 export interface ApiUser {
   id: string;
@@ -13,8 +13,26 @@ export interface ApiUser {
   status: 'active' | 'onLeave' | 'resigned' | 'disabled';
   disabledAt: string | null;
   createdAt: string;
-  organization?: { id: string; name: string; code: string } | null;
+  organization?: {
+    id: string;
+    name: string;
+    code: string;
+    rolePermissionTemplates?: RolePermissionTemplates | null;
+  } | null;
   adminPagePermissions?: AdminPagePermissions | null;
+}
+
+export function getRolePermissionTemplates(): Promise<RolePermissionTemplates> {
+  return apiFetch('/users/role-permissions');
+}
+
+export function updateRolePermissionTemplates(
+  templates: RolePermissionTemplates,
+): Promise<RolePermissionTemplates> {
+  return apiFetch('/users/role-permissions', {
+    method: 'PUT',
+    body: JSON.stringify(templates),
+  });
 }
 
 export function getMe(): Promise<ApiUser> {
@@ -24,6 +42,18 @@ export function getMe(): Promise<ApiUser> {
 export function getUsers(organizationId?: string): Promise<ApiUser[]> {
   const q = organizationId ? `?organizationId=${organizationId}` : '';
   return apiFetch(`/users${q}`);
+}
+
+export interface OrgMember {
+  id: string;
+  name: string;
+  role: 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor';
+  teamId: string | null;
+}
+
+// 기관 구성원 라이트 조회 (모든 인증 사용자 접근 가능, 사업 담당자 표기용).
+export function getOrgMembers(): Promise<OrgMember[]> {
+  return apiFetch('/users/members');
 }
 
 export function registerUser(data: { id: string; email: string; name: string; role: string; organizationId?: string }): Promise<ApiUser> {
@@ -56,7 +86,7 @@ export function updateEmployee(
 
 export function updatePagePermissions(
   userId: string,
-  permissions: AdminPagePermissions,
+  permissions: AdminPagePermissions | null,
 ): Promise<ApiUser> {
   return apiFetch(`/users/${userId}/page-permissions`, {
     method: 'PATCH',

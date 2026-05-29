@@ -37,10 +37,10 @@ export default function useEmployeeManager() {
 
     const orgId = userData?.organizationId;
 
-    const fetchData = async () => {
+    const fetchData = async (silent = false) => {
         const isSaTest = userData?.role === 'superAdmin' && typeof window !== 'undefined' && localStorage.getItem('sa-test-role');
         if (!orgId && !isSaTest) return;
-        setLoading(true);
+        if (!silent) setLoading(true);
         try {
             // 1단계: 백엔드 API를 통해 체험 모드가 보정된 진짜 기관 정보 우선 획득
             const orgData = await getMyOrganization();
@@ -101,7 +101,7 @@ export default function useEmployeeManager() {
             console.error('데이터 로드 실패:', err);
             captureError(err, { context: 'useEmployeeManager.fetchData', orgId: orgId || resolvedOrgId });
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     };
 
@@ -120,7 +120,7 @@ export default function useEmployeeManager() {
             });
             setNewEmployee({ name: '', email: '', teamId: '' });
             setShowAddForm(false);
-            await fetchData();
+            await fetchData(true);
         }, { errorMessage: '직원 추가에 실패했습니다.' });
     };
 
@@ -181,7 +181,7 @@ export default function useEmployeeManager() {
                 status: data.status,
             });
             showToast('직원 정보가 수정되었습니다.', 'success');
-            await fetchData();
+            await fetchData(true);
         }, { errorMessage: '직원 정보 수정에 실패했습니다.' });
     };
 
@@ -204,7 +204,7 @@ export default function useEmployeeManager() {
                 setSelectedEmployee(null);
             }
 
-            await fetchData();
+            await fetchData(true);
         }, {
             errorMessage: '직원 삭제에 실패했습니다.',
             useBackoff: true,
@@ -223,7 +223,7 @@ export default function useEmployeeManager() {
         await runWithRetry(`restore-emp-${emp.id}`, async () => {
             await updateEmployee(emp.id, { status: 'active' });
             showToast('직원이 활성화되었습니다.', 'success');
-            await fetchData();
+            await fetchData(true);
         }, { errorMessage: '활성화에 실패했습니다.' });
     };
 
@@ -231,7 +231,7 @@ export default function useEmployeeManager() {
         // 자기 자신 역할 변경 금지
         if (emp.id === userData?.uid) {
             showToast('자신의 역할은 변경할 수 없습니다.', 'warning');
-            await fetchData(); // select 원래 값으로 복원
+            await fetchData(true); // select 원래 값으로 복원
             return;
         }
         // 마지막 admin 강등 금지
@@ -239,21 +239,53 @@ export default function useEmployeeManager() {
             const adminCount = employees.filter(e => e.role === 'admin').length;
             if (adminCount <= 1) {
                 showToast('관리자는 최소 1명이 있어야 합니다.', 'warning');
-                await fetchData(); // select 원래 값으로 복원
+                await fetchData(true); // select 원래 값으로 복원
                 return;
             }
         }
-        await runWithRetry(`change-role-${emp.id}`, async () => {
-            await updateEmployee(emp.id, { role: newRole });
-            await fetchData();
-        }, { errorMessage: '역할 변경에 실패했습니다.' });
+
+        // [낙관적 업데이트] 이전 상태 백업
+        const previousEmployees = [...employees];
+        const previousSelected = selectedEmployee;
+
+        // [낙관적 업데이트] 즉시 반영
+        const updatedEmployees = employees.map(e => e.id === emp.id ? { ...e, role: newRole } : e);
+        setEmployees(
+            updatedEmployees.sort((a, b) => {
+                if (a.role === 'admin' && b.role !== 'admin') return -1;
+                if (a.role !== 'admin' && b.role === 'admin') return 1;
+                return (a.name || '').localeCompare(b.name || '');
+            }) as User[]
+        );
+        if (selectedEmployee?.id === emp.id) {
+            setSelectedEmployee(prev => prev ? ({ ...prev, role: newRole }) as User : null);
+        }
+
+        try {
+            await runWithRetry(`change-role-${emp.id}`, async () => {
+                await updateEmployee(emp.id, { role: newRole });
+                await fetchData(true); // 배경 갱신을 통해 싱크 완전 보장
+            }, { errorMessage: '역할 변경에 실패했습니다.' });
+        } catch {
+            // [롤백] 실패 시 이전 데이터로 복구
+            setEmployees(previousEmployees);
+            setSelectedEmployee(previousSelected);
+        }
     };
 
-    const handleUpdatePagePermissions = async (empId: string, permissions: AdminPagePermissions) => {
+    const handleUpdatePagePermissions = async (
+        empId: string,
+        permissions: AdminPagePermissions | null,
+    ) => {
         await runWithRetry(`update-perms-${empId}`, async () => {
             await updatePagePermissions(empId, permissions);
-            showToast('메뉴 권한이 수정되었습니다.', 'success');
-            await fetchData();
+            showToast(
+                permissions === null
+                    ? '직책 기본값으로 변경되었습니다.'
+                    : '메뉴 권한이 수정되었습니다.',
+                'success',
+            );
+            await fetchData(true);
         }, { errorMessage: '메뉴 권한 수정에 실패했습니다.' });
     };
 
@@ -263,7 +295,7 @@ export default function useEmployeeManager() {
         await runWithRetry(`del-prereg-${preRegId}`, async () => {
             await deletePreRegisteredEmployee(resolvedOrgId, preRegId);
             showToast('사전 등록이 취소되었습니다.', 'success');
-            await fetchData();
+            await fetchData(true);
         }, { errorMessage: '삭제에 실패했습니다.' });
     };
 

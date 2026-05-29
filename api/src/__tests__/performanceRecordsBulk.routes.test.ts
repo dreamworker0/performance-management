@@ -35,13 +35,12 @@ const leafExternal = {
   id: 'cat-leaf',
   organizationId: 'org1',
   isLeaf: true,
-  isInternal: false,
   fiscalYear: 2026,
   assignedUserIds: [] as string[],
   allowNonAssigneeInput: false,
 };
 
-const leafInternal = { ...leafExternal, id: 'cat-staff', isInternal: true };
+const leafInternal = { ...leafExternal, id: 'cat-staff' };
 
 beforeEach(() => {
   vi.mocked(prisma.category.findUnique).mockReset();
@@ -211,21 +210,6 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
       expect(createArg.data[0].clientId).toBeNull();
     });
 
-    it('STAFF 유형을 외부 사업(isInternal=false)에 보내면 400', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafExternal as never);
-
-      const res = await request(adminApp)
-        .post('/api/performance-records/bulk')
-        .send({
-          recordType: 'STAFF',
-          categoryId: leafExternal.id,
-          date: '2026-01-01',
-          entries: [{ participantUserId: 'u1' }],
-        });
-
-      expect(res.status).toBe(400);
-      expect(res.body.error).toContain('STAFF');
-    });
   });
 
   describe('카테고리·권한 격리', () => {
