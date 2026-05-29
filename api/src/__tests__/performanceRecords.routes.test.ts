@@ -40,7 +40,6 @@ const leafCategory = {
   id: 'cat-leaf',
   organizationId: 'org1',
   isLeaf: true,
-  isInternal: false,
   fiscalYear: 2026,
   assignedUserIds: [] as string[],
   allowNonAssigneeInput: false,
@@ -127,22 +126,6 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toContain('leaf');
-    });
-
-    it('STAFF 유형을 외부(isInternal=false) 사업에 입력 시도 — 400', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
-
-      const res = await request(adminApp)
-        .post('/api/performance-records')
-        .send({
-          recordType: 'STAFF',
-          categoryId: leafCategory.id,
-          date: '2026-01-01',
-          participantUserId: 'u1',
-        });
-
-      expect(res.status).toBe(400);
-      expect(res.body.error).toContain('STAFF');
     });
 
     it('회계연도가 카테고리와 다르면 400', async () => {

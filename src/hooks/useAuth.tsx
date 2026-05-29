@@ -8,7 +8,7 @@ import { setSentryUser } from '../lib/sentry';
 import { getMe } from '../lib/api/users';
 import { ApiError } from '../lib/api/client';
 import type { User as UserDoc, AdminPageKey, AdminPagePermissionLevel } from '../types/user';
-import { ROLE_ADMIN_PAGES } from '../types/user';
+import { resolveRolePermissions } from '../types/user';
 
 interface AuthContextType {
     user: FirebaseUser | null;
@@ -46,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 theme: (apiUser.theme as 'light' | 'dark') ?? 'light',
                 status: 'active',
                 adminPagePermissions: apiUser.adminPagePermissions ?? undefined,
+                rolePermissionTemplates: apiUser.organization?.rolePermissionTemplates ?? undefined,
             };
 
             setUserData(userDoc);
@@ -168,21 +169,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     /**
      * 현재 사용자의 특정 관리자 메뉴 접근 권한을 반환한다.
-     * - admin/teamLeader/superAdmin은 항상 'write'
-     * - adminPagePermissions가 없으면 기본 프리셋(ROLE_ADMIN_PAGES) 기반으로 'write' or 'none'
+     * 해석 순서: user override → org template → 시스템 기본값.
+     * superAdmin / admin은 항상 'write'.
      */
     const getPagePermission = (key: AdminPageKey): AdminPagePermissionLevel => {
         if (!userData) return 'none';
-        if (userData.role === 'superAdmin' || userData.role === 'admin' || userData.role === 'teamLeader') {
-            return 'write';
-        }
-        const perms = userData.adminPagePermissions;
-        if (perms && Object.keys(perms).length > 0) {
-            return perms[key] ?? 'none';
-        }
-        // adminPagePermissions 미설정 시: 기존 ROLE_ADMIN_PAGES 프리셋으로 폴백
-        const presetPages = ROLE_ADMIN_PAGES[userData.role] ?? [];
-        return (presetPages as readonly string[]).includes(key) ? 'write' : 'none';
+        const resolved = resolveRolePermissions(
+            userData.role,
+            userData.adminPagePermissions ?? null,
+            userData.rolePermissionTemplates ?? null,
+        );
+        return resolved[key] ?? 'none';
     };
 
     return (

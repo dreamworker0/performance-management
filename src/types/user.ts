@@ -13,7 +13,6 @@ export const ADMIN_PAGE_KEYS = [
     'partners',
     'categories',
     'records',
-    'bulk-records',
     'enrollments',
     'progress',
     'master',
@@ -36,14 +35,57 @@ export type AdminPagePermissionLevel = 'none' | 'read' | 'write';
 export type AdminPagePermissions = Partial<Record<AdminPageKey, AdminPagePermissionLevel>>;
 
 /**
- * 역할별 기본 허용 관리자 화면 페이지 프리셋.
- * 해당 역할 직원은 이 페이지들만 사이드바에서 접근 가능.
- * admin / teamLeader / superAdmin은 전체 접근이므로 여기서 제외.
+ * 기관별 직책 권한 기본값.
+ * 사용자별 override(User.adminPagePermissions)가 없을 때 사용된다.
+ * 키: 직책(role) → 값: 해당 직책 직원의 기본 권한 맵.
+ */
+export type OverridableRole = 'employee' | 'instructor' | 'teamLeader';
+export type RolePermissionTemplates = Partial<Record<OverridableRole, AdminPagePermissions>>;
+
+/**
+ * 역할별 시스템 기본 허용 페이지 (마지막 폴백).
+ * 기관이 직책 권한 템플릿을 설정하지 않았을 때만 사용.
  */
 export const ROLE_ADMIN_PAGES: Partial<Record<UserRole, readonly AdminPageKey[]>> = {
-    employee: ['dashboard', 'records', 'bulk-records'],
-    instructor: ['dashboard', 'records', 'bulk-records', 'enrollments'],
+    employee: ['dashboard', 'records'],
+    instructor: ['dashboard', 'records', 'enrollments'],
+    teamLeader: ['dashboard', 'employees', 'clients', 'partners', 'categories', 'records', 'enrollments', 'progress', 'master'],
 };
+
+/**
+ * 시스템 기본값(ROLE_ADMIN_PAGES)을 기반으로 한 권한 맵을 만든다.
+ */
+export function getSystemDefaultPermissions(role: UserRole): AdminPagePermissions {
+    const pages = ROLE_ADMIN_PAGES[role] ?? [];
+    const out: AdminPagePermissions = {};
+    for (const k of ADMIN_PAGE_KEYS) {
+        out[k] = (pages as readonly string[]).includes(k) ? 'write' : 'none';
+    }
+    return out;
+}
+
+/**
+ * 직책 권한 해석:
+ *   user override → org template → system default
+ */
+export function resolveRolePermissions(
+    role: UserRole,
+    userOverride: AdminPagePermissions | null | undefined,
+    orgTemplates: RolePermissionTemplates | null | undefined,
+): AdminPagePermissions {
+    if (userOverride && Object.keys(userOverride).length > 0) return userOverride;
+    if (role === 'superAdmin' || role === 'admin') {
+        // 슈퍼관리자·관리자는 항상 전체 권한
+        const all: AdminPagePermissions = {};
+        for (const k of ADMIN_PAGE_KEYS) all[k] = 'write';
+        return all;
+    }
+    if (role === 'employee' || role === 'instructor' || role === 'teamLeader') {
+        const tpl = orgTemplates?.[role];
+        if (tpl) return tpl;
+    }
+    return getSystemDefaultPermissions(role);
+}
 
 
 /**
@@ -73,8 +115,10 @@ export interface User extends FirestoreDoc {
     fcmToken?: string;
     teamId?: string | null;
     teamName?: string;
-    /** 직원 개인별 관리자 메뉴 권한. employee/instructor 역할에만 사용. */
+    /** 직원 개인별 관리자 메뉴 권한. 비어있으면 기관 직책 기본값을 따른다. */
     adminPagePermissions?: AdminPagePermissions;
+    /** 소속 기관의 직책별 권한 기본값 (캐시). */
+    rolePermissionTemplates?: RolePermissionTemplates;
 }
 
 /** createUser에 전달할 데이터 (id, createdAt 제외) */

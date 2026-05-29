@@ -84,7 +84,7 @@ export default function EmployeeListItem({
                                 {member.name || '(이름 없음)'}
                             </p>
                             {member.original?.teamName && (
-                                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-accent-50 text-accent-600 dark:bg-accent-950/40 dark:text-accent-400 border border-accent-100/50 dark:border-accent-900/30 select-none">
+                                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-accent-50 text-accent-700 dark:bg-accent-950/40 dark:text-accent-300 border border-accent-100/50 dark:border-accent-900/30 select-none">
                                     {member.original.teamName}
                                 </span>
                             )}

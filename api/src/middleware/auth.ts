@@ -187,14 +187,16 @@ export async function scopeCategoriesForRole(
     resolvedTeamId = user?.teamId ?? null;
   }
 
-  // 담당 leaf 필터: 개인 담당 OR 팀 담당 OR 미지정(전원 허용)
+  // 담당 leaf 필터: 개인 담당 OR 담당 강사 OR 팀 담당 OR 미지정(전원 허용)
   const orConditions: Record<string, unknown>[] = [
     { assignedUserIds: { has: uid } },
-    // 담당자/팀 모두 미지정 = 전원 허용
+    { instructorUserIds: { has: uid } },
+    // 담당자/팀/강사 모두 미지정 = 전원 허용
     {
       AND: [
         { assignedUserIds: { isEmpty: true } },
         { assignedTeamIds: { isEmpty: true } },
+        { instructorUserIds: { isEmpty: true } },
       ],
     },
   ];
@@ -259,3 +261,47 @@ export function canEditRecord(
   }
   return record.createdById === req.uid;
 }
+
+/**
+ * 특정 카테고리에 대한 접근 권한(조회/진척률/출석부 조회 등)을 검증한다.
+ * — instructor: 본인이 담당자/팀원/강사인 사업만 가능.
+ * — 그 외(admin, employee 등): 모두 허용.
+ * 권한이 없거나 카테고리가 없는 경우 에러를 throw한다.
+ */
+export async function checkCategoryAccess(
+  categoryId: string,
+  organizationId: string,
+  role: Role,
+  uid: string
+): Promise<any> {
+  const category = await prisma.category.findFirst({
+    where: { id: categoryId, organizationId }
+  });
+
+  if (!category) {
+    throw Object.assign(new Error('사업을 찾을 수 없습니다.'), { status: 404 });
+  }
+
+  if (role === 'instructor') {
+    const isPersonalAssignee = category.assignedUserIds.includes(uid);
+    const isInstructor = category.instructorUserIds.includes(uid);
+    const isUnassigned =
+      category.assignedUserIds.length === 0 &&
+      category.assignedTeamIds.length === 0 &&
+      category.instructorUserIds.length === 0;
+
+    if (!isPersonalAssignee && !isInstructor && !isUnassigned) {
+      const user = await prisma.user.findUnique({
+        where: { id: uid },
+        select: { teamId: true }
+      });
+      const teamId = user?.teamId ?? null;
+      if (!teamId || !category.assignedTeamIds.includes(teamId)) {
+        throw Object.assign(new Error('담당 사업이 아닙니다.'), { status: 403 });
+      }
+    }
+  }
+
+  return category;
+}
+

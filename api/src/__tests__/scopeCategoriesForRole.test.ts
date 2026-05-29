@@ -73,11 +73,13 @@ describe('scopeCategoriesForRole', () => {
           isLeaf: true,
           OR: [
             { assignedUserIds: { has: 'inst-uid' } },
-            // 담당자/팀 모두 미지정 = 전원 허용
+            { instructorUserIds: { has: 'inst-uid' } },
+            // 담당자/팀/강사 모두 미지정 = 전원 허용
             {
               AND: [
                 { assignedUserIds: { isEmpty: true } },
                 { assignedTeamIds: { isEmpty: true } },
+                { instructorUserIds: { isEmpty: true } },
               ],
             },
           ],
