@@ -29,6 +29,12 @@ model Organization {
   // 실제 값은 ClientProfile.extraValues에 같은 key로 저장된다.
   clientExtraFieldsDef Json?
 
+  // 직책(role)별 관리자 메뉴 접근 권한 기본값.
+  // 형식: { "employee": { "dashboard": "write", "records": "write" }, "instructor": { ... }, ... }
+  // null/키 미존재 시 시스템 기본값(ROLE_ADMIN_PAGES) 사용.
+  // 사용자별 override(User.adminPagePermissions)가 있으면 그것이 우선.
+  rolePermissionTemplates Json?
+
   users             User[]
   counselingRecords CounselingRecord[]
 
@@ -232,7 +238,6 @@ model Category {
   path           String   @db.VarChar(500) // 예: "/대/중/소/세목"
   name           String   @db.VarChar(100)
   isLeaf         Boolean  @default(false)
-  isInternal     Boolean  @default(false) // true면 STAFF 유형 입력 허용 (직원 대상 사업)
   isActive       Boolean  @default(true)
 
   // leaf만 사용. M6에서 Goal 테이블로 이전 후 drop 예정 (의사결정 #21)
@@ -240,9 +245,11 @@ model Category {
   targetUniquePeople  Int?
   targetTotalPeople   Int?
   isPaid              Boolean? // null=무관, true=유료, false=무료
-  assignedUserIds     String[] // 개인 담당자(uid). instructor 스코프 필터에 사용
+  assignedUserIds     String[] // 개인 담당자(uid). 권한·instructor 스코프 필터에 사용
   assignedTeamIds     String[] // 담당 팀(team.id). 해당 팀 소속원 전체가 입력 가능
   // ↑ 둘 다 빈 배열이면 담당자 미지정 = 해당 기관 instructor 전원 입력 허용
+  // 사업의 실제 강사(수업·세션 진행자). assignedUserIds(권한)과 별개 개념. role=instructor User만 권장.
+  instructorUserIds   String[] @default([])
   sessionLabels       String[] // 회차 라벨 (예: ["오전","오후"])
   extraFieldsDef      Json? // 집계형 추가 칸 정의. [{key,label,type:"int"|"decimal"|"string",required}]
 
@@ -421,7 +428,7 @@ enum RecordType {
   ATTENDANCE  // 출석부 일괄 (명단 기반 체크박스)
   AGGREGATE   // 집계 (캠페인·후원 — 행 수가 회수, 합계가 연인원)
   PARTNER     // 단체 협력 (단체+headCount)
-  STAFF       // 직원 대상 (isInternal=true leaf만)
+  STAFF       // 직원이 참여자인 실적
 }
 
 // 5가지 유형이 한 테이블에 공존. 유형별 필요 필드만 채우고 나머지는 null.

@@ -10,20 +10,22 @@ import type { MasterItem, IncomeBracket, MasterKind } from '../../types/master';
 import { MASTER_KIND_LABEL } from '../../types/master';
 import ClientNumberPolicySettings from './ClientNumberPolicySettings';
 import CategoryLevelPolicySettings from './CategoryLevelPolicySettings';
+import RolePermissionMatrix from './RolePermissionMatrix';
 import { useConfirm } from '../../hooks/useConfirm';
 
 
-type TabKey = MasterKind | 'client-number-policy' | 'category-level-policy';
+type TabKey = MasterKind | 'client-number-policy' | 'category-level-policy' | 'role-permissions';
 
 // 행정동(districts)은 Kakao 로컬 API로 자동 추론 → 마스터 UI에서 제외.
 // 내부 데이터는 보존되며 자동 추가 흐름에서 계속 사용됨.
 const MASTER_TABS: MasterKind[] = ['disability-types', 'income-brackets', 'partner-types', 'teams'];
-const TABS: TabKey[] = [...MASTER_TABS, 'client-number-policy', 'category-level-policy'];
+const TABS: TabKey[] = [...MASTER_TABS, 'client-number-policy', 'category-level-policy', 'role-permissions'];
 
 const TAB_LABEL: Record<TabKey, string> = {
   ...MASTER_KIND_LABEL,
   'client-number-policy': '이용자번호 정책',
   'category-level-policy': '분류 단계 정책',
+  'role-permissions': '직책 권한',
 };
 
 export default function MasterDataManager() {
@@ -58,6 +60,8 @@ export default function MasterDataManager() {
         <ClientNumberPolicySettings />
       ) : tab === 'category-level-policy' ? (
         <CategoryLevelPolicySettings />
+      ) : tab === 'role-permissions' ? (
+        <RolePermissionMatrix />
       ) : (
         <MasterPanel key={tab} kind={tab} />
       )}

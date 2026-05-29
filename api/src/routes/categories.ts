@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
-import { requireAdmin, scopeCategoriesForRole } from '../middleware/auth.js';
+import { requireAdmin, scopeCategoriesForRole, checkCategoryAccess } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { computeProgress } from '../lib/computeProgress.js';
 import { currentFiscalYear } from '../lib/fiscalYear.js';
+import { bulkRegisterCategories, copyYearTree } from '../services/categoryService.js';
 
 const router = Router();
 
@@ -39,7 +40,6 @@ const CategoryCreateSchema = z.object({
 
 const CategoryUpdateSchema = z.object({
   name: CategoryNameSchema.optional(),
-  isInternal: z.boolean().optional(),
   isActive: z.boolean().optional(),
   targetCount: z.number().int().min(0).nullable().optional(),
   targetUniquePeople: z.number().int().min(0).nullable().optional(),
@@ -47,6 +47,7 @@ const CategoryUpdateSchema = z.object({
   isPaid: z.boolean().nullable().optional(),
   assignedUserIds: z.array(z.string()).max(50).optional(),
   assignedTeamIds: z.array(z.string()).max(20).optional(),
+  instructorUserIds: z.array(z.string()).max(50).optional(),
 });
 
 const CategoryBulkRowSchema = z.object({
@@ -63,13 +64,13 @@ const CategoryBulkRowSchema = z.object({
     )
     .min(1)
     .max(5),
-  isInternal: z.boolean().optional(),
   isActive: z.boolean().optional(),
   isPaid: z.boolean().nullable().optional(),
   targetCount: z.number().int().min(0).nullable().optional(),
   targetUniquePeople: z.number().int().min(0).nullable().optional(),
   targetTotalPeople: z.number().int().min(0).nullable().optional(),
 });
+
 const CategoryBulkSchema = z.object({
   rows: z.array(CategoryBulkRowSchema).min(1).max(500),
   year: z.number().int().min(2000).max(2100).optional(),
@@ -227,7 +228,6 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   }
 });
 
-
 // ── 진척률 (사업 단위, 1년) ─────────────────────────────────────
 router.get('/:id/progress', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -235,27 +235,14 @@ router.get('/:id/progress', async (req: Request, res: Response, next: NextFuncti
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const id = req.params.id as string;
-    // 진척률 year는 카테고리의 fiscalYear와 같아야 하지만, 호환을 위해 ?year= 도 허용.
-    const cat = await prisma.category.findUnique({ where: { id } });
-    if (!cat || cat.organizationId !== r.organizationId) {
-      res.status(404).json({ error: '사업을 찾을 수 없습니다.' }); return;
-    }
+    
+    // 공통 권한 헬퍼 checkCategoryAccess 적용으로 중복 코드 완전 제거
+    const cat = await checkCategoryAccess(id, r.organizationId, r.role, r.uid);
+    
     const year = parseInt((req.query.year as string) ?? String(cat.fiscalYear), 10);
     if (!year || year < 2000 || year > 2100) {
       res.status(400).json({ error: 'year 파라미터가 유효하지 않습니다.' });
       return;
-    }
-
-    if (r.role === 'instructor') {
-      const isPersonalAssignee = cat.assignedUserIds.includes(r.uid);
-      const isUnassigned = cat.assignedUserIds.length === 0 && cat.assignedTeamIds.length === 0;
-      if (!isPersonalAssignee && !isUnassigned) {
-        const user = await prisma.user.findUnique({ where: { id: r.uid }, select: { teamId: true } });
-        const teamId = user?.teamId ?? null;
-        if (!teamId || !cat.assignedTeamIds.includes(teamId)) {
-          res.status(403).json({ error: '담당 사업이 아닙니다.' }); return;
-        }
-      }
     }
 
     const result = await computeProgress(r.organizationId, id, year);
@@ -274,8 +261,8 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const id = req.params.id as string;
-    const category = await prisma.category.findUnique({ where: { id } });
-    if (!category || category.organizationId !== r.organizationId) {
+    const category = await prisma.category.findFirst({ where: { id, organizationId: r.organizationId } });
+    if (!category) {
       res.status(404).json({ error: '카테고리를 찾을 수 없습니다.' });
       return;
     }
@@ -298,8 +285,8 @@ router.post('/', requireAdmin, async (req: Request, res: Response, next: NextFun
     const maxLevel = await getEffectiveLevelCount(r.organizationId, year);
 
     if (data.parentId) {
-      parent = await prisma.category.findUnique({ where: { id: data.parentId } });
-      if (!parent || parent.organizationId !== r.organizationId) {
+      parent = await prisma.category.findFirst({ where: { id: data.parentId, organizationId: r.organizationId } });
+      if (!parent) {
         res.status(404).json({ error: '상위 항목을 찾을 수 없습니다.' });
         return;
       }
@@ -343,7 +330,10 @@ router.post('/', requireAdmin, async (req: Request, res: Response, next: NextFun
         },
       });
       if (parent && parent.isLeaf) {
-        await tx.category.update({ where: { id: parent.id }, data: { isLeaf: false } });
+        await tx.category.updateMany({
+          where: { id: parent.id, organizationId: r.organizationId! },
+          data: { isLeaf: false }
+        });
       }
       return node;
     });
@@ -367,8 +357,8 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const id = req.params.id as string;
-    const existing = await prisma.category.findUnique({ where: { id } });
-    if (!existing || existing.organizationId !== r.organizationId) {
+    const existing = await prisma.category.findFirst({ where: { id, organizationId: r.organizationId } });
+    if (!existing) {
       res.status(404).json({ error: '카테고리를 찾을 수 없습니다.' });
       return;
     }
@@ -399,8 +389,9 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
       const newPath = `${parentPath}/${data.name}`;
 
       await prisma.$transaction(async (tx) => {
-        await tx.category.update({
-          where: { id },
+        // 다중 테넌트 격리(organizationId 강제화)
+        await tx.category.updateMany({
+          where: { id, organizationId: r.organizationId! },
           data: { name: data.name, path: newPath, ...stripNameFields(data) },
         });
         // 후손 path 일괄 갱신 — 같은 회계연도 안에서만
@@ -413,10 +404,14 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
         `;
       });
     } else {
-      await prisma.category.update({ where: { id }, data: stripNameFields(data) });
+      // 다중 테넌트 격리(organizationId 강제화)
+      await prisma.category.updateMany({
+        where: { id, organizationId: r.organizationId! },
+        data: stripNameFields(data)
+      });
     }
 
-    const updated = await prisma.category.findUnique({ where: { id } });
+    const updated = await prisma.category.findFirst({ where: { id, organizationId: r.organizationId! } });
     res.json(updated);
   } catch (err: unknown) {
     if (err && typeof err === 'object' && 'code' in err && (err as { code: string }).code === 'P2002') {
@@ -434,24 +429,32 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response, next: Ne
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const id = req.params.id as string;
-    const existing = await prisma.category.findUnique({ where: { id } });
-    if (!existing || existing.organizationId !== r.organizationId) {
+    const existing = await prisma.category.findFirst({ where: { id, organizationId: r.organizationId } });
+    if (!existing) {
       res.status(404).json({ error: '카테고리를 찾을 수 없습니다.' });
       return;
     }
 
-    const childCount = await prisma.category.count({ where: { parentId: id } });
+    const childCount = await prisma.category.count({ where: { parentId: id, organizationId: r.organizationId } });
     if (childCount > 0) {
       res.status(409).json({ error: '하위 항목이 있어 삭제할 수 없습니다.' });
       return;
     }
 
+    const orgId = r.organizationId!;
     await prisma.$transaction(async (tx) => {
-      await tx.category.delete({ where: { id } });
+      // 다중 테넌트 격리(organizationId 강제화)
+      await tx.category.deleteMany({
+        where: { id, organizationId: orgId }
+      });
       if (existing.parentId) {
-        const siblings = await tx.category.count({ where: { parentId: existing.parentId } });
+        const parentId: string = existing.parentId!;
+        const siblings = await tx.category.count({ where: { parentId, organizationId: orgId } });
         if (siblings === 0) {
-          await tx.category.update({ where: { id: existing.parentId }, data: { isLeaf: true } });
+          await tx.category.updateMany({
+            where: { id: parentId, organizationId: orgId },
+            data: { isLeaf: true }
+          });
         }
       }
     });
@@ -465,7 +468,7 @@ function stripNameFields(data: z.infer<typeof CategoryUpdateSchema>) {
   return rest;
 }
 
-// ── 일괄 등록 (해당 년도 트리에) ─────────────────────────────────
+// ── 일괄 등록 (고성능 bulkRegisterCategories 이관 완료) ─────────────────
 router.post('/bulk', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
@@ -475,156 +478,13 @@ router.post('/bulk', requireAdmin, async (req: Request, res: Response, next: Nex
     const year = bodyYear ?? resolveYear(req);
     const maxLevel = await getEffectiveLevelCount(r.organizationId, year);
 
-    const success: Array<{ row: number; id: string; name: string; path: string; action: 'create' | 'skip' }> = [];
-    const failed: Array<{ row: number; name: string; reason: string }> = [];
-    let skippedCount = 0;
-    let pathNodesCreated = 0;
-
-    // 같은 batch 안에서 leaf 이름 중복 검출용 (가장 깊은 단계의 이름)
-    const seenLeafNames = new Set<string>();
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      if (!row) continue;
-      const rowNo = i + 1;
-
-      const names = row.names.map((s) => s.trim());
-      let blankSeen = false;
-      let valid = true;
-      for (const n of names) {
-        if (!n) blankSeen = true;
-        else if (blankSeen) { valid = false; break; }
-      }
-      const trimmedNames = names.filter((n) => n);
-      if (!valid) {
-        failed.push({ row: rowNo, name: trimmedNames[0] ?? '(빈 행)', reason: '중간 단계가 비어 있습니다.' });
-        continue;
-      }
-      if (trimmedNames.length === 0) {
-        failed.push({ row: rowNo, name: '(빈 행)', reason: '대분류 이름이 필요합니다.' });
-        continue;
-      }
-      if (trimmedNames.length > maxLevel) {
-        failed.push({ row: rowNo, name: trimmedNames[0]!, reason: `${maxLevel}단계까지만 허용됩니다.` });
-        continue;
-      }
-
-      const segments: string[] = [];
-      const pathList: string[] = [];
-      for (const n of trimmedNames) {
-        segments.push(n);
-        pathList.push(`/${segments.join('/')}`);
-      }
-      const leafPath = pathList[pathList.length - 1]!;
-
-      const leafName = trimmedNames[trimmedNames.length - 1]!;
-
-      try {
-        const existingLeaf = await prisma.category.findFirst({
-          where: { organizationId: r.organizationId, fiscalYear: year, path: leafPath },
-          select: { id: true, isLeaf: true, name: true, path: true },
-        });
-        if (existingLeaf) {
-          if (!existingLeaf.isLeaf) {
-            failed.push({ row: rowNo, name: leafName, reason: '같은 경로에 하위 항목이 있는 노드가 이미 있습니다.' });
-            continue;
-          }
-          skippedCount++;
-          success.push({ row: rowNo, id: existingLeaf.id, name: existingLeaf.name, path: existingLeaf.path, action: 'skip' });
-          continue;
-        }
-
-        // 같은 batch 내 leaf 이름 중복 차단
-        if (seenLeafNames.has(leafName)) {
-          failed.push({ row: rowNo, name: leafName, reason: '같은 이름의 사업 단위가 동일 일괄 등록 안에 또 있습니다.' });
-          continue;
-        }
-        // DB에 이미 같은 이름의 다른 leaf가 있으면 차단
-        const dupLeafByName = await prisma.category.findFirst({
-          where: {
-            organizationId: r.organizationId,
-            fiscalYear: year,
-            isLeaf: true,
-            name: leafName,
-          },
-          select: { path: true },
-        });
-        if (dupLeafByName) {
-          failed.push({ row: rowNo, name: leafName, reason: `이미 같은 이름의 사업 단위가 있습니다: ${dupLeafByName.path}` });
-          continue;
-        }
-
-        const created = await prisma.$transaction(async (tx) => {
-          let parentId: string | null = null;
-          let lastNode: { id: string; name: string; path: string; isLeaf: boolean } | null = null;
-
-          for (let level = 1; level <= trimmedNames.length; level++) {
-            const path = pathList[level - 1]!;
-            const name = trimmedNames[level - 1]!;
-            const isLeafLevel = level === trimmedNames.length;
-
-            const found = await tx.category.findFirst({
-              where: { organizationId: r.organizationId!, fiscalYear: year, path },
-              select: { id: true, isLeaf: true, name: true, path: true },
-            });
-
-            if (found) {
-              parentId = found.id;
-              lastNode = found;
-              if (isLeafLevel === false && found.isLeaf) {
-                await tx.category.update({ where: { id: found.id }, data: { isLeaf: false } });
-              }
-              continue;
-            }
-
-            // tx의 Prisma 컨텍스트가 inline switch 안에서 노드 타입을 너무 길게 추론 — let-bind로 단순화.
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const node: any = await tx.category.create({
-              data: {
-                organizationId: r.organizationId!,
-                fiscalYear: year,
-                parentId,
-                name,
-                level,
-                path,
-                isLeaf: true,
-                isActive: isLeafLevel ? row.isActive ?? true : true,
-                isInternal: isLeafLevel ? row.isInternal ?? false : false,
-                isPaid: isLeafLevel ? row.isPaid ?? null : null,
-                targetCount: isLeafLevel ? row.targetCount ?? null : null,
-                targetUniquePeople: isLeafLevel ? row.targetUniquePeople ?? null : null,
-                targetTotalPeople: isLeafLevel ? row.targetTotalPeople ?? null : null,
-              },
-            });
-            pathNodesCreated++;
-            parentId = node.id;
-            lastNode = { id: node.id, name: node.name, path: node.path, isLeaf: true };
-          }
-
-          return lastNode!;
-        });
-
-        seenLeafNames.add(leafName);
-        success.push({ row: rowNo, id: created.id, name: created.name, path: created.path, action: 'create' });
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
-        failed.push({ row: rowNo, name: leafName, reason: message });
-      }
-    }
-
-    res.json({
-      totalRows: rows.length,
-      successCount: success.length,
-      skippedCount,
-      failedCount: failed.length,
-      pathNodesCreated,
-      success,
-      failed,
-    });
+    // 고성능 서비스 레이어 함수 호출
+    const result = await bulkRegisterCategories(r.organizationId, year, rows, maxLevel);
+    res.json(result);
   } catch (err) { next(err); }
 });
 
-// ── 년도 복제 (fromYear의 트리를 toYear로 복사) ──────────────────
+// ── 년도 복제 (고성능 copyYearTree 이관 완료) ──────────────────
 router.post('/copy-from-year', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
@@ -635,67 +495,9 @@ router.post('/copy-from-year', requireAdmin, async (req: Request, res: Response,
       res.status(400).json({ error: '같은 년도로는 복제할 수 없습니다.' }); return;
     }
 
-    // toYear에 이미 카테고리가 있으면 거부 (실수로 덮어쓰기 방지)
-    const existsTo = await prisma.category.findFirst({
-      where: { organizationId: r.organizationId, fiscalYear: toYear }, select: { id: true },
-    });
-    if (existsTo) {
-      res.status(409).json({ error: '대상 년도에 이미 카테고리가 있어 복제할 수 없습니다.' });
-      return;
-    }
-
-    const sourceRows = await prisma.category.findMany({
-      where: { organizationId: r.organizationId, fiscalYear: fromYear },
-      orderBy: [{ level: 'asc' }, { path: 'asc' }],
-    });
-    if (sourceRows.length === 0) {
-      res.status(404).json({ error: '원본 년도에 카테고리가 없습니다.' }); return;
-    }
-
-    // 정책도 함께 복사 (없으면 기본값)
-    const sourcePolicy = await prisma.categoryYearPolicy.findUnique({
-      where: { organizationId_fiscalYear: { organizationId: r.organizationId, fiscalYear: fromYear } },
-    });
-    await prisma.categoryYearPolicy.upsert({
-      where: { organizationId_fiscalYear: { organizationId: r.organizationId, fiscalYear: toYear } },
-      create: {
-        organizationId: r.organizationId,
-        fiscalYear: toYear,
-        levelLabels: sourcePolicy?.levelLabels ?? ['대분류', '중분류', '소분류', '세목'],
-      },
-      update: { levelLabels: sourcePolicy?.levelLabels ?? ['대분류', '중분류', '소분류', '세목'] },
-    });
-
-    // 트리 복사: parent → child 순서로 처리되므로 oldId→newId 매핑 유지.
-    // assignedUserIds는 복사하지 않음 (담당자는 매년 재지정 가정). 그 외 메타는 그대로 복사.
-    const idMap = new Map<string, string>();
-    await prisma.$transaction(async (tx) => {
-      for (const src of sourceRows) {
-        const newParentId = src.parentId ? idMap.get(src.parentId) ?? null : null;
-        const created = await tx.category.create({
-          data: {
-            organizationId: src.organizationId,
-            fiscalYear: toYear,
-            parentId: newParentId,
-            name: src.name,
-            level: src.level,
-            path: src.path,
-            isLeaf: src.isLeaf,
-            isInternal: src.isInternal,
-            isActive: src.isActive,
-            targetCount: src.targetCount,
-            targetUniquePeople: src.targetUniquePeople,
-            targetTotalPeople: src.targetTotalPeople,
-            isPaid: src.isPaid,
-            sessionLabels: src.sessionLabels,
-            extraFieldsDef: src.extraFieldsDef ?? undefined,
-          },
-        });
-        idMap.set(src.id, created.id);
-      }
-    });
-
-    res.json({ copiedCount: sourceRows.length, toYear });
+    // 고성능 서비스 레이어 함수 호출
+    const result = await copyYearTree(r.organizationId, fromYear, toYear);
+    res.json(result);
   } catch (err) { next(err); }
 });
 
@@ -713,28 +515,11 @@ router.get('/:id/attendance-matrix', async (req: Request, res: Response, next: N
       return;
     }
 
-    const category = await prisma.category.findUnique({ where: { id } });
-    if (!category || category.organizationId !== r.organizationId) {
-      res.status(404).json({ error: '사업을 찾을 수 없습니다.' });
-      return;
-    }
+    // 공통 권한 헬퍼 checkCategoryAccess 적용으로 중복 코드 완전 제거
+    const category = await checkCategoryAccess(id, r.organizationId, r.role, r.uid);
     if (!category.isLeaf) {
       res.status(400).json({ error: '매트릭스는 사업 단위(leaf)만 지원합니다.' });
       return;
-    }
-    if (
-      r.role === 'instructor'
-    ) {
-      const isPersonalAssignee = category.assignedUserIds.includes(r.uid);
-      const isUnassigned = category.assignedUserIds.length === 0 && category.assignedTeamIds.length === 0;
-      if (!isPersonalAssignee && !isUnassigned) {
-        const user = await prisma.user.findUnique({ where: { id: r.uid }, select: { teamId: true } });
-        const teamId = user?.teamId ?? null;
-        if (!teamId || !category.assignedTeamIds.includes(teamId)) {
-          res.status(403).json({ error: '담당 사업이 아닙니다.' });
-          return;
-        }
-      }
     }
 
     const from = new Date(Date.UTC(year, month - 1, 1));
@@ -742,7 +527,7 @@ router.get('/:id/attendance-matrix', async (req: Request, res: Response, next: N
     const daysInMonth = to.getUTCDate();
 
     const enrollments = await prisma.programEnrollment.findMany({
-      where: { categoryId: id },
+      where: { categoryId: id, organizationId: r.organizationId },
       include: {
         client: { select: { id: true, clientNumber: true, name: true } },
       },
@@ -752,6 +537,7 @@ router.get('/:id/attendance-matrix', async (req: Request, res: Response, next: N
     const records = await prisma.performanceRecord.findMany({
       where: {
         categoryId: id,
+        organizationId: r.organizationId,
         recordType: { in: ['INDIVIDUAL', 'ATTENDANCE'] },
         date: { gte: from, lte: to },
       },
@@ -792,7 +578,11 @@ router.get('/:id/attendance-matrix', async (req: Request, res: Response, next: N
       colTotals,
       grandTotal: colTotals.reduce((a, b) => a + b, 0),
     });
-  } catch (err) { next(err); }
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    if (e?.status && e?.message) { res.status(e.status).json({ error: e.message }); return; }
+    next(err);
+  }
 });
 
 export default router;
