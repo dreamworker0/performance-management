@@ -35,15 +35,6 @@ interface FunctionEntry {
 const FUNCTIONS: FunctionEntry[] = [
   // ── OCR ──
   {
-    name: 'ocrDashboard',
-    type: 'onCall',
-    file: 'ocrDashboard.ts',
-    description: '계기판 사진을 Gemini Vision API로 분석하여 현재 주행거리(km)와 배터리%(EV) 추출',
-    auth: '기관 멤버 (인증 필수)',
-    params: '{ imageBase64: string, mimeType: string }',
-    returns: '{ km: number | null, batteryPercent: number | null }',
-  },
-  {
     name: 'ocrDocument',
     type: 'onCall',
     file: 'ocrDocument.ts',
@@ -63,14 +54,6 @@ const FUNCTIONS: FunctionEntry[] = [
 
   // ── 프록시 ──
   {
-    name: 'tmapProxy',
-    type: 'onRequest',
-    file: 'tmapProxy.ts',
-    description: '클라이언트에서 Tmap API를 CORS 없이 호출하기 위한 서버사이드 프록시',
-    auth: 'IP 기반 Rate Limit (분당 60회)',
-    params: 'query params: endpoint, keyword 등 (Tmap API 파라미터)',
-  },
-  {
     name: 'holidayProxy',
     type: 'onRequest',
     file: 'holidayProxy.ts',
@@ -80,36 +63,12 @@ const FUNCTIONS: FunctionEntry[] = [
 
   // ── 스케줄러 ──
   {
-    name: 'reservationReminder',
-    type: 'onSchedule',
-    file: 'reservationReminder.ts',
-    description: '15분마다 예약 알림(D-1, 당일) 및 미작성 운행일지 알림 발송. 주말 자동 스킵.',
-    auth: '시스템 자동 실행',
-    note: 'schedule: "every 15 minutes" (Asia/Seoul), 주말 스킵',
-  },
-  {
-    name: 'computeDashboardStats',
-    type: 'onSchedule',
-    file: 'caching/computeDashboardStats.ts',
-    description: '1시간마다 SuperAdmin 대시보드용 통계(운행일지, 예약, 기관, 직원, 미래예약 등) 집계 후 system/dashboardTimeSeries에 캐싱',
-    auth: '시스템 자동 실행',
-    note: 'schedule: "every 1 hours", 메모리: 512MiB, 타임아웃: 300s',
-  },
-  {
     name: 'syncHolidaysScheduled',
     type: 'onSchedule',
     file: 'syncHolidays.ts',
     description: '공휴일 데이터를 공공데이터포털에서 주기적으로 동기화하여 Firestore에 저장',
     auth: '시스템 자동 실행',
     note: 'schedule: "0 6 * * *" (매일 오전 6시)',
-  },
-  {
-    name: 'syncCalendarToApp',
-    type: 'onSchedule',
-    file: 'calendarSchedule.ts',
-    description: 'Google Calendar → App 역방향 동기화. 외부에서 캘린더 이벤트 변경 시 App DB에 반영.',
-    auth: '시스템 자동 실행',
-    note: 'schedule: "every 2 hours"',
   },
   {
     name: 'backupFirestore',
@@ -119,17 +78,10 @@ const FUNCTIONS: FunctionEntry[] = [
     auth: '시스템 자동 실행',
   },
   {
-    name: 'autoPurgeOrgs',
+    name: 'dailyNightlyBatch',
     type: 'onSchedule',
-    file: 'autoPurgeOrgs.ts',
-    description: '일정 기간 미사용 기관 자동 정리 (퍼지)',
-    auth: '시스템 자동 실행',
-  },
-  {
-    name: 'archiveDriveLogs',
-    type: 'onSchedule',
-    file: 'archiveDriveLogs.ts',
-    description: '오래된 운행일지를 아카이브 컬렉션으로 이동하여 DB 비용 절감',
+    file: 'dailyNightlyBatch.ts',
+    description: '매일 야간 배치 — 미사용 기관 자동 퍼지, 오래된 데이터 아카이빙, 처리 완료된 신청 증명서 이미지 정리 등 정리 작업 일괄 실행',
     auth: '시스템 자동 실행',
   },
   {
@@ -144,13 +96,6 @@ const FUNCTIONS: FunctionEntry[] = [
     type: 'onSchedule',
     file: 'discordScheduler.ts',
     description: '정기 Discord 브리핑 및 미활성 기관 알림',
-    auth: '시스템 자동 실행',
-  },
-  {
-    name: 'verifyMileageConsistency',
-    type: 'onSchedule',
-    file: 'scheduler/verifyMileageConsistency.ts',
-    description: '매월 1일 차량 누적 주행거리 오차 검증',
     auth: '시스템 자동 실행',
   },
 
@@ -177,34 +122,6 @@ const FUNCTIONS: FunctionEntry[] = [
     auth: '시스템 자동 실행 (Firestore 트리거)',
   },
   {
-    name: 'onReservationCreated',
-    type: 'onDocumentCreated',
-    file: 'reservationTriggers.ts',
-    description: '예약 생성 시 Google Calendar 이벤트 생성 + 푸시 알림 발송',
-    auth: '시스템 자동 실행',
-  },
-  {
-    name: 'onReservationUpdated',
-    type: 'onDocumentWritten',
-    file: 'reservationTriggers.ts',
-    description: '예약 수정 시 Google Calendar 이벤트 업데이트',
-    auth: '시스템 자동 실행',
-  },
-  {
-    name: 'onReservationDeleted',
-    type: 'onDocumentDeleted',
-    file: 'reservationTriggers.ts',
-    description: '예약 삭제 시 Google Calendar 이벤트 삭제',
-    auth: '시스템 자동 실행',
-  },
-  {
-    name: 'updateAggregatedStats',
-    type: 'onDocumentWritten',
-    file: 'caching/updateAggregatedStats.ts',
-    description: '운행일지 생성/수정/삭제 시 기관별 집계 통계 실시간 업데이트',
-    auth: '시스템 자동 실행',
-  },
-  {
     name: 'trackFirstEmployee',
     type: 'onDocumentCreated',
     file: 'trackFirstEmployee.ts',
@@ -227,15 +144,6 @@ const FUNCTIONS: FunctionEntry[] = [
   },
 
   // ── onCall 함수 ──
-  {
-    name: 'createReservationSafe',
-    type: 'onCall',
-    file: 'createReservationSafe.ts',
-    description: 'Firestore Transaction으로 예약 중복을 방지하며 안전하게 예약 생성',
-    auth: '인증된 기관 멤버',
-    params: '{ organizationId, vehicleId, vehicleName, date, startTime, endTime, purpose, destination, reservedByUid, reservedByName }',
-    returns: '{ success: boolean, reservationId: string }',
-  },
   {
     name: 'joinOrganization',
     type: 'onCall',
@@ -270,42 +178,6 @@ const FUNCTIONS: FunctionEntry[] = [
     description: '관리자가 기관 전체 직원에게 알림을 발송',
     auth: '기관 관리자 이상',
     params: '{ organizationId: string, title: string, message: string }',
-  },
-  {
-    name: 'refreshDashboardStats',
-    type: 'onCall',
-    file: 'caching/refreshDashboardStats.ts',
-    description: 'SuperAdmin 대시보드 통계 수동 갱신 (즉시 재계산)',
-    auth: 'superAdmin',
-    returns: '{ success: boolean }',
-  },
-  {
-    name: 'recalculateAggregatedStats',
-    type: 'onCall',
-    file: 'caching/recalculateAggregatedStats.ts',
-    description: '집계 통계 일괄 재계산. 마이그레이션/데이터 보정 시 사용.',
-    auth: 'superAdmin',
-  },
-  {
-    name: 'cleanupDuplicateLogs',
-    type: 'onCall',
-    file: 'cleanupDuplicateLogs.ts',
-    description: '중복된 운행일지 탐지 및 일괄 정리 (관리자용)',
-    auth: '기관 관리자 이상',
-  },
-  {
-    name: 'resetCalendarSyncFails',
-    type: 'onCall',
-    file: 'scripts/resetCalendarSyncFails.ts',
-    description: '캘린더 동기화 실패 카운터 초기화',
-    auth: 'superAdmin',
-  },
-  {
-    name: 'testCalendarAccess',
-    type: 'onCall',
-    file: 'testCalendarAccess.ts',
-    description: 'Google Calendar API 접근 가능 여부 테스트 (관리자 진단용)',
-    auth: '기관 관리자 이상',
   },
   {
     name: 'sendManualApprovalAlimtalk',
@@ -381,20 +253,6 @@ const FUNCTIONS: FunctionEntry[] = [
     file: 'submitPublicFeedback.ts',
     description: '랜딩 페이지 비로그인 방문자 문의 접수',
     auth: '없음 (공개 — App Check 보호)',
-  },
-  {
-    name: 'backfillOrgCoords',
-    type: 'onCall',
-    file: 'backfillOrgCoords.ts',
-    description: '기존 기관에 좌표(lat/lng) 추가 (일회성 마이그레이션)',
-    auth: 'superAdmin',
-  },
-  {
-    name: 'cleanupCertificateImages',
-    type: 'onSchedule',
-    file: 'cleanupCertificateImages.ts',
-    description: '처리 완료된 기관 신청 증명서 이미지를 Storage에서 정리',
-    auth: '시스템 자동 실행',
   },
 ];
 

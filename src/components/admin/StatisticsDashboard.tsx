@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { getCategories } from '../../lib/api/categories';
 import { getPerformanceRecords } from '../../lib/api/performance';
 import { downloadPerformanceExcel } from '../../lib/excelExport';
-import type { CategoryNode, CategoryTreeItem } from '../../types/category';
+import type { CategoryTreeItem } from '../../types/category';
 import { buildCategoryTree } from '../../types/category';
 import CategoryStatsTab from './statistics/CategoryStatsTab';
 import ClientStatsTab from './statistics/ClientStatsTab';
@@ -26,7 +26,6 @@ export default function StatisticsDashboard() {
   const [activeTab, setActiveTab] = useState<TabKey>('category');
   const [tree, setTree] = useState<CategoryTreeItem[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [selectedNode, setSelectedNode] = useState<CategoryNode | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
 
@@ -56,13 +55,12 @@ export default function StatisticsDashboard() {
     setExporting(true);
     try {
       const records = await getPerformanceRecords({
-        categoryId: selectedNode?.isLeaf ? selectedNode.id : undefined,
         from: startDate,
         to: endDate,
       });
       const success = await downloadPerformanceExcel(
         records,
-        `실적내역_${selectedNode ? selectedNode.name : '전체'}_${startDate}_${endDate}`,
+        `실적내역_전체_${startDate}_${endDate}`,
         { onError: (msg) => toast.error(msg) },
       );
       if (success) toast.success('엑셀 파일이 다운로드되었습니다.');
@@ -148,8 +146,6 @@ export default function StatisticsDashboard() {
           tree={tree}
           startDate={startDate}
           endDate={endDate}
-          selectedNode={selectedNode}
-          onSelectNode={setSelectedNode}
           expanded={expanded}
           onToggle={toggleExpand}
         />
