@@ -12,9 +12,56 @@ import {
   resolveAddressToAdminDong,
 } from '../lib/kakaoAddress.js';
 
+// 기관 커스텀 필드 정의 1개의 런타임 표현 (Organization.clientExtraFieldsDef)
+export type ClientExtraFieldDef = {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'date' | 'select' | 'textarea';
+  options?: string[];
+  required?: boolean;
+};
+
+// 입력값(extraValues)을 정의에 맞춰 정규화. 정의에 없는 key는 제거, 타입 불일치는 무시.
+// 빈 문자열·null은 키 자체를 빼서 "값 없음"으로 저장 (조회 시 '-' 표시).
+// 단건 등록(routes/clients.ts)과 일괄 등록(bulkUpsertClients)이 공유한다.
+export function normalizeExtraValues(
+  raw: Record<string, string | number | null> | null | undefined,
+  defs: ClientExtraFieldDef[] | null | undefined,
+): Record<string, string | number> | null {
+  if (!raw || !defs || defs.length === 0) return null;
+  const out: Record<string, string | number> = {};
+  const byKey = new Map(defs.map((d) => [d.key, d]));
+  for (const [k, v] of Object.entries(raw)) {
+    const def = byKey.get(k);
+    if (!def) continue;
+    if (v === null || v === '' || v === undefined) continue;
+    if (def.type === 'number') {
+      const n = typeof v === 'number' ? v : Number(v);
+      if (Number.isFinite(n)) out[k] = n;
+      continue;
+    }
+    if (def.type === 'date') {
+      const s = String(v).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) out[k] = s;
+      continue;
+    }
+    if (def.type === 'select') {
+      const s = String(v);
+      if (def.options?.includes(s)) out[k] = s;
+      continue;
+    }
+    // text / textarea
+    const s = String(v).slice(0, 500).trim();
+    if (s) out[k] = s;
+  }
+  return Object.keys(out).length === 0 ? null : out;
+}
+
 // 일괄 등록 1행의 런타임 표현 (라우트의 Zod 스키마 출력과 구조 호환)
 export interface ClientBulkRow {
   name: string;
+  // "현재 데이터 포함" 다운로드의 고유번호 열에서 온 식별자. 있으면 이 이용자로 우선 매칭.
+  clientId?: string;
   clientNumber?: string;
   gender?: 'male' | 'female' | 'other' | null;
   birthDate?: string | null;
@@ -24,6 +71,8 @@ export interface ClientBulkRow {
   incomeBracketName?: string | null;
   disabilityTypeNames?: string[];
   note?: string | null;
+  // 기관 커스텀 필드 값. 정의와 대조해 정규화 후 저장.
+  extraValues?: Record<string, string | number | null> | null;
   // 행 단위 액션 — 미리보기 결과로 직원이 선택. 미지정 시 'create'.
   action?: 'create' | 'skip' | 'updateExisting';
   existingClientId?: string;
@@ -45,7 +94,7 @@ export interface BulkPreviewResult {
     phone: string | null;
     intraDuplicateGroupId?: number;
     dbMatch?: {
-      kind: 'exact' | 'similar';
+      kind: 'id' | 'exact' | 'similar';
       reason: string;
       clientId: string;
       clientNumber: string;
@@ -89,6 +138,7 @@ export async function previewBulkClients(
   type ExistingClient = (typeof existing)[number];
 
   // DB 매칭용 인덱스
+  const byId = new Map<string, ExistingClient>(existing.map((c) => [c.id, c]));
   const exactByKey = new Map<string, ExistingClient>();
   const nameAndBirth = new Map<string, ExistingClient[]>();
   const nameAndPhone = new Map<string, ExistingClient[]>();
@@ -126,7 +176,7 @@ export async function previewBulkClients(
 
   type DbMatch = NonNullable<BulkPreviewResult['rows'][number]['dbMatch']>;
 
-  function toDbMatch(c: ExistingClient, kind: 'exact' | 'similar', reason: string): DbMatch {
+  function toDbMatch(c: ExistingClient, kind: 'id' | 'exact' | 'similar', reason: string): DbMatch {
     return {
       kind,
       reason,
@@ -149,7 +199,14 @@ export async function previewBulkClients(
     const intraGroupId = matchable ? keyToGroup.get(exactKey) : undefined;
 
     let dbMatch: DbMatch | undefined;
-    if (matchable) {
+    // 고유번호(client.id)가 있으면 최우선 — 이름·생년월일·연락처가 바뀌어도 정확히 식별.
+    if (row.clientId) {
+      const byIdMatch = byId.get(row.clientId);
+      if (byIdMatch) {
+        dbMatch = toDbMatch(byIdMatch, 'id', '고유번호로 식별됨 (다운로드한 이용자)');
+      }
+    }
+    if (!dbMatch && matchable) {
       const exact = exactByKey.get(exactKey);
       if (exact) {
         dbMatch = toDbMatch(exact, 'exact', '이름·생년월일·연락처 모두 일치');
@@ -217,12 +274,13 @@ export async function bulkUpsertClients(
 ): Promise<BulkUpsertResult> {
   // 마스터 데이터 + 기관 정책 미리 로드
   const [org, districts, incomes, disabilityTypes] = await Promise.all([
-    prisma.organization.findUnique({ where: { id: organizationId }, select: { clientNumberPolicy: true } }),
+    prisma.organization.findUnique({ where: { id: organizationId }, select: { clientNumberPolicy: true, clientExtraFieldsDef: true } }),
     prisma.adminDistrict.findMany({ where: { organizationId } }),
     prisma.incomeBracket.findMany({ where: { organizationId } }),
     prisma.disabilityType.findMany({ where: { organizationId } }),
   ]);
   const policy = org?.clientNumberPolicy ?? 'AUTO';
+  const extraDefs = (org?.clientExtraFieldsDef as ClientExtraFieldDef[] | null | undefined) ?? null;
   const districtByName = new Map(districts.map((d) => [d.name, d.id]));
   const incomeByName = new Map(incomes.map((i) => [i.name, i.id]));
   const disabilityByName = new Map(disabilityTypes.map((t) => [t.name, t.id]));
@@ -295,6 +353,7 @@ export async function bulkUpsertClients(
         const id = disabilityByName.get(n);
         if (id) disabilityTypeIds.push(id);
       }
+      const normalizedExtra = normalizeExtraValues(row.extraValues, extraDefs);
 
       if (action === 'updateExisting') {
         if (!row.existingClientId) {
@@ -322,6 +381,7 @@ export async function bulkUpsertClients(
         if (adminDistrictId) profileUpdate.adminDistrictId = adminDistrictId;
         if (incomeBracketId) profileUpdate.incomeBracketId = incomeBracketId;
         if (disabilityTypeIds.length > 0) profileUpdate.hasDisability = true;
+        if (normalizedExtra) profileUpdate.extraValues = normalizedExtra;
 
         await prisma.clientProfile.upsert({
           where: { clientId: target.id },
@@ -375,6 +435,7 @@ export async function bulkUpsertClients(
               incomeBracketId,
               hasDisability: disabilityTypeIds.length > 0,
               note: row.note ?? null,
+              ...(normalizedExtra ? { extraValues: normalizedExtra } : {}),
             },
           },
           ...(disabilityTypeIds.length > 0 && {

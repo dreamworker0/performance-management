@@ -123,6 +123,20 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
+    // === 급식 운영일지 ===
+    match /mealServiceLogs/{logId} {
+      allow read: if belongsToMyOrg() || isSuperAdmin();
+      allow create: if isSignedIn()
+                    && newBelongsToMyOrg()
+                    && request.resource.data.createdById == request.auth.uid;
+      allow update: if (isSignedIn() && resource.data.createdById == request.auth.uid && belongsToMyOrg())
+                    || isOrgAdmin(resource.data.organizationId)
+                    || isSuperAdmin();
+      allow delete: if (isSignedIn() && resource.data.createdById == request.auth.uid && belongsToMyOrg())
+                    || isOrgAdmin(resource.data.organizationId)
+                    || isSuperAdmin();
+    }
+
     // === 피드백 ===
     match /feedbacks/{feedbackId} {
       allow read: if isSuperAdmin();

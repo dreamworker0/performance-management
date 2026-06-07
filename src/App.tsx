@@ -245,7 +245,7 @@ function AppContent() {
           </AuthGuard>
         } />
         <Route path="/employee/*" element={
-          <AuthGuard requireAuth requireOrgSetup allowedRoles={['admin', 'teamLeader', 'employee', 'instructor']}>
+          <AuthGuard requireAuth requireOrgSetup allowedRoles={['admin', 'teamLeader', 'employee', 'instructor', 'nutritionist']}>
             <EmployeeLayout />
           </AuthGuard>
         } />

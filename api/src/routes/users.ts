@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
-import { requireAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
+import { requireAdmin, requireRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import { auth } from '../lib/firebaseAdmin.js';
 import type { Request, Response, NextFunction } from 'express';
 
@@ -12,7 +12,7 @@ const UserCreateSchema = z.object({
   id: z.string(), // Firebase Auth UID
   email: z.string().email(),
   name: z.string().min(1).max(50),
-  role: z.enum(['admin', 'employee']),
+  role: z.enum(['admin', 'employee', 'teamLeader', 'instructor', 'nutritionist']),
   organizationId: z.string().optional(),
 });
 
@@ -24,7 +24,7 @@ router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
       where: { id: r.uid },
       include: {
         organization: {
-          select: { id: true, name: true, code: true, rolePermissionTemplates: true },
+          select: { id: true, name: true, code: true, rolePermissionTemplates: true, mobilePagePermissionTemplates: true },
         },
       },
     });
@@ -48,16 +48,20 @@ router.get('/members', async (req: Request, res: Response, next: NextFunction) =
   } catch (err) { next(err); }
 });
 
-// ── 내 기관 직원 목록 (관리자) ───────────────────────────────────
-router.get('/', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+// ── 내 기관 직원 목록 (관리자 / 팀장) ────────────────────────────
+// 팀장은 자기 팀 소속 직원만 본다. 팀 미배정 팀장은 본인만.
+router.get('/', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     const orgId = r.role === 'superAdmin'
       ? (req.query.organizationId as string | undefined)
       : r.organizationId ?? undefined;
 
+    const teamFilter: Record<string, unknown> =
+      r.role === 'teamLeader' ? (r.teamId ? { teamId: r.teamId } : { id: r.uid }) : {};
+
     const users = await prisma.user.findMany({
-      where: { ...(orgId && { organizationId: orgId }) },
+      where: { ...(orgId && { organizationId: orgId }), ...teamFilter },
       select: {
         id: true,
         email: true,
@@ -77,6 +81,50 @@ router.get('/', requireAdmin, async (req: Request, res: Response, next: NextFunc
   } catch (err) { next(err); }
 });
 
+// ── 기관 행 보장 (Firestore → PostgreSQL 동기화 브리지) ──────────
+// 기관 신청·승인 워크플로는 Firestore가 단일 소스(레거시 도메인)다.
+// 초대 코드로 신규 가입할 때 joinOrganization(Functions)이 돌려준 Firestore 기관 id가
+// PostgreSQL Organization 테이블에 없으면 User.organizationId FK가 깨져 가입이 500으로 실패한다.
+// 따라서 가입 직전, 같은 id의 Organization 행이 없으면 Firestore 기관 문서를 읽어 1회 동기화한다.
+// 반환: 동기화 성공/이미 존재 시 true, Firestore에도 기관이 없으면 false.
+async function ensureOrganizationExists(organizationId: string): Promise<boolean> {
+  const existing = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { id: true },
+  });
+  if (existing) return true;
+
+  const { getFirestore } = await import('firebase-admin/firestore');
+  const dbFs = getFirestore();
+  const snap = await dbFs.collection('organizations').doc(organizationId).get();
+  if (!snap.exists) return false;
+
+  const d = snap.data() ?? {};
+  const name = ((d.name as string) || '이름 미정 기관').slice(0, 100);
+  const baseCode = ((d.inviteCode as string) || organizationId.slice(0, 8)).toUpperCase().slice(0, 20);
+
+  try {
+    await prisma.organization.upsert({
+      where: { id: organizationId },
+      update: {},
+      create: { id: organizationId, name, code: baseCode },
+    });
+  } catch (err) {
+    // code는 unique 제약 — 다른 기관이 같은 초대 코드를 이미 쓰는 드문 경우 id 조각을 붙여 유일화.
+    if ((err as { code?: string }).code === 'P2002') {
+      const uniqueCode = `${baseCode}-${organizationId.slice(0, 4)}`.toUpperCase().slice(0, 20);
+      await prisma.organization.upsert({
+        where: { id: organizationId },
+        update: {},
+        create: { id: organizationId, name, code: uniqueCode },
+      });
+    } else {
+      throw err;
+    }
+  }
+  return true;
+}
+
 // ── 사용자 등록 (최초 로그인 시 자동 호출) ──────────────────────
 // `authenticate`(DB 사용자 조회)를 거치면 신규 사용자가 404로 막히므로,
 // routes/index.ts에서 verifyToken만 적용한 채 이 핸들러를 직접 마운트한다.
@@ -94,6 +142,14 @@ export async function createUserHandler(
       res.status(403).json({ error: '본인 계정만 생성할 수 있습니다.' }); return;
     }
 
+    // 소속 기관이 PostgreSQL에 없으면 Firestore에서 동기화(없는 FK로 인한 500 방지).
+    if (data.organizationId) {
+      const ok = await ensureOrganizationExists(data.organizationId);
+      if (!ok) {
+        res.status(404).json({ error: '기관을 찾을 수 없습니다.' }); return;
+      }
+    }
+
     const user = await prisma.user.upsert({
       where: { id: data.id },
       create: data,
@@ -109,7 +165,7 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response, next
   try {
     const r = req as AuthenticatedRequest;
     const { role } = z
-      .object({ role: z.enum(['admin', 'teamLeader', 'employee', 'instructor']) })
+      .object({ role: z.enum(['admin', 'teamLeader', 'employee', 'instructor', 'nutritionist']) })
       .parse(req.body);
 
     const id = req.params.id as string;
@@ -173,14 +229,16 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response, next: Ne
 
 const UserUpdateSchema = z.object({
   name: z.string().trim().min(1).max(50).optional(),
-  role: z.enum(['admin', 'teamLeader', 'employee', 'instructor']).optional(),
+  role: z.enum(['admin', 'teamLeader', 'employee', 'instructor', 'nutritionist']).optional(),
   teamId: z.string().nullable().optional(),
   phone: z.string().trim().nullable().optional(),
   status: z.enum(['active', 'onLeave', 'resigned', 'disabled']).optional(),
 });
 
-// ── 직원 정보 통합 수정 (관리자) ──────────────────────────────────
-router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+// ── 직원 정보 통합 수정 (관리자 / 팀장) ───────────────────────────
+// 팀장은 자기 팀 소속 직원의 연락처·상태·이름만 수정 가능.
+// 직책(role)·소속 팀(teamId) 변경은 팀 경계를 바꾸는 권한 상승이라 관리자 전용.
+router.patch('/:id', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     const { name, role, teamId, phone, status } = UserUpdateSchema.parse(req.body);
@@ -190,6 +248,18 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
     if (!target || target.organizationId !== r.organizationId) {
       res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
       return;
+    }
+
+    // 팀장 제약: 자기 팀원만, 직책·소속 팀 변경 불가
+    if (r.role === 'teamLeader') {
+      if (!r.teamId || target.teamId !== r.teamId) {
+        res.status(403).json({ error: '자기 팀 소속 직원만 수정할 수 있습니다.' });
+        return;
+      }
+      if (role !== undefined || teamId !== undefined) {
+        res.status(403).json({ error: '직책·소속 팀 변경은 관리자만 할 수 있습니다.' });
+        return;
+      }
     }
 
     // teamId 유효성 확인
@@ -263,9 +333,9 @@ router.patch('/:id/page-permissions', requireAdmin, async (req: Request, res: Re
       return;
     }
 
-    // employee / instructor 역할에만 적용 가능
-    if (target.role !== 'employee' && target.role !== 'instructor') {
-      res.status(400).json({ error: '직원(employee/instructor) 역할에만 메뉴 권한을 설정할 수 있습니다.' });
+    // employee / instructor / nutritionist 역할에만 적용 가능
+    if (target.role !== 'employee' && target.role !== 'instructor' && target.role !== 'nutritionist') {
+      res.status(400).json({ error: '직원(employee/instructor/nutritionist) 역할에만 메뉴 권한을 설정할 수 있습니다.' });
       return;
     }
 
@@ -279,7 +349,7 @@ router.patch('/:id/page-permissions', requireAdmin, async (req: Request, res: Re
 });
 
 // ── 기관 직책별 권한 기본값 (관리자) ─────────────────────────────
-const OVERRIDABLE_ROLES = ['employee', 'instructor', 'teamLeader'] as const;
+const OVERRIDABLE_ROLES = ['employee', 'instructor', 'teamLeader', 'nutritionist'] as const;
 const RolePermissionTemplatesSchema = z.record(
   z.enum(OVERRIDABLE_ROLES),
   z.record(z.enum(ADMIN_PAGE_KEYS), AdminPagePermissionLevelSchema),
@@ -308,6 +378,40 @@ router.put('/role-permissions', requireAdmin, async (req: Request, res: Response
       select: { rolePermissionTemplates: true },
     });
     res.json(updated.rolePermissionTemplates);
+  } catch (err) { next(err); }
+});
+
+// ── 기관 직책별 핸드폰 화면 페이지 표시/숨김 기본값 (관리자) ──────
+const MOBILE_PAGE_KEYS = ['today', 'input', 'my-records', 'stats'] as const;
+const MobilePageVisibilitySchema = z.enum(['show', 'hide']);
+const MobileRolePermissionTemplatesSchema = z.record(
+  z.enum(OVERRIDABLE_ROLES),
+  z.record(z.enum(MOBILE_PAGE_KEYS), MobilePageVisibilitySchema),
+);
+
+router.get('/mobile-permissions', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(400).json({ error: '기관 정보가 없습니다.' }); return; }
+    const org = await prisma.organization.findUnique({
+      where: { id: r.organizationId },
+      select: { mobilePagePermissionTemplates: true },
+    });
+    res.json(org?.mobilePagePermissionTemplates ?? {});
+  } catch (err) { next(err); }
+});
+
+router.put('/mobile-permissions', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(400).json({ error: '기관 정보가 없습니다.' }); return; }
+    const templates = MobileRolePermissionTemplatesSchema.parse(req.body);
+    const updated = await prisma.organization.update({
+      where: { id: r.organizationId },
+      data: { mobilePagePermissionTemplates: templates },
+      select: { mobilePagePermissionTemplates: true },
+    });
+    res.json(updated.mobilePagePermissionTemplates);
   } catch (err) { next(err); }
 });
 

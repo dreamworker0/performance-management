@@ -1016,8 +1016,65 @@ C=Create, R=Read, U=Update, D=Delete, R*=본인 작성분만, R†=담당 사업
 | 2026-05-28 | **운영 보조 스크립트 2종 신설** — `api/scripts/diagnose-categories.ts`(조직×회계연도×isLeaf 분포 + 2026 leaf 샘플 출력, 사업관리 화면 비어 보이는 사고 진단용)와 `api/scripts/migrate-flat-categories-to-tree.ts`(이름에 `-`가 포함된 flat leaf를 prefix 그룹으로 묶어 부모 노드 생성 + 자식 leaf 재연결, 트랜잭션 + 드라이런·`--apply`·`--org=`·`--year=` 플래그, leaf-name unique 인덱스 보호용 suffix 충돌 검출). 마이그레이션 스크립트는 `id` 유지 → 실적·등록명단 참조 무결성 보장 | 운영 데이터가 "방화2동사례관리-등록"·"방화2동사례관리-점검"처럼 flat 1단계로 등록된 상태를 사후에 트리화하는 일회성 도구 |
 | 2026-05-28 | **M8 선행 — 통계 페이지 정식 진입(`/admin/progress` 재배치)** — `StatisticsDashboard.tsx`(3탭: 사업 분류별 / 이용자별 / 나이대별) + `CategoryStatsTab`·`ClientStatsTab`·`AgeStatsTab` + `shared/CategoryTreeView`. 백엔드 `/api/statistics/by-category`·`/by-client/:id`·`/by-age` 라우트(공통 `resolveLeafCategories` 헬퍼로 카테고리 트리 중간 노드 클릭 시 path prefix 하위 leaf 일괄 집계). 5유형 분기 집계(INDIVIDUAL/ATTENDANCE=실인원 4칸×성별/유료·연인원, AGGREGATE=4칸 합, PARTNER=단체수+headCount, STAFF=별도). `lib/excelExport.ts`로 실적 raw 엑셀 내보내기. 사이드바 "진척률" 메뉴를 "통계"로 재명명, 기존 `ProgressDashboard.tsx` 삭제 | M8(통계·BI 모듈) 본격화 전 시트 운영의 "사업분류별 실적 집계표"를 자체 React로 1차 구현. M3에서 만든 `computeProgress` 단일사업 헬퍼와 별개로 화면 전용 다사업 그리드 집계가 필요 |
 | 2026-05-28 | **M2 보강 — 실적 일괄 업로드/등록 UX 전면 개편(3유형 지원)** — 기존 `RecordBulkUploadModal`이 AGGREGATE 전용이던 것을 **이용자 일괄 업로드와 동일한 3단계 UI**(템플릿 다운로드 → 가이드 → 파일 첨부)로 리팩토링하고, 상단 유형 토글(개별/인원·건수/단체) 추가. 유형마다 컬럼·템플릿·미리보기 표가 다르며, 잘못 매칭/검증된 행이 있으면 등록 버튼 비활성. 식별 컬럼을 **사업경로 → 세부사업명(leaf name)**으로 전환 — `(orgId, fiscalYear, name)` UNIQUE(부분 인덱스) 덕분에 안전. 백엔드에 `/api/performance-records/bulk-individual`(이용자번호 우선 → 이름 → 동명이인 시 생년월일 식별)·`/bulk-partner`(단체명 매칭, 미등록 단체는 오류) 라우트 신설, `bulk-aggregate`와 동일하게 1행이라도 검증 실패면 전체 거부. 추가로 **`RecordBulkRegisterModal.tsx`**(인라인 표 붙여넣기) 신설 — 이용자 일괄 등록과 동일한 UX로 표에 직접 타이핑·붙여넣어 일괄 등록(개별/인원·건수/단체 유형 토글). 실적 입력 페이지 헤더에 "일괄 업로드 / 일괄 등록 / + 실적 입력" 3버튼 배치 | 시트 운영에서 한 번에 수십~수백 건씩 실적을 넣는 워크플로가 AGGREGATE 외에도 개별·단체에 모두 필요. 식별 키도 전체 path 입력은 사용자 부담이 커서 leaf 이름으로 단순화 |
+| 2026-06-07 | **개인정보 처리방침·이용약관·FAQ 정비 + 데이터 국외 이전 조사** — 신청 폼 점검 중 법적 고지 문서가 실제 도메인(이용자 민감정보 처리)과 불일치함을 발견해 `PrivacyPage`·`TermsPage`·`shared/faqData.ts` 텍스트 수정. 더불어 "데이터 국외 미이전" 단정의 사실 여부를 코드 기준으로 조사 → **일부 국외 처리(Gemini/Sentry/EmailJS/Firebase Auth) 확인**, 처리방침에 국외 이전 고지로 정정. Vertex AI 서울 리전 전환 타당성도 조사(결론: 현 모델로는 보류). **백엔드 코드·인프라 변경 없음 — 문서 텍스트만 수정.** 상세는 아래 "개인정보·법적 고지 정비 + 데이터 국외 이전 조사" 섹션 | 도메인 모델 확장과 별개로, 실제 처리 데이터(장애·소득 등 민감정보)에 맞춘 법적 고지 정합성 확보 |
 
 > ⚠ **PostgreSQL ↔ Firestore 직원 메타 이중 저장 정리는 별도 작업 필요**: 위 보강에서 직원 관리 화면은 `getOrganizationMembers`(Firestore)·`updateDoc`(Firestore)을 주로 사용하면서 역할 변경 시에만 Postgres `PATCH /api/users/:id`로 동기화한다. 결정 4(폴리글랏 퍼시스턴스)에 따르면 `User`는 Postgres가 SoT이므로 차후 M4 이전에 Firestore `users` 컬렉션 의존 제거·Postgres 단일 SoT 화 필요 (계획에 항목 추가 검토).
+
+---
+
+## 개인정보·법적 고지 정비 + 데이터 국외 이전 조사 (2026-06-07)
+
+신규 도메인이 **이용자(대상자)의 민감정보(장애·소득·상담기록)까지** 처리하게 됐는데, 기존 법적 고지 문서(이용약관·개인정보 처리방침)는 마치 직원 로그인 정보만 다루는 것처럼 작성돼 있었다. 기관 사용 신청 폼(`OrgApplicationPage`) 점검 중 이 불일치를 발견해 정비하고, "데이터가 해외로 이전되지 않는다"는 통념이 사실인지 코드 기준으로 검증했다.
+
+> ⚠ **이 작업은 문서 텍스트 수정만 했다. 백엔드 코드·인프라(Gemini 호출, Firestore/Storage 리전, Cloud Run 등)는 변경하지 않았다.**
+
+### A. 법적 고지 문서 정비 (수정 완료)
+
+**구조 전환의 핵심**: 이 서비스는 B2B SaaS로, **기관 = 개인정보처리자 / 서비스 제공자 = 수탁자(위탁 처리)**. 기존 문서엔 이 구분이 없었다.
+
+| 파일 | 변경 |
+|---|---|
+| `src/components/auth/PrivacyPage.tsx` 제1조 | 수집 항목을 **① 직원 계정 정보** / **② 이용자(대상자) 정보**(성별·생년월일·연락처·주소·행정동·소득·장애·상담·출석)로 재구성. ②는 기관이 입력·서비스가 수탁 처리함을 명시 |
+| 〃 제2조 | 이용 목적에 "이용자 실적·출석·상담 기록 관리", "통계·평가 보고서 생성" 추가 |
+| 〃 제5조 | ⚠ **사실과 다른 문구 정정** — 제목 "탑승자 정보 정책"(운송 템플릿 복사 오타) → "이용자 정보 정책", 본문 "민감한 식별 정보는 절대 기록하지 않음"(장애·소득 실제 저장과 모순) → "주민번호 미수집 / 민감정보는 사업 목적 한정 처리 / 동의·근거 확보는 기관 책임"으로 수정 |
+| 〃 제6조 | 제목에 "처리위탁" 추가 + 수탁사(Google·Gemini·오류모니터링·이메일) 명시 + **국외 이전 고지 문구** 추가 |
+| 〃 제9조 | "Firebase 보안 규칙으로 격리" → 실제 구조인 **organizationId 기반 격리**로 수정, 핵심 데이터 국내(서울) 저장 명시(국외 처리는 제6조 참조) |
+| `src/components/auth/TermsPage.tsx` 제4조 | "기관은 입력하는 이용자 개인정보의 적법한 수집·이용 근거를 확보할 책임" 조항 추가 |
+| 양 페이지 + `OrgApplicationPage` | 다크모드 호버 클래스 오타(`dark:text-*` → `dark:hover:text-*` / `dark:group-hover:text-*`) 수정 |
+| `shared/faqData.ts` | FAQ 2종 추가 — `client-data-handling`("이용자 개인정보 처리 책임 구조"), `data-management`("저장 위치·보관기간·파기·열람권"). 이 파일은 정본이라 functions 빌드·AI 챗봇 프롬프트에 자동 반영 |
+
+### B. 데이터 국외 이전 — 조사 결과 (코드 근거)
+
+"해외 미이전"은 **사실이 아니었다.** 핵심 DB는 국내지만 일부 기능은 국외 처리된다.
+
+| 영역 | 코드 근거 | 처리 위치 |
+|---|---|---|
+| AI 증빙서류·실적 분석 | `GoogleGenAI({ apiKey })` + `generativelanguage.googleapis.com` (askAI/autoVerifyDocument/ocrDocument/ocrDashboard/generateFeedbackDraft/regenerateFeedbackDraft **6개 함수**, 공용 헬퍼 없이 인라인) | **국외** (표준 Gemini Developer API — 리전 보장 없음) |
+| 오류 모니터링 (Sentry) | `functions/src/sentry.ts` + 프론트/API 공통 | **국외**(US/EU) |
+| 이메일 발송 (EmailJS) | `sendApprovalEmail`·`sendRejectionEmail`이 `@emailjs/nodejs` | **국외**(US) |
+| 인증 (Firebase Auth) | Google Identity | **국외**(Google 글로벌, Firestore 리전 무관) |
+| 알림톡 (카카오) | `sendAlimtalk` | 국내 |
+| 이용자·실적 DB | Cloud Run/Cloud SQL `asia-northeast3` (`firebase.json` rewrite) | **국내(서울)** |
+
+→ 처리방침 제6조에 국외 이전을 정확히 고지하는 것으로 대응(수정 완료). **단, 법무 검토 필요** — 개인정보보호법상 국외 이전은 이전받는 자/국가/시점·방법/항목/보유기간을 구체 기재 + (민감정보는) 별도 동의 요건이 있다.
+
+### C. Vertex AI 서울 리전 전환 타당성 — 조사 결과 (결론: 보류)
+
+"Gemini를 서울 리전 Vertex AI로 돌려 국내 처리 보장"이 가능한지 조사. **현 모델로는 어렵다는 결론.**
+
+- ✅ 서울(asia-northeast3)은 Vertex AI 생성형 AI 제공 리전이고, **저장(at-rest) 데이터 레지던시는 한국 포함**.
+- ❌ **제약 1 — 모델 가용성**: "2025년 6월 이후 출시된 Gemini 2.5+ 및 이후 모델은 **global 엔드포인트 전용**"이라 현재 코드의 `gemini-3.1-flash-lite`는 서울 리전 엔드포인트에서 호출 불가. global 엔드포인트는 데이터 레지던시 미지원.
+- ❌ **제약 2 — 추론 레지던시**: ML 처리(추론) 레지던시의 **공식 보장은 US/EU 한정**. 아시아 리전은 at-rest만 보장, 종량제 추론이 국내에 머무는지는 구글 공식 문서로 보장되지 않음.
+- → 최신 모델은 global 전용이고, 구형 모델로 다운그레이드해도(품질 저하 + 재검증 비용) 추론 국내 보장이 안 되므로 **전환 보류**. (확정 전 Cloud Console → Vertex AI Model Garden에서 모델별 asia-northeast3 지원 여부 직접 확인 권장 — 로그인 필요)
+- **대안 후속 조사 옵션(미실행)**: ① 국내 AI 사업자(네이버 클로바·업스테이지) OCR/LLM 전환, ② Sentry PII 스크러빙(이전 대신 비식별화), ③ 이메일 국내 SMTP/알림톡 일원화.
+
+근거 문서: [Google Cloud generative AI data residency (at-rest)](https://cloud.google.com/blog/products/ai-machine-learning/google-cloud-generative-ai-data-residency-guarantees-for-data-stored-at-rest) · [Vertex AI data residency](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/data-residency) · [Gemini 2.5 Flash-Lite 모델](https://cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/2-5-flash-lite) · [개발자 포럼: 추론 리전 보장 여부](https://discuss.google.dev/t/vertex-ai-generative-ai-is-inference-location-guaranteed-within-region-for-pay-as-you-go/298384)
+
+### D. 미해결 의사결정 (신규)
+
+- **국외 이전 법무 검토** — 처리방침 제6조의 국외 이전 고지를 실제 수탁사명·국가·항목·보유기간으로 구체화하고, 장애 등 **민감정보의 Gemini 국외 전송**에 대한 정보주체 동의 절차 확보 여부 확정.
+- **Firestore/Storage 버킷 리전 실측** — "핵심 데이터 국내 저장" 문구의 정확성을 위해 레거시 Firestore와 Storage 버킷이 실제 `asia-northeast3`인지 확인. 다르면 처리방침 문구를 정확한 범위로 한정.
+- **"국내 처리 필수"가 계약 요건이 될 경우의 기술 대응** — C의 대안(국내 AI 전환 등) 중 무엇을 채택할지. 현재는 고지로 대응하되 미정.
 
 ---
 

@@ -30,12 +30,7 @@ describe('scopeCategoriesForRole', () => {
       expect(scope).toEqual({});
     });
 
-    it('teamLeader는 빈 스코프', async () => {
-      const scope = await scopeCategoriesForRole('org1', 'teamLeader', 'me');
-      expect(scope).toEqual({});
-    });
-
-    it('employee도 빈 스코프 — instructor만 스코프가 좁혀짐', async () => {
+    it('employee는 빈 스코프 — instructor/teamLeader만 스코프가 좁혀짐', async () => {
       const scope = await scopeCategoriesForRole('org1', 'employee', 'me');
       expect(scope).toEqual({});
     });
@@ -119,6 +114,55 @@ describe('scopeCategoriesForRole', () => {
 
       // 첫 호출(leaves) + 연도별 조상 호출 2회 = 총 3회
       expect(mockFindMany).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe('teamLeader 스코프 격리 — instructor와 동일 필터 공유', () => {
+    it('teamId가 주어지면 OR 조건에 팀 담당(assignedTeamIds.has)이 포함된다', async () => {
+      mockFindMany.mockResolvedValueOnce([] as never);
+
+      await scopeCategoriesForRole('org-x', 'teamLeader', 'tl-uid', undefined, 'team-1');
+
+      expect(mockFindMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: 'org-x',
+          isLeaf: true,
+          OR: [
+            { assignedUserIds: { has: 'tl-uid' } },
+            { instructorUserIds: { has: 'tl-uid' } },
+            {
+              AND: [
+                { assignedUserIds: { isEmpty: true } },
+                { assignedTeamIds: { isEmpty: true } },
+                { instructorUserIds: { isEmpty: true } },
+              ],
+            },
+            { assignedTeamIds: { has: 'team-1' } },
+          ],
+        },
+        select: { id: true, path: true, fiscalYear: true },
+      });
+    });
+
+    it('팀 담당 leaf의 id + 조상 id 집합을 반환한다', async () => {
+      mockFindMany.mockResolvedValueOnce([
+        { id: 'leaf-A', path: '/2026/관/항/세부/세목-A', fiscalYear: 2026 },
+      ] as never);
+      mockFindMany.mockResolvedValueOnce([{ id: 'anc-1' }] as never);
+
+      const scope = await scopeCategoriesForRole('org1', 'teamLeader', 'tl-uid', undefined, 'team-1');
+
+      expect(scope).toEqual({ id: { in: ['leaf-A', 'anc-1'] } });
+    });
+
+    it('팀 미배정(teamId=null) 팀장은 팀 조건 없이 개인 담당/미지정만 본다', async () => {
+      mockFindMany.mockResolvedValueOnce([] as never);
+
+      await scopeCategoriesForRole('org1', 'teamLeader', 'tl-uid');
+
+      const arg = mockFindMany.mock.calls[0]?.[0] as { where: { OR: unknown[] } };
+      // 팀 조건이 추가되지 않으므로 OR 길이는 3 (개인/강사/미지정)
+      expect(arg.where.OR).toHaveLength(3);
     });
   });
 });

@@ -4,26 +4,46 @@ import type {
   BulkClientRow,
   BulkPreviewResult,
 } from '../../lib/api/clients';
-import type { ClientListItem } from '../../types/client';
+import { getClientsForExport } from '../../lib/api/clients';
+import type { ClientExtraFieldDef } from '../../types/client';
 import { GENDER_LABEL } from '../../types/client';
 import type { ClientNumberPolicy } from '../../lib/api/organizations';
+import { useToast } from '../../hooks/useToast';
+import { ID_COLUMN_HEADER } from '../../hooks/utils/clientBulkParse';
 
 type BulkUpload = ReturnType<typeof useClientBulkUpload>;
 
 type Props = {
   bulkUpload: BulkUpload;
   policy: ClientNumberPolicy;
-  clients: ClientListItem[];
+  /** 기관 커스텀 필드 정의 — 템플릿 열·안내에 반영 */
+  extraFields: ClientExtraFieldDef[];
 };
 
+// 추가 필드 타입별 샘플 값 — 빈 틀에서 작성 형식을 보여준다.
+function extraSample(def: ClientExtraFieldDef): string {
+  if (def.type === 'select') return def.options?.[0] ?? '';
+  if (def.type === 'number') return '0';
+  if (def.type === 'date') return '2026-01-01';
+  return '';
+}
+
 // 일괄 등록용 엑셀 다운로드.
-// - withExistingData=true: 현재 이용자 목록 + 샘플 1행. 기존 자료 점검·보완용.
-// - withExistingData=false: 헤더 + 샘플 1행만. 신규 등록용.
-// 컬럼 순서: 이름 | (이용자번호) | 생년월일 | 성별 | 연락처 | 주소 | 소득구분 | 장애유형 | 메모
+// - withExistingData=true: 현재 이용자 전체 프로필 + 샘플 1행. 기존 자료 점검·보완용.
+//   주소·소득·장애·메모·커스텀 필드까지 채우려면 목록 API로 부족해 별도 내보내기 API를 호출한다.
+// - withExistingData=false: 헤더 + 샘플 1행만. 신규 등록용 (API 호출 없음).
+// 컬럼 순서: 이름 | (이용자번호) | 생년월일 | 성별 | 연락처 | 주소 | 소득구분 | 장애유형 | 메모 | (기관 추가 필드…)
 // 행정동은 주소로부터 추론 가능하므로 템플릿에서 제외 — 등록 후 개별 편집으로 보정.
-function downloadTemplate(policy: ClientNumberPolicy, clients: ClientListItem[], withExistingData: boolean) {
+async function downloadTemplate(
+  policy: ClientNumberPolicy,
+  withExistingData: boolean,
+  extraFields: ClientExtraFieldDef[],
+) {
   const includeNumber = policy !== 'HIDDEN';
+  // 고유번호(client.id) 열은 "현재 데이터 포함"에만 맨 앞에 둔다. 빈 틀(신규)에는 없다.
+  const idHeader = withExistingData ? [ID_COLUMN_HEADER] : [];
   const header = [
+    ...idHeader,
     '이름',
     ...(includeNumber ? ['이용자번호'] : []),
     '생년월일',
@@ -33,8 +53,9 @@ function downloadTemplate(policy: ClientNumberPolicy, clients: ClientListItem[],
     '소득구분',
     '장애유형',
     '메모',
+    ...extraFields.map((f) => f.label),
   ];
-  const sampleRow = includeNumber
+  const baseSample = includeNumber
     ? [
         '홍길동',
         policy === 'MANUAL' ? '2026-001' : '',
@@ -47,20 +68,28 @@ function downloadTemplate(policy: ClientNumberPolicy, clients: ClientListItem[],
         '샘플 행 — 작성 후 삭제 가능',
       ]
     : ['홍길동', '1950-03-15', '남', '010-0000-0000', '서울특별시 강남구 …', '', '지체장애', '샘플 행 — 작성 후 삭제 가능'];
+  // 신규 샘플 행은 고유번호를 비워둔다(빈 칸 = 신규로 등록).
+  const sampleRow = [...idHeader.map(() => ''), ...baseSample, ...extraFields.map(extraSample)];
 
   let aoa: (string | undefined)[][];
   let fileNameSuffix: string;
   if (withExistingData) {
-    const existing = clients.map((c) => [
+    const data = await getClientsForExport();
+    const existing = data.map((c) => [
+      c.id,
       c.name,
       ...(includeNumber ? [c.clientNumber] : []),
       c.profile?.birthDate ? c.profile.birthDate.slice(0, 10) : '',
       c.profile?.gender ? GENDER_LABEL[c.profile.gender] : '',
       c.profile?.phone ?? '',
-      '', // 주소 — 목록 API에 없어 비워둠. 다운로드 후 직접 보강.
-      '',
-      '',
-      '',
+      c.profile?.address ?? '',
+      c.profile?.incomeBracket?.name ?? '',
+      c.disabilities.map((d) => d.disabilityType.name).join(', '),
+      c.profile?.note ?? '',
+      ...extraFields.map((f) => {
+        const v = c.profile?.extraValues?.[f.key];
+        return v == null ? '' : String(v);
+      }),
     ]);
     aoa = [header, ...existing, ...(existing.length === 0 ? [sampleRow] : [])];
     fileNameSuffix = '현재데이터포함';
@@ -77,7 +106,8 @@ function downloadTemplate(policy: ClientNumberPolicy, clients: ClientListItem[],
   XLSX.writeFile(wb, `이용자_일괄등록_${fileNameSuffix}_${today}.xlsx`);
 }
 
-export default function ClientBulkUploadModal({ bulkUpload, policy, clients }: Props) {
+export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields }: Props) {
+  const { showToast } = useToast();
   const {
     showBulk,
     setShowBulk,
@@ -136,9 +166,12 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, clients }: P
                 <div className="flex-1 space-y-2">
                   <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 다운로드</p>
                   <p className="text-xs text-surface-500">처음 등록하면 <strong>빈 틀</strong>을, 기존 자료를 정리하려면 <strong>현재 데이터 포함</strong>을 받으세요.</p>
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    💡 <strong>현재 데이터 포함</strong> 파일의 맨 앞 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">{ID_COLUMN_HEADER}</code> 열은 같은 사람을 정확히 알아보기 위한 식별값입니다. <strong>지우거나 바꾸지 마세요.</strong> 이 열이 있으면 이름·생년월일·연락처를 고쳐도 같은 이용자로 업데이트됩니다. 새 이용자는 이 칸을 비워두면 됩니다.
+                  </p>
                   <div className="flex flex-wrap gap-2">
                     <button
-                      onClick={() => downloadTemplate(policy, clients, false)}
+                      onClick={() => { void downloadTemplate(policy, false, extraFields); }}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium rounded"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -147,7 +180,12 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, clients }: P
                       빈 틀 다운로드
                     </button>
                     <button
-                      onClick={() => downloadTemplate(policy, clients, true)}
+                      onClick={() => {
+                        downloadTemplate(policy, true, extraFields).catch((err) => {
+                          console.error('현재 데이터 다운로드 실패:', err);
+                          showToast('이용자 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.', 'error');
+                        });
+                      }}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-xs font-medium rounded border border-surface-300 dark:border-surface-600"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -189,6 +227,17 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, clients }: P
                   <p className="text-xs text-surface-500">
                     성별: <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">남</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">여</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">기타</code> · 장애유형은 쉼표로 구분 · 소득구분·장애유형은 마스터에 등록된 이름과 정확히 일치해야 매칭됩니다. 행정동은 주소를 입력하면 등록 후 개별 편집에서 보정합니다.
                   </p>
+                  {extraFields.length > 0 && (
+                    <p className="text-xs text-surface-500">
+                      기관 추가 필드 열: {extraFields.map((f) => f.label).join(' · ')} — 맨 뒤에 추가되어 있습니다.
+                      선택형 필드는 설정된 보기 값과 정확히 일치해야 저장됩니다
+                      {(() => {
+                        const sel = extraFields.find((f) => f.type === 'select' && f.options && f.options.length > 0);
+                        return sel ? <> (예: {sel.label} → {sel.options!.join(' / ')})</> : null;
+                      })()}
+                      . 날짜는 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">YYYY-MM-DD</code> 형식입니다.
+                    </p>
+                  )}
                   <p className="text-xs text-primary-700 dark:text-primary-300">
                     💡 <strong>이름 + 생년월일 + 연락처</strong>가 같으면 중복으로 묶입니다. 파일 첨부 후 직접 확인하고 등록 여부를 결정할 수 있습니다.
                   </p>
@@ -530,7 +579,7 @@ function BulkPreviewView({
               기존 이용자와 일치 ({dbMatchRows.length}건)
             </p>
             <p className="text-xs text-surface-500">
-              이미 등록된 이용자와 매칭되는 행입니다. 기본은 안전을 위해 <strong>건너뛰기</strong>이며, 필요시 변경하세요.
+              이미 등록된 이용자와 매칭되는 행입니다. <strong>고유번호 일치</strong>는 다운로드한 이용자가 확실하므로 기본 <strong>업데이트</strong>, 그 외 추정 매칭은 안전을 위해 기본 <strong>건너뛰기</strong>입니다. 필요시 변경하세요.
             </p>
             {dbMatchRows.map((p) => {
               const m = p.dbMatch!;
@@ -545,7 +594,13 @@ function BulkPreviewView({
                     </div>
                     <div>
                       <p className="text-surface-500 mb-0.5">
-                        기존 이용자 <span className={`ml-1 px-1.5 py-0.5 rounded ${m.kind === 'exact' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'}`}>{m.kind === 'exact' ? '완전 일치' : '유사 일치'}</span>
+                        기존 이용자 <span className={`ml-1 px-1.5 py-0.5 rounded ${
+                          m.kind === 'id'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                            : m.kind === 'exact'
+                              ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
+                              : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+                        }`}>{m.kind === 'id' ? '고유번호 일치' : m.kind === 'exact' ? '완전 일치' : '유사 일치'}</span>
                       </p>
                       <p className="text-surface-900 dark:text-surface-100">
                         {m.name} · <span className="font-mono text-surface-500">{m.clientNumber}</span>

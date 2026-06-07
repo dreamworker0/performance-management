@@ -51,25 +51,14 @@ export async function sendApprovalAlimtalk(
         "- 초대 코드는 안전하게 보관해주세요.",
     ].join("\n");
 
-    // 버튼 JSON (템플릿에 등록된 고정 URL 사용 — 쿼리 파라미터 붙이면 템플릿 불일치 오류)
-    const button = JSON.stringify({
-        button: [{
-            name: "차량 운행일지 서비스링크",
-            linkType: "WL",
-            linkM: SERVICE_URL,
-            linkP: SERVICE_URL,
-        }],
-    });
-
     // 알리고 API 파라미터 (PHP에서 인증 정보 추가)
     const aligoParams: Record<string, string> = {
-        tpl_code: "UG_2592",
+        tpl_code: "UI_3664",
         receiver_1: cleanPhone,
         recvname_1: name,
-        subject_1: "차량 운행일지",
+        subject_1: "실적관리 프로그램",
         emtitle_1: "기관 신청이 승인됐습니다.",
         message_1: message,
-        button_1: button,
     };
 
     try {
@@ -134,7 +123,7 @@ export async function sendReminderAlimtalk(
 
     const button = JSON.stringify({
         button: [{
-            name: "차량 운행일지 서비스링크",
+            name: "실적관리 프로그램 서비스링크",
             linkType: "WL",
             linkM: SERVICE_URL,
             linkP: SERVICE_URL,
@@ -145,7 +134,7 @@ export async function sendReminderAlimtalk(
         tpl_code: "UG_2597",
         receiver_1: cleanPhone,
         recvname_1: name,
-        subject_1: "차량 운행일지",
+        subject_1: "실적관리 프로그램",
         emtitle_1: "기관 관리자 등록해주세요.",
         message_1: message,
         button_1: button,

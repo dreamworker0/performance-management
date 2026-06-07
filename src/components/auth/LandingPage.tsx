@@ -205,10 +205,19 @@ export default function LandingPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col items-center gap-2">
-                    <p className="text-indigo-300/80 text-xs">✨ 신규 가입 시 30일간 전 기능 무료 체험</p>
+                    <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
+                        <span className="text-indigo-300/80">✨ 신규 가입 시 30일간 전 기능 무료 체험</span>
+                        <span className="text-slate-600 hidden sm:inline">|</span>
+                        <button
+                            onClick={() => navigate('/faq#how-to-install-app')}
+                            className="text-indigo-300/90 hover:text-indigo-200 underline underline-offset-4 font-semibold flex items-center gap-0.5"
+                        >
+                            📲 모바일 앱/PC 프로그램 설치하기
+                        </button>
+                    </div>
                     <button 
                         onClick={() => setIsFeedbackModalOpen(true)}
-                        className="text-slate-400 hover:text-white text-sm underline underline-offset-4 transition-colors duration-150"
+                        className="text-slate-400 hover:text-white text-sm underline underline-offset-4 transition-colors duration-150 mt-1"
                     >
                         도입 및 견적 문의하기
                     </button>

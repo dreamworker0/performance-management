@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { SA_TEST_ROLE_KEY } from '../../App';
 import { logout } from '../../lib/auth';
-import { ROLE_ADMIN_PAGES } from '../../types/user';
+import { resolveRolePermissions, ADMIN_PAGE_KEYS } from '../../types/user';
 
 /** 비활성화/기관 삭제 등 차단 상태 공통 화면 */
 export function BlockedScreen({ emoji, title, description, uid }: {
@@ -39,7 +39,7 @@ export function BlockedScreen({ emoji, title, description, uid }: {
   );
 }
 
-export type UserRole = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor';
+export type UserRole = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor' | 'nutritionist';
 
 interface AuthGuardProps {
   children: ReactNode;
@@ -67,11 +67,12 @@ export function AuthGuard({
       else if (saTestRole === 'employee') effectiveRole = 'employee';
       else if (saTestRole === 'teamLeader') effectiveRole = 'teamLeader';
       else if (saTestRole === 'instructor') effectiveRole = 'instructor';
+      else if (saTestRole === 'nutritionist') effectiveRole = 'nutritionist';
     }
 
     if (effectiveRole === 'superAdmin') return <Navigate to="/super-admin" replace />;
     if (effectiveRole === 'admin' || effectiveRole === 'teamLeader') return <Navigate to="/admin" replace />;
-    if (effectiveRole === 'employee' || effectiveRole === 'instructor') return <Navigate to="/employee" replace />;
+    if (effectiveRole === 'employee' || effectiveRole === 'instructor' || effectiveRole === 'nutritionist') return <Navigate to="/employee" replace />;
     return <Navigate to="/invite" replace />;
   }
 
@@ -145,16 +146,25 @@ export function AuthGuard({
       else if (saTestRole === 'employee') effectiveRole = 'employee';
       else if (saTestRole === 'teamLeader') effectiveRole = 'teamLeader';
       else if (saTestRole === 'instructor') effectiveRole = 'instructor';
+      else if (saTestRole === 'nutritionist') effectiveRole = 'nutritionist';
       else effectiveRole = 'superAdmin';
     }
 
     if (!allowedRoles.includes(effectiveRole)) {
-      // employee/instructor가 /admin 경로에 접근할 때:
-      // ROLE_ADMIN_PAGES에 해당 역할의 허용 페이지가 있으면 통과
+      // employee/instructor/nutritionist 등 일반 역할군이 /admin 경로에 접근할 때:
+      // 실제 권한 맵 중 하나라도 'read' 또는 'write'가 있으면 통과
       const isAdminRoute = allowedRoles.includes('admin');
-      const hasGrantedPages = !!ROLE_ADMIN_PAGES[effectiveRole]?.length;
-      if (isAdminRoute && (effectiveRole === 'employee' || effectiveRole === 'instructor') && hasGrantedPages) {
-        // 통과 — AdminLayout 내부에서 역할 프리셋 페이지만 노출
+      
+      const permissions = resolveRolePermissions(
+        effectiveRole,
+        userData.adminPagePermissions,
+        userData.rolePermissionTemplates
+      );
+      const hasGrantedPages = ADMIN_PAGE_KEYS.some(k => (permissions[k] ?? 'none') !== 'none');
+      const isEmployeeRole = ['employee', 'instructor', 'nutritionist'].includes(effectiveRole);
+
+      if (isAdminRoute && isEmployeeRole && hasGrantedPages) {
+        // 통과 — AdminLayout 내부에서 최종 권한이 있는 페이지만 노출
       } else {
         // 권한 없음 → 자신의 대시보드로 리다이렉트
         if (effectiveRole === 'superAdmin') return <Navigate to="/super-admin" replace />;

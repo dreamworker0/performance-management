@@ -99,13 +99,10 @@ export const FlatRow = memo(function FlatRow({ node, selectedId, onSelect, maxLe
             : 'hover:bg-surface-50 dark:hover:bg-surface-800/40'
         }`}
         style={{
-          gridTemplateColumns: `1.2fr ${Array.from({ length: maxLevel }, () => '1fr').join(' ')} 70px`,
+          gridTemplateColumns: `${Array.from({ length: maxLevel }, () => '1fr').join(' ')} 1.2fr 70px`,
         }}
         onClick={() => onSelect(node.id)}
       >
-        <div className={`text-sm font-medium truncate ${isSelected ? 'text-primary-700 dark:text-primary-300' : 'text-surface-900 dark:text-surface-100'}`}>
-          {node.name}
-        </div>
         {Array.from({ length: maxLevel }, (_, i) => {
           const partName = parts[i];
           if (!partName) {
@@ -119,6 +116,9 @@ export const FlatRow = memo(function FlatRow({ node, selectedId, onSelect, maxLe
             </div>
           );
         })}
+        <div className={`text-sm font-medium truncate ${isSelected ? 'text-primary-700 dark:text-primary-300' : 'text-surface-900 dark:text-surface-100'}`}>
+          {node.name}
+        </div>
         <div className="text-center text-xs">
           <span
             className={`px-1.5 py-0.5 rounded ${

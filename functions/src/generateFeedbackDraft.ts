@@ -127,7 +127,7 @@ export const generateFeedbackDraft = onDocumentCreated(
             const pastExamples = await buildPastExamplesText(5);
 
             // 3. Gemini 프롬프트 구성
-            const prompt = `당신은 '차량 운행일지' 앱의 고객 지원 담당자입니다.
+            const prompt = `당신은 '실적관리 프로그램' 앱의 고객 지원 담당자입니다.
 사용자의 의견에 친절하고 비전문가도 쉽게 이해할 수 있는 일상적인 언어로 답변 초안을 작성해주세요.
 
 [중요 앱 정보]

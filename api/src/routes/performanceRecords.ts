@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
-import { canEditRecord, scopeCategoriesForRole } from '../middleware/auth.js';
+import { canEditRecord, scopeCategoriesForRole, checkCategoryAccess } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
 import { isHttpError } from '../lib/httpError.js';
@@ -168,7 +168,7 @@ async function assertValidCategory(
   if (!category.isLeaf) {
     throw { status: 400, message: '실적은 사업 단위(leaf)에만 입력할 수 있습니다.' };
   }
-  if (r.role === 'instructor') {
+  if (r.role === 'instructor' || r.role === 'teamLeader') {
     // 개인 담당자이면 허용
     if (category.assignedUserIds.includes(r.uid)) {
       // ok
@@ -498,6 +498,16 @@ router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => 
       return;
     }
 
+    // instructor/teamLeader는 단건 id로 조회 스코프를 우회할 수 있으므로 사업 스코프를 재검증한다.
+    if (r.role === 'instructor' || r.role === 'teamLeader') {
+      try {
+        await checkCategoryAccess(existing.categoryId, r.organizationId, r.role, r.uid);
+      } catch {
+        res.status(403).json({ error: '담당 사업의 실적만 수정할 수 있습니다.' });
+        return;
+      }
+    }
+
     if (!canEditRecord(existing, r)) {
       res.status(403).json({ error: '본인이 작성한 실적만 수정할 수 있습니다.' });
       return;
@@ -533,6 +543,17 @@ router.delete('/:id', async (req: Request, res: Response, next: NextFunction) =>
       res.status(404).json({ error: '실적을 찾을 수 없습니다.' });
       return;
     }
+
+    // instructor/teamLeader는 단건 id로 조회 스코프를 우회할 수 있으므로 사업 스코프를 재검증한다.
+    if (r.role === 'instructor' || r.role === 'teamLeader') {
+      try {
+        await checkCategoryAccess(existing.categoryId, r.organizationId, r.role, r.uid);
+      } catch {
+        res.status(403).json({ error: '담당 사업의 실적만 삭제할 수 있습니다.' });
+        return;
+      }
+    }
+
     if (!canEditRecord(existing, r)) {
       res.status(403).json({ error: '본인이 작성한 실적만 삭제할 수 있습니다.' });
       return;

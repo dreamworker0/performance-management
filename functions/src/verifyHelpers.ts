@@ -4,7 +4,6 @@
  * autoVerifyDocument.ts에서 분리된 헬퍼 함수 및 이메일 발송 로직.
  */
 import { getStorage } from "firebase-admin/storage";
-import * as emailjs from "@emailjs/nodejs";
 import * as nodemailer from "nodemailer";
 import { defineString } from "firebase-functions/params";
 
@@ -156,34 +155,63 @@ export async function geocodeByTmap(address: string, apiKey: string): Promise<{ 
 
 // ── 이메일 발송 ──
 
-const EMAILJS_PUBLIC_KEY = "2G7A7gudLQ01I4hJW";
-const EMAILJS_PRIVATE_KEY = defineString("EMAILJS_PRIVATE_KEY");
-const EMAILJS_SERVICE_ID = "service_p4hpecv";
-const EMAILJS_TEMPLATE_ID = "template_qmfktgb";
 const SERVICE_URL = "https://vehicle-drive-log.web.app";
 
 /**
- * 승인 이메일 발송 (서버 사이드)
+ * 승인 이메일 발송 (Nodemailer — Gmail SMTP)
  */
 export async function sendApprovalEmailServer(recipientEmail: string, orgName: string, inviteCode: string, applicantName?: string): Promise<boolean> {
     try {
-        const response = await emailjs.send(
-            EMAILJS_SERVICE_ID,
-            EMAILJS_TEMPLATE_ID,
-            {
-                to_email: recipientEmail,
-                to_name: applicantName || orgName,
-                name: applicantName || orgName,
-                org_name: orgName,
-                invite_code: inviteCode,
-                service_url: `${SERVICE_URL}?code=${inviteCode}`,
+        const transporter = nodemailer.createTransport({
+            service: "gmail",
+            auth: {
+                user: process.env.GMAIL_USER,
+                pass: process.env.GMAIL_APP_PASSWORD,
             },
-            {
-                publicKey: EMAILJS_PUBLIC_KEY,
-                privateKey: EMAILJS_PRIVATE_KEY.value(),
-            }
-        );
-        console.log(`[AutoVerify] 📧 승인 이메일 발송 성공: ${recipientEmail}`, response.status, response.text);
+        });
+
+        const displayName = applicantName || orgName;
+        const serviceUrl = `${SERVICE_URL}?code=${inviteCode}`;
+
+        const mailOptions = {
+            from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
+            to: recipientEmail,
+            subject: `[실적관리 프로그램] ${orgName} 기관 승인 완료`,
+            html: `
+                <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                    <div style="background: linear-gradient(135deg, #3B82F6, #2563EB); color: white; padding: 24px; border-radius: 12px 12px 0 0;">
+                        <h2 style="margin: 0; font-size: 20px;">✅ 기관 승인이 완료되었습니다</h2>
+                    </div>
+                    <div style="background: #F8FAFC; padding: 24px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 12px 12px;">
+                        <p style="color: #1E293B; font-size: 16px;">안녕하세요, <strong>${displayName}</strong>님!</p>
+                        <p style="color: #475569;"><strong>${orgName}</strong> 기관의 신청이 승인되었습니다.</p>
+                        <div style="background: white; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; margin: 16px 0; text-align: center;">
+                            <p style="color: #64748B; font-size: 14px; margin: 0 0 8px;">초대 코드</p>
+                            <p style="color: #1E293B; font-size: 24px; font-weight: 700; margin: 0; letter-spacing: 2px;">${inviteCode}</p>
+                        </div>
+                        <p style="color: #475569; font-size: 14px;">위 초대 코드 또는 아래 초대 링크를 직원들에게 공유하여 기관에 가입하도록 안내해 주세요.</p>
+                        <div style="background: #F1F5F9; border-radius: 8px; padding: 12px; margin: 12px 0; word-break: break-all; text-align: left;">
+                            <p style="color: #64748B; font-size: 12px; margin: 0 0 4px; font-weight: 600;">직원 공유용 초대 링크</p>
+                            <a href="${serviceUrl}" style="color: #2563EB; font-size: 14px; text-decoration: underline; word-break: break-all;">
+                                ${serviceUrl}
+                            </a>
+                        </div>
+                        <div style="margin-top: 20px; text-align: center;">
+                            <a href="${serviceUrl}"
+                               style="display: inline-block; background: #3B82F6; color: white; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: 600;">
+                                서비스 바로가기
+                            </a>
+                        </div>
+                    </div>
+                    <p style="text-align: center; color: #94A3B8; font-size: 12px; margin-top: 16px;">
+                        이 메일은 실적관리 프로그램에서 자동 발송되었습니다.
+                    </p>
+                </div>
+            `,
+        };
+
+        await transporter.sendMail(mailOptions);
+        console.log(`[AutoVerify] 📧 승인 이메일 발송 성공: ${recipientEmail}`);
         return true;
     } catch (err: unknown) {
         console.error(`[AutoVerify] ❌ 승인 이메일 발송 실패: ${recipientEmail}`, err);
@@ -205,9 +233,9 @@ export async function sendRejectionEmail(recipientEmail: string, orgName: string
         });
 
         const mailOptions = {
-            from: `"차량운행일지 시스템" <${process.env.GMAIL_USER}>`,
+            from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
             to: recipientEmail,
-            subject: `[차량운행일지] 기관 신청 결과 안내: ${orgName}`,
+            subject: `[실적관리 프로그램] 기관 신청 결과 안내: ${orgName}`,
             html: `
                 <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
                     <div style="background: linear-gradient(135deg, #EF4444, #DC2626); color: white; padding: 24px; border-radius: 12px 12px 0 0;">
@@ -231,7 +259,7 @@ export async function sendRejectionEmail(recipientEmail: string, orgName: string
                         </div>
                     </div>
                     <p style="text-align: center; color: #94A3B8; font-size: 12px; margin-top: 16px;">
-                        이 메일은 차량운행일지 시스템에서 자동 발송되었습니다.
+                        이 메일은 실적관리 프로그램에서 자동 발송되었습니다.
                     </p>
                 </div>
             `,

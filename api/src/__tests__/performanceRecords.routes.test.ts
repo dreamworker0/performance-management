@@ -19,7 +19,7 @@ import type { Role } from '../middleware/auth.js';
 
 // 라우터 자체만 마운트 + 인증 컨텍스트를 stub로 주입한다.
 // (전역 authenticate 미들웨어를 우회 — 실제 토큰 검증은 단위 테스트에서 제외)
-function makeApp(opts: { role: Role; uid: string; organizationId: string | null }) {
+function makeApp(opts: { role: Role; uid: string; organizationId: string | null; teamId?: string | null }) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -34,6 +34,7 @@ function makeApp(opts: { role: Role; uid: string; organizationId: string | null 
 
 const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' });
 const instructorApp = makeApp({ role: 'instructor', uid: 'inst-uid', organizationId: 'org1' });
+const teamLeaderApp = makeApp({ role: 'teamLeader', uid: 'tl-uid', organizationId: 'org1', teamId: 'team-1' });
 
 // 카테고리 mock 데이터 — 실제 Prisma Category 형태와 호환되는 부분 객체.
 const leafCategory = {
@@ -186,6 +187,37 @@ describe('POST /api/performance-records — recordType 분기', () => {
         .send({ recordType: 'INDIVIDUAL', categoryId: leafCategory.id, date: '2026-01-01', clientId: 'c1' });
 
       expect(res.status).toBe(201);
+    });
+  });
+
+  describe('teamLeader 팀 담당 사업 격리', () => {
+    it('팀 담당(assignedTeamIds 포함) 사업은 정상 입력 (201)', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafCategory,
+        assignedUserIds: [],
+        assignedTeamIds: ['team-1'],
+      } as never);
+      vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec1' } as never);
+
+      const res = await request(teamLeaderApp)
+        .post('/api/performance-records')
+        .send({ recordType: 'INDIVIDUAL', categoryId: leafCategory.id, date: '2026-01-01', clientId: 'c1' });
+
+      expect(res.status).toBe(201);
+    });
+
+    it('다른 팀 담당 사업에 입력 시도 — 403', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafCategory,
+        assignedUserIds: ['other-uid'],
+        assignedTeamIds: ['other-team'],
+      } as never);
+
+      const res = await request(teamLeaderApp)
+        .post('/api/performance-records')
+        .send({ recordType: 'INDIVIDUAL', categoryId: leafCategory.id, date: '2026-01-01', clientId: 'c1' });
+
+      expect(res.status).toBe(403);
     });
   });
 

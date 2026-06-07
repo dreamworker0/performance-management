@@ -54,6 +54,9 @@ export interface ClientExtraFieldDef {
   type: ClientExtraFieldType;
   options?: string[]; // select일 때 필수
   required?: boolean;
+  analyze?: boolean; // 통계에 분포로 표시 (select/number/date 만 허용)
+  bucketSize?: number; // number 전용 구간 폭(예: 10 → 0~9,10~19). 없거나 0이면 값 그대로
+  dateGranularity?: 'year' | 'month'; // date 전용 묶음 단위. 기본 'year'
 }
 
 export interface ClientDisabilityEntry {

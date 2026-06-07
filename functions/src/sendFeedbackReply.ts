@@ -110,9 +110,9 @@ export const sendFeedbackReply = onCall(
                 } else {
                     const transporter = createTransporter();
                     const mailOptions = {
-                        from: `"차량운행일지 시스템" <${process.env.GMAIL_USER}>`,
+                        from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
                         to: targetEmail,
-                        subject: `[차량운행일지] 접수하신 문의/의견에 답변이 등록되었습니다.`,
+                        subject: `[실적관리 프로그램] 접수하신 문의/의견에 답변이 등록되었습니다.`,
                         html: `
                             <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
                                 <div style="background: linear-gradient(135deg, #3B82F6, #2563EB); color: white; padding: 24px; border-radius: 12px 12px 0 0;">
@@ -120,17 +120,17 @@ export const sendFeedbackReply = onCall(
                                 </div>
                                 <div style="background: #F8FAFC; padding: 24px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 12px 12px;">
                                     <p style="color: #1E293B; font-size: 16px;">안녕하세요, <strong>${feedbackData.userName || '사용자'}</strong>님.</p>
-                                    <p style="color: #475569;">차량운행일지에 남겨주신 소중한 의견에 대해 관리자의 답변이 등록되었습니다.</p>
+                                    <p style="color: #475569;">실적관리 프로그램에 남겨주신 소중한 의견에 대해 관리자의 답변이 등록되었습니다.</p>
                                     
                                     <div style="background: white; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; margin: 16px 0;">
                                         <p style="color: #64748B; font-size: 14px; margin: 0 0 8px; font-weight: bold;">관리자 답변</p>
                                         <p style="color: #1E293B; font-size: 15px; margin: 0; white-space: pre-wrap;">${replyText.trim()}</p>
                                     </div>
-
+ 
                                     <p style="color: #475569; font-size: 14px;">본 서비스 발전을 위해 남겨주신 의견에 깊이 감사드립니다.</p>
                                 </div>
                                 <p style="text-align: center; color: #94A3B8; font-size: 12px; margin-top: 16px;">
-                                    이 메일은 차량운행일지 시스템에서 자동 발송되었습니다.
+                                    이 메일은 실적관리 프로그램에서 자동 발송되었습니다.
                                 </p>
                             </div>
                         `,

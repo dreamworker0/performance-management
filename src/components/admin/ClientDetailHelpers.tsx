@@ -17,10 +17,12 @@ export function Section({
 }) {
   return (
     <div>
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">{title}</p>
-        {action}
-      </div>
+      {(title || action) && (
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">{title}</p>
+          {action}
+        </div>
+      )}
       {children}
     </div>
   );

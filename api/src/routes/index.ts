@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate, verifyToken } from '../middleware/auth.js';
+import { orgGuard } from '../middleware/orgGuard.js';
 import counselingRouter from './counseling.js';
 import organizationsRouter from './organizations.js';
 import usersRouter, { createUserHandler } from './users.js';
@@ -21,8 +22,9 @@ const router = Router();
 // (authenticate는 DB 사용자 조회까지 하므로 신규 가입 요청이 404로 막힌다.)
 router.post('/users', verifyToken, createUserHandler);
 
-// 그 외 모든 API 라우트는 Firebase Auth 인증 + DB 사용자 조회 필요
+// 그 외 모든 API 라우트는 Firebase Auth 인증 + DB 사용자 조회 + 기관 격리 검증 필요
 router.use(authenticate);
+router.use(orgGuard);
 
 // 공통
 router.use('/organizations', organizationsRouter);

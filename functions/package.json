@@ -1,6 +1,6 @@
 {
     "name": "functions",
-    "description": "Cloud Functions for 차량운행일지",
+    "description": "Cloud Functions for 실적관리 프로그램",
     "scripts": {
         "build": "tsc",
         "gcp-build": "",

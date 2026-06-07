@@ -199,7 +199,7 @@ export default function OrgApplicationPage() {
                                 onChange={(e) => setAgreeTerms(e.target.checked)}
                                 className="mt-0.5 w-4 h-4 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
                             />
-                            <span className="text-sm text-surface-600 dark:text-surface-400 group-hover:text-surface-800 dark:text-surface-200 transition-colors">
+                            <span className="text-sm text-surface-600 dark:text-surface-400 group-hover:text-surface-800 dark:group-hover:text-surface-200 transition-colors">
                                 <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-primary-600 underline underline-offset-2 font-medium hover:text-primary-700">이용약관</a>에 동의합니다. <span className="text-red-500">*</span>
                             </span>
                         </label>
@@ -210,7 +210,7 @@ export default function OrgApplicationPage() {
                                 onChange={(e) => setAgreePrivacy(e.target.checked)}
                                 className="mt-0.5 w-4 h-4 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
                             />
-                            <span className="text-sm text-surface-600 dark:text-surface-400 group-hover:text-surface-800 dark:text-surface-200 transition-colors">
+                            <span className="text-sm text-surface-600 dark:text-surface-400 group-hover:text-surface-800 dark:group-hover:text-surface-200 transition-colors">
                                 <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary-600 underline underline-offset-2 font-medium hover:text-primary-700">개인정보 처리방침</a>에 동의합니다. <span className="text-red-500">*</span>
                             </span>
                         </label>

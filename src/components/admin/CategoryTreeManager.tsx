@@ -1,4 +1,5 @@
 import { useCategoryTree } from '../../hooks/useCategoryTree';
+import { useAuth } from '../../hooks/useAuth';
 import CategoryBulkRegisterModal from './CategoryBulkRegisterModal';
 import {
   FlatRow,
@@ -10,6 +11,10 @@ import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import NodeEditor from './NodeEditor';
 
 export default function CategoryTreeManager() {
+  // 팀장은 자기 팀 사업의 메타데이터만 수정 가능. 트리 골격(생성·삭제·일괄등록)은 관리자 전용.
+  const { userData } = useAuth();
+  const isAdmin = userData?.role === 'admin' || userData?.role === 'superAdmin';
+
   const {
     year,
     setYear,
@@ -77,31 +82,35 @@ export default function CategoryTreeManager() {
               <option key={y} value={y}>{y}년</option>
             ))}
           </select>
-          <button
-            onClick={() => { resetBulkUpload(); setShowBulkUpload(true); }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
-            </svg>
-            일괄 업로드
-          </button>
-          <button
-            onClick={() => setShowBulkRegister(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
-            title="표에 직접 입력하거나 엑셀에서 셀 단위로 붙여넣기"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            일괄 등록
-          </button>
-          <button
-            onClick={() => { setNewName(''); setShowCreateRoot(true); }}
-            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
-          >
-            + 사업 목록 추가
-          </button>
+          {isAdmin && (
+            <>
+              <button
+                onClick={() => { resetBulkUpload(); setShowBulkUpload(true); }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
+                </svg>
+                일괄 업로드
+              </button>
+              <button
+                onClick={() => setShowBulkRegister(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
+                title="표에 직접 입력하거나 엑셀에서 셀 단위로 붙여넣기"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                일괄 등록
+              </button>
+              <button
+                onClick={() => { setNewName(''); setShowCreateRoot(true); }}
+                className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
+              >
+                + 사업 목록 추가
+              </button>
+            </>
+          )}
         </div>
       </div>
       <p className="text-sm text-surface-600 dark:text-surface-400">{pathDescription}</p>
@@ -116,13 +125,13 @@ export default function CategoryTreeManager() {
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4">
         <div className="border border-surface-200 dark:border-surface-700 rounded-lg bg-white dark:bg-surface-900 overflow-hidden">
-          {/* 컬럼 헤더 — 이름(leaf) + 단계별 컬럼 */}
+          {/* 컬럼 헤더 — 단계별 컬럼 + 이름(leaf) */}
           <div
             className="grid gap-2 px-3 py-2.5 bg-surface-50 dark:bg-surface-800/60 text-xs font-medium text-surface-600 dark:text-surface-400 border-b border-surface-200 dark:border-surface-700"
-            style={{ gridTemplateColumns: `1.2fr ${levelLabels.map(() => '1fr').join(' ')} 70px` }}
+            style={{ gridTemplateColumns: `${levelLabels.map(() => '1fr').join(' ')} 1.2fr 70px` }}
           >
-            <div>이름(leaf)</div>
             {levelLabels.map((label, i) => <div key={i}>{label}</div>)}
+            <div>이름(leaf)</div>
             <div className="text-center">상태</div>
           </div>
 

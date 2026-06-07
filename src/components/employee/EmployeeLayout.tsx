@@ -1,4 +1,4 @@
-import { useState, useEffect, Suspense, startTransition } from 'react';
+import { useState, useEffect, Suspense, startTransition, useMemo } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
@@ -9,67 +9,44 @@ import AdminNotice from '../admin/AdminNotice';
 import IOSInstallPrompt from '../common/IOSInstallPrompt';
 import useBackButton from '../../hooks/useBackButton';
 import ErrorBoundary from '../common/ErrorBoundary';
+import { ADMIN_PAGE_KEYS } from '../../types/user';
+import {
+    HomeOutlineIcon, DocumentTextIcon, PencilIcon, ChartBarIcon,
+    EllipsisHorizontalIcon, ClipboardDocumentCheckIcon, CalendarIcon,
+    HomeIcon, ArrowsRightLeftIcon,
+} from '../icons';
 
 const TodayDashboard = lazyWithRetry(() => import('./TodayDashboard'));
-const RecordEntryPage = lazyWithRetry(() => import('../admin/RecordEntryPage'));
+const EmployeeRecordEntryPage = lazyWithRetry(() => import('./EmployeeRecordEntryPage'));
 const MyRecords = lazyWithRetry(() => import('./MyRecords'));
 const MorePage = lazyWithRetry(() => import('./MorePage'));
 const InstructorAttendancePage = lazyWithRetry(() => import('./InstructorAttendancePage'));
-
-interface NavItem {
-    to: string;
-    label: string;
-    icon: React.ReactElement;
-}
-
-// 하단 탭: 오늘 현황 | 내 실적 | [실적 등록 FAB] | (공백) | 더보기
-const navItems: NavItem[] = [
-    {
-        to: '/employee/today',
-        label: '오늘 현황',
-        icon: (
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
-            </svg>
-        ),
-    },
-    {
-        to: '/employee/my-records',
-        label: '내 실적',
-        icon: (
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
-            </svg>
-        ),
-    },
-    {
-        to: '/employee/input',
-        label: '실적 등록',
-        icon: (
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
-            </svg>
-        ),
-    },
-    {
-        to: '/employee/today', // placeholder — 중앙 FAB 우측 공간
-        label: '',
-        icon: <></>,
-    },
-    {
-        to: '/employee/more',
-        label: '더보기',
-        icon: (
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM12.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM18.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
-            </svg>
-        ),
-    },
-];
+const InstructorMonthlyAttendancePage = lazyWithRetry(() => import('./InstructorMonthlyAttendancePage'));
+const MyStatsPage = lazyWithRetry(() => import('./MyStatsPage'));
+const NutritionistDailyLogPage = lazyWithRetry(() => import('./NutritionistDailyLogPage'));
+const NutritionistLogListPage = lazyWithRetry(() => import('./NutritionistLogListPage'));
 
 export default function EmployeeLayout() {
-    const { userData, isSuperAdmin } = useAuth();
+    const { userData, isSuperAdmin, getPagePermission, getMobilePagePermission } = useAuth();
     const navigate = useNavigate();
+
+    const hasAdminAccess = useMemo(() => {
+        if (!userData) return false;
+        if (userData.role === 'admin' || userData.role === 'teamLeader' || isSuperAdmin) return true;
+        return ADMIN_PAGE_KEYS.some(key => getPagePermission(key) !== 'none');
+    }, [userData, isSuperAdmin, getPagePermission]);
+
+    // 핸드폰 공통 페이지 표시/숨김 (일반직원 분기에서만 사용)
+    const mobileVisible = useMemo(() => ({
+        today: getMobilePagePermission('today') === 'show',
+        input: getMobilePagePermission('input') === 'show',
+        'my-records': getMobilePagePermission('my-records') === 'show',
+        stats: getMobilePagePermission('stats') === 'show',
+    }), [getMobilePagePermission]);
+    // 빈 경로·숨김 페이지 진입 시 보낼 첫 노출 페이지 (모두 숨김이면 더보기)
+    const firstVisiblePath =
+        (['today', 'input', 'my-records', 'stats'] as const).find((k) => mobileVisible[k]) ?? 'more';
+
     const [orgName, setOrgName] = useState('');
     useBackButton();
 
@@ -86,9 +63,7 @@ export default function EmployeeLayout() {
             <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 px-4 h-14 flex items-center justify-between safe-top">
                 <div className="flex items-center gap-3">
                     <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/40 rounded-lg flex items-center justify-center">
-                        <svg className="w-4 h-4 text-primary-600 animate-pulse" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.33l-7.5-5-7.5 5V21m3.75-2.25h7.5" />
-                        </svg>
+                        <HomeIcon className="w-4 h-4 text-primary-600 animate-pulse" />
                     </div>
                     <span className="font-semibold text-surface-900 dark:text-surface-100 text-sm">{orgName || '실적관리'}</span>
                 </div>
@@ -102,7 +77,7 @@ export default function EmployeeLayout() {
                             ⚡ 슈퍼관리자
                         </button>
                     )}
-                    {(userData?.role === 'admin' || isSuperAdmin) && (
+                    {hasAdminAccess && (
                         <button
                             onClick={() => {
                                 if (isSuperAdmin) {
@@ -117,9 +92,7 @@ export default function EmployeeLayout() {
                             className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600"
                             title="관리자 화면으로 전환"
                         >
-                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
-                            </svg>
+                            <ArrowsRightLeftIcon className="w-5 h-5" />
                         </button>
                     )}
                     <AdminNotice />
@@ -138,17 +111,28 @@ export default function EmployeeLayout() {
                         {userData?.role === 'instructor' ? (
                             <>
                                 <Route path="attendance" element={<InstructorAttendancePage />} />
+                                <Route path="attendance-monthly" element={<InstructorMonthlyAttendancePage />} />
                                 <Route path="more" element={<MorePage />} />
                                 <Route path="" element={<Navigate to="attendance" replace />} />
                                 <Route path="*" element={<Navigate to="attendance" replace />} />
                             </>
+                        ) : userData?.role === 'nutritionist' ? (
+                            <>
+                                <Route path="meal-logs" element={<NutritionistLogListPage />} />
+                                <Route path="meal-log-entry" element={<NutritionistDailyLogPage />} />
+                                <Route path="more" element={<MorePage />} />
+                                <Route path="" element={<Navigate to="meal-logs" replace />} />
+                                <Route path="*" element={<Navigate to="meal-logs" replace />} />
+                            </>
                         ) : (
                             <>
-                                <Route path="today" element={<TodayDashboard />} />
-                                <Route path="input" element={<RecordEntryPage />} />
-                                <Route path="my-records" element={<MyRecords />} />
+                                <Route path="today" element={mobileVisible.today ? <TodayDashboard /> : <Navigate to={firstVisiblePath} replace />} />
+                                <Route path="input" element={mobileVisible.input ? <EmployeeRecordEntryPage /> : <Navigate to={firstVisiblePath} replace />} />
+                                <Route path="my-records" element={mobileVisible['my-records'] ? <MyRecords /> : <Navigate to={firstVisiblePath} replace />} />
+                                <Route path="stats" element={mobileVisible.stats ? <MyStatsPage /> : <Navigate to={firstVisiblePath} replace />} />
                                 <Route path="more" element={<MorePage />} />
-                                <Route path="" element={<Navigate to="today" replace />} />
+                                <Route path="" element={<Navigate to={firstVisiblePath} replace />} />
+                                <Route path="*" element={<Navigate to={firstVisiblePath} replace />} />
                             </>
                         )}
                     </Routes>
@@ -159,27 +143,48 @@ export default function EmployeeLayout() {
             {/* 하단 탭 바 (모바일 최적화) */}
             <nav className="fixed bottom-0 left-0 right-0 bg-white/85 dark:bg-surface-900/85 backdrop-blur-xl border-t border-surface-200/50 dark:border-surface-700/50 z-30 safe-bottom" aria-label="직원 메뉴">
                 {userData?.role === 'instructor' ? (
-                    // 강사 전용 탭: 출석 체크 | 더보기
-                    <div className="flex items-center justify-around h-[68px] max-w-lg mx-auto px-8">
+                    // 강사 전용 탭: 출석 체크 | 월별 현황 | 더보기
+                    <div className="flex items-center justify-around h-[68px] max-w-lg mx-auto px-4">
                         {([
-                            {
-                                to: '/employee/attendance',
-                                label: '출석 체크',
-                                icon: (
-                                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M11.35 3.836c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m8.9-4.414c.376.023.75.05 1.124.08 1.131.094 1.976 1.057 1.976 2.192V16.5A2.25 2.25 0 0 1 18 18.75h-2.25m-7.5-10.5H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V18.75m-7.5-10.5h6.375c.621 0 1.125.504 1.125 1.125v9.375m-8.25-3 1.5 1.5 3-3.75" />
-                                    </svg>
-                                ),
-                            },
-                            {
-                                to: '/employee/more',
-                                label: '더보기',
-                                icon: (
-                                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM12.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM18.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
-                                    </svg>
-                                ),
-                            },
+                            { to: '/employee/attendance', label: '출석 체크', icon: <ClipboardDocumentCheckIcon className="w-6 h-6" /> },
+                            { to: '/employee/attendance-monthly', label: '월별 현황', icon: <CalendarIcon className="w-6 h-6" /> },
+                            { to: '/employee/more', label: '더보기', icon: <EllipsisHorizontalIcon className="w-6 h-6" /> },
+                        ] as { to: string; label: string; icon: React.ReactElement }[]).map((item) => {
+                            const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => {
+                                if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                                    e.preventDefault();
+                                    startTransition(() => navigate(item.to));
+                                }
+                            };
+                            return (
+                                <NavLink
+                                    key={item.to}
+                                    to={item.to}
+                                    onClick={handleNavClick}
+                                    className={({ isActive }) =>
+                                        `flex flex-col items-center gap-1 w-20 py-1.5 rounded-xl transition-all duration-200 ${isActive
+                                            ? 'text-primary-600 font-bold'
+                                            : 'text-surface-400 hover:text-surface-600 hover:bg-surface-100/50 dark:hover:bg-surface-800/50 font-medium'
+                                        }`
+                                    }
+                                >
+                                    {({ isActive }) => (
+                                        <>
+                                            <div className={isActive ? 'scale-110 transition-transform' : 'transition-transform'}>{item.icon}</div>
+                                            <span className={`text-[10px] ${isActive ? 'tracking-tight' : ''}`}>{item.label}</span>
+                                        </>
+                                    )}
+                                </NavLink>
+                            );
+                        })}
+                    </div>
+                ) : userData?.role === 'nutritionist' ? (
+                    // 영양사 전용 탭: 일지 목록 | [일지 작성 FAB] | 더보기
+                    <div className="flex items-center justify-around h-[68px] max-w-lg mx-auto px-4 relative">
+                        {([
+                            { to: '/employee/meal-logs', label: '일지 목록', icon: <DocumentTextIcon className="w-6 h-6" /> },
+                            { to: '/employee/meal-log-entry', label: '일지 작성', icon: <PencilIcon className="w-6 h-6" /> },
+                            { to: '/employee/more', label: '더보기', icon: <EllipsisHorizontalIcon className="w-6 h-6" /> },
                         ] as { to: string; label: string; icon: React.ReactElement }[]).map((item) => {
                             const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => {
                                 if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
@@ -210,21 +215,53 @@ export default function EmployeeLayout() {
                         })}
                     </div>
                 ) : (
-                    // 직원 탭 (기존)
-                    <div className="flex items-center justify-between h-[68px] max-w-lg mx-auto px-4 relative">
-                        {navItems.map((item, idx) => {
-                            const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => {
-                                if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-                                    e.preventDefault();
-                                    startTransition(() => { navigate(item.to); });
+                    // 직원 탭 — 좌우 그룹 + 중앙 FAB(실적 등록). 숨김 탭이 빠져도 좌우 균형 유지.
+                    (() => {
+                        const navClick = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>, to: string) => {
+                            if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                                e.preventDefault();
+                                startTransition(() => { navigate(to); });
+                            }
+                        };
+                        const renderTab = (item: { to: string; label: string; icon: React.ReactElement }) => (
+                            <NavLink
+                                key={item.to}
+                                to={item.to}
+                                onClick={(e) => navClick(e, item.to)}
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center gap-1 w-16 py-1.5 rounded-xl transition-all duration-200 ${isActive
+                                        ? 'text-primary-600 font-bold'
+                                        : 'text-surface-400 hover:text-surface-600 hover:bg-surface-100/50 dark:hover:bg-surface-800/50 font-medium'
+                                    }`
                                 }
-                            };
-                            if (idx === 2) {
-                                return (
+                            >
+                                {({ isActive }) => (
+                                    <>
+                                        <div className={isActive ? 'scale-110 transition-transform' : 'transition-transform'}>{item.icon}</div>
+                                        <span className={`text-[10px] ${isActive ? 'tracking-tight' : ''}`}>{item.label}</span>
+                                    </>
+                                )}
+                            </NavLink>
+                        );
+                        // 더보기는 항상 표시, 나머지는 mobileVisible에 따름
+                        const leftTabs = [
+                            { to: '/employee/today', label: '오늘 현황', icon: <HomeOutlineIcon className="w-6 h-6" />, show: mobileVisible.today },
+                            { to: '/employee/my-records', label: '내 실적', icon: <DocumentTextIcon className="w-6 h-6" />, show: mobileVisible['my-records'] },
+                        ].filter((t) => t.show);
+                        const rightTabs = [
+                            { to: '/employee/stats', label: '내 통계', icon: <ChartBarIcon className="w-6 h-6" />, show: mobileVisible.stats },
+                            { to: '/employee/more', label: '더보기', icon: <EllipsisHorizontalIcon className="w-6 h-6" />, show: true },
+                        ].filter((t) => t.show);
+
+                        return (
+                            <div className="flex items-center h-[68px] max-w-lg mx-auto px-4 relative">
+                                <div className="flex flex-1 justify-around">{leftTabs.map(renderTab)}</div>
+                                {mobileVisible.input && <div className="w-14 flex-shrink-0" aria-hidden="true" />}
+                                <div className="flex flex-1 justify-around">{rightTabs.map(renderTab)}</div>
+                                {mobileVisible.input && (
                                     <NavLink
-                                        key={`${item.to}-${idx}`}
-                                        to={item.to}
-                                        onClick={handleNavClick}
+                                        to="/employee/input"
+                                        onClick={(e) => navClick(e, '/employee/input')}
                                         className={({ isActive }) =>
                                             `absolute left-1/2 -translate-x-1/2 -top-5 flex flex-col items-center justify-center w-14 h-14 rounded-full shadow-lg transition-all duration-300 transform hover:scale-105 active:scale-95 ${isActive
                                                 ? 'bg-primary-600 text-white ring-4 ring-white/50 dark:ring-surface-900/50'
@@ -232,34 +269,12 @@ export default function EmployeeLayout() {
                                             }`
                                         }
                                     >
-                                        <div className="scale-110">{item.icon}</div>
+                                        <div className="scale-110"><PencilIcon className="w-6 h-6" /></div>
                                     </NavLink>
-                                );
-                            }
-                            return (
-                                <NavLink
-                                    key={`${item.to}-${idx}`}
-                                    to={item.to}
-                                    onClick={handleNavClick}
-                                    className={({ isActive }) =>
-                                        `flex flex-col items-center gap-1 w-14 py-1.5 rounded-xl transition-all duration-200 ${
-                                            idx === 1 ? 'mr-14' : idx === 3 ? 'ml-14' : ''
-                                        } ${isActive
-                                            ? 'text-primary-600 font-bold'
-                                            : 'text-surface-400 hover:text-surface-600 hover:bg-surface-100/50 dark:hover:bg-surface-800/50 font-medium'
-                                        }`
-                                    }
-                                >
-                                    {({ isActive }) => (
-                                        <>
-                                            <div className={isActive ? 'scale-110 transition-transform' : 'transition-transform'}>{item.icon}</div>
-                                            <span className={`text-[10px] ${isActive ? 'tracking-tight' : ''}`}>{item.label}</span>
-                                        </>
-                                    )}
-                                </NavLink>
-                            );
-                        })}
-                    </div>
+                                )}
+                            </div>
+                        );
+                    })()
                 )}
             </nav>
         </div>

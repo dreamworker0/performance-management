@@ -10,7 +10,7 @@ import {
   updateClientProfile,
   addClientDisability,
 } from '../../lib/api/clients';
-import type { Gender, ProfileUpdateInput } from '../../types/client';
+import type { Gender, ProfileUpdateInput, ClientExtraFieldDef } from '../../types/client';
 import type { IncomeBracket, DisabilityType } from '../../types/master';
 import { lookupAdminDistrict } from '../../lib/api/addressLookup';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -25,6 +25,8 @@ interface ClientCreateModalProps {
   /** 마스터 데이터 */
   incomes: IncomeBracket[];
   disabilityTypes: DisabilityType[];
+  /** 기관별 이용자 추가 필드 정의 */
+  extraFields: ClientExtraFieldDef[];
 }
 
 export default function ClientCreateModal({
@@ -34,6 +36,7 @@ export default function ClientCreateModal({
   policy,
   incomes,
   disabilityTypes,
+  extraFields,
 }: ClientCreateModalProps) {
   const { confirm } = useConfirm();
   const showClientNumber = policy !== 'HIDDEN';
@@ -130,6 +133,9 @@ export default function ClientCreateModal({
       if (newProfile.adminDistrictName) profilePayload.adminDistrictName = newProfile.adminDistrictName;
       if (newProfile.incomeBracketId) profilePayload.incomeBracketId = newProfile.incomeBracketId;
       if (newProfile.note) profilePayload.note = newProfile.note;
+      if (newProfile.extraValues && Object.keys(newProfile.extraValues).length > 0) {
+        profilePayload.extraValues = newProfile.extraValues;
+      }
       if (Object.keys(profilePayload).length > 0) {
         try {
           await updateClientProfile(created.id, profilePayload);
@@ -265,9 +271,8 @@ export default function ClientCreateModal({
               </div>
             </section>
 
-            {/* 추가 정보 */}
+            {/* 추가 정보 (주소·행정동·소득구분 등) — 상세 패널과 동일하게 제목 없이 표시 */}
             <section className="space-y-3 border-t border-surface-200 dark:border-surface-700 pt-4">
-              <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">추가 정보</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">주소</label>
@@ -348,6 +353,79 @@ export default function ClientCreateModal({
                 </div>
               </div>
             </section>
+
+            {/* 기관 추가 정보 (기관별 커스텀 필드) */}
+            {extraFields.length > 0 && (
+              <section className="space-y-3 border-t border-surface-200 dark:border-surface-700 pt-4">
+                <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">추가 정보</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {extraFields.map((def) => {
+                    const current = (newProfile.extraValues ?? {})[def.key];
+                    const setValue = (v: string | number | null) => {
+                      setNewProfile((prev) => {
+                        const next = { ...(prev.extraValues ?? {}) };
+                        if (v === null || v === '') delete next[def.key];
+                        else next[def.key] = v;
+                        return { ...prev, extraValues: Object.keys(next).length > 0 ? next : null };
+                      });
+                    };
+                    const cls =
+                      'w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100';
+                    const colSpan = def.type === 'textarea' || def.type === 'text';
+                    return (
+                      <div key={def.key} className={colSpan ? 'sm:col-span-2' : ''}>
+                        <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
+                          {def.label}
+                          {def.required && <span className="text-red-500"> *</span>}
+                        </label>
+                        {def.type === 'textarea' ? (
+                          <textarea
+                            value={typeof current === 'string' ? current : ''}
+                            onChange={(e) => setValue(e.target.value || null)}
+                            rows={2}
+                            maxLength={500}
+                            className={cls}
+                          />
+                        ) : def.type === 'select' ? (
+                          <select
+                            value={typeof current === 'string' ? current : ''}
+                            onChange={(e) => setValue(e.target.value || null)}
+                            className={cls}
+                          >
+                            <option value="">선택 안 함</option>
+                            {def.options?.map((opt) => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        ) : def.type === 'number' ? (
+                          <input
+                            type="number"
+                            value={current === undefined || current === null ? '' : String(current)}
+                            onChange={(e) => setValue(e.target.value === '' ? null : Number(e.target.value))}
+                            className={cls}
+                          />
+                        ) : def.type === 'date' ? (
+                          <input
+                            type="date"
+                            value={typeof current === 'string' ? current : ''}
+                            onChange={(e) => setValue(e.target.value || null)}
+                            className={cls}
+                          />
+                        ) : (
+                          <input
+                            type="text"
+                            value={typeof current === 'string' ? current : ''}
+                            onChange={(e) => setValue(e.target.value || null)}
+                            maxLength={500}
+                            className={cls}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </div>
 
           <div className="flex gap-2 justify-end px-5 py-3 border-t border-surface-200 dark:border-surface-700">

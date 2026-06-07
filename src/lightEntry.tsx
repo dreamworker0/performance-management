@@ -21,6 +21,8 @@ import TermsPage from './components/auth/TermsPage';
 import PrivacyPage from './components/auth/PrivacyPage';
 import ReleaseNotesPage from './components/auth/ReleaseNotesPage';
 import FAQPage from './components/auth/FAQPage';
+import InstallPrompt from './components/common/InstallPrompt';
+import IOSInstallPrompt from './components/common/IOSInstallPrompt';
 
 export function renderLightApp() {
     const rootEl = document.getElementById('root')!;
@@ -43,16 +45,20 @@ export function renderLightApp() {
     lightRoot.render(
         <StrictMode>
             <BrowserRouter>
-                <Routes>
-                    <Route path="/" element={<LandingPage />} />
-                    <Route path="/login" element={<LoginPage />} />
-                    <Route path="/apply" element={<OrgApplicationPage />} />
-                    <Route path="/terms" element={<TermsPage />} />
-                    <Route path="/privacy" element={<PrivacyPage />} />
-                    <Route path="/release-notes" element={<ReleaseNotesPage />} />
-                    <Route path="/faq" element={<FAQPage />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
+                <div className="flex flex-col min-h-screen">
+                    <IOSInstallPrompt />
+                    <Routes>
+                        <Route path="/" element={<LandingPage />} />
+                        <Route path="/login" element={<LoginPage />} />
+                        <Route path="/apply" element={<OrgApplicationPage />} />
+                        <Route path="/terms" element={<TermsPage />} />
+                        <Route path="/privacy" element={<PrivacyPage />} />
+                        <Route path="/release-notes" element={<ReleaseNotesPage />} />
+                        <Route path="/faq" element={<FAQPage />} />
+                        <Route path="*" element={<Navigate to="/" replace />} />
+                    </Routes>
+                    <InstallPrompt />
+                </div>
             </BrowserRouter>
         </StrictMode>,
     );

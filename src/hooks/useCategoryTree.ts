@@ -217,11 +217,23 @@ export function useCategoryTree(): UseCategoryTreeResult {
     try {
       let parentId: string | null = null;
       let lastCreated: CategoryNode | null = null;
+      
       for (let i = 0; i < names.length; i++) {
         const n = names[i];
         if (!n) break;
-        lastCreated = await createCategory({ parentId, name: n, year });
-        parentId = lastCreated.id;
+
+        const currentPath = '/' + names.slice(0, i + 1).join('/');
+        const existingId = nodeIdByPath.get(currentPath);
+
+        if (existingId) {
+          parentId = existingId;
+          const found = flatNodes.find((f) => f.id === existingId);
+          if (found) lastCreated = found;
+        } else {
+          lastCreated = await createCategory({ parentId, name: n, year });
+          parentId = lastCreated.id;
+          nodeIdByPath.set(currentPath, lastCreated.id);
+        }
       }
 
       if (lastCreated) {

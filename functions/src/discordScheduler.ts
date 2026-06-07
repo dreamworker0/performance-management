@@ -74,7 +74,7 @@ export const scheduledDiscordBriefing = onSchedule(
             const newFeedbacksCount = newFeedbacksAgg.data().count;
 
             await sendDiscordAlert({
-                title: `📊 차량운행일지 주간 리포트`,
+                title: `📊 실적관리 프로그램 주간 리포트`,
                 description: `이번주 한 주를 시작하며, 지난 7일간의 서비스 운영 지표를 공유합니다.`,
                 color: 10181046, // 보라색 / Indigo
                 fields: [

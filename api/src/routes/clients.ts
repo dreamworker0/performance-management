@@ -7,11 +7,69 @@ import {
   birthDateToISO,
   normalizePhone,
 } from '../lib/clientMatch.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, requireRole, scopeCategoriesForRole } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
-import { previewBulkClients, bulkUpsertClients } from '../services/clientService.js';
+import {
+  previewBulkClients,
+  bulkUpsertClients,
+  normalizeExtraValues,
+  type ClientExtraFieldDef,
+} from '../services/clientService.js';
 
 const router = Router();
+
+// ── 팀장/강사 이용자 스코프 헬퍼 ─────────────────────────────────
+// "담당(팀) 사업에 실적 또는 명단으로 연결된 이용자"만 보이도록 좁힌다.
+// 실적·명단은 leaf 사업에만 연결되므로 scopeCategoriesForRole가 돌려주는
+// id 집합(leaf+조상)을 그대로 categoryId 필터로 써도 조상은 매칭되지 않아 정확하다.
+// admin/superAdmin 등 전체 허용 역할은 null을 반환한다(필터 미적용).
+
+async function teamScopedCategoryIds(r: AuthenticatedRequest): Promise<string[] | null> {
+  const scope = await scopeCategoriesForRole(r.organizationId!, r.role, r.uid, undefined, r.teamId);
+  if (!scope.id) return null;
+  return (scope.id as { in: string[] }).in;
+}
+
+// 목록용: 담당 사업에 연결된 이용자 id 집합. 전체 허용 역할이면 null.
+async function teamScopedClientIds(r: AuthenticatedRequest): Promise<string[] | null> {
+  const catIds = await teamScopedCategoryIds(r);
+  if (catIds === null) return null;
+  if (catIds.length === 0) return [];
+  const [recs, enrolls] = await Promise.all([
+    prisma.performanceRecord.findMany({
+      where: { organizationId: r.organizationId!, categoryId: { in: catIds }, clientId: { not: null } },
+      select: { clientId: true },
+      distinct: ['clientId'],
+    }),
+    prisma.programEnrollment.findMany({
+      where: { organizationId: r.organizationId!, categoryId: { in: catIds } },
+      select: { clientId: true },
+      distinct: ['clientId'],
+    }),
+  ]);
+  const ids = new Set<string>();
+  for (const x of recs) if (x.clientId) ids.add(x.clientId);
+  for (const x of enrolls) ids.add(x.clientId);
+  return Array.from(ids);
+}
+
+// 단건용: 특정 이용자가 담당 사업에 연결돼 있는지. 전체 허용 역할이면 true.
+async function isClientInTeamScope(r: AuthenticatedRequest, clientId: string): Promise<boolean> {
+  const catIds = await teamScopedCategoryIds(r);
+  if (catIds === null) return true;
+  if (catIds.length === 0) return false;
+  const [rec, enr] = await Promise.all([
+    prisma.performanceRecord.findFirst({
+      where: { organizationId: r.organizationId!, clientId, categoryId: { in: catIds } },
+      select: { id: true },
+    }),
+    prisma.programEnrollment.findFirst({
+      where: { organizationId: r.organizationId!, clientId, categoryId: { in: catIds } },
+      select: { id: true },
+    }),
+  ]);
+  return !!rec || !!enr;
+}
 
 const ClientCreateSchema = z.object({
   name: z.string().trim().min(1).max(50),
@@ -39,50 +97,6 @@ const ProfileSchema = z.object({
   extraValues: z.record(z.union([z.string(), z.number(), z.null()])).nullable().optional(),
 });
 
-// 커스텀 필드 정의 1개의 런타임 표현
-type ClientExtraFieldDef = {
-  key: string;
-  label: string;
-  type: 'text' | 'number' | 'date' | 'select' | 'textarea';
-  options?: string[];
-  required?: boolean;
-};
-
-// 입력값(extraValues)을 정의에 맞춰 정규화. 정의에 없는 key는 제거, 타입 불일치는 무시.
-// 빈 문자열·null은 키 자체를 빼서 "값 없음"으로 저장 (조회 시 '-' 표시).
-function normalizeExtraValues(
-  raw: Record<string, string | number | null> | null | undefined,
-  defs: ClientExtraFieldDef[] | null | undefined,
-): Record<string, string | number> | null {
-  if (!raw || !defs || defs.length === 0) return null;
-  const out: Record<string, string | number> = {};
-  const byKey = new Map(defs.map((d) => [d.key, d]));
-  for (const [k, v] of Object.entries(raw)) {
-    const def = byKey.get(k);
-    if (!def) continue;
-    if (v === null || v === '' || v === undefined) continue;
-    if (def.type === 'number') {
-      const n = typeof v === 'number' ? v : Number(v);
-      if (Number.isFinite(n)) out[k] = n;
-      continue;
-    }
-    if (def.type === 'date') {
-      const s = String(v).trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) out[k] = s;
-      continue;
-    }
-    if (def.type === 'select') {
-      const s = String(v);
-      if (def.options?.includes(s)) out[k] = s;
-      continue;
-    }
-    // text / textarea
-    const s = String(v).slice(0, 500).trim();
-    if (s) out[k] = s;
-  }
-  return Object.keys(out).length === 0 ? null : out;
-}
-
 const CloseSchema = z.object({
   closureReason: z.string().trim().max(200),
 });
@@ -98,8 +112,12 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const page = req.query.page ? parseInt(req.query.page as string, 10) : undefined;
     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
 
+    // 팀장/강사는 담당(팀) 사업에 연결된 이용자만. 전체 허용 역할이면 null.
+    const scopedClientIds = await teamScopedClientIds(r);
+
     const where = {
       organizationId: r.organizationId,
+      ...(scopedClientIds !== null ? { id: { in: scopedClientIds } } : {}),
       ...(status === 'active' || status === 'closed' ? { status } : {}),
       ...(search
         ? {
@@ -166,6 +184,57 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   } catch (err) { next(err); }
 });
 
+// ── 이용자 내보내기 (일괄 등록 "현재 데이터 포함" 다운로드용) ─────
+// 목록 API(GET /)는 카드 표시용 최소 필드만 반환해 주소·장애유형·메모·커스텀 필드가 빠진다.
+// 다운로드 템플릿을 기존 값으로 채우려면 전체 프로필이 필요하므로 별도 엔드포인트로 분리한다.
+// GET /:id보다 먼저 등록해야 'export'가 id로 잡히지 않는다.
+router.get('/export', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const status = req.query.status as 'active' | 'closed' | undefined;
+
+    // 목록과 동일하게 팀장/강사는 담당 사업에 연결된 이용자만.
+    const scopedClientIds = await teamScopedClientIds(r);
+
+    const where = {
+      organizationId: r.organizationId,
+      ...(scopedClientIds !== null ? { id: { in: scopedClientIds } } : {}),
+      ...(status === 'active' || status === 'closed' ? { status } : {}),
+    };
+
+    const clients = await prisma.client.findMany({
+      where,
+      select: {
+        id: true,
+        clientNumber: true,
+        name: true,
+        status: true,
+        profile: {
+          select: {
+            gender: true,
+            birthDate: true,
+            phone: true,
+            address: true,
+            note: true,
+            extraValues: true,
+            adminDistrict: { select: { id: true, name: true } },
+            incomeBracket: { select: { id: true, name: true } },
+          },
+        },
+        disabilities: {
+          select: { disabilityType: { select: { id: true, name: true } } },
+        },
+      },
+      orderBy: [{ status: 'asc' as const }, { name: 'asc' as const }],
+      take: 10000,
+    });
+
+    res.json(clients);
+  } catch (err) { next(err); }
+});
+
 // ── 이용자 상세 (프로필 + 장애유형 포함) ────────────────────────
 router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -195,6 +264,11 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
       res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
       return;
     }
+    // 팀장/강사는 담당 사업과 연결된 이용자만 열람 가능
+    if (!(await isClientInTeamScope(r, client.id))) {
+      res.status(403).json({ error: '담당 팀 사업의 이용자가 아닙니다.' });
+      return;
+    }
     res.json(client);
   } catch (err) { next(err); }
 });
@@ -204,6 +278,8 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 // 행 단위로 검증 → 실패한 행은 건너뛰고 결과를 모아서 반환.
 const BulkRowSchema = z.object({
   name: z.string().trim().min(1).max(50),
+  // "현재 데이터 포함" 다운로드의 고유번호 열에서 온 식별자. 있으면 그 이용자로 우선 매칭.
+  clientId: z.string().trim().max(40).optional(),
   clientNumber: z.string().trim().min(1).max(20).optional(),
   gender: z.enum(['male', 'female', 'other']).nullable().optional(),
   birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
@@ -213,6 +289,8 @@ const BulkRowSchema = z.object({
   incomeBracketName: z.string().trim().max(50).nullable().optional(),
   disabilityTypeNames: z.array(z.string().trim().max(50)).optional(),
   note: z.string().trim().max(500).nullable().optional(),
+  // 기관 커스텀 필드 값. 서버에서 정의와 대조해 정규화.
+  extraValues: z.record(z.union([z.string(), z.number(), z.null()])).nullable().optional(),
   // 행 단위 액션 — 미리보기 결과로 직원이 선택. 미지정 시 'create'.
   // 'skip'           : 등록하지 않음
   // 'create'         : 새 이용자로 생성 (기본)
@@ -374,6 +452,10 @@ router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => 
       res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
       return;
     }
+    if (!(await isClientInTeamScope(r, existing.id))) {
+      res.status(403).json({ error: '담당 팀 사업의 이용자가 아닙니다.' });
+      return;
+    }
 
     const data = ClientUpdateSchema.parse(req.body);
     const updated = await prisma.client.update({ where: { id: (req.params.id as string) }, data });
@@ -418,7 +500,7 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response, next: Ne
 });
 
 // ── 이용자 종결 ──────────────────────────────────────────────────
-router.post('/:id/close', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:id/close', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -426,6 +508,10 @@ router.post('/:id/close', requireAdmin, async (req: Request, res: Response, next
     const existing = await prisma.client.findUnique({ where: { id: (req.params.id as string) } });
     if (!existing || existing.organizationId !== r.organizationId) {
       res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
+      return;
+    }
+    if (!(await isClientInTeamScope(r, existing.id))) {
+      res.status(403).json({ error: '담당 팀 사업의 이용자가 아닙니다.' });
       return;
     }
     if (existing.status === 'closed') {
@@ -462,7 +548,7 @@ router.post('/:id/close', requireAdmin, async (req: Request, res: Response, next
 // ── 이용자 재활성화 ──────────────────────────────────────────────
 // closedAt·closureReason은 보존한다 — 종결 사유는 "현재 상태에서 보여줄 마지막 사유"가 아니라
 // 이력에서 가져오므로, 활성 상태에선 client.closedAt/closureReason은 null로 비운다.
-router.post('/:id/reactivate', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:id/reactivate', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -470,6 +556,10 @@ router.post('/:id/reactivate', requireAdmin, async (req: Request, res: Response,
     const existing = await prisma.client.findUnique({ where: { id: (req.params.id as string) } });
     if (!existing || existing.organizationId !== r.organizationId) {
       res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
+      return;
+    }
+    if (!(await isClientInTeamScope(r, existing.id))) {
+      res.status(403).json({ error: '담당 팀 사업의 이용자가 아닙니다.' });
       return;
     }
     const clientId = req.params.id as string;
@@ -505,6 +595,10 @@ router.patch('/:id/profile', async (req: Request, res: Response, next: NextFunct
     const client = await prisma.client.findUnique({ where: { id: (req.params.id as string) } });
     if (!client || client.organizationId !== r.organizationId) {
       res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
+      return;
+    }
+    if (!(await isClientInTeamScope(r, client.id))) {
+      res.status(403).json({ error: '담당 팀 사업의 이용자가 아닙니다.' });
       return;
     }
 
@@ -586,6 +680,11 @@ router.post('/:id/disabilities', async (req: Request, res: Response, next: NextF
       return;
     }
 
+    if (!(await isClientInTeamScope(r, client.id))) {
+      res.status(403).json({ error: '담당 팀 사업의 이용자가 아닙니다.' });
+      return;
+    }
+
     const { disabilityTypeId } = z.object({ disabilityTypeId: z.string() }).parse(req.body);
 
     // 같은 기관의 disabilityType인지 검증
@@ -624,6 +723,10 @@ router.delete('/:id/disabilities/:typeId', async (req: Request, res: Response, n
     const client = await prisma.client.findUnique({ where: { id: (req.params.id as string) } });
     if (!client || client.organizationId !== r.organizationId) {
       res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
+      return;
+    }
+    if (!(await isClientInTeamScope(r, client.id))) {
+      res.status(403).json({ error: '담당 팀 사업의 이용자가 아닙니다.' });
       return;
     }
 

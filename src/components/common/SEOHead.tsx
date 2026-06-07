@@ -11,7 +11,7 @@ const DEFAULT_OG_IMAGE = `${BASE_URL}/icons/icon-512.png`;
 const SITE_NAME = '실적관리 프로그램';
 
 interface SEOHeadProps {
-  /** 페이지 제목 (예: "이용약관") — 자동으로 " - 차량 운행일지" 접미사 추가 */
+  /** 페이지 제목 (예: "이용약관") — 자동으로 " - 실적관리 프로그램" 접미사 추가 */
   title: string;
   /** 메타 설명 */
   description: string;

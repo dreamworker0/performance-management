@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { auth } from '../lib/firebaseAdmin.js';
 import { prisma } from '../lib/prisma.js';
 
-export type Role = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor';
+export type Role = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor' | 'nutritionist';
 
 export interface AuthenticatedRequest extends Request {
   uid: string;
@@ -158,10 +158,13 @@ export function requireRole(...roles: Role[]) {
 
 /**
  * 카테고리(사업) 트리에 대한 역할 스코프 필터.
- * — instructor: 다음 중 하나를 만족하는 leaf만
- *     1) assignedUserIds에 본인 uid 포함
- *     2) assignedTeamIds에 본인 teamId 포함
- *     3) assignedUserIds AND assignedTeamIds 둘 다 빈 배열 (담당자 미지정 = 전원 허용)
+ * — instructor / teamLeader: 다음 중 하나를 만족하는 leaf만
+ *     1) assignedUserIds에 본인 uid 포함 (개인 담당)
+ *     2) instructorUserIds에 본인 uid 포함 (담당 강사)
+ *     3) assignedTeamIds에 본인 teamId 포함 (팀 담당)
+ *     4) assignedUserIds·assignedTeamIds·instructorUserIds 모두 빈 배열 (담당자 미지정 = 전원 허용)
+ *   instructor는 개인 담당 강사 시점, teamLeader는 팀 담당 시점이 본질이지만
+ *   두 역할 모두 "본인/본인 팀이 관여하는 사업"이라는 같은 의미라 동일 필터를 공유한다.
  * — 그 외: 기관 전체
  *
  * 반환값을 prisma where에 spread해서 사용한다.
@@ -175,9 +178,9 @@ export async function scopeCategoriesForRole(
   fiscalYear?: number,
   teamId: string | null = null,
 ): Promise<Record<string, unknown>> {
-  if (role !== 'instructor') return {};
+  if (role !== 'instructor' && role !== 'teamLeader') return {};
 
-  // instructor의 teamId 조회
+  // 본인 teamId 조회 (미들웨어가 넘겨주면 추가 쿼리 없음)
   let resolvedTeamId = teamId;
   if (resolvedTeamId === null && prisma.user) {
     const user = await prisma.user.findUnique({
@@ -262,9 +265,11 @@ export function canEditRecord(
   return record.createdById === req.uid;
 }
 
+import type { Category } from '@prisma/client';
+
 /**
  * 특정 카테고리에 대한 접근 권한(조회/진척률/출석부 조회 등)을 검증한다.
- * — instructor: 본인이 담당자/팀원/강사인 사업만 가능.
+ * — instructor / teamLeader: 본인이 담당자/팀/강사인 사업(또는 미지정 사업)만 가능.
  * — 그 외(admin, employee 등): 모두 허용.
  * 권한이 없거나 카테고리가 없는 경우 에러를 throw한다.
  */
@@ -273,7 +278,7 @@ export async function checkCategoryAccess(
   organizationId: string,
   role: Role,
   uid: string
-): Promise<any> {
+): Promise<Category> {
   const category = await prisma.category.findFirst({
     where: { id: categoryId, organizationId }
   });
@@ -282,7 +287,7 @@ export async function checkCategoryAccess(
     throw Object.assign(new Error('사업을 찾을 수 없습니다.'), { status: 404 });
   }
 
-  if (role === 'instructor') {
+  if (role === 'instructor' || role === 'teamLeader') {
     const isPersonalAssignee = category.assignedUserIds.includes(uid);
     const isInstructor = category.instructorUserIds.includes(uid);
     const isUnassigned =

@@ -3,6 +3,8 @@ import type {
   ClientListItem,
   ClientDetail,
   ClientProfile,
+  ClientStatus,
+  Gender,
   CreateClientInput,
   ProfileUpdateInput,
 } from '../../types/client';
@@ -35,6 +37,32 @@ export function getClients(params: ListClientsParams = {}): Promise<ClientListIt
 
 export function getClient(id: string): Promise<ClientDetail> {
   return apiFetch(`/clients/${id}`);
+}
+
+// 일괄 등록 "현재 데이터 포함" 다운로드용 — 목록 API에 없는 전체 프로필(주소·장애·메모·커스텀 필드)까지 포함.
+export interface ClientExportItem {
+  id: string;
+  clientNumber: string;
+  name: string;
+  status: ClientStatus;
+  profile: {
+    gender: Gender | null;
+    birthDate: string | null;
+    phone: string | null;
+    address: string | null;
+    note: string | null;
+    extraValues: Record<string, string | number> | null;
+    adminDistrict: { id: string; name: string } | null;
+    incomeBracket: { id: string; name: string } | null;
+  } | null;
+  disabilities: { disabilityType: { id: string; name: string } }[];
+}
+
+export function getClientsForExport(params: { status?: 'active' | 'closed' } = {}): Promise<ClientExportItem[]> {
+  const q = new URLSearchParams();
+  if (params.status) q.set('status', params.status);
+  const qs = q.toString();
+  return apiFetch(`/clients/export${qs ? `?${qs}` : ''}`);
 }
 
 export function createClient(data: CreateClientInput): Promise<ClientDetail> {
@@ -98,6 +126,8 @@ export type BulkRowAction = 'create' | 'skip' | 'updateExisting';
 
 export interface BulkClientRow {
   name: string;
+  // "현재 데이터 포함" 다운로드의 고유번호 열에서 온 식별자. 있으면 서버가 이 이용자로 우선 매칭.
+  clientId?: string;
   clientNumber?: string;
   gender?: 'male' | 'female' | 'other' | null;
   birthDate?: string | null; // YYYY-MM-DD
@@ -107,13 +137,16 @@ export interface BulkClientRow {
   incomeBracketName?: string | null;
   disabilityTypeNames?: string[];
   note?: string | null;
+  // 기관 커스텀 필드 값(key→값). 서버에서 정의와 대조해 정규화·저장.
+  extraValues?: Record<string, string | number | null> | null;
   // 미리보기 결과로 결정된 행 단위 액션. 미지정 시 서버에서 'create'로 처리.
   action?: BulkRowAction;
   existingClientId?: string;
 }
 
 export interface BulkPreviewDbMatch {
-  kind: 'exact' | 'similar';
+  // 'id': 고유번호 열로 정확히 식별 / 'exact': 이름·생년월일·연락처 일치 / 'similar': 일부만 일치
+  kind: 'id' | 'exact' | 'similar';
   reason: string;
   clientId: string;
   clientNumber: string;

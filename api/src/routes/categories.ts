@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
-import { requireAdmin, scopeCategoriesForRole, checkCategoryAccess } from '../middleware/auth.js';
+import { requireAdmin, requireRole, scopeCategoriesForRole, checkCategoryAccess } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { computeProgress } from '../lib/computeProgress.js';
 import { currentFiscalYear } from '../lib/fiscalYear.js';
@@ -48,6 +48,7 @@ const CategoryUpdateSchema = z.object({
   assignedUserIds: z.array(z.string()).max(50).optional(),
   assignedTeamIds: z.array(z.string()).max(20).optional(),
   instructorUserIds: z.array(z.string()).max(50).optional(),
+  isMealService: z.boolean().optional(),
 });
 
 const CategoryBulkRowSchema = z.object({
@@ -351,7 +352,9 @@ router.post('/', requireAdmin, async (req: Request, res: Response, next: NextFun
 });
 
 // ── 수정 (이름 변경 시 자기 + 후손 path 일괄 갱신) ───────────────
-router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+// 관리자: 전 필드 수정 가능(이름 변경 시 path 일괄 갱신 포함).
+// 팀장: 자기 팀 사업(leaf)의 메타데이터만. 이름·팀 배정 변경은 불가(트리 골격/팀 경계는 관리자 전용).
+router.patch('/:id', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -364,6 +367,20 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
     }
 
     const data = CategoryUpdateSchema.parse(req.body);
+
+    // 팀장 가드: 자기 팀 사업(leaf)의 메타만 수정 가능
+    if (r.role === 'teamLeader') {
+      // 자기 팀/담당 사업인지 검증 (아니면 403 throw)
+      await checkCategoryAccess(id, r.organizationId, r.role, r.uid);
+      if (!existing.isLeaf) {
+        res.status(403).json({ error: '사업 단위(leaf)만 수정할 수 있습니다.' });
+        return;
+      }
+      if (data.name !== undefined || data.assignedTeamIds !== undefined) {
+        res.status(403).json({ error: '이름 변경·팀 배정은 관리자만 할 수 있습니다.' });
+        return;
+      }
+    }
 
     if (data.name && data.name !== existing.name) {
       // leaf의 이름을 다른 leaf와 같은 이름으로 변경하는 것 차단
@@ -418,6 +435,8 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
       res.status(409).json({ error: '같은 경로의 항목이 이미 있습니다.' });
       return;
     }
+    const e = err as { status?: number; message?: string };
+    if (e?.status && e?.message) { res.status(e.status).json({ error: e.message }); return; }
     next(err);
   }
 });

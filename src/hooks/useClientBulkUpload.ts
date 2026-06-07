@@ -13,13 +13,16 @@ import {
   type BulkCreateResult,
 } from '../lib/api/clients';
 import { formatPhoneNumber } from './useOrgApplication';
-import { parseGender, parseBirthDate, mergeRowsForGroup } from './utils/clientBulkParse';
+import { parseGender, parseBirthDate, mergeRowsForGroup, ID_COLUMN_HEADER } from './utils/clientBulkParse';
+import type { ClientExtraFieldDef } from '../types/client';
 
 export type BulkStep = 'upload' | 'preview' | 'result';
 
 export interface UseClientBulkUploadOptions {
   /** 업로드 성공(등록 1건 이상) 시 호출 — 일반적으로 목록 새로고침에 쓴다. */
   onSuccess: () => Promise<void> | void;
+  /** 기관 커스텀 필드 정의 — 엑셀의 라벨 열을 읽어 extraValues로 매핑한다. */
+  extraFields?: ClientExtraFieldDef[];
 }
 
 export interface UseClientBulkUploadResult {
@@ -58,7 +61,7 @@ export interface UseClientBulkUploadResult {
 export function useClientBulkUpload(
   opts: UseClientBulkUploadOptions,
 ): UseClientBulkUploadResult {
-  const { onSuccess } = opts;
+  const { onSuccess, extraFields = [] } = opts;
 
   const [showBulk, setShowBulk] = useState(false);
   const [bulkStep, setBulkStep] = useState<BulkStep>('upload');
@@ -121,6 +124,8 @@ export function useClientBulkUpload(
         const rRaw = jsonRaw[i];
         const name = String(r['이름'] ?? '').trim();
         if (!name) continue;
+        // 다운로드 시 심은 고유 식별자. 있으면 서버가 이 이용자로 정확히 매칭한다.
+        const clientId = String(r[ID_COLUMN_HEADER] ?? '').trim();
         const clientNumber = String(r['이용자번호'] ?? '').trim();
         const phone = formatPhoneNumber(String(r['연락처'] ?? '').trim());
         const address = String(r['주소'] ?? '').trim();
@@ -138,8 +143,21 @@ export function useClientBulkUpload(
         const birthRaw = rRaw?.['생년월일'];
         const birthDate = parseBirthDate(birthRaw) ?? parseBirthDate(r['생년월일']);
 
+        // 기관 커스텀 필드: 엑셀의 라벨 열을 읽어 key로 매핑. 빈 값은 제외.
+        // 타입 검증·옵션 일치는 서버 normalizeExtraValues가 최종 처리.
+        let extraValues: Record<string, string | number> | null = null;
+        for (const def of extraFields) {
+          const raw = r[def.label];
+          if (raw === undefined || raw === null || String(raw).trim() === '') continue;
+          const s = String(raw).trim();
+          const value = def.type === 'number' ? Number(s) : s;
+          if (def.type === 'number' && !Number.isFinite(value as number)) continue;
+          (extraValues ??= {})[def.key] = value;
+        }
+
         rows.push({
           name,
+          clientId: clientId || undefined,
           clientNumber: clientNumber || undefined,
           gender: parseGender(String(r['성별'] ?? '')),
           birthDate,
@@ -149,6 +167,7 @@ export function useClientBulkUpload(
           incomeBracketName: incomeBracketName || null,
           disabilityTypeNames,
           note: note || null,
+          extraValues,
         });
       }
 
@@ -162,10 +181,11 @@ export function useClientBulkUpload(
       const preview = await previewBulkClients(rows);
       console.log('[bulk upload] preview response', preview);
 
-      // DB 매칭은 안전한 'skip', 그룹 첫 행을 대표로 자동 세팅
+      // 고유번호(kind='id')로 식별된 행은 다운로드해서 고친 게 명확하므로 기본 'updateExisting'.
+      // 이름·생년월일·연락처로만 추정된 매칭(exact/similar)은 안전하게 'skip'.
       const initDb: Record<number, 'skip' | 'updateExisting' | 'create'> = {};
       preview.rows.forEach((p) => {
-        if (p.dbMatch) initDb[p.index] = 'skip';
+        if (p.dbMatch) initDb[p.index] = p.dbMatch.kind === 'id' ? 'updateExisting' : 'skip';
       });
       const initGroups: Record<
         number,

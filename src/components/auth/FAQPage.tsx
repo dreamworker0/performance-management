@@ -113,7 +113,7 @@ export default function FAQPage() {
         <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white">
             <SEOHead
                 title="자주 하는 질문"
-                description="차량 운행일지 사용법, 예약, AI 계기판 인식 등 자주 묻는 질문과 답변입니다."
+                description="실적관리 프로그램 사용법, 예약, AI 계기판 인식 등 자주 묻는 질문과 답변입니다."
                 path="/faq"
                 jsonLd={faqJsonLd}
             />

@@ -19,6 +19,7 @@ export interface CategoryNode {
   instructorUserIds: string[];
   sessionLabels: string[];
   extraFieldsDef: unknown | null;
+  isMealService?: boolean;      // 급식 사업 여부 (영양사 일지 연동 대상)
   createdAt: string;
   updatedAt: string;
 }

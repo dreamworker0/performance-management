@@ -71,9 +71,9 @@ export interface AgeStatRow {
   total: number;
 }
 
-export function getCategoryStats(p: { from: string; to: string; categoryId?: string }): Promise<{ rows: CategoryStatRow[] }> {
+export function getCategoryStats(p: { from: string; to: string; categoryIds?: string[] }): Promise<{ rows: CategoryStatRow[] }> {
   const q = new URLSearchParams({ from: p.from, to: p.to });
-  if (p.categoryId) q.set('categoryId', p.categoryId);
+  if (p.categoryIds && p.categoryIds.length > 0) q.set('categoryIds', p.categoryIds.join(','));
   return apiFetch(`/statistics/by-category?${q.toString()}`);
 }
 
@@ -82,8 +82,101 @@ export function getClientStats(clientId: string, p: { from: string; to: string }
   return apiFetch(`/statistics/by-client/${clientId}?${q.toString()}`);
 }
 
-export function getAgeStats(p: { from: string; to: string; categoryId?: string }): Promise<{ rows: AgeStatRow[] }> {
+export function getAgeStats(p: { from: string; to: string; categoryId?: string; categoryIds?: string[] }): Promise<{ rows: AgeStatRow[] }> {
   const q = new URLSearchParams({ from: p.from, to: p.to });
   if (p.categoryId) q.set('categoryId', p.categoryId);
+  if (p.categoryIds && p.categoryIds.length > 0) q.set('categoryIds', p.categoryIds.join(','));
   return apiFetch(`/statistics/by-age?${q.toString()}`);
+}
+
+// 성별×유료무료 분해 (개별 연인원)
+export interface PerformanceBreakdown {
+  paidMale: number;
+  paidFemale: number;
+  paidUnknown: number;
+  freeMale: number;
+  freeFemale: number;
+  freeUnknown: number;
+}
+
+// 성별 분해를 가진 집계 한 줄 (나이대/소득구분 공용)
+export interface GenderBand {
+  male: number;
+  female: number;
+  unknown: number;
+  total: number;
+}
+
+// 기관 추가 필드(커스텀 필드) 분포. value=버킷 라벨(선택값/숫자구간/연·월).
+export interface ExtraFieldStat {
+  key: string;
+  label: string;
+  type: 'select' | 'number' | 'date';
+  items: Array<GenderBand & { value: string }>;
+}
+
+export interface PerformanceOverview {
+  uniqueClients: number;       // 실인원 (distinct)
+  individualTotal: number;     // 개별 연인원 (INDIVIDUAL+ATTENDANCE)
+  aggregateTotal: number;      // 대량 연인원 (AGGREGATE+PARTNER)
+  breakdown: PerformanceBreakdown;
+  age: Array<GenderBand & { band: string }>;
+  income: Array<GenderBand & { name: string }>;
+  byCategory: Array<{ name: string; path: string; total: number; unique: number }>;
+  extra: ExtraFieldStat[];
+}
+
+export interface MemberStats {
+  total: number;
+  gender: { male: number; female: number; unknown: number };
+  age: Array<GenderBand & { band: string }>;
+  income: Array<GenderBand & { name: string }>;
+  district: Array<{ name: string; count: number }>;
+  extra: ExtraFieldStat[];
+}
+
+export function getPerformanceOverview(p: { from: string; to: string; categoryIds?: string[] }): Promise<PerformanceOverview> {
+  const q = new URLSearchParams({ from: p.from, to: p.to });
+  if (p.categoryIds && p.categoryIds.length > 0) q.set('categoryIds', p.categoryIds.join(','));
+  return apiFetch(`/statistics/performance-overview?${q.toString()}`);
+}
+
+export function getMemberStats(): Promise<MemberStats> {
+  return apiFetch('/statistics/members');
+}
+
+// 현황판 운영 모니터링
+export interface RecentRecord {
+  id: string;
+  date: string;          // yyyy-MM-dd
+  recordType: 'INDIVIDUAL' | 'ATTENDANCE' | 'AGGREGATE' | 'PARTNER' | 'STAFF';
+  categoryName: string;
+  categoryPath: string;
+  createdByName: string;
+  createdAt: string;     // ISO
+}
+
+export interface UninputCategory {
+  id: string;
+  name: string;
+  path: string;
+  assignees: string[];   // 담당자·강사 이름
+}
+
+export interface EmployeeActivity {
+  id: string;
+  name: string;
+  role: string;
+  count: number;         // 기간 내 입력 건수 (0 = 미입력)
+}
+
+export interface ActivityMonitor {
+  recentRecords: RecentRecord[];
+  uninputCategories: UninputCategory[];
+  employeeActivity: EmployeeActivity[];
+}
+
+export function getActivityMonitor(p: { from: string; to: string }): Promise<ActivityMonitor> {
+  const q = new URLSearchParams({ from: p.from, to: p.to });
+  return apiFetch(`/statistics/activity-monitor?${q.toString()}`);
 }

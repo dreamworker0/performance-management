@@ -3,7 +3,7 @@
  */
 import type { FirestoreDoc, TimestampField } from './common';
 
-export type UserRole = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor';
+export type UserRole = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor' | 'nutritionist';
 
 /** 관리자 화면 페이지 키 목록 */
 export const ADMIN_PAGE_KEYS = [
@@ -39,7 +39,7 @@ export type AdminPagePermissions = Partial<Record<AdminPageKey, AdminPagePermiss
  * 사용자별 override(User.adminPagePermissions)가 없을 때 사용된다.
  * 키: 직책(role) → 값: 해당 직책 직원의 기본 권한 맵.
  */
-export type OverridableRole = 'employee' | 'instructor' | 'teamLeader';
+export type OverridableRole = 'employee' | 'instructor' | 'teamLeader' | 'nutritionist';
 export type RolePermissionTemplates = Partial<Record<OverridableRole, AdminPagePermissions>>;
 
 /**
@@ -49,6 +49,7 @@ export type RolePermissionTemplates = Partial<Record<OverridableRole, AdminPageP
 export const ROLE_ADMIN_PAGES: Partial<Record<UserRole, readonly AdminPageKey[]>> = {
     employee: ['dashboard', 'records'],
     instructor: ['dashboard', 'records', 'enrollments'],
+    nutritionist: ['dashboard'],
     teamLeader: ['dashboard', 'employees', 'clients', 'partners', 'categories', 'records', 'enrollments', 'progress', 'master'],
 };
 
@@ -62,6 +63,50 @@ export function getSystemDefaultPermissions(role: UserRole): AdminPagePermission
         out[k] = (pages as readonly string[]).includes(k) ? 'write' : 'none';
     }
     return out;
+}
+
+/* ─────────────────────────────────────────────────────────────
+ * 핸드폰(직원) 화면 공통 페이지 표시/숨김
+ * ───────────────────────────────────────────────────────────── */
+
+/** 핸드폰 화면 일반직원 공통 페이지 키 (강사·영양사 전용 페이지는 비대상) */
+export const MOBILE_PAGE_KEYS = ['today', 'input', 'my-records', 'stats'] as const;
+
+export type MobilePageKey = (typeof MOBILE_PAGE_KEYS)[number];
+
+/** 핸드폰 페이지 표시 여부 — show: 노출, hide: 숨김 */
+export type MobilePageVisibility = 'show' | 'hide';
+
+/** 직책별 핸드폰 페이지 표시/숨김 맵. 키가 없으면 'show'로 취급한다. */
+export type MobilePagePermissions = Partial<Record<MobilePageKey, MobilePageVisibility>>;
+
+/**
+ * 기관별 직책 핸드폰 화면 표시/숨김 기본값.
+ * 키: 직책(role) → 값: 해당 직책의 페이지 표시/숨김 맵.
+ */
+export type MobileRolePermissionTemplates = Partial<Record<OverridableRole, MobilePagePermissions>>;
+
+/** 핸드폰 페이지 시스템 기본값: 전부 노출(show). */
+export function getDefaultMobilePermissions(): MobilePagePermissions {
+    const out: MobilePagePermissions = {};
+    for (const k of MOBILE_PAGE_KEYS) out[k] = 'show';
+    return out;
+}
+
+/**
+ * 핸드폰 페이지 표시/숨김 해석:
+ *   org template → 기본값(전부 노출).
+ * admin/superAdmin/instructor/nutritionist는 공통 탭 설정 대상이 아니므로 항상 전부 노출.
+ */
+export function resolveMobilePermissions(
+    role: UserRole,
+    orgTemplates: MobileRolePermissionTemplates | null | undefined,
+): MobilePagePermissions {
+    if (role === 'employee' || role === 'teamLeader') {
+        const tpl = orgTemplates?.[role];
+        if (tpl) return { ...getDefaultMobilePermissions(), ...tpl };
+    }
+    return getDefaultMobilePermissions();
 }
 
 /**
@@ -80,7 +125,7 @@ export function resolveRolePermissions(
         for (const k of ADMIN_PAGE_KEYS) all[k] = 'write';
         return all;
     }
-    if (role === 'employee' || role === 'instructor' || role === 'teamLeader') {
+    if (role === 'employee' || role === 'instructor' || role === 'teamLeader' || role === 'nutritionist') {
         const tpl = orgTemplates?.[role];
         if (tpl) return tpl;
     }
@@ -119,6 +164,8 @@ export interface User extends FirestoreDoc {
     adminPagePermissions?: AdminPagePermissions;
     /** 소속 기관의 직책별 권한 기본값 (캐시). */
     rolePermissionTemplates?: RolePermissionTemplates;
+    /** 소속 기관의 직책별 핸드폰 화면 표시/숨김 기본값 (캐시). */
+    mobilePagePermissionTemplates?: MobileRolePermissionTemplates;
 }
 
 /** createUser에 전달할 데이터 (id, createdAt 제외) */

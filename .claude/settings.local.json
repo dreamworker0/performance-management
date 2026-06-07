@@ -7,7 +7,17 @@
       "Bash(npx vitest *)",
       "Bash(npx prisma *)",
       "Bash(xargs wc *)",
-      "Bash(xargs grep *)"
+      "Bash(xargs grep *)",
+      "Bash(npm --prefix api run db:generate)",
+      "PowerShell(Get-Process node -ErrorAction SilentlyContinue | Select-Object Id, StartTime, @{n='CmdLine';e={\\(Get-CimInstance Win32_Process -Filter \"ProcessId=$\\($_.Id\\)\"\\).CommandLine}} | Format-Table -Wrap -AutoSize)",
+      "Bash(npm --prefix api run test -- mobilePermissions)",
+      "Bash(npm --prefix api run db:migrate:dev -- --name add_mobile_page_permissions)",
+      "Bash(npm --prefix api run db:migrate)",
+      "Bash(echo \"EXIT: $?\")",
+      "Bash(echo \"=== API EXIT: $? ===\")",
+      "Bash(node -e \"const p=require\\('./package.json'\\).scripts; console.log\\('api:dev =', p['api:dev']\\)\")",
+      "Bash(node -e \"const p=require\\('./api/package.json'\\).scripts; console.log\\('\\(api\\)dev =', p.dev\\)\")",
+      "PowerShell(npm run type-check 2>&1)"
     ]
   }
 }

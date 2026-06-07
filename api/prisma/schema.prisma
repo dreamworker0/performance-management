@@ -35,6 +35,11 @@ model Organization {
   // 사용자별 override(User.adminPagePermissions)가 있으면 그것이 우선.
   rolePermissionTemplates Json?
 
+  // 직책(role)별 핸드폰(직원) 화면 공통 페이지 표시/숨김 기본값.
+  // 형식: { "employee": { "today": "show", "stats": "hide" }, "teamLeader": { ... } }
+  // null/키 미존재 시 전부 "show"(노출). 강사·영양사 전용 페이지는 비대상.
+  mobilePagePermissionTemplates Json?
+
   users             User[]
   counselingRecords CounselingRecord[]
 
@@ -125,6 +130,7 @@ enum UserRole {
   teamLeader
   employee
   instructor
+  nutritionist
 }
 
 enum EmploymentStatus {
@@ -252,6 +258,7 @@ model Category {
   instructorUserIds   String[] @default([])
   sessionLabels       String[] // 회차 라벨 (예: ["오전","오후"])
   extraFieldsDef      Json? // 집계형 추가 칸 정의. [{key,label,type:"int"|"decimal"|"string",required}]
+  isMealService       Boolean  @default(false) // 급식 사업 여부 (영양사 일지 연동 대상)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

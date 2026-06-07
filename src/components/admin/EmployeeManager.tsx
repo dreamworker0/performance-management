@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import useEmployeeManager from '../../hooks/useEmployeeManager';
 import { useAuth } from '../../hooks/useAuth';
 import { SkeletonList, SkeletonBox } from '../common/Skeleton';
@@ -35,6 +35,9 @@ export default function EmployeeManager() {
     } = useEmployeeManager();
     const { userData } = useAuth();
     const selfUid = userData?.uid;
+    // 팀장은 자기 팀원만 조회·수정한다. 직책·소속 팀 변경, 권한 매트릭스, 계정 삭제,
+    // 기관 전체 관리(사전등록·부서/팀·초대코드)는 관리자 전용이라 UI에서 숨긴다.
+    const isTeamLeader = userData?.role === 'teamLeader';
     const { confirm } = useConfirm();
 
     // 부서/팀 관리 모달 상태
@@ -125,8 +128,8 @@ export default function EmployeeManager() {
             await handleUpdateEmployee(selectedEmployee.id, {
                 name: trimmedName,
                 phone: detailForm.phone.trim(),
-                teamId: detailForm.teamId || null,
-                role: detailForm.role,
+                // 팀장은 직책·소속 팀을 바꿀 수 없다 (백엔드도 403). 연락처·상태·이름만 전송.
+                ...(isTeamLeader ? {} : { teamId: detailForm.teamId || null, role: detailForm.role }),
                 ...(statusChanged ? { status: detailForm.status } : {}),
             });
             setIsDetailEditing(false);
@@ -201,28 +204,32 @@ export default function EmployeeManager() {
                         {stats.disabled > 0 && <> · <span className="text-red-500 dark:text-red-400">비활성 {stats.disabled}명</span></>}
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
-                    {/* 부서/팀 관리 버튼 — 보조 액션 */}
-                    <button
-                        onClick={() => setShowTeamModal(true)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
-                    >
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 21v-7.5a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349M3.75 21V9.349m0 0a3.001 3.001 0 0 0 3.75-.615A2.993 2.993 0 0 0 9.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 0 0 2.25 1.016c.896 0 1.7-.393 2.25-1.015a3.001 3.001 0 0 0 3.75.614m-16.5 0a3.004 3.004 0 0 1-.621-4.72l1.189-1.19A1.5 1.5 0 0 1 5.378 3h13.243a1.5 1.5 0 0 1 1.06.44l1.19 1.189a3 3 0 0 1-.621 4.72M6.75 18h3.5a.75.75 0 0 0 .75-.75V13.5a.75.75 0 0 0-.75-.75h-3a.75.75 0 0 0-.75.75v3.75c0 .414.336.75.75.75Z" />
-                        </svg>
-                        부서/팀 관리
-                    </button>
-                    {/* 직원 사전 등록 버튼 — 주 액션 */}
-                    <button
-                        onClick={() => setShowAddForm(true)}
-                        className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
-                    >
-                        + 직원 사전 등록
-                    </button>
-                </div>
+                {/* 기관 전체 관리 액션 — 관리자 전용. 팀장은 자기 팀원 조회·정보 수정만 한다. */}
+                {!isTeamLeader && (
+                    <div className="flex items-center gap-2">
+                        {/* 부서/팀 관리 버튼 — 보조 액션 */}
+                        <button
+                            onClick={() => setShowTeamModal(true)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
+                        >
+                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 21v-7.5a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349M3.75 21V9.349m0 0a3.001 3.001 0 0 0 3.75-.615A2.993 2.993 0 0 0 9.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 0 0 2.25 1.016c.896 0 1.7-.393 2.25-1.015a3.001 3.001 0 0 0 3.75.614m-16.5 0a3.004 3.004 0 0 1-.621-4.72l1.189-1.19A1.5 1.5 0 0 1 5.378 3h13.243a1.5 1.5 0 0 1 1.06.44l1.19 1.189a3 3 0 0 1-.621 4.72M6.75 18h3.5a.75.75 0 0 0 .75-.75V13.5a.75.75 0 0 0-.75-.75h-3a.75.75 0 0 0-.75.75v3.75c0 .414.336.75.75.75Z" />
+                            </svg>
+                            부서/팀 관리
+                        </button>
+                        {/* 직원 사전 등록 버튼 — 주 액션 */}
+                        <button
+                            onClick={() => setShowAddForm(true)}
+                            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
+                        >
+                            + 직원 사전 등록
+                        </button>
+                    </div>
+                )}
             </div>
 
-            {/* 직원 초대 섹션 — 전체 폭 */}
+            {/* 직원 초대 섹션 — 전체 폭. 초대 코드 공유는 기관 관리자 전용. */}
+            {!isTeamLeader && (
             <div className="glass-card rounded-lg p-4 transition-all duration-200">
                 <div className="flex flex-col gap-3">
                     <div className="flex items-center justify-between">
@@ -305,6 +312,7 @@ export default function EmployeeManager() {
                     )}
                 </div>
             </div>
+            )}
 
             {/* 메인 콘텐츠 스플릿 레이아웃 */}
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
@@ -357,6 +365,7 @@ export default function EmployeeManager() {
                                     onSelectEmployee={setSelectedEmployee}
                                     selectedEmployeeId={selectedEmployee?.id}
                                     getEmoji={getEmployeeEmoji}
+                                    hideActions={isTeamLeader}
                                 />
                             ))}
                         </div>
@@ -460,8 +469,10 @@ export default function EmployeeManager() {
                                             <EmpEditField label="소속 부서/팀" colSpan>
                                                 <select
                                                     value={detailForm.teamId}
+                                                    disabled={isTeamLeader}
                                                     onChange={e => setDetailForm(prev => ({ ...prev, teamId: e.target.value }))}
-                                                    className="select text-sm rounded-lg"
+                                                    title={isTeamLeader ? '소속 부서/팀 변경은 관리자만 가능합니다.' : ''}
+                                                    className="select text-sm rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
                                                 >
                                                     <option value="" className="bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100">미지정</option>
                                                     {teams.map(team => (
@@ -487,13 +498,15 @@ export default function EmployeeManager() {
                                             <EmpEditField label="직책 권한" colSpan>
                                                 <select
                                                     value={detailForm.role}
-                                                    disabled={selectedEmployee.id === selfUid}
+                                                    disabled={selectedEmployee.id === selfUid || isTeamLeader}
                                                     onChange={e => setDetailForm(prev => ({ ...prev, role: e.target.value as UserRole }))}
-                                                    title={selectedEmployee.id === selfUid ? '본인의 권한은 수정할 수 없습니다.' : ''}
+                                                    title={selectedEmployee.id === selfUid ? '본인의 권한은 수정할 수 없습니다.' : isTeamLeader ? '직책 권한 변경은 관리자만 가능합니다.' : ''}
                                                     className="select text-sm rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
                                                 >
                                                     <option value="employee" className="bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100">직원</option>
                                                     <option value="teamLeader" className="bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100">팀장</option>
+                                                    <option value="instructor" className="bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100">강사</option>
+                                                    <option value="nutritionist" className="bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100">영양사</option>
                                                     <option value="admin" className="bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100">관리자</option>
                                                 </select>
                                             </EmpEditField>
@@ -528,7 +541,7 @@ export default function EmployeeManager() {
                                         <div className="grid grid-cols-2 gap-3">
                                             <EmpInfoRow
                                                 label="직책 권한"
-                                                value={selectedEmployee.role === 'admin' ? '관리자' : selectedEmployee.role === 'teamLeader' ? '팀장' : '직원'}
+                                                value={selectedEmployee.role === 'admin' ? '관리자' : selectedEmployee.role === 'teamLeader' ? '팀장' : selectedEmployee.role === 'instructor' ? '강사' : selectedEmployee.role === 'nutritionist' ? '영양사' : '직원'}
                                             />
                                             <EmpInfoRow
                                                 label="재직 상태"
@@ -553,8 +566,8 @@ export default function EmployeeManager() {
                                     )}
                                 </EmpSection>
 
-                                {/* 관리자 메뉴 접근 권한 섹션 */}
-                                {(selectedEmployee.role === 'employee' || selectedEmployee.role === 'instructor' || selectedEmployee.role === 'teamLeader') && (
+                                {/* 관리자 메뉴 접근 권한 섹션 — 권한 매트릭스 설정은 관리자 전용 */}
+                                {!isTeamLeader && (selectedEmployee.role === 'employee' || selectedEmployee.role === 'instructor' || selectedEmployee.role === 'teamLeader' || selectedEmployee.role === 'nutritionist') && (
                                     <EmpSection title="관리자 메뉴 접근 권한" collapsible defaultOpen={false}>
                                         <PermissionsPanel
                                             employeeId={selectedEmployee.id}
