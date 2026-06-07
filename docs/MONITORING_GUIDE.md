@@ -52,7 +52,7 @@ Firestore TTL 정책을 설정하면 이 스케줄러를 **제거하고 자동 �
 ### Cloud Logging 필터
 ```
 resource.type="cloud_function"
-resource.labels.function_name="tmapProxy"
+resource.labels.function_name="holidayProxy"
 severity>=WARNING
 ```
 

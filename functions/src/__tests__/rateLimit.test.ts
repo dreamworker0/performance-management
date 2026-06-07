@@ -90,7 +90,7 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
             );
 
             const { checkRateLimitByIp } = await import('../rateLimit');
-            const exceeded = await checkRateLimitByIp('tmapProxy', '192.168.1.1', 5, 60);
+            const exceeded = await checkRateLimitByIp('holidayProxy', '192.168.1.1', 5, 60);
             expect(exceeded).toBe(false);
         });
 
@@ -104,7 +104,7 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
             );
 
             const { checkRateLimitByIp } = await import('../rateLimit');
-            const exceeded = await checkRateLimitByIp('tmapProxy', '192.168.1.1', 5, 60);
+            const exceeded = await checkRateLimitByIp('holidayProxy', '192.168.1.1', 5, 60);
             expect(exceeded).toBe(true);
         });
 
@@ -117,7 +117,7 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
             );
 
             const { checkRateLimitByIp } = await import('../rateLimit');
-            const exceeded = await checkRateLimitByIp('tmapProxy', '10.0.0.1', 10, 60);
+            const exceeded = await checkRateLimitByIp('holidayProxy', '10.0.0.1', 10, 60);
             expect(exceeded).toBe(false);
         });
 
@@ -132,7 +132,7 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
             const { checkRateLimitByIp } = await import('../rateLimit');
             // 에러 없이 실행되면 통과
             await expect(
-                checkRateLimitByIp('tmapProxy', '192.168.100.200', 5, 60)
+                checkRateLimitByIp('holidayProxy', '192.168.100.200', 5, 60)
             ).resolves.not.toThrow();
         });
 
@@ -146,7 +146,7 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
 
             const { checkRateLimitByIp } = await import('../rateLimit');
             await expect(
-                checkRateLimitByIp('tmapProxy', '2001:db8::1', 5, 60)
+                checkRateLimitByIp('holidayProxy', '2001:db8::1', 5, 60)
             ).resolves.not.toThrow();
         });
 
@@ -154,7 +154,7 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
             mockRunTransaction.mockRejectedValueOnce(new Error('Firestore 연결 실패'));
 
             const { checkRateLimitByIp } = await import('../rateLimit');
-            const exceeded = await checkRateLimitByIp('tmapProxy', '1.2.3.4', 5, 60);
+            const exceeded = await checkRateLimitByIp('holidayProxy', '1.2.3.4', 5, 60);
             expect(exceeded).toBe(false);
         });
     });

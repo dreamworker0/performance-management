@@ -29,7 +29,6 @@ functions/
 │   ├── reservationReminder.ts       ← 스케줄 로직 (예약 알림, index.ts에서 onSchedule 래핑)
 │   │
 │   ├── holidayProxy.ts              ← HTTP 프록시 함수
-│   ├── tmapProxy.ts                 ← HTTP 프록시 함수
 │   ├── syncHolidays.ts              ← 스케줄 (공휴일 동기화)
 │   ├── warmupOcr.ts                 ← 스케줄 로직 (콜드 스타트 방지)
 │   │

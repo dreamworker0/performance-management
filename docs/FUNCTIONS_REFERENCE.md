@@ -1,8 +1,8 @@
 # Cloud Functions 레퍼런스
 
 > **자동 생성 문서** — `scripts/generate-functions-doc.ts`로 생성됨  
-> 마지막 업데이트: 2026. 5. 23. 오후 1:59:26  
-> 총 함수 수: **47개**
+> 마지막 업데이트: 2026. 6. 7. 오후 3:51:09  
+> 총 함수 수: **28개**
 
 ---
 
@@ -13,24 +13,13 @@
 - [⏰ onSchedule (스케줄)](#onschedule)
 - [📝 Firestore onCreate](#ondocumentcreated)
 - [✏️ Firestore onWrite](#ondocumentwritten)
-- [🗑️ Firestore onDelete](#ondocumentdeleted)
 - [👤 Auth 트리거](#onuserdeleted)
 
 ---
 
 ## 📞 onCall (클라이언트 직접 호출)
 
-> 총 23개
-
-### `ocrDashboard`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/ocrDashboard.ts` |
-| **설명** | 계기판 사진을 Gemini Vision API로 분석하여 현재 주행거리(km)와 배터리%(EV) 추출 |
-| **인증** | 기관 멤버 (인증 필수) |
-| **요청 파라미터** | `{ imageBase64: string, mimeType: string }` |
-| **반환값** | `{ km: number | null, batteryPercent: number | null }` |
+> 총 15개
 
 ### `ocrDocument`
 
@@ -41,16 +30,6 @@
 | **인증** | 인증 필수 |
 | **요청 파라미터** | `{ imageBase64: string, mimeType: string }` |
 | **반환값** | `{ orgName: string, bizNumber: string, address: string }` |
-
-### `createReservationSafe`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/createReservationSafe.ts` |
-| **설명** | Firestore Transaction으로 예약 중복을 방지하며 안전하게 예약 생성 |
-| **인증** | 인증된 기관 멤버 |
-| **요청 파라미터** | `{ organizationId, vehicleId, vehicleName, date, startTime, endTime, purpose, destination, reservedByUid, reservedByName }` |
-| **반환값** | `{ success: boolean, reservationId: string }` |
 
 ### `joinOrganization`
 
@@ -90,47 +69,6 @@
 | **설명** | 관리자가 기관 전체 직원에게 알림을 발송 |
 | **인증** | 기관 관리자 이상 |
 | **요청 파라미터** | `{ organizationId: string, title: string, message: string }` |
-
-### `refreshDashboardStats`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/caching/refreshDashboardStats.ts` |
-| **설명** | SuperAdmin 대시보드 통계 수동 갱신 (즉시 재계산) |
-| **인증** | superAdmin |
-| **반환값** | `{ success: boolean }` |
-
-### `recalculateAggregatedStats`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/caching/recalculateAggregatedStats.ts` |
-| **설명** | 집계 통계 일괄 재계산. 마이그레이션/데이터 보정 시 사용. |
-| **인증** | superAdmin |
-
-### `cleanupDuplicateLogs`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/cleanupDuplicateLogs.ts` |
-| **설명** | 중복된 운행일지 탐지 및 일괄 정리 (관리자용) |
-| **인증** | 기관 관리자 이상 |
-
-### `resetCalendarSyncFails`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/scripts/resetCalendarSyncFails.ts` |
-| **설명** | 캘린더 동기화 실패 카운터 초기화 |
-| **인증** | superAdmin |
-
-### `testCalendarAccess`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/testCalendarAccess.ts` |
-| **설명** | Google Calendar API 접근 가능 여부 테스트 (관리자 진단용) |
-| **인증** | 기관 관리자 이상 |
 
 ### `sendManualApprovalAlimtalk`
 
@@ -188,7 +126,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/apiHealthCheck.ts` |
-| **설명** | 외부 API(Tmap, Gemini, EmailJS, Discord) 및 Firestore 연결 상태 종합 점검 |
+| **설명** | 외부 API(Gemini, 공공데이터포털, 알림톡, Discord) 및 Firestore·Auth·Storage 연결 상태 종합 점검 |
 | **인증** | superAdmin |
 | **반환값** | `{ status: "ok" | "degraded", services: Record<string, boolean> }` |
 
@@ -217,28 +155,11 @@
 | **설명** | 랜딩 페이지 비로그인 방문자 문의 접수 |
 | **인증** | 없음 (공개 — App Check 보호) |
 
-### `backfillOrgCoords`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/backfillOrgCoords.ts` |
-| **설명** | 기존 기관에 좌표(lat/lng) 추가 (일회성 마이그레이션) |
-| **인증** | superAdmin |
-
 ---
 
 ## 🌐 onRequest (HTTP 요청)
 
-> 총 2개
-
-### `tmapProxy`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/tmapProxy.ts` |
-| **설명** | 클라이언트에서 Tmap API를 CORS 없이 호출하기 위한 서버사이드 프록시 |
-| **인증** | IP 기반 Rate Limit (분당 60회) |
-| **요청 파라미터** | `query params: endpoint, keyword 등 (Tmap API 파라미터)` |
+> 총 1개
 
 ### `holidayProxy`
 
@@ -252,25 +173,7 @@
 
 ## ⏰ onSchedule (스케줄)
 
-> 총 11개
-
-### `reservationReminder`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/reservationReminder.ts` |
-| **설명** | 15분마다 예약 알림(D-1, 당일) 및 미작성 운행일지 알림 발송. 주말 자동 스킵. |
-| **인증** | 시스템 자동 실행 |
-| **비고** | schedule: "every 15 minutes" (Asia/Seoul), 주말 스킵 |
-
-### `computeDashboardStats`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/caching/computeDashboardStats.ts` |
-| **설명** | 1시간마다 SuperAdmin 대시보드용 통계(운행일지, 예약, 기관, 직원, 미래예약 등) 집계 후 system/dashboardTimeSeries에 캐싱 |
-| **인증** | 시스템 자동 실행 |
-| **비고** | schedule: "every 1 hours", 메모리: 512MiB, 타임아웃: 300s |
+> 총 5개
 
 ### `syncHolidaysScheduled`
 
@@ -281,15 +184,6 @@
 | **인증** | 시스템 자동 실행 |
 | **비고** | schedule: "0 6 * * *" (매일 오전 6시) |
 
-### `syncCalendarToApp`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/calendarSchedule.ts` |
-| **설명** | Google Calendar → App 역방향 동기화. 외부에서 캘린더 이벤트 변경 시 App DB에 반영. |
-| **인증** | 시스템 자동 실행 |
-| **비고** | schedule: "every 2 hours" |
-
 ### `backupFirestore`
 
 | 항목 | 내용 |
@@ -298,20 +192,12 @@
 | **설명** | Firestore 전체 데이터를 Cloud Storage에 자동 백업 |
 | **인증** | 시스템 자동 실행 |
 
-### `autoPurgeOrgs`
+### `dailyNightlyBatch`
 
 | 항목 | 내용 |
 |------|------|
-| **파일** | `functions/src/autoPurgeOrgs.ts` |
-| **설명** | 일정 기간 미사용 기관 자동 정리 (퍼지) |
-| **인증** | 시스템 자동 실행 |
-
-### `archiveDriveLogs`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/archiveDriveLogs.ts` |
-| **설명** | 오래된 운행일지를 아카이브 컬렉션으로 이동하여 DB 비용 절감 |
+| **파일** | `functions/src/dailyNightlyBatch.ts` |
+| **설명** | 매일 야간 배치 — 미사용 기관 자동 퍼지, 오래된 데이터 아카이빙, 처리 완료된 신청 증명서 이미지 정리 등 정리 작업 일괄 실행 |
 | **인증** | 시스템 자동 실행 |
 
 ### `sendInactiveOrgAlimtalkScheduled`
@@ -330,27 +216,11 @@
 | **설명** | 정기 Discord 브리핑 및 미활성 기관 알림 |
 | **인증** | 시스템 자동 실행 |
 
-### `verifyMileageConsistency`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/scheduler/verifyMileageConsistency.ts` |
-| **설명** | 매월 1일 차량 누적 주행거리 오차 검증 |
-| **인증** | 시스템 자동 실행 |
-
-### `cleanupCertificateImages`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/cleanupCertificateImages.ts` |
-| **설명** | 처리 완료된 기관 신청 증명서 이미지를 Storage에서 정리 |
-| **인증** | 시스템 자동 실행 |
-
 ---
 
 ## 📝 Firestore onCreate
 
-> 총 3개
+> 총 2개
 
 ### `generateFeedbackDraft`
 
@@ -359,14 +229,6 @@
 | **파일** | `functions/src/generateFeedbackDraft.ts` |
 | **설명** | feedbacks/{feedbackId} 생성 시 Gemini API로 FAQ 매칭 + AI 답변 초안 자동 생성 |
 | **인증** | 시스템 자동 실행 (Firestore 트리거) |
-
-### `onReservationCreated`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/reservationTriggers.ts` |
-| **설명** | 예약 생성 시 Google Calendar 이벤트 생성 + 푸시 알림 발송 |
-| **인증** | 시스템 자동 실행 |
 
 ### `trackFirstEmployee`
 
@@ -380,7 +242,7 @@
 
 ## ✏️ Firestore onWrite
 
-> 총 6개
+> 총 4개
 
 ### `autoVerifyDocument`
 
@@ -407,42 +269,12 @@
 | **설명** | 기관 신청(pending)/승인(approved)/거절(rejected) 상태 변화 시 이메일 및 Discord 알림 발송 |
 | **인증** | 시스템 자동 실행 (Firestore 트리거) |
 
-### `onReservationUpdated`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/reservationTriggers.ts` |
-| **설명** | 예약 수정 시 Google Calendar 이벤트 업데이트 |
-| **인증** | 시스템 자동 실행 |
-
-### `updateAggregatedStats`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/caching/updateAggregatedStats.ts` |
-| **설명** | 운행일지 생성/수정/삭제 시 기관별 집계 통계 실시간 업데이트 |
-| **인증** | 시스템 자동 실행 |
-
 ### `notifyRoleChange`
 
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/notifyRoleChange.ts` |
 | **설명** | 사용자 권한(role) 변경 감지 시 Discord 보안 알림 발송 |
-| **인증** | 시스템 자동 실행 |
-
----
-
-## 🗑️ Firestore onDelete
-
-> 총 1개
-
-### `onReservationDeleted`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/reservationTriggers.ts` |
-| **설명** | 예약 삭제 시 Google Calendar 이벤트 삭제 |
 | **인증** | 시스템 자동 실행 |
 
 ---

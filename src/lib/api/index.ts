@@ -12,4 +12,5 @@ export * from './imports';
 export * from './exports';
 export * from './addressLookup';
 export * from './statistics';
+export * from './platformStats';
 export { apiFetch, apiFetchBlob, ApiError } from './client';

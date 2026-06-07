@@ -228,7 +228,7 @@ const FUNCTIONS: FunctionEntry[] = [
     name: 'apiHealthCheck',
     type: 'onCall',
     file: 'apiHealthCheck.ts',
-    description: '외부 API(Tmap, Gemini, EmailJS, Discord) 및 Firestore 연결 상태 종합 점검',
+    description: '외부 API(Gemini, 공공데이터포털, 알림톡, Discord) 및 Firestore·Auth·Storage 연결 상태 종합 점검',
     auth: 'superAdmin',
     returns: '{ status: "ok" | "degraded", services: Record<string, boolean> }',
   },

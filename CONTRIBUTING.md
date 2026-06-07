@@ -31,7 +31,7 @@ npm run dev
 |------|------|------|
 | React 컴포넌트 | PascalCase + `.tsx` | `DriveLogForm.tsx` |
 | 커스텀 훅 | camelCase + `use` 접두사 + `.ts` | `useDriveLogForm.ts` |
-| 유틸/서비스 | camelCase + `.ts` | `firestore.ts`, `tmap.ts` |
+| 유틸/서비스 | camelCase + `.ts` | `firestore.ts`, `authFetch.ts` |
 | 테스트 | 원본명 + `.test.tsx` / `.test.ts` | `useToast.test.tsx` |
 | Cloud Functions | camelCase + `.ts` | `ocrDashboard.ts` |
 
