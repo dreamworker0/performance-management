@@ -1,8 +1,8 @@
-import type { Client } from '../../types/client';
+import type { ClientListItem } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
 
 interface ClientListViewProps {
-  clients: Client[];
+  clients: ClientListItem[];
   loading: boolean;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;

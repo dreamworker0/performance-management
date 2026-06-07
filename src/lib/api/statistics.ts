@@ -58,6 +58,9 @@ export interface ClientStatResult {
 }
 
 export interface AgeStatRow {
+  categoryId: string;
+  name: string;
+  path: string;
   ageBand: string;
   uniquePaidMale: number;
   uniquePaidFemale: number;

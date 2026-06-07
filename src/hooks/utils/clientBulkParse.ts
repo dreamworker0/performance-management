@@ -110,7 +110,7 @@ export function mergeRowsForGroup(
   merged.disabilityTypeNames = Array.from(disabilitySet);
 
   // 기관 커스텀 필드: 대표 행 값 우선, 비어있는 key는 다른 행 값으로 채움.
-  const mergedExtra: Record<string, string | number> = { ...(merged.extraValues ?? {}) };
+  const mergedExtra: Record<string, string | number | null> = { ...(merged.extraValues ?? {}) };
   for (const i of otherIndexes) {
     const ev = rows[i]?.extraValues;
     if (!ev) continue;

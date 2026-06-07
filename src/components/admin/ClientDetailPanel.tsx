@@ -1,33 +1,39 @@
-import type { ClientDetail, ProfileUpdateInput, ClientExtraFieldDef, ClientDisabilityEntry, Gender } from '../../types/client';
-import type { IncomeBracket, DisabilityType } from '../../types/master';
-import type { Organization } from '../../types/organization';
+import type { Dispatch, SetStateAction, ReactNode } from 'react';
+import type { Gender, ClientDetail, ProfileUpdateInput, ClientExtraFieldDef } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
+import type { IncomeBracket, DisabilityType } from '../../types/master';
 import { Section, InfoRow, EditField, StatusHistory } from './ClientDetailHelpers';
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
+import type { EditMode } from './hooks/useClientManager';
 
 interface ClientDetailPanelProps {
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
   detail: ClientDetail | null;
   detailLoading: boolean;
-  editMode: 'view' | 'edit';
+  showClientNumber: boolean;
+  isTeamLeader: boolean;
+  extraFields: ClientExtraFieldDef[];
+  // 인라인 편집
+  editMode: EditMode;
   form: ProfileUpdateInput;
-  setForm: React.Dispatch<React.SetStateAction<ProfileUpdateInput>>;
+  setForm: Dispatch<SetStateAction<ProfileUpdateInput>>;
   savingProfile: boolean;
-  pendingDisability: string;
-  setPendingDisability: (id: string) => void;
   enterEdit: () => void;
   cancelEdit: () => void;
   handleProfileSave: () => void;
+  // 장애유형
+  pendingDisability: string;
+  setPendingDisability: (id: string) => void;
   handleAddDisability: () => void;
   handleRemoveDisability: (id: string) => void;
-  lookingUpDistrict: boolean;
-  handleLookupDistrict: (auto: boolean) => void;
-  incomes: IncomeBracket[];
   disabilityTypes: DisabilityType[];
-  organization: (Organization & { clientExtraFieldsDef?: ClientExtraFieldDef[] }) | null;
-  showClientNumber: boolean;
+  incomes: IncomeBracket[];
+  // 행정동 조회
+  lookingUpDistrict: boolean;
+  handleLookupDistrict: (silent?: boolean) => void;
+  // 도메인 액션
   handleToggleStatus: () => void;
   handleDelete: () => void;
 }
@@ -37,23 +43,24 @@ export default function ClientDetailPanel({
   setSelectedId,
   detail,
   detailLoading,
+  showClientNumber,
+  isTeamLeader,
+  extraFields,
   editMode,
   form,
   setForm,
   savingProfile,
-  pendingDisability,
-  setPendingDisability,
   enterEdit,
   cancelEdit,
   handleProfileSave,
+  pendingDisability,
+  setPendingDisability,
   handleAddDisability,
   handleRemoveDisability,
+  disabilityTypes,
+  incomes,
   lookingUpDistrict,
   handleLookupDistrict,
-  incomes,
-  disabilityTypes,
-  organization,
-  showClientNumber,
   handleToggleStatus,
   handleDelete,
 }: ClientDetailPanelProps) {
@@ -101,7 +108,7 @@ export default function ClientDetailPanel({
           {showClientNumber && (
             <p className="font-mono text-xs text-surface-500 mt-0.5">{detail.clientNumber}</p>
           )}
-          
+
           {/* 통합 편집 버튼 */}
           <div className="mt-3 w-full flex justify-end">
             {editMode === 'edit' ? (
@@ -171,7 +178,7 @@ export default function ClientDetailPanel({
                   {detail.disabilities.length === 0 ? (
                     <span className="text-xs text-surface-400">등록된 장애유형 없음</span>
                   ) : (
-                    detail.disabilities.map((d: ClientDisabilityEntry) => (
+                    detail.disabilities.map((d) => (
                       <span
                         key={d.disabilityTypeId}
                         className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300"
@@ -189,7 +196,7 @@ export default function ClientDetailPanel({
                   )}
                 </div>
                 {(() => {
-                  const registered = new Set(detail.disabilities.map((d: ClientDisabilityEntry) => d.disabilityTypeId));
+                  const registered = new Set(detail.disabilities.map((d) => d.disabilityTypeId));
                   const available = disabilityTypes.filter((t) => !registered.has(t.id));
                   if (available.length === 0) return null;
                   return (
@@ -228,7 +235,7 @@ export default function ClientDetailPanel({
                   {detail.disabilities.length === 0 ? (
                     <span className="text-sm text-surface-400">-</span>
                   ) : (
-                    detail.disabilities.map((d: ClientDisabilityEntry) => (
+                    detail.disabilities.map((d) => (
                       <span
                         key={d.disabilityTypeId}
                         className="text-xs px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300"
@@ -269,6 +276,7 @@ export default function ClientDetailPanel({
                 </div>
               </EditField>
               <EditField label="행정동">
+                {/* 주소 blur 시 Kakao로 자동 채움. 결과가 잘못되면 직접 수정 가능. */}
                 <input
                   type="text"
                   value={form.adminDistrictName ?? ''}
@@ -330,12 +338,12 @@ export default function ClientDetailPanel({
           )}
         </Section>
 
-        {/* 기관 커스텀 필드 */}
-        {organization?.clientExtraFieldsDef && organization.clientExtraFieldsDef.length > 0 && (
+        {/* 기관 커스텀 필드 — 설정 > 이용자 추가 필드에서 정의 */}
+        {extraFields.length > 0 && (
           <Section title="추가 정보">
             {editMode === 'edit' ? (
               <div className="grid grid-cols-2 gap-3">
-                {organization.clientExtraFieldsDef.map((def: ClientExtraFieldDef) => {
+                {extraFields.map((def) => {
                   const current = (form.extraValues ?? {})[def.key];
                   const setValue = (v: string | number | null) => {
                     const next = { ...(form.extraValues ?? {}) };
@@ -367,7 +375,7 @@ export default function ClientDetailPanel({
                           className={inputCls}
                         >
                           <option value="">선택 안 함</option>
-                          {def.options?.map((opt: string) => (
+                          {def.options?.map((opt) => (
                             <option key={opt} value={opt}>
                               {opt}
                             </option>
@@ -404,9 +412,9 @@ export default function ClientDetailPanel({
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-3">
-                {organization.clientExtraFieldsDef.map((def: ClientExtraFieldDef) => {
+                {extraFields.map((def) => {
                   const v = detail.profile?.extraValues?.[def.key];
-                  const display: React.ReactNode =
+                  const display: ReactNode =
                     v === undefined || v === null || v === ''
                       ? '-'
                       : String(v);
@@ -434,16 +442,20 @@ export default function ClientDetailPanel({
           {detail.status === 'active' ? '종결 처리' : '재활성화'}
         </button>
 
-        {/* 영구 삭제 */}
-        <button
-          onClick={handleDelete}
-          className="w-full px-3 py-2 text-sm font-medium rounded border border-red-300 dark:border-red-800/60 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
-        >
-          이용자 삭제
-        </button>
-        <p className="text-xs text-surface-500 -mt-2">
-          실적·상담 기록이 1건이라도 있으면 삭제되지 않습니다. 종결과 달리 되돌릴 수 없습니다.
-        </p>
+        {/* 영구 삭제 — 실적·상담 기록 없을 때만 가능. 종결과 별개. 관리자 전용. */}
+        {!isTeamLeader && (
+          <>
+            <button
+              onClick={handleDelete}
+              className="w-full px-3 py-2 text-sm font-medium rounded border border-red-300 dark:border-red-800/60 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
+            >
+              이용자 삭제
+            </button>
+            <p className="text-xs text-surface-500 -mt-2">
+              실적·상담 기록이 1건이라도 있으면 삭제되지 않습니다. 종결과 달리 되돌릴 수 없습니다.
+            </p>
+          </>
+        )}
       </div>
     </div>
   );
