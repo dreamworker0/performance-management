@@ -8,13 +8,15 @@ import { buildCategoryTree } from '../../types/category';
 import CategoryStatsTab from './statistics/CategoryStatsTab';
 import ClientStatsTab from './statistics/ClientStatsTab';
 import AgeStatsTab from './statistics/AgeStatsTab';
+import GraphStatsTab from './statistics/GraphStatsTab';
 
-type TabKey = 'category' | 'client' | 'age';
+type TabKey = 'category' | 'client' | 'age' | 'graph';
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'category', label: '사업 분류별 실적' },
   { key: 'client', label: '이용자별 서비스 현황' },
   { key: 'age', label: '나이대별 실적' },
+  { key: 'graph', label: '그래프 통계' },
 ];
 
 export default function StatisticsDashboard() {
@@ -134,8 +136,6 @@ export default function StatisticsDashboard() {
           tree={tree}
           startDate={startDate}
           endDate={endDate}
-          selectedNode={selectedNode}
-          onSelectNode={setSelectedNode}
           expanded={expanded}
           onToggle={toggleExpand}
         />
@@ -150,6 +150,15 @@ export default function StatisticsDashboard() {
           endDate={endDate}
           selectedNode={selectedNode}
           onSelectNode={setSelectedNode}
+          expanded={expanded}
+          onToggle={toggleExpand}
+        />
+      )}
+      {activeTab === 'graph' && (
+        <GraphStatsTab
+          tree={tree}
+          startDate={startDate}
+          endDate={endDate}
           expanded={expanded}
           onToggle={toggleExpand}
         />

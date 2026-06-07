@@ -235,61 +235,26 @@ export default memo(function OrgAppCard({
                 </div>
 
                 {/* 액션 버튼 */}
-                {tab === 'pending' && (
+                {tab === 'pending' && !isRejecting && (
                     <div className="flex md:flex-col gap-2">
-                        {!isRejecting ? (
-                            <>
-                                <button
-                                    onClick={() => onApprove(app)}
-                                    disabled={!!actionLoading[app.id]}
-                                    className="btn-success btn-sm flex-1 md:flex-none"
-                                >
-                                    {actionLoading[app.id] === 'approve' ? (
-                                        <div className="w-4 h-4 spinner" />
-                                    ) : '승인'}
-                                </button>
-                                <button
-                                    onClick={handleRejectClick}
-                                    disabled={!!actionLoading[app.id]}
-                                    className="btn-danger btn-sm flex-1 md:flex-none"
-                                >
-                                    {actionLoading[app.id] === 'reject' ? (
-                                        <div className="w-4 h-4 spinner" />
-                                    ) : '거절'}
-                                </button>
-                            </>
-                        ) : (
-                            <div className="w-full p-3 rounded-lg bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-800/30">
-                                <label className="block text-xs font-semibold text-red-800 dark:text-red-300 mb-1.5 uppercase tracking-wide">
-                                    반려 사유 입력 (이메일 발송)
-                                </label>
-                                <textarea
-                                    value={rejectReason}
-                                    onChange={(e) => setRejectReason(e.target.value)}
-                                    className="w-full text-sm p-2 rounded-md border border-red-200 dark:border-red-800/50 bg-white dark:bg-surface-900 focus:ring-2 focus:ring-red-500/20 outline-none resize-none text-surface-900 dark:text-surface-100"
-                                    rows={3}
-                                    placeholder="신청자에게 발송될 거절 사유를 입력하세요."
-                                />
-                                <div className="flex flex-col sm:flex-row justify-end gap-2 mt-2">
-                                    <button
-                                        onClick={() => setIsRejecting(false)}
-                                        className="px-3 py-1.5 text-sm font-medium rounded-md bg-white dark:bg-surface-800 text-surface-600 dark:text-surface-300 hover:bg-surface-50 dark:hover:bg-surface-700 border border-surface-200 dark:border-surface-700 transition-colors"
-                                    >
-                                        취소
-                                    </button>
-                                    <button
-                                        onClick={() => {
-                                            setIsRejecting(false);
-                                            onReject(app, rejectReason);
-                                        }}
-                                        className="px-3 py-1.5 text-sm font-medium rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                        disabled={!!actionLoading[app.id] || !rejectReason.trim()}
-                                    >
-                                        {actionLoading[app.id] === 'reject' ? '처리 중...' : '거절 및 이메일 발송'}
-                                    </button>
-                                </div>
-                            </div>
-                        )}
+                        <button
+                            onClick={() => onApprove(app)}
+                            disabled={!!actionLoading[app.id]}
+                            className="btn-success btn-sm flex-1 md:flex-none"
+                        >
+                            {actionLoading[app.id] === 'approve' ? (
+                                <div className="w-4 h-4 spinner" />
+                            ) : '승인'}
+                        </button>
+                        <button
+                            onClick={handleRejectClick}
+                            disabled={!!actionLoading[app.id]}
+                            className="btn-danger btn-sm flex-1 md:flex-none"
+                        >
+                            {actionLoading[app.id] === 'reject' ? (
+                                <div className="w-4 h-4 spinner" />
+                            ) : '거절'}
+                        </button>
                     </div>
                 )}
 
@@ -316,6 +281,38 @@ export default memo(function OrgAppCard({
                     </div>
                 )}
             </div>
+            {isRejecting && (
+                <div className="mt-4 p-4 rounded-lg bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-800/30">
+                    <label className="block text-sm font-semibold text-red-800 dark:text-red-300 mb-1.5 uppercase tracking-wide">
+                        반려 사유 입력 (이메일 발송)
+                    </label>
+                    <textarea
+                        value={rejectReason}
+                        onChange={(e) => setRejectReason(e.target.value)}
+                        className="w-full text-sm p-3 rounded-md border border-red-200 dark:border-red-800/50 bg-white dark:bg-surface-900 focus:ring-2 focus:ring-red-500/20 outline-none resize-y min-h-[120px] text-surface-900 dark:text-surface-100"
+                        rows={5}
+                        placeholder="신청자에게 발송될 거절 사유를 입력하세요."
+                    />
+                    <div className="flex justify-end gap-2 mt-3">
+                        <button
+                            onClick={() => setIsRejecting(false)}
+                            className="px-4 py-2 text-sm font-medium rounded-md bg-white dark:bg-surface-800 text-surface-600 dark:text-surface-300 hover:bg-surface-50 dark:hover:bg-surface-700 border border-surface-200 dark:border-surface-700 transition-colors"
+                        >
+                            취소
+                        </button>
+                        <button
+                            onClick={() => {
+                                setIsRejecting(false);
+                                onReject(app, rejectReason);
+                            }}
+                            className="px-4 py-2 text-sm font-medium rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled={!!actionLoading[app.id] || !rejectReason.trim()}
+                        >
+                            {actionLoading[app.id] === 'reject' ? '처리 중...' : '거절 및 이메일 발송'}
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 });

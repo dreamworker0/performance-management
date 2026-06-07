@@ -1,56 +1,306 @@
-import { useState } from 'react';
-import { format, startOfMonth, endOfMonth } from 'date-fns';
+import { useCallback, useEffect, useState } from 'react';
+import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
+import toast from 'react-hot-toast';
+import {
+  getPerformanceOverview,
+  getActivityMonitor,
+  type PerformanceOverview,
+  type ActivityMonitor,
+} from '../../lib/api/statistics';
+import { useAuth } from '../../hooks/useAuth';
+import {
+  ChartBarIcon,
+  ExclamationTriangleIcon,
+  ClipboardDocumentCheckIcon,
+  UsersGroupIcon,
+} from '../icons';
 
-// TODO: 실적 현황 대시보드 구현 예정
-// - 월별 실적 집계 (프로그램 참여 / 상담 / 급식 / 방문)
-// - 직원별 실적 현황 테이블
-// - 기간 필터 (월 선택)
-// - Excel/PDF 내보내기
+const RECORD_TYPE_LABEL: Record<string, string> = {
+  INDIVIDUAL: '개별',
+  ATTENDANCE: '출석',
+  AGGREGATE: '집계',
+  PARTNER: '단체',
+  STAFF: '직원',
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  teamLeader: '팀장',
+  employee: '직원',
+  instructor: '강사',
+  nutritionist: '영양사',
+};
+
+function nf(n: number): string {
+  return n.toLocaleString('ko-KR');
+}
+
+// 전월 대비 증감 표시
+function Delta({ now, prev }: { now: number; prev: number }) {
+  const diff = now - prev;
+  if (diff === 0) {
+    return <span className="text-xs text-surface-400">전월과 동일</span>;
+  }
+  const up = diff > 0;
+  return (
+    <span className={`text-xs font-medium ${up ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+      {up ? '▲' : '▼'} {nf(Math.abs(diff))} <span className="text-surface-400 font-normal">전월 대비</span>
+    </span>
+  );
+}
+
+interface KpiCardProps {
+  label: string;
+  value: number;
+  unit: string;
+  prev?: number;
+  accent: string;
+}
+
+function KpiCard({ label, value, unit, prev, accent }: KpiCardProps) {
+  return (
+    <div className="rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 p-4">
+      <div className="flex items-center gap-2">
+        <span className={`inline-block h-2.5 w-2.5 rounded-full ${accent}`} />
+        <p className="text-xs text-surface-500 dark:text-surface-400">{label}</p>
+      </div>
+      <p className="mt-2 text-2xl font-bold text-surface-900 dark:text-surface-100">
+        {nf(value)}
+        <span className="ml-1 text-sm font-normal text-surface-400">{unit}</span>
+      </p>
+      <div className="mt-1">{prev !== undefined ? <Delta now={value} prev={prev} /> : <span className="text-xs text-surface-400">&nbsp;</span>}</div>
+    </div>
+  );
+}
 
 export default function RecordsDashboard() {
+  const { userData } = useAuth();
+  const role = userData?.role;
+  const isInstructor = role === 'instructor';
+
   const [month, setMonth] = useState(format(new Date(), 'yyyy-MM'));
-  const from = format(startOfMonth(new Date(month + '-01')), 'yyyy-MM-dd');
-  const to = format(endOfMonth(new Date(month + '-01')), 'yyyy-MM-dd');
+  const [overview, setOverview] = useState<PerformanceOverview | null>(null);
+  const [prevOverview, setPrevOverview] = useState<PerformanceOverview | null>(null);
+  const [monitor, setMonitor] = useState<ActivityMonitor | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const monthDate = new Date(month + '-01T00:00:00');
+  const from = format(startOfMonth(monthDate), 'yyyy-MM-dd');
+  const to = format(endOfMonth(monthDate), 'yyyy-MM-dd');
+  const prevFrom = format(startOfMonth(subMonths(monthDate, 1)), 'yyyy-MM-dd');
+  const prevTo = format(endOfMonth(subMonths(monthDate, 1)), 'yyyy-MM-dd');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [ov, prevOv, mon] = await Promise.all([
+        getPerformanceOverview({ from, to }),
+        getPerformanceOverview({ from: prevFrom, to: prevTo }),
+        getActivityMonitor({ from, to }),
+      ]);
+      setOverview(ov);
+      setPrevOverview(prevOv);
+      setMonitor(mon);
+    } catch {
+      toast.error('실적 현황을 불러오지 못했습니다.');
+    } finally {
+      setLoading(false);
+    }
+  }, [from, to, prevFrom, prevTo]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const totalNow = overview ? overview.individualTotal + overview.aggregateTotal : 0;
+  const totalPrev = prevOverview ? prevOverview.individualTotal + prevOverview.aggregateTotal : 0;
+  const topCategories = (overview?.byCategory ?? []).slice(0, 10);
+  const maxTotal = topCategories.reduce((m, c) => Math.max(m, c.total), 0);
+  const silentEmployees = (monitor?.employeeActivity ?? []).filter((e) => e.count === 0);
+  const activeEmployees = (monitor?.employeeActivity ?? []).filter((e) => e.count > 0);
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">
-          실적 현황
-        </h1>
+    <div className="p-4 space-y-5">
+      {/* 헤더 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">실적 현황</h1>
+          <p className="mt-0.5 text-xs text-surface-400">
+            {from} ~ {to}
+            {isInstructor && ' · 내 담당 사업 기준'}
+          </p>
+        </div>
         <input
           type="month"
           value={month}
-          onChange={e => setMonth(e.target.value)}
+          onChange={(e) => setMonth(e.target.value)}
           className="border rounded px-2 py-1 text-sm text-surface-900 dark:text-surface-100 bg-white dark:bg-surface-800 border-surface-300 dark:border-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:[color-scheme:dark]"
         />
       </div>
 
-      {/* 집계 카드 4종 */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: '프로그램 참여', color: 'bg-blue-50 dark:bg-blue-950', value: '-' },
-          { label: '상담', color: 'bg-green-50 dark:bg-green-950', value: '-' },
-          { label: '급식·식사', color: 'bg-orange-50 dark:bg-orange-950', value: '-' },
-          { label: '방문·재가', color: 'bg-purple-50 dark:bg-purple-950', value: '-' },
-        ].map(card => (
-          <div key={card.label} className={`${card.color} rounded-lg p-4`}>
-            <p className="text-xs text-surface-500 dark:text-surface-400">{card.label}</p>
-            <p className="mt-1 text-2xl font-bold text-surface-900 dark:text-surface-100">
-              {card.value}
-            </p>
-            <p className="text-xs text-surface-400">건</p>
-          </div>
-        ))}
+      {/* KPI 카드 */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard label="실인원 (순 이용자)" value={overview?.uniqueClients ?? 0} unit="명" accent="bg-blue-500" />
+        <KpiCard label="총 연인원" value={totalNow} unit="명" prev={loading ? undefined : totalPrev} accent="bg-indigo-500" />
+        <KpiCard
+          label="개별 연인원"
+          value={overview?.individualTotal ?? 0}
+          unit="명"
+          prev={loading ? undefined : prevOverview?.individualTotal}
+          accent="bg-emerald-500"
+        />
+        <KpiCard
+          label="집계 인원"
+          value={overview?.aggregateTotal ?? 0}
+          unit="명"
+          prev={loading ? undefined : prevOverview?.aggregateTotal}
+          accent="bg-purple-500"
+        />
       </div>
 
-      {/* 상세 테이블 영역 (TODO) */}
-      <div className="rounded-lg border border-surface-200 dark:border-surface-700 p-8 text-center text-surface-400">
-        <p className="text-sm">
-          {from} ~ {to} 기간의 실적 상세 테이블이 여기에 표시됩니다.
-        </p>
-        <p className="mt-1 text-xs">구현 예정 — API: GET /api/programs/records?from=&to=</p>
-      </div>
+      {loading && <p className="text-center text-sm text-surface-400 py-4">불러오는 중…</p>}
+
+      {!loading && (
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+          {/* 사업별 Top */}
+          <section className="rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800">
+            <header className="flex items-center gap-2 border-b border-surface-200 dark:border-surface-700 px-4 py-3">
+              <ChartBarIcon className="w-5 h-5 text-primary-500" />
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100">사업별 실적 Top 10</h2>
+            </header>
+            <div className="p-4">
+              {topCategories.length === 0 ? (
+                <p className="py-6 text-center text-sm text-surface-400">이 기간에 입력된 실적이 없습니다.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {topCategories.map((c) => (
+                    <li key={c.path}>
+                      <div className="flex items-baseline justify-between gap-2 text-sm">
+                        <span className="truncate text-surface-800 dark:text-surface-200" title={c.path}>
+                          {c.name}
+                        </span>
+                        <span className="shrink-0 text-surface-500 dark:text-surface-400">
+                          연 {nf(c.total)}명 · 실 {nf(c.unique)}명
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full rounded-full bg-surface-100 dark:bg-surface-700">
+                        <div
+                          className="h-1.5 rounded-full bg-primary-500"
+                          style={{ width: maxTotal > 0 ? `${Math.max(3, (c.total / maxTotal) * 100)}%` : '0%' }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          {/* 최근 입력 활동 */}
+          <section className="rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800">
+            <header className="flex items-center gap-2 border-b border-surface-200 dark:border-surface-700 px-4 py-3">
+              <ClipboardDocumentCheckIcon className="w-5 h-5 text-primary-500" />
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100">최근 입력 활동</h2>
+            </header>
+            <div className="p-4">
+              {(monitor?.recentRecords.length ?? 0) === 0 ? (
+                <p className="py-6 text-center text-sm text-surface-400">최근 입력된 실적이 없습니다.</p>
+              ) : (
+                <ul className="divide-y divide-surface-100 dark:divide-surface-700">
+                  {monitor!.recentRecords.map((rec) => (
+                    <li key={rec.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                      <div className="min-w-0">
+                        <p className="truncate text-surface-800 dark:text-surface-200" title={rec.categoryPath}>
+                          <span className="mr-1.5 inline-block rounded bg-surface-100 dark:bg-surface-700 px-1.5 py-0.5 text-xs text-surface-500 dark:text-surface-300">
+                            {RECORD_TYPE_LABEL[rec.recordType] ?? rec.recordType}
+                          </span>
+                          {rec.categoryName}
+                        </p>
+                        <p className="text-xs text-surface-400">{rec.createdByName} · {rec.date}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          {/* 미입력 사업 */}
+          <section className="rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800">
+            <header className="flex items-center gap-2 border-b border-surface-200 dark:border-surface-700 px-4 py-3">
+              <ExclamationTriangleIcon className="w-5 h-5 text-amber-500" />
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100">
+                미입력 사업
+                <span className="ml-1.5 text-surface-400">{nf(monitor?.uninputCategories.length ?? 0)}건</span>
+              </h2>
+            </header>
+            <div className="max-h-72 overflow-y-auto p-4">
+              {(monitor?.uninputCategories.length ?? 0) === 0 ? (
+                <p className="py-6 text-center text-sm text-surface-400">모든 활성 사업에 실적이 입력되었습니다. 👍</p>
+              ) : (
+                <ul className="space-y-2">
+                  {monitor!.uninputCategories.map((c) => (
+                    <li key={c.id} className="flex items-baseline justify-between gap-2 text-sm">
+                      <span className="truncate text-surface-800 dark:text-surface-200" title={c.path}>
+                        {c.name}
+                      </span>
+                      <span className="shrink-0 text-xs text-surface-400">
+                        {c.assignees.length > 0 ? c.assignees.join(', ') : '담당자 미지정'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          {/* 직원별 입력 현황 — instructor에게는 숨김 */}
+          {!isInstructor && (
+            <section className="rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800">
+              <header className="flex items-center gap-2 border-b border-surface-200 dark:border-surface-700 px-4 py-3">
+                <UsersGroupIcon className="w-5 h-5 text-primary-500" />
+                <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100">직원별 입력 현황</h2>
+              </header>
+              <div className="max-h-72 overflow-y-auto p-4 space-y-4">
+                {silentEmployees.length > 0 && (
+                  <div>
+                    <p className="mb-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                      미입력 직원 {nf(silentEmployees.length)}명
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {silentEmployees.map((e) => (
+                        <span
+                          key={e.id}
+                          className="rounded-full bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300"
+                        >
+                          {e.name}
+                          <span className="ml-1 text-amber-400">{ROLE_LABEL[e.role] ?? e.role}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {activeEmployees.length === 0 ? (
+                  <p className="py-2 text-center text-sm text-surface-400">입력 활동이 있는 직원이 없습니다.</p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {[...activeEmployees]
+                      .sort((a, b) => b.count - a.count)
+                      .map((e) => (
+                        <li key={e.id} className="flex items-center justify-between text-sm">
+                          <span className="text-surface-800 dark:text-surface-200">
+                            {e.name}
+                            <span className="ml-1 text-xs text-surface-400">{ROLE_LABEL[e.role] ?? e.role}</span>
+                          </span>
+                          <span className="text-surface-500 dark:text-surface-400">{nf(e.count)}건</span>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }

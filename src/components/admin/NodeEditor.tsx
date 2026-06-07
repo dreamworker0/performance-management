@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { updateCategory } from '../../lib/api/categories';
+import { useAuth } from '../../hooks/useAuth';
 import type { CategoryNode } from '../../types/category';
 import { getUsers, type ApiUser } from '../../lib/api/users';
 import { getMasterItems } from '../../lib/api/master';
@@ -45,11 +46,17 @@ export default function NodeEditor({
   const [targetTotalPeople, setTargetTotalPeople] = useState(node.targetTotalPeople?.toString() ?? '');
   const [assignedUserIds, setAssignedUserIds] = useState<string[]>(() => [...node.assignedUserIds]);
   const [assignedTeamIds, setAssignedTeamIds] = useState<string[]>(() => [...node.assignedTeamIds]);
+  const [isMealService, setIsMealService] = useState(node.isMealService ?? false);
   const [users, setUsers] = useState<ApiUser[]>([]);
   const [teams, setTeams] = useState<MasterItem[]>([]);
   const [saving, setSaving] = useState(false);
   // 우측 패널은 기본 '보기' 상태로 열고, '수정' 버튼을 눌러야 편집 가능하다.
   const [mode, setMode] = useState<'view' | 'edit'>('view');
+
+  // 팀장은 자기 팀 사업의 메타(목표·개인 담당자·급식)만 수정 가능.
+  // 이름(트리 골격)·담당 팀 배정·하위 추가·삭제는 관리자 전용.
+  const { userData } = useAuth();
+  const isAdmin = userData?.role === 'admin' || userData?.role === 'superAdmin';
 
   // 같은 기관 직원 목록 + 팀 목록을 한 번만 로드 (담당자 선택용)
   useEffect(() => {
@@ -71,6 +78,7 @@ export default function NodeEditor({
     setTargetTotalPeople(node.targetTotalPeople?.toString() ?? '');
     setAssignedUserIds([...node.assignedUserIds]);
     setAssignedTeamIds([...node.assignedTeamIds]);
+    setIsMealService(node.isMealService ?? false);
     setMode('view');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id, node.updatedAt, ancestors.length]);
@@ -88,6 +96,7 @@ export default function NodeEditor({
     const origTeamSet = new Set(node.assignedTeamIds);
     if (origTeamSet.size !== assignedTeamIds.length) return true;
     if (assignedTeamIds.some((id) => !origTeamSet.has(id))) return true;
+    if ((node.isMealService ?? false) !== isMealService) return true;
     return false;
   }, [
     ancestors,
@@ -98,6 +107,7 @@ export default function NodeEditor({
     assignedUserIds,
     assignedTeamIds,
     node,
+    isMealService,
   ]);
 
   function resetForm() {
@@ -107,6 +117,7 @@ export default function NodeEditor({
     setTargetTotalPeople(node.targetTotalPeople?.toString() ?? '');
     setAssignedUserIds([...node.assignedUserIds]);
     setAssignedTeamIds([...node.assignedTeamIds]);
+    setIsMealService(node.isMealService ?? false);
   }
 
   function enterEdit() {
@@ -127,12 +138,15 @@ export default function NodeEditor({
     }
     setSaving(true);
     try {
-      // 상위 → 하위 순서로 이름 변경된 단계만 patch
-      for (let i = 0; i < ancestors.length; i++) {
-        const orig = ancestors[i].name;
-        const next = trimmed[i];
-        if (next !== orig) {
-          await updateCategory(ancestors[i].id, { name: next });
+      // 이름 변경(트리 path 갱신)은 관리자만. 팀장은 백엔드에서도 차단된다.
+      if (isAdmin) {
+        // 상위 → 하위 순서로 이름 변경된 단계만 patch
+        for (let i = 0; i < ancestors.length; i++) {
+          const orig = ancestors[i].name;
+          const next = trimmed[i];
+          if (next !== orig) {
+            await updateCategory(ancestors[i].id, { name: next });
+          }
         }
       }
       if (node.isLeaf) {
@@ -141,7 +155,9 @@ export default function NodeEditor({
           targetUniquePeople: targetUniquePeople ? Number(targetUniquePeople) : null,
           targetTotalPeople: targetTotalPeople ? Number(targetTotalPeople) : null,
           assignedUserIds,
-          assignedTeamIds,
+          // 담당 팀 배정은 관리자만. 팀장 payload에서는 제외(백엔드 가드와 정합).
+          ...(isAdmin ? { assignedTeamIds } : {}),
+          isMealService,
         });
       }
       toast.success('저장되었습니다.');
@@ -227,7 +243,7 @@ export default function NodeEditor({
                         <span className="text-[10px] text-primary-600 dark:text-primary-400 font-semibold">선택 항목</span>
                       )}
                     </label>
-                    {mode === 'edit' ? (
+                    {mode === 'edit' && isAdmin ? (
                       <ComboInput
                         value={names[i] ?? ''}
                         onChange={(v) => {
@@ -260,7 +276,7 @@ export default function NodeEditor({
                 </div>
               );
             })}
-            {mode === 'edit' && ancestors.length > 1 && (
+            {mode === 'edit' && isAdmin && ancestors.length > 1 && (
               <p className="text-[11px] text-surface-500">
                 상위 단계 이름을 바꾸면 그 단계를 공유하는 다른 사업의 경로도 함께 갱신됩니다.
               </p>
@@ -340,9 +356,9 @@ export default function NodeEditor({
               )
             )}
 
-            {/* 팀 담당자 */}
+            {/* 팀 담당자 — 배정은 관리자 전용. 팀장은 읽기 전용. */}
             <p className="text-xs font-medium text-surface-600 dark:text-surface-400 mb-1.5 mt-3">담당 팀</p>
-            {mode === 'edit' ? (
+            {mode === 'edit' && isAdmin ? (
               <TeamPicker
                 teams={teams}
                 selectedIds={assignedTeamIds}
@@ -380,25 +396,64 @@ export default function NodeEditor({
           </section>
         )}
 
-        {/* 액션 */}
-        <div className="pt-2 border-t border-surface-200 dark:border-surface-700 space-y-2">
-          {node.level < maxLevel && (
+        {/* 급식 사업 (영양사 일지 연동) — leaf 전용 */}
+        {node.isLeaf && (
+          <section className="pt-1 border-t border-surface-200 dark:border-surface-700">
+            <div className="flex items-center justify-between mt-3">
+              <div>
+                <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">🍱 급식 사업</p>
+                <p className="text-[11px] text-surface-500 mt-0.5">켜면 영양사가 식단 운영일지를 입력할 수 있습니다.</p>
+              </div>
+              {mode === 'edit' ? (
+                <button
+                  type="button"
+                  onClick={() => setIsMealService(!isMealService)}
+                  className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                    isMealService
+                      ? 'bg-primary-600'
+                      : 'bg-surface-300 dark:bg-surface-600'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      isMealService ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              ) : (
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                  isMealService
+                    ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
+                    : 'bg-surface-200 text-surface-500 dark:bg-surface-700 dark:text-surface-400'
+                }`}>
+                  {isMealService ? 'ON' : 'OFF'}
+                </span>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* 액션 — 트리 골격 변경(하위 추가·삭제)은 관리자 전용 */}
+        {isAdmin && (
+          <div className="pt-2 border-t border-surface-200 dark:border-surface-700 space-y-2">
+            {node.level < maxLevel && (
+              <button
+                onClick={onAddChild}
+                disabled={saving}
+                className="w-full px-3 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded disabled:opacity-50"
+              >
+                + 하위 {labelOf(node.level + 1)} 추가
+              </button>
+            )}
             <button
-              onClick={onAddChild}
+              onClick={onDelete}
               disabled={saving}
-              className="w-full px-3 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded disabled:opacity-50"
+              className="w-full px-3 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 text-red-700 dark:text-red-300 text-sm font-medium rounded disabled:opacity-50"
             >
-              + 하위 {labelOf(node.level + 1)} 추가
+              삭제
             </button>
-          )}
-          <button
-            onClick={onDelete}
-            disabled={saving}
-            className="w-full px-3 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 text-red-700 dark:text-red-300 text-sm font-medium rounded disabled:opacity-50"
-          >
-            삭제
-          </button>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

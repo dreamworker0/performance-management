@@ -1,0 +1,553 @@
+import { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+import { CategoryTreeView } from './shared/CategoryTreeView';
+import { collectLeaves, collectAllLeaves } from './shared/categoryTreeUtils';
+import type { CategoryTreeItem } from '../../../types/category';
+import {
+  getPerformanceOverview, getMemberStats,
+  type PerformanceOverview, type MemberStats, type GenderBand, type ExtraFieldStat,
+} from '../../../lib/api/statistics';
+import { useAuth } from '../../../hooks/useAuth';
+
+type SubTab = 'performance' | 'member';
+type GroupLevel = 'team' | 'func' | 'biz' | 'mid' | 'leaf';
+
+interface Props {
+  tree: CategoryTreeItem[];
+  startDate: string;
+  endDate: string;
+  expanded: Set<string>;
+  onToggle: (id: string) => void;
+}
+
+const C = {
+  male: '#3b82f6',
+  female: '#ec4899',
+  unknown: '#94a3b8',
+  paid: '#f59e0b',
+  free: '#14b8a6',
+  palette: ['#6366f1', '#22c55e', '#f59e0b', '#ec4899', '#3b82f6', '#ef4444', '#14b8a6', '#a855f7', '#eab308', '#06b6d4', '#f97316', '#84cc16'],
+};
+
+const GENDER_SEGS = [
+  { key: 'female', label: '여', color: C.female },
+  { key: 'male', label: '남', color: C.male },
+  { key: 'unknown', label: '없음', color: C.unknown },
+] as const;
+
+function getGroupKeyByLevel(path: string, level: GroupLevel): string {
+  const parts = path.split('/').filter(Boolean);
+  if (parts.length === 0) return '기타';
+  switch (level) {
+    case 'team': return parts[0] || '기타';
+    case 'func': return parts.slice(0, 2).join(' > ') || '기타';
+    case 'biz': return parts.slice(0, 3).join(' > ') || '기타';
+    case 'mid': return parts.slice(0, 4).join(' > ') || '기타';
+    default: return parts[parts.length - 1] || path;
+  }
+}
+
+// ── 공통 프레젠테이션 컴포넌트 ────────────────────────────────────
+
+function Card({ icon, title, subtitle, right, children, className = '' }: {
+  icon?: string; title: string; subtitle?: string; right?: React.ReactNode; children: React.ReactNode; className?: string;
+}) {
+  return (
+    <div className={`glass-card p-5 ${className}`}>
+      <div className="flex items-start justify-between mb-4 gap-2">
+        <div>
+          <h2 className="text-lg font-semibold text-surface-800 dark:text-surface-200">{icon && <span className="mr-1.5">{icon}</span>}{title}</h2>
+          {subtitle && <p className="text-xs text-surface-400 dark:text-surface-500 mt-0.5">{subtitle}</p>}
+        </div>
+        {right}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function StatCard({ label, value, unit, icon, color, sub }: {
+  label: string; value: number | string; unit: string; icon: string; color: 'blue' | 'green' | 'purple' | 'orange' | 'pink'; sub?: string;
+}) {
+  const colorMap: Record<string, string> = {
+    blue: 'from-blue-50 to-blue-100 border-blue-200 dark:from-blue-950/50 dark:to-blue-900/30 dark:border-blue-800/50',
+    green: 'from-emerald-50 to-emerald-100 border-emerald-200 dark:from-emerald-950/50 dark:to-emerald-900/30 dark:border-emerald-800/50',
+    purple: 'from-purple-50 to-purple-100 border-purple-200 dark:from-purple-950/50 dark:to-purple-900/30 dark:border-purple-800/50',
+    orange: 'from-orange-50 to-orange-100 border-orange-200 dark:from-orange-950/50 dark:to-orange-900/30 dark:border-orange-800/50',
+    pink: 'from-pink-50 to-pink-100 border-pink-200 dark:from-pink-950/50 dark:to-pink-900/30 dark:border-pink-800/50',
+  };
+  return (
+    <div className={`rounded-2xl border p-4 bg-gradient-to-br ${colorMap[color]}`}>
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs font-medium text-surface-500 dark:text-surface-400">{label}</span>
+        <span className="text-lg">{icon}</span>
+      </div>
+      <p className="text-2xl font-bold text-surface-800 dark:text-surface-100 tabular-nums">
+        {typeof value === 'number' ? value.toLocaleString() : value}
+        <span className="text-sm font-normal text-surface-400 ml-1">{unit}</span>
+      </p>
+      {sub && <p className="text-xs text-surface-500 dark:text-surface-400 mt-1">{sub}</p>}
+    </div>
+  );
+}
+
+function DonutTooltip({ active, payload }: { active?: boolean; payload?: Array<{ name?: string; value?: number; payload?: { color?: string } }> }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0];
+  return (
+    <div className="rounded-xl border border-surface-200 dark:border-surface-700 bg-white/95 dark:bg-surface-800/95 px-3 py-2 shadow-lg text-xs">
+      <span className="text-surface-700 dark:text-surface-200">{p.name}: <b>{(p.value ?? 0).toLocaleString()}명</b></span>
+    </div>
+  );
+}
+
+// 도넛 + 우측 범례 (중앙 라벨)
+function DonutWithLegend({ data, centerLabel = '계', unit = '명' }: {
+  data: Array<{ name: string; value: number; color: string }>;
+  centerLabel?: string;
+  unit?: string;
+}) {
+  const filtered = data.filter((d) => d.value > 0);
+  const total = filtered.reduce((s, d) => s + d.value, 0);
+  if (total === 0) return <div className="flex items-center justify-center py-12 text-surface-400">데이터가 없습니다.</div>;
+  return (
+    <div className="flex items-center justify-center gap-6 flex-wrap">
+      <div className="relative flex-shrink-0">
+        <ResponsiveContainer width={180} height={180}>
+          <PieChart>
+            <Pie data={filtered} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={55} outerRadius={80} paddingAngle={3} startAngle={90} endAngle={-270} stroke="none">
+              {filtered.map((d, i) => <Cell key={i} fill={d.color} />)}
+            </Pie>
+            <Tooltip content={<DonutTooltip />} />
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+          <span className="text-2xl font-bold text-surface-800 dark:text-surface-100 tabular-nums">{total.toLocaleString()}</span>
+          <span className="text-xs text-surface-400 dark:text-surface-500">{centerLabel}</span>
+        </div>
+      </div>
+      <div className="space-y-2.5 min-w-[140px] max-h-[200px] overflow-y-auto pr-1">
+        {filtered.map((d, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: d.color }} />
+            <span className="text-sm text-surface-600 dark:text-surface-300">{d.name}</span>
+            <span className="text-sm font-bold text-surface-800 dark:text-surface-100 ml-auto tabular-nums">{d.value.toLocaleString()}{unit}</span>
+            <span className="text-[11px] text-surface-400 dark:text-surface-500 w-10 text-right tabular-nums">{((d.value / total) * 100).toFixed(1)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// 성별 누적 세그먼트 막대 리스트 (여/남/없음)
+function GenderBarList({ items }: { items: Array<GenderBand & { label: string }> }) {
+  const rows = items.filter((i) => i.total > 0);
+  const max = Math.max(...rows.map((i) => i.total), 1);
+  if (rows.length === 0) return <div className="flex items-center justify-center py-12 text-surface-400">데이터가 없습니다.</div>;
+  return (
+    <div>
+      <div className="flex gap-4 mb-3">
+        {GENDER_SEGS.map((s) => (
+          <span key={s.key} className="flex items-center gap-1.5 text-xs text-surface-500 dark:text-surface-400">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: s.color }} />{s.label}
+          </span>
+        ))}
+      </div>
+      <div className="space-y-2.5">
+        {rows.map((it) => (
+          <div key={it.label}>
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-sm text-surface-600 dark:text-surface-300">{it.label}</span>
+              <span className="text-sm font-semibold text-surface-800 dark:text-surface-100 tabular-nums">{it.total.toLocaleString()}</span>
+            </div>
+            <div className="h-5 bg-surface-100 dark:bg-surface-700 rounded-full overflow-hidden">
+              <div className="h-full flex rounded-full overflow-hidden transition-all duration-500" style={{ width: `${(it.total / max) * 100}%` }}>
+                {GENDER_SEGS.map((s) => {
+                  const v = it[s.key];
+                  if (!v) return null;
+                  return <div key={s.key} style={{ width: `${(v / it.total) * 100}%`, backgroundColor: s.color }} title={`${s.label} ${v}명`} />;
+                })}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// 단색 랭킹 프로그레스바 리스트
+function ProgressList({ items, unit = '명' }: { items: Array<{ label: string; value: number }>; unit?: string }) {
+  const rows = items.filter((i) => i.value > 0);
+  const max = Math.max(...rows.map((i) => i.value), 1);
+  if (rows.length === 0) return <div className="flex items-center justify-center py-12 text-surface-400">데이터가 없습니다.</div>;
+  return (
+    <div className="space-y-2.5">
+      {rows.map((it, i) => (
+        <div key={it.label}>
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-sm text-surface-600 dark:text-surface-300">{it.label}</span>
+            <span className="text-sm font-semibold text-surface-800 dark:text-surface-100 tabular-nums">{it.value.toLocaleString()}{unit}</span>
+          </div>
+          <div className="h-5 bg-surface-100 dark:bg-surface-700 rounded-full overflow-hidden">
+            <div className="h-full rounded-full transition-all duration-500" style={{ width: `${(it.value / max) * 100}%`, backgroundColor: C.palette[i % C.palette.length] }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function donutFromBands<T extends GenderBand>(bands: T[], nameOf: (b: T) => string) {
+  return bands.map((b, i) => ({ name: nameOf(b), value: b.total, color: C.palette[i % C.palette.length] }));
+}
+
+// 기관 추가 필드 분포 카드들 (성별 누적 막대). 분석 대상 필드가 없으면 렌더 안 함.
+function ExtraFieldCards({ extra }: { extra: ExtraFieldStat[] }) {
+  if (!extra || extra.length === 0) return null;
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {extra.map((f) => (
+        <Card key={f.key} icon="🏷️" title={f.label} subtitle="기관 추가 필드 · 성별 구성">
+          <GenderBarList items={f.items.map((it) => ({ ...it, label: it.value }))} />
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+// ── 메인 ─────────────────────────────────────────────────────────
+
+export default function GraphStatsTab({ tree, startDate, endDate, expanded, onToggle }: Props) {
+  const [subTab, setSubTab] = useState<SubTab>('performance');
+
+  return (
+    <div className="flex flex-col flex-1 overflow-hidden bg-surface-100 dark:bg-surface-950">
+      <div className="px-4 pt-4 flex-shrink-0">
+        <div className="inline-flex gap-1 p-1 bg-surface-200/70 dark:bg-surface-800 rounded-xl">
+          <PillTab active={subTab === 'performance'} onClick={() => setSubTab('performance')}>📈 실적 통계</PillTab>
+          <PillTab active={subTab === 'member'} onClick={() => setSubTab('member')}>👥 회원 통계</PillTab>
+        </div>
+      </div>
+
+      {subTab === 'performance'
+        ? <PerformanceGraphs tree={tree} startDate={startDate} endDate={endDate} expanded={expanded} onToggle={onToggle} />
+        : <MemberGraphs />}
+    </div>
+  );
+}
+
+function PillTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`px-5 py-2 text-sm font-semibold rounded-lg transition-all ${
+        active
+          ? 'bg-white dark:bg-surface-700 text-primary-600 dark:text-primary-400 shadow-sm'
+          : 'text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:hover:text-surface-200'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function GroupLevelButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+        active
+          ? 'bg-white dark:bg-surface-700 text-primary-600 dark:text-primary-400 shadow-sm'
+          : 'text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:hover:text-surface-300'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ── 실적 통계 ─────────────────────────────────────────────────────
+
+function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle }: Props) {
+  const { user } = useAuth();
+  const [data, setData] = useState<PerformanceOverview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [groupLevel, setGroupLevel] = useState<GroupLevel>('biz');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+
+  const myLeafIds = useMemo(() => {
+    if (!user?.uid) return new Set<string>();
+    const all = collectAllLeaves(tree);
+    return new Set(all.filter((n) => n.assignedUserIds.includes(user.uid)).map((n) => n.id));
+  }, [tree, user?.uid]);
+
+  useEffect(() => {
+    if (onlyMine) setCheckedIds(new Set(myLeafIds));
+    else setCheckedIds(new Set());
+  }, [onlyMine, myLeafIds]);
+
+  const checkedIdsKey = useMemo(() => [...checkedIds].sort().join(','), [checkedIds]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const ids = checkedIds.size > 0 ? [...checkedIds] : undefined;
+    getPerformanceOverview({ from: startDate, to: endDate, categoryIds: ids })
+      .then((res) => { if (!cancelled) setData(res); })
+      .catch(() => { if (!cancelled) toast.error('실적 통계를 불러오지 못했습니다.'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startDate, endDate, checkedIdsKey]);
+
+  const handleCheck = (id: string, checked: boolean) => {
+    setCheckedIds((prev) => { const n = new Set(prev); if (checked) n.add(id); else n.delete(id); return n; });
+    if (onlyMine) setOnlyMine(false);
+  };
+  const handleCheckSubtree = (node: CategoryTreeItem, checked: boolean) => {
+    const leaves = collectLeaves(node);
+    setCheckedIds((prev) => { const n = new Set(prev); for (const l of leaves) { if (checked) n.add(l.id); else n.delete(l.id); } return n; });
+    if (onlyMine) setOnlyMine(false);
+  };
+  const handleClearAll = () => { setCheckedIds(new Set()); setOnlyMine(false); };
+  const handleSelectAll = () => { setCheckedIds(new Set(collectAllLeaves(tree).map((n) => n.id))); setOnlyMine(false); };
+
+  const b = data?.breakdown;
+  const genderDonut = useMemo(() => {
+    if (!b) return [];
+    return [
+      { name: '여성', value: b.paidFemale + b.freeFemale, color: C.female },
+      { name: '남성', value: b.paidMale + b.freeMale, color: C.male },
+      { name: '없음', value: b.paidUnknown + b.freeUnknown, color: C.unknown },
+    ];
+  }, [b]);
+
+  const paidDonut = useMemo(() => {
+    if (!b) return [];
+    return [
+      { name: '무료', value: b.freeMale + b.freeFemale + b.freeUnknown, color: C.free },
+      { name: '유료', value: b.paidMale + b.paidFemale + b.paidUnknown, color: C.paid },
+    ];
+  }, [b]);
+
+  const paidGenderBars = useMemo<Array<GenderBand & { label: string }>>(() => {
+    if (!b) return [];
+    return [
+      { label: '무료', male: b.freeMale, female: b.freeFemale, unknown: b.freeUnknown, total: b.freeMale + b.freeFemale + b.freeUnknown },
+      { label: '유료', male: b.paidMale, female: b.paidFemale, unknown: b.paidUnknown, total: b.paidMale + b.paidFemale + b.paidUnknown },
+    ];
+  }, [b]);
+
+  const ageBars = useMemo<Array<GenderBand & { label: string }>>(() => data ? data.age.map((a) => ({ ...a, label: a.band })) : [], [data]);
+  const incomeBars = useMemo<Array<GenderBand & { label: string }>>(() => data ? data.income.map((a) => ({ ...a, label: a.name })) : [], [data]);
+
+  const categoryRows = useMemo(() => {
+    if (!data) return [];
+    const map = new Map<string, { name: string; total: number; unique: number }>();
+    for (const c of data.byCategory) {
+      const key = getGroupKeyByLevel(c.path, groupLevel);
+      const short = key.split(' > ').pop() || key;
+      const e = map.get(key) ?? { name: short, total: 0, unique: 0 };
+      e.total += c.total;
+      e.unique += c.unique;
+      map.set(key, e);
+    }
+    return [...map.values()].sort((a, b) => b.total - a.total);
+  }, [data, groupLevel]);
+
+  const grandTotal = useMemo(() => categoryRows.reduce((s, r) => s + r.total, 0), [categoryRows]);
+  const grandUnique = useMemo(() => categoryRows.reduce((s, r) => s + r.unique, 0), [categoryRows]);
+
+  const hasData = !!data && (data.individualTotal > 0 || data.aggregateTotal > 0 || data.byCategory.length > 0);
+
+  return (
+    <div className="flex flex-1 overflow-hidden">
+      {/* 사이드바 */}
+      <aside className={`border-r border-surface-200 dark:border-surface-700 overflow-y-auto bg-surface-50 dark:bg-surface-900 transition-all duration-300 flex-shrink-0 ${
+        isSidebarOpen ? 'w-72 p-3' : 'w-0 p-0 border-r-0 overflow-hidden'
+      }`}>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-sm font-semibold text-surface-700 dark:text-surface-300">사업 선택</h2>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {checkedIds.size > 0
+              ? <button type="button" className="text-xs text-primary-600 dark:text-primary-400 hover:underline font-semibold" onClick={handleClearAll}>전체 해제</button>
+              : <button type="button" className="text-xs text-primary-600 dark:text-primary-400 hover:underline font-semibold" onClick={handleSelectAll}>전체 선택</button>}
+            <button type="button" onClick={() => setIsSidebarOpen(false)} className="p-1 rounded-lg hover:bg-surface-200 dark:hover:bg-surface-800 text-surface-400 hover:text-surface-600 transition-colors flex items-center justify-center flex-shrink-0" title="사업 선택 접기">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="m18.75 5.25-7.5 7.5 7.5 7.5m-6-15L5.25 12l7.5 7.5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {myLeafIds.size > 0 && (
+          <label className="flex items-center gap-2 mb-3 px-2 py-1.5 rounded-lg bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 cursor-pointer select-none whitespace-nowrap overflow-hidden">
+            <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} className="w-3.5 h-3.5 rounded border-primary-400 text-primary-600 focus:ring-primary-500 accent-primary-600" />
+            <span className="text-xs font-medium text-primary-700 dark:text-primary-300">내 담당 사업만</span>
+            <span className="text-[10px] text-primary-500 dark:text-primary-400 ml-auto">{myLeafIds.size}개</span>
+          </label>
+        )}
+
+        <div className="overflow-x-hidden">
+          {tree.length === 0
+            ? <p className="text-sm text-surface-500">등록된 사업이 없습니다.</p>
+            : <CategoryTreeView nodes={tree} expanded={expanded} onToggle={onToggle} multiSelect checkedIds={checkedIds} onCheck={handleCheck} onCheckSubtree={handleCheckSubtree} />}
+        </div>
+      </aside>
+
+      {/* 본문 */}
+      <main className="flex-1 overflow-auto p-4 space-y-4">
+        <div className="glass-card p-3 flex items-center gap-2 flex-wrap">
+          {!isSidebarOpen && (
+            <button type="button" onClick={() => setIsSidebarOpen(true)} className="mr-1 px-3 py-1.5 rounded-xl bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-800 hover:bg-primary-100 dark:hover:bg-primary-900/40 transition-all flex items-center gap-1.5 font-semibold text-xs" title="사업 선택 펼치기">
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="m5.25 4.5 7.5 7.5-7.5 7.5m6-15 7.5 7.5-7.5 7.5" />
+              </svg>
+              사업 선택
+            </button>
+          )}
+          <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">📊 사업 분류 기준:</span>
+          <div className="flex bg-surface-100 dark:bg-surface-950 p-0.5 rounded-xl border border-surface-200 dark:border-surface-800">
+            <GroupLevelButton active={groupLevel === 'team'} onClick={() => setGroupLevel('team')}>팀별</GroupLevelButton>
+            <GroupLevelButton active={groupLevel === 'func'} onClick={() => setGroupLevel('func')}>기능별</GroupLevelButton>
+            <GroupLevelButton active={groupLevel === 'biz'} onClick={() => setGroupLevel('biz')}>사업명별</GroupLevelButton>
+            <GroupLevelButton active={groupLevel === 'mid'} onClick={() => setGroupLevel('mid')}>중분류별</GroupLevelButton>
+            <GroupLevelButton active={groupLevel === 'leaf'} onClick={() => setGroupLevel('leaf')}>세부사업별</GroupLevelButton>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="text-surface-500 py-16 text-center">불러오는 중...</div>
+        ) : !hasData ? (
+          <div className="text-surface-500 py-16 text-center">선택한 기간·사업에 해당하는 실적이 없습니다.</div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <StatCard label="실인원" value={data!.uniqueClients} unit="명" icon="🧍" color="blue" sub="중복 제외 고유 이용자" />
+              <StatCard label="개별 연인원" value={data!.individualTotal} unit="명" icon="📊" color="green" sub="개별·출석 실적 합" />
+              <StatCard label="대량 연인원" value={data!.aggregateTotal} unit="명" icon="📣" color="orange" sub="집계·단체 실적 합" />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <Card icon="🧑‍🤝‍🧑" title="성별 분포" subtitle="개별 연인원 기준"><DonutWithLegend data={genderDonut} /></Card>
+              <Card icon="💳" title="유료 / 무료 분포" subtitle="개별 연인원 기준"><DonutWithLegend data={paidDonut} /></Card>
+
+              <Card icon="🎂" title="나이대별 인원" subtitle="개별 연인원 · 성별 구성"><GenderBarList items={ageBars} /></Card>
+              <Card icon="💰" title="소득구분별 인원" subtitle="개별 연인원 · 성별 구성"><GenderBarList items={incomeBars} /></Card>
+            </div>
+
+            <Card icon="💳" title="유료 / 무료 × 성별" subtitle="개별 연인원">
+              <GenderBarList items={paidGenderBars} />
+            </Card>
+
+            {/* 기관 추가 필드 분포 (개별 연인원) */}
+            <ExtraFieldCards extra={data!.extra} />
+
+            {/* 사업별 연인원·실인원 표 */}
+            <Card icon="📋" title="사업별 연인원 · 실인원" subtitle="선택한 분류 기준">
+              <div className="overflow-auto max-h-[460px] rounded-xl border border-surface-200 dark:border-surface-700">
+                <table className="min-w-full text-xs border-collapse">
+                  <thead className="bg-surface-100 dark:bg-surface-800 sticky top-0 z-10 text-surface-600 dark:text-surface-300">
+                    <tr>
+                      <th className="px-3 py-2.5 text-left font-semibold">사업명</th>
+                      <th className="px-3 py-2.5 text-right font-semibold">연인원</th>
+                      <th className="px-3 py-2.5 text-right font-semibold">연인원 비율</th>
+                      <th className="px-3 py-2.5 text-right font-semibold">실인원</th>
+                      <th className="px-3 py-2.5 text-right font-semibold">실인원 비율</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-surface-100 dark:divide-surface-800">
+                    {categoryRows.map((row, i) => (
+                      <tr key={i} className="hover:bg-surface-50 dark:hover:bg-surface-800/50">
+                        <td className="px-3 py-2 text-surface-800 dark:text-surface-100 font-medium">{row.name}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-surface-700 dark:text-surface-200">{row.total.toLocaleString()}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-surface-400">{grandTotal > 0 ? ((row.total / grandTotal) * 100).toFixed(1) : '0.0'}%</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-surface-700 dark:text-surface-200">{row.unique.toLocaleString()}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-surface-400">{grandUnique > 0 ? ((row.unique / grandUnique) * 100).toFixed(1) : '0.0'}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-surface-100 dark:bg-surface-800 sticky bottom-0 font-semibold text-surface-800 dark:text-surface-100">
+                    <tr>
+                      <td className="px-3 py-2.5">합계</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{grandTotal.toLocaleString()}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">100%</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{grandUnique.toLocaleString()}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">100%</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </Card>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+// ── 회원 통계 ─────────────────────────────────────────────────────
+
+function MemberGraphs() {
+  const [data, setData] = useState<MemberStats | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    getMemberStats()
+      .then((res) => { if (!cancelled) setData(res); })
+      .catch(() => { if (!cancelled) toast.error('회원 통계를 불러오지 못했습니다.'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const genderDonut = useMemo(() => {
+    if (!data) return [];
+    return [
+      { name: '여성', value: data.gender.female, color: C.female },
+      { name: '남성', value: data.gender.male, color: C.male },
+      { name: '없음', value: data.gender.unknown, color: C.unknown },
+    ];
+  }, [data]);
+
+  const incomeDonut = useMemo(() => data ? donutFromBands(data.income, (a) => a.name) : [], [data]);
+  const ageBars = useMemo<Array<GenderBand & { label: string }>>(() => data ? data.age.map((a) => ({ ...a, label: a.band })) : [], [data]);
+  const incomeBars = useMemo<Array<GenderBand & { label: string }>>(() => data ? data.income.map((a) => ({ ...a, label: a.name })) : [], [data]);
+  const districtItems = useMemo(() => data ? data.district.slice(0, 15).map((d) => ({ label: d.name, value: d.count })) : [], [data]);
+
+  if (loading) return <div className="flex-1 text-surface-500 py-16 text-center">불러오는 중...</div>;
+  if (!data || data.total === 0) return <div className="flex-1 text-surface-500 py-16 text-center">등록된 회원이 없습니다.</div>;
+
+  return (
+    <main className="flex-1 overflow-auto p-4 space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard label="전체 회원수" value={data.total} unit="명" icon="👥" color="blue" sub="등록된 전체 이용자" />
+        <StatCard label="남성" value={data.gender.male} unit="명" icon="👨" color="purple" />
+        <StatCard label="여성" value={data.gender.female} unit="명" icon="👩" color="pink" />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card icon="🧑‍🤝‍🧑" title="전체회원 남/여 비율"><DonutWithLegend data={genderDonut} /></Card>
+        <Card icon="💰" title="전체회원 소득구분 비율"><DonutWithLegend data={incomeDonut} /></Card>
+
+        <Card icon="🎂" title="나이대별 인원" subtitle="성별 구성"><GenderBarList items={ageBars} /></Card>
+        <Card icon="💰" title="소득구분별 인원" subtitle="성별 구성"><GenderBarList items={incomeBars} /></Card>
+      </div>
+
+      <Card icon="📍" title="행정동별 회원수" subtitle={`상위 ${districtItems.length}개`}>
+        <ProgressList items={districtItems} unit="명" />
+      </Card>
+
+      {/* 기관 추가 필드 분포 */}
+      <ExtraFieldCards extra={data.extra} />
+    </main>
+  );
+}

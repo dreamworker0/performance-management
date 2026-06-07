@@ -4,6 +4,11 @@
 import type { BulkClientRow } from '../../lib/api/clients';
 import type { Gender } from '../../types/client';
 
+// "현재 데이터 포함" 다운로드에만 들어가는 숨은 식별 열의 헤더.
+// 이 열(client.id)이 채워진 행은 이름·생년월일·연락처가 바뀌어도 그 이용자로 정확히 매칭된다.
+// 다운로드(ClientBulkUploadModal)와 업로드 파서(useClientBulkUpload)가 같은 문자열을 써야 한다.
+export const ID_COLUMN_HEADER = '고유번호(수정금지)';
+
 export function parseGender(v: string): Gender | null {
   const t = v.trim();
   if (t === '남' || t === 'male' || t === 'M' || t === '남자') return 'male';
@@ -103,5 +108,16 @@ export function mergeRowsForGroup(
     for (const d of rows[i]?.disabilityTypeNames ?? []) disabilitySet.add(d);
   }
   merged.disabilityTypeNames = Array.from(disabilitySet);
+
+  // 기관 커스텀 필드: 대표 행 값 우선, 비어있는 key는 다른 행 값으로 채움.
+  const mergedExtra: Record<string, string | number> = { ...(merged.extraValues ?? {}) };
+  for (const i of otherIndexes) {
+    const ev = rows[i]?.extraValues;
+    if (!ev) continue;
+    for (const [k, v] of Object.entries(ev)) {
+      if (isEmpty(mergedExtra[k]) && !isEmpty(v)) mergedExtra[k] = v as string | number;
+    }
+  }
+  merged.extraValues = Object.keys(mergedExtra).length > 0 ? mergedExtra : null;
   return merged;
 }

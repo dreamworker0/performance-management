@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { AdminPagePermissions, RolePermissionTemplates } from '../../types/user';
+import type { AdminPagePermissions, RolePermissionTemplates, MobileRolePermissionTemplates } from '../../types/user';
 
 export interface ApiUser {
   id: string;
@@ -18,6 +18,7 @@ export interface ApiUser {
     name: string;
     code: string;
     rolePermissionTemplates?: RolePermissionTemplates | null;
+    mobilePagePermissionTemplates?: MobileRolePermissionTemplates | null;
   } | null;
   adminPagePermissions?: AdminPagePermissions | null;
 }
@@ -35,6 +36,19 @@ export function updateRolePermissionTemplates(
   });
 }
 
+export function getMobilePermissionTemplates(): Promise<MobileRolePermissionTemplates> {
+  return apiFetch('/users/mobile-permissions');
+}
+
+export function updateMobilePermissionTemplates(
+  templates: MobileRolePermissionTemplates,
+): Promise<MobileRolePermissionTemplates> {
+  return apiFetch('/users/mobile-permissions', {
+    method: 'PUT',
+    body: JSON.stringify(templates),
+  });
+}
+
 export function getMe(): Promise<ApiUser> {
   return apiFetch('/users/me');
 }
@@ -47,7 +61,7 @@ export function getUsers(organizationId?: string): Promise<ApiUser[]> {
 export interface OrgMember {
   id: string;
   name: string;
-  role: 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor';
+  role: 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor' | 'nutritionist';
   teamId: string | null;
 }
 

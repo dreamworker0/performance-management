@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Gender } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
 import { useMyOrganization } from '../../hooks/useMyOrganization';
+import { useAuth } from '../../hooks/useAuth';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import { useClientBulkUpload } from '../../hooks/useClientBulkUpload';
 import ClientBulkRegisterModal from './ClientBulkRegisterModal';
@@ -14,6 +15,9 @@ import { useClientManager } from './hooks/useClientManager';
 
 export default function ClientManager() {
   const { organization } = useMyOrganization();
+  const { userData } = useAuth();
+  // 팀장은 담당 팀 사업의 이용자만 다룬다. 대량 일괄 등록·완전 삭제는 관리자 전용.
+  const isTeamLeader = userData?.role === 'teamLeader';
   const policy = organization?.clientNumberPolicy ?? 'AUTO';
   const showClientNumber = policy !== 'HIDDEN';
 
@@ -67,7 +71,7 @@ export default function ClientManager() {
   const [showBulkRegister, setShowBulkRegister] = useState(false);
 
   // 일괄 업로드 (단계: 업로드 → 미리보기 → 확정 → 결과). 상태머신은 훅에 위임.
-  const bulkUpload = useClientBulkUpload({ onSuccess: () => load() });
+  const bulkUpload = useClientBulkUpload({ onSuccess: () => load(), extraFields: organization?.clientExtraFieldsDef ?? [] });
   const { setShowBulk, resetBulk } = bulkUpload;
 
   // 활성→종결은 모달을 띄우고, 종결→재활성화는 훅의 reactivate로 위임.
@@ -95,25 +99,30 @@ export default function ClientManager() {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => { resetBulk(); setShowBulk(true); }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
-            </svg>
-            일괄 업로드
-          </button>
-          <button
-            onClick={async () => { await ensureMastersLoaded(); setShowBulkRegister(true); }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
-            title="표에 직접 입력하거나 엑셀에서 셀 단위로 붙여넣기"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            일괄 등록
-          </button>
+          {/* 대량 일괄 등록/업로드 — 기관 전역 작업이라 관리자 전용 */}
+          {!isTeamLeader && (
+            <>
+              <button
+                onClick={() => { resetBulk(); setShowBulk(true); }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
+                </svg>
+                일괄 업로드
+              </button>
+              <button
+                onClick={async () => { await ensureMastersLoaded(); setShowBulkRegister(true); }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
+                title="표에 직접 입력하거나 엑셀에서 셀 단위로 붙여넣기"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                일괄 등록
+              </button>
+            </>
+          )}
           <button
             onClick={openCreate}
             className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
@@ -477,7 +486,7 @@ export default function ClientManager() {
                 </Section>
 
                 {/* 추가 정보 */}
-                <Section title="추가 정보">
+                <Section title="">
                   {editMode === 'edit' ? (
                     <div className="grid grid-cols-2 gap-3">
                       <EditField label="주소" colSpan>
@@ -566,7 +575,7 @@ export default function ClientManager() {
 
                 {/* 기관 커스텀 필드 — 설정 > 이용자 추가 필드에서 정의 */}
                 {organization?.clientExtraFieldsDef && organization.clientExtraFieldsDef.length > 0 && (
-                  <Section title="기관 추가 정보">
+                  <Section title="추가 정보">
                     {editMode === 'edit' ? (
                       <div className="grid grid-cols-2 gap-3">
                         {organization.clientExtraFieldsDef.map((def) => {
@@ -668,16 +677,20 @@ export default function ClientManager() {
                   {detail.status === 'active' ? '종결 처리' : '재활성화'}
                 </button>
 
-                {/* 영구 삭제 — 실적·상담 기록 없을 때만 가능. 종결과 별개 */}
-                <button
-                  onClick={handleDelete}
-                  className="w-full px-3 py-2 text-sm font-medium rounded border border-red-300 dark:border-red-800/60 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
-                >
-                  이용자 삭제
-                </button>
-                <p className="text-xs text-surface-500 -mt-2">
-                  실적·상담 기록이 1건이라도 있으면 삭제되지 않습니다. 종결과 달리 되돌릴 수 없습니다.
-                </p>
+                {/* 영구 삭제 — 실적·상담 기록 없을 때만 가능. 종결과 별개. 관리자 전용. */}
+                {!isTeamLeader && (
+                  <>
+                    <button
+                      onClick={handleDelete}
+                      className="w-full px-3 py-2 text-sm font-medium rounded border border-red-300 dark:border-red-800/60 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
+                    >
+                      이용자 삭제
+                    </button>
+                    <p className="text-xs text-surface-500 -mt-2">
+                      실적·상담 기록이 1건이라도 있으면 삭제되지 않습니다. 종결과 달리 되돌릴 수 없습니다.
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -691,6 +704,7 @@ export default function ClientManager() {
         policy={policy}
         incomes={incomes}
         disabilityTypes={disabilityTypes}
+        extraFields={organization?.clientExtraFieldsDef ?? []}
       />
 
       <ClientCloseModal
@@ -711,7 +725,7 @@ export default function ClientManager() {
       <ClientBulkUploadModal
         bulkUpload={bulkUpload}
         policy={policy}
-        clients={clients}
+        extraFields={organization?.clientExtraFieldsDef ?? []}
       />
     </div>
   );

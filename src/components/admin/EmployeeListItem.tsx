@@ -27,6 +27,8 @@ interface Props {
     onSelectEmployee?: (emp: User) => void;
     selectedEmployeeId?: string | null;
     getEmoji?: (email: string, name: string) => string;
+    // 팀장 등 역할 변경·계정 삭제 권한이 없는 사용자는 목록 액션을 숨긴다.
+    hideActions?: boolean;
 }
 
 export default function EmployeeListItem({
@@ -39,6 +41,7 @@ export default function EmployeeListItem({
     onSelectEmployee,
     selectedEmployeeId,
     getEmoji,
+    hideActions = false,
 }: Props) {
     const isSelf = member.memberStatus === 'active' && member.id === selfUid;
     const isActive = member.memberStatus === 'active';
@@ -94,12 +97,14 @@ export default function EmployeeListItem({
                                         member.role === 'admin' ? 'badge-primary'
                                         : member.role === 'teamLeader' ? 'bg-accent-100 text-accent-700 dark:bg-accent-900/40 dark:text-accent-400'
                                         : member.role === 'instructor' ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300'
+                                        : member.role === 'nutritionist' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
                                         : 'badge-neutral'
                                     }`}
                                 >
                                     {member.role === 'admin' ? '관리자'
                                         : member.role === 'teamLeader' ? '팀장'
                                         : member.role === 'instructor' ? '강사'
+                                        : member.role === 'nutritionist' ? '영양사'
                                         : '직원'}
                                 </span>
                             )}
@@ -120,7 +125,8 @@ export default function EmployeeListItem({
                         )}
                     </div>
 
-                    {/* 액션 버튼 */}
+                    {/* 액션 버튼 — 역할 변경·삭제 권한이 없으면 전체 숨김(상세 패널에서 연락처·상태만 수정) */}
+                    {!hideActions && (
                     <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
                         {/* 활성 직원: 역할 변경 + 비활성화 */}
                         {isActive && (
@@ -137,6 +143,7 @@ export default function EmployeeListItem({
                                     <option value="employee">직원</option>
                                     <option value="teamLeader">팀장</option>
                                     <option value="instructor">강사</option>
+                                    <option value="nutritionist">영양사</option>
                                     <option value="admin">관리자</option>
                                 </select>
                                 <button
@@ -219,6 +226,7 @@ export default function EmployeeListItem({
                             </div>
                         )}
                     </div>
+                    )}
                 </div>
         </div>
     );

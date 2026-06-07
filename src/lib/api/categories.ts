@@ -33,6 +33,7 @@ export interface UpdateCategoryInput {
   assignedUserIds?: string[];
   assignedTeamIds?: string[];
   instructorUserIds?: string[];
+  isMealService?: boolean;
 }
 
 export function updateCategory(id: string, data: UpdateCategoryInput): Promise<CategoryNode> {

@@ -15,7 +15,7 @@ export default function TermsPage() {
                 {/* 뒤로가기 */}
                 <button
                     onClick={() => navigate(-1)}
-                    className="flex items-center gap-1.5 text-sm text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:text-surface-300 mb-6 transition-colors"
+                    className="flex items-center gap-1.5 text-sm text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:hover:text-surface-300 mb-6 transition-colors"
                 >
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
@@ -73,6 +73,7 @@ export default function TermsPage() {
                                 <li>이용자는 정확한 기관 정보를 제공해야 합니다.</li>
                                 <li>타인의 계정을 무단으로 사용할 수 없습니다.</li>
                                 <li>서비스를 부정한 목적으로 이용할 수 없습니다.</li>
+                                <li>기관은 서비스에 입력하는 이용자(대상자)의 개인정보에 대해 정보주체로부터 적법한 동의를 받는 등 수집·이용 근거를 확보할 책임이 있습니다.</li>
                                 <li>이용자는 관련 법령과 본 약관의 규정을 준수해야 합니다.</li>
                             </ul>
                         </div>

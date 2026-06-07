@@ -70,6 +70,7 @@ export const ocrDocument = onCall(
         timeoutSeconds: 120,
         memory: "512MiB",
         enforceAppCheck: false,
+        cors: true,
     },
     async (request) => {
         if (!request.auth) {
@@ -86,13 +87,19 @@ export const ocrDocument = onCall(
         }
 
         // storagePath 경로 조작 방지: 호출자의 기관 또는 본인 폴더만 접근 허용
+        // 단, 시스템 전체 관리자(superAdmin)는 검증 대기 중인 모든 기관 문서에 접근 가능
         if (storagePath) {
-            const callerOrgId = request.auth.token.orgId;
-            const callerUid = request.auth.uid;
-            const isOrgPath = callerOrgId && storagePath.startsWith(`organizations/${callerOrgId}/`);
-            const isFeedbackPath = storagePath.startsWith(`feedbacks/${callerUid}/`) || storagePath.startsWith(`feedbacks/ocr-report/${callerUid}/`);
-            if (!isOrgPath && !isFeedbackPath) {
-                throw new HttpsError("permission-denied", "접근 권한이 없는 파일입니다.");
+            const callerRole = request.auth.token.role;
+            const isSuperAdmin = callerRole === "superAdmin";
+
+            if (!isSuperAdmin) {
+                const callerOrgId = request.auth.token.orgId;
+                const callerUid = request.auth.uid;
+                const isOrgPath = callerOrgId && storagePath.startsWith(`organizations/${callerOrgId}/`);
+                const isFeedbackPath = storagePath.startsWith(`feedbacks/${callerUid}/`) || storagePath.startsWith(`feedbacks/ocr-report/${callerUid}/`);
+                if (!isOrgPath && !isFeedbackPath) {
+                    throw new HttpsError("permission-denied", "접근 권한이 없는 파일입니다.");
+                }
             }
         }
 

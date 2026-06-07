@@ -15,18 +15,18 @@ const TYPE_LABEL: Record<ClientExtraFieldType, string> = {
 
 const TYPES: ClientExtraFieldType[] = ['text', 'textarea', 'number', 'date', 'select'];
 
-// label("후견인 이름") → key("후견인_이름") 자동 변환은 한국어가 많아 어려움.
-// 대신 label에서 영문/숫자/공백만 추출해 snake_case로. 없으면 비워두고 사용자 직접 입력.
-function suggestKey(label: string): string {
-  const cleaned = label
-    .toLowerCase()
-    .replace(/[^a-z0-9\s_]/g, '')
-    .trim()
-    .replace(/\s+/g, '_');
-  return cleaned.slice(0, 30);
-}
-
 const KEY_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+// 저장 식별자(key)는 관리자가 신경 쓸 필요 없는 내부 값이라 자동 생성한다.
+// 라벨이 한글이어도 무관하게 영문 패턴(field_xxxxxx)으로 만들어 충돌 없이 부여.
+function generateKey(existing: ClientExtraFieldDef[]): string {
+  const used = new Set(existing.map((d) => d.key));
+  let key = '';
+  do {
+    key = 'field_' + Math.random().toString(36).slice(2, 8);
+  } while (used.has(key));
+  return key;
+}
 
 export default function ClientExtraFieldsSettings() {
   const { confirm } = useConfirm();
@@ -45,7 +45,7 @@ export default function ClientExtraFieldsSettings() {
   }, [organization]);
 
   function startAdd() {
-    setEditing({ key: '', label: '', type: 'text' });
+    setEditing({ key: generateKey(defs), label: '', type: 'text' });
     setEditingIndex(null);
   }
 
@@ -68,6 +68,10 @@ export default function ClientExtraFieldsSettings() {
       key: editing.key.trim(),
       label: editing.label.trim(),
       options: editing.type === 'select' ? editing.options?.map((o) => o.trim()).filter(Boolean) : undefined,
+      // 통계는 select/number/date 에서만 의미. 그 외 타입이면 관련 옵션 제거.
+      analyze: ['select', 'number', 'date'].includes(editing.type) ? editing.analyze : undefined,
+      bucketSize: editing.type === 'number' ? editing.bucketSize : undefined,
+      dateGranularity: editing.type === 'date' ? editing.dateGranularity : undefined,
     };
     if (!trimmed.key) {
       toast.error('필드 키를 입력해주세요.');
@@ -143,7 +147,7 @@ export default function ClientExtraFieldsSettings() {
     JSON.stringify(defs) !== JSON.stringify(organization?.clientExtraFieldsDef ?? []);
 
   return (
-    <div className="glass-card p-6 mb-6">
+    <div className="glass-card p-6 max-w-4xl">
       <div className="flex items-center justify-between mb-1">
         <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-100">
           이용자 추가 필드
@@ -191,16 +195,18 @@ export default function ClientExtraFieldsSettings() {
                       필수
                     </span>
                   )}
+                  {d.analyze && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                      통계
+                    </span>
+                  )}
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-200 text-surface-600 dark:bg-surface-700 dark:text-surface-300">
                     {TYPE_LABEL[d.type]}
                   </span>
                 </div>
-                <p className="text-xs text-surface-500 mt-0.5 truncate">
-                  <span className="font-mono">{d.key}</span>
-                  {d.type === 'select' && d.options && d.options.length > 0 && (
-                    <> · 옵션: {d.options.join(', ')}</>
-                  )}
-                </p>
+                {d.type === 'select' && d.options && d.options.length > 0 && (
+                  <p className="text-xs text-surface-500 mt-0.5 truncate">옵션: {d.options.join(', ')}</p>
+                )}
               </div>
               <div className="flex items-center gap-1">
                 <button
@@ -271,7 +277,6 @@ function FieldEditor({
   onCancel: () => void;
   isNew: boolean;
 }) {
-  const [keyTouched, setKeyTouched] = useState(false);
   const inputCls =
     'w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100';
 
@@ -281,35 +286,15 @@ function FieldEditor({
         {isNew ? '새 필드 추가' : '필드 편집'}
       </p>
       <div className="grid grid-cols-2 gap-2">
-        <div>
+        <div className="col-span-2">
           <p className="text-xs text-surface-500 mb-1">필드 이름 (라벨)</p>
           <input
             type="text"
             value={value.label}
-            onChange={(e) => {
-              const label = e.target.value;
-              const nextKey = !keyTouched && isNew ? suggestKey(label) : value.key;
-              onChange({ ...value, label, key: nextKey });
-            }}
+            onChange={(e) => onChange({ ...value, label: e.target.value })}
             placeholder="예: 후견인 이름"
             className={inputCls}
             maxLength={40}
-          />
-        </div>
-        <div>
-          <p className="text-xs text-surface-500 mb-1">키 (저장 식별자)</p>
-          <input
-            type="text"
-            value={value.key}
-            onChange={(e) => {
-              setKeyTouched(true);
-              onChange({ ...value, key: e.target.value });
-            }}
-            placeholder="예: guardian_name"
-            className={`${inputCls} font-mono`}
-            maxLength={40}
-            disabled={!isNew}
-            title={isNew ? undefined : '저장 후에는 키를 바꿀 수 없습니다.'}
           />
         </div>
         <div>
@@ -339,6 +324,51 @@ function FieldEditor({
             저장 시 반드시 입력
           </label>
         </div>
+        {['select', 'number', 'date'].includes(value.type) && (
+          <div className="col-span-2 border-t border-surface-200 dark:border-surface-700 pt-3">
+            <label className="flex items-center gap-2 text-sm text-surface-700 dark:text-surface-300">
+              <input
+                type="checkbox"
+                checked={value.analyze ?? false}
+                onChange={(e) => onChange({ ...value, analyze: e.target.checked || undefined })}
+              />
+              통계에 표시 (이용자 분포를 그래프 통계에서 집계)
+            </label>
+            {value.analyze && value.type === 'number' && (
+              <div className="mt-2">
+                <p className="text-xs text-surface-500 mb-1">구간 폭 (비우면 값 그대로 집계)</p>
+                <input
+                  type="number"
+                  min={1}
+                  value={value.bucketSize ?? ''}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      bucketSize: e.target.value === '' ? undefined : Math.max(1, Number(e.target.value)),
+                    })
+                  }
+                  placeholder="예: 10 → 0~9, 10~19"
+                  className={`${inputCls} w-40`}
+                />
+              </div>
+            )}
+            {value.analyze && value.type === 'date' && (
+              <div className="mt-2">
+                <p className="text-xs text-surface-500 mb-1">묶음 단위</p>
+                <select
+                  value={value.dateGranularity ?? 'year'}
+                  onChange={(e) =>
+                    onChange({ ...value, dateGranularity: e.target.value as 'year' | 'month' })
+                  }
+                  className={`${inputCls} w-40`}
+                >
+                  <option value="year">연도</option>
+                  <option value="month">월</option>
+                </select>
+              </div>
+            )}
+          </div>
+        )}
         {value.type === 'select' && (
           <div className="col-span-2">
             <p className="text-xs text-surface-500 mb-1">옵션 (줄바꿈으로 구분)</p>

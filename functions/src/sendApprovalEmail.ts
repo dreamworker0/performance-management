@@ -57,9 +57,9 @@ export const sendApprovalEmail = onCall(
         const serviceUrl = `${SERVICE_URL}?code=${inviteCode}`;
 
         const mailOptions = {
-            from: `"차량운행일지 시스템" <${process.env.GMAIL_USER}>`,
+            from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
             to: recipientEmail,
-            subject: `[차량운행일지] ${orgName} 기관 승인 완료`,
+            subject: `[실적관리 프로그램] ${orgName} 기관 승인 완료`,
             html: `
                 <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
                     <div style="background: linear-gradient(135deg, #3B82F6, #2563EB); color: white; padding: 24px; border-radius: 12px 12px 0 0;">
@@ -72,7 +72,13 @@ export const sendApprovalEmail = onCall(
                             <p style="color: #64748B; font-size: 14px; margin: 0 0 8px;">초대 코드</p>
                             <p style="color: #1E293B; font-size: 24px; font-weight: 700; margin: 0; letter-spacing: 2px;">${inviteCode}</p>
                         </div>
-                        <p style="color: #475569; font-size: 14px;">위 초대 코드를 직원들에게 공유하여 기관에 가입하도록 안내해 주세요.</p>
+                        <p style="color: #475569; font-size: 14px;">위 초대 코드 또는 아래 초대 링크를 직원들에게 공유하여 기관에 가입하도록 안내해 주세요.</p>
+                        <div style="background: #F1F5F9; border-radius: 8px; padding: 12px; margin: 12px 0; word-break: break-all; text-align: left;">
+                            <p style="color: #64748B; font-size: 12px; margin: 0 0 4px; font-weight: 600;">직원 공유용 초대 링크</p>
+                            <a href="${serviceUrl}" style="color: #2563EB; font-size: 14px; text-decoration: underline; word-break: break-all;">
+                                ${serviceUrl}
+                            </a>
+                        </div>
                         <div style="margin-top: 20px; text-align: center;">
                             <a href="${serviceUrl}"
                                style="display: inline-block; background: #3B82F6; color: white; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: 600;">
@@ -81,7 +87,7 @@ export const sendApprovalEmail = onCall(
                         </div>
                     </div>
                     <p style="text-align: center; color: #94A3B8; font-size: 12px; margin-top: 16px;">
-                        이 메일은 차량운행일지 시스템에서 자동 발송되었습니다.
+                        이 메일은 실적관리 프로그램에서 자동 발송되었습니다.
                     </p>
                 </div>
             `,

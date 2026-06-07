@@ -1,5 +1,21 @@
 import type { PerformanceRecord } from '../types/performance';
 import { RECORD_TYPE_LABEL } from '../types/performance';
+import type { CategoryStatRow } from './api/statistics';
+
+
+/**
+ * 날짜 객체 또는 ISO 문자열을 YYYY-MM-DD 형식으로 안전하게 포맷합니다.
+ */
+function formatDate(dateInput: string | Date | undefined | null): string {
+  if (!dateInput) return '';
+  try {
+    const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+    if (isNaN(d.getTime())) return String(dateInput);
+    return d.toISOString().slice(0, 10);
+  } catch {
+    return String(dateInput);
+  }
+}
 
 /**
  * 실적 기록 데이터를 엑셀(.xlsx) 파일로 변환하여 다운로드합니다.
@@ -51,7 +67,7 @@ export async function downloadPerformanceExcel(
       }
 
       return {
-        '일자': rec.date || '',
+        '일자': formatDate(rec.date),
         '사업분류': rec.category?.path || rec.category?.name || '',
         '사업명': rec.category?.name || '',
         '실적유형': RECORD_TYPE_LABEL[rec.recordType] || rec.recordType,
@@ -66,7 +82,21 @@ export async function downloadPerformanceExcel(
     });
 
     // 4단계: 워크시트 생성 + 열 너비 설정
-    const ws = XLSX.utils.json_to_sheet(rows);
+    const ws = XLSX.utils.json_to_sheet(rows, {
+      header: [
+        '일자',
+        '사업분류',
+        '사업명',
+        '실적유형',
+        '회차',
+        '대상자',
+        '대상자번호',
+        '상세정보',
+        '참가인원(명)',
+        '메모',
+        '등록자',
+      ],
+    });
     ws['!cols'] = [
       { wch: 12 }, // 일자
       { wch: 35 }, // 사업분류
@@ -92,3 +122,374 @@ export async function downloadPerformanceExcel(
     return false;
   }
 }
+
+export type GroupLevel = 'leaf' | 'team' | 'func' | 'biz' | 'mid';
+
+export interface GroupedRow {
+  type: 'row';
+  row: CategoryStatRow;
+}
+
+
+export interface SubtotalRow {
+  type: 'subtotal';
+  label: string;
+  sessions: number;
+  uniquePaidMale: number;
+  uniquePaidFemale: number;
+  uniqueFreeMale: number;
+  uniqueFreeFemale: number;
+  uniqueClientTotal: number;
+  totalPaidMale: number;
+  totalPaidFemale: number;
+  totalFreeMale: number;
+  totalFreeFemale: number;
+  totalUnknown: number;
+  partnerCount: number;
+  partnerHead: number;
+  staffSessions: number;
+  staffCount: number;
+  targetTotalPeople: number | null;
+}
+
+export type TableEntry = GroupedRow | SubtotalRow;
+
+/**
+ * 통계 대시보드의 "사업 분류별 실적" 테이블 모양 그대로(이중 헤더, 소계, 0건 포함, 병합 반영) 엑셀을 내려받습니다.
+ */
+export async function downloadCategoryStatsExcel(
+  entries: TableEntry[],
+  groupLevel: GroupLevel,
+  filename = '사업분류별_실적집계표',
+  { onError }: { onError?: (msg: string) => void } = {},
+): Promise<boolean> {
+  if (!entries || entries.length === 0) {
+    onError?.('다운로드할 데이터가 없습니다.');
+    return false;
+  }
+
+  try {
+    const XLSX = await import('xlsx');
+
+    const hierarchyColsCount =
+      groupLevel === 'team' ? 1 :
+      groupLevel === 'func' ? 2 :
+      groupLevel === 'biz' ? 3 :
+      groupLevel === 'mid' ? 4 : 5;
+
+    const cols = ['팀명', '기능', '사업명', '중분류', '세부사업명'];
+    const headerCols = cols.slice(0, hierarchyColsCount);
+
+    const excelRows: Array<Array<string | number | null | undefined>> = [];
+
+
+    // 1행 메인 헤더
+    const mainHeader = [
+      ...headerCols,
+      '횟수',
+      '실인원', '', '', '', '',
+      '연인원', '', '', '', '',
+      '단체',
+      '직원',
+      '달성률',
+    ];
+    excelRows.push(mainHeader);
+
+    // 2행 서브 헤더
+    const subHeader = [
+      ...Array(hierarchyColsCount).fill(''),
+      '',
+      '유료남', '유료여', '무료남', '무료여', '계',
+      '유료남', '유료여', '무료남', '무료여', '계',
+      '',
+      '',
+      '',
+    ];
+    excelRows.push(subHeader);
+
+    const merges: Array<{ s: { r: number; c: number }; e: { r: number; c: number } }> = [];
+
+
+    // 1~2행 이중 헤더 기본 병합 설정 (0-indexed)
+    for (let i = 0; i < hierarchyColsCount; i++) {
+      merges.push({ s: { r: 0, c: i }, e: { r: 1, c: i } });
+    }
+    merges.push({ s: { r: 0, c: hierarchyColsCount }, e: { r: 1, c: hierarchyColsCount } }); // 횟수
+    merges.push({ s: { r: 0, c: hierarchyColsCount + 1 }, e: { r: 0, c: hierarchyColsCount + 5 } }); // 실인원
+    merges.push({ s: { r: 0, c: hierarchyColsCount + 6 }, e: { r: 0, c: hierarchyColsCount + 10 } }); // 연인원
+    merges.push({ s: { r: 0, c: hierarchyColsCount + 11 }, e: { r: 1, c: hierarchyColsCount + 11 } }); // 단체
+    merges.push({ s: { r: 0, c: hierarchyColsCount + 12 }, e: { r: 1, c: hierarchyColsCount + 12 } }); // 직원
+    merges.push({ s: { r: 0, c: hierarchyColsCount + 13 }, e: { r: 1, c: hierarchyColsCount + 13 } }); // 달성률
+
+    entries.forEach((entry, idx) => {
+      const rowIdx = 2 + idx; // 3행은 index 2
+      const rowData: Array<string | number | null | undefined> = [];
+
+
+      if (entry.type === 'row') {
+        const r = entry.row;
+        const parts = r.path.split('/').filter(Boolean);
+
+        // 계층 분류 셀 채우기
+        for (let i = 0; i < hierarchyColsCount; i++) {
+          if (groupLevel === 'leaf' && i === 4) {
+            rowData.push(r.name);
+          } else {
+            rowData.push(parts[i] || '-');
+          }
+        }
+
+        const totalAll = r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + r.totalUnknown + r.partnerHead;
+        const tgt = r.target.totalPeople;
+        const ratio = tgt && tgt > 0 ? totalAll / tgt : null;
+        const pct = ratio !== null ? `${Math.round(ratio * 100)}%` : '-';
+
+        rowData.push(
+          r.sessions,
+          r.uniquePaidMale,
+          r.uniquePaidFemale,
+          r.uniqueFreeMale,
+          r.uniqueFreeFemale,
+          r.uniqueClientTotal,
+          r.totalPaidMale,
+          r.totalPaidFemale,
+          r.totalFreeMale,
+          r.totalFreeFemale,
+          r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + r.totalUnknown,
+          r.partnerCount > 0 ? `${r.partnerCount}곳 / ${r.partnerHead}명` : '-',
+          r.staffCount > 0 ? `${r.staffSessions}회 / ${r.staffCount}명` : '-',
+          pct,
+        );
+      } else {
+        const s = entry;
+        // 소계 행 가로 병합 추가
+        if (hierarchyColsCount > 1) {
+          merges.push({ s: { r: rowIdx, c: 0 }, e: { r: rowIdx, c: hierarchyColsCount - 1 } });
+        }
+
+        rowData.push(s.label);
+        for (let i = 1; i < hierarchyColsCount; i++) {
+          rowData.push(''); // 병합될 빈 셀들
+        }
+
+        const totalAll = s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + s.totalUnknown + s.partnerHead;
+        const tgt = s.targetTotalPeople;
+        const ratio = tgt && tgt > 0 ? totalAll / tgt : null;
+        const pct = ratio !== null ? `${Math.round(ratio * 100)}%` : '-';
+
+        rowData.push(
+          s.sessions,
+          s.uniquePaidMale,
+          s.uniquePaidFemale,
+          s.uniqueFreeMale,
+          s.uniqueFreeFemale,
+          s.uniqueClientTotal,
+          s.totalPaidMale,
+          s.totalPaidFemale,
+          s.totalFreeMale,
+          s.totalFreeFemale,
+          s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + s.totalUnknown,
+          s.partnerCount > 0 ? `${s.partnerCount}곳 / ${s.partnerHead}명` : '-',
+          s.staffCount > 0 ? `${s.staffSessions}회 / ${s.staffCount}명` : '-',
+          pct,
+        );
+      }
+
+      excelRows.push(rowData);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(excelRows);
+    ws['!merges'] = merges;
+    ws['!cols'] = [
+      ...Array(hierarchyColsCount).fill({ wch: 18 }), // 계층 분류 열들
+      { wch: 10 }, // 횟수
+      { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, // 실인원 구분들 + 계
+      { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, // 연인원 구분들 + 계
+      { wch: 15 }, // 단체
+      { wch: 15 }, // 직원
+      { wch: 10 }, // 달성률
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '실적집계표');
+    XLSX.writeFile(wb, `${filename}.xlsx`);
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '엑셀 생성 중 오류가 발생했습니다.';
+    onError?.(msg);
+    return false;
+  }
+}
+
+export interface AgeTableGroupedRow {
+  type: 'row';
+  row: {
+    categoryId: string;
+    categoryName: string;
+    categoryPath: string;
+    ageBand: string;
+    uniquePaidMale: number;
+    uniquePaidFemale: number;
+    uniqueFreeMale: number;
+    uniqueFreeFemale: number;
+    uniqueTotal: number;
+    totalPaidMale: number;
+    totalPaidFemale: number;
+    totalFreeMale: number;
+    totalFreeFemale: number;
+    total: number;
+  };
+}
+
+export interface AgeTableSubtotalRow {
+  type: 'subtotal';
+  label: string;
+  uniquePaidMale: number;
+  uniquePaidFemale: number;
+  uniqueFreeMale: number;
+  uniqueFreeFemale: number;
+  uniqueClientTotal: number;
+  totalPaidMale: number;
+  totalPaidFemale: number;
+  totalFreeMale: number;
+  totalFreeFemale: number;
+  totalUnknown: number;
+  total: number;
+}
+
+export type AgeTableEntry = AgeTableGroupedRow | AgeTableSubtotalRow;
+
+/**
+ * 통계 대시보드의 "나이대별 실적" 테이블 모양 그대로(이중 헤더, 소계, 병합 반영) 엑셀을 내려받습니다.
+ */
+export async function downloadAgeStatsExcel(
+  entries: AgeTableEntry[],
+  groupLevel: GroupLevel,
+  filename = '나이대별_실적집계표',
+  { onError }: { onError?: (msg: string) => void } = {},
+): Promise<boolean> {
+  if (!entries || entries.length === 0) {
+    onError?.('다운로드할 데이터가 없습니다.');
+    return false;
+  }
+
+  try {
+    const XLSX = await import('xlsx');
+
+    const hierarchyColsCount =
+      groupLevel === 'team' ? 1 :
+      groupLevel === 'func' ? 2 :
+      groupLevel === 'biz' ? 3 :
+      groupLevel === 'mid' ? 4 : 5;
+
+    const cols = ['팀명', '기능', '사업명', '중분류', '세부사업명'];
+    const headerCols = cols.slice(0, hierarchyColsCount);
+
+    const excelRows: Array<Array<string | number | null | undefined>> = [];
+
+    // 1행 메인 헤더
+    const mainHeader = [
+      ...headerCols,
+      '나이대',
+      '실인원', '', '', '', '',
+      '연인원', '', '', '', '',
+    ];
+    excelRows.push(mainHeader);
+
+    // 2행 서브 헤더
+    const subHeader = [
+      ...Array(hierarchyColsCount).fill(''),
+      '',
+      '유료남', '유료여', '무료남', '무료여', '계',
+      '유료남', '유료여', '무료남', '무료여', '계',
+    ];
+    excelRows.push(subHeader);
+
+    const merges: Array<{ s: { r: number; c: number }; e: { r: number; c: number } }> = [];
+
+    // 1~2행 이중 헤더 기본 병합 설정 (0-indexed)
+    for (let i = 0; i < hierarchyColsCount; i++) {
+      merges.push({ s: { r: 0, c: i }, e: { r: 1, c: i } });
+    }
+    merges.push({ s: { r: 0, c: hierarchyColsCount }, e: { r: 1, c: hierarchyColsCount } }); // 나이대
+    merges.push({ s: { r: 0, c: hierarchyColsCount + 1 }, e: { r: 0, c: hierarchyColsCount + 5 } }); // 실인원
+    merges.push({ s: { r: 0, c: hierarchyColsCount + 6 }, e: { r: 0, c: hierarchyColsCount + 10 } }); // 연인원
+
+    entries.forEach((entry, idx) => {
+      const rowIdx = 2 + idx; // 3행은 index 2
+      const rowData: Array<string | number | null | undefined> = [];
+
+      if (entry.type === 'row') {
+        const r = entry.row;
+        const parts = r.categoryPath.split('/').filter(Boolean);
+
+        // 계층 분류 셀 채우기
+        for (let i = 0; i < hierarchyColsCount; i++) {
+          if (groupLevel === 'leaf' && i === 4) {
+            rowData.push(r.categoryName);
+          } else {
+            rowData.push(parts[i] || '-');
+          }
+        }
+
+        rowData.push(
+          r.ageBand,
+          r.uniquePaidMale,
+          r.uniquePaidFemale,
+          r.uniqueFreeMale,
+          r.uniqueFreeFemale,
+          r.uniqueTotal,
+          r.totalPaidMale,
+          r.totalPaidFemale,
+          r.totalFreeMale,
+          r.totalFreeFemale,
+          r.total,
+        );
+      } else {
+        const s = entry;
+        // 소계 행 가로 병합 추가 (계층분류 컬럼들과 나이대 컬럼을 통째로 병합)
+        merges.push({ s: { r: rowIdx, c: 0 }, e: { r: rowIdx, c: hierarchyColsCount } });
+
+        rowData.push(s.label);
+        for (let i = 1; i <= hierarchyColsCount; i++) {
+          rowData.push(''); // 병합될 빈 셀들
+        }
+
+        rowData.push(
+          s.uniquePaidMale,
+          s.uniquePaidFemale,
+          s.uniqueFreeMale,
+          s.uniqueFreeFemale,
+          s.uniqueClientTotal, // uniqueTotal
+          s.totalPaidMale,
+          s.totalPaidFemale,
+          s.totalFreeMale,
+          s.totalFreeFemale,
+          s.total,
+        );
+      }
+
+      excelRows.push(rowData);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(excelRows);
+    ws['!merges'] = merges;
+    ws['!cols'] = [
+      ...Array(hierarchyColsCount).fill({ wch: 18 }), // 계층 분류 열들
+      { wch: 12 }, // 나이대
+      { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, // 실인원 구분들 + 계
+      { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, // 연인원 구분들 + 계
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '나이대별_실적');
+    XLSX.writeFile(wb, `${filename}.xlsx`);
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '엑셀 생성 중 오류가 발생했습니다.';
+    onError?.(msg);
+    return false;
+  }
+}
+
+

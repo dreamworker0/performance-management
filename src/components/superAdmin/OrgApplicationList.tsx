@@ -219,32 +219,55 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         }
         setActionLoading(prev => ({ ...prev, [app.id]: 'ai' }));
         try {
-            const ocrResult = await ocrDocumentVerify(app.uniqueNumberImageUrl!, app.name) as Record<string, unknown>;
+            const ocrResult = await ocrDocumentVerify(app.uniqueNumberImageUrl!, app.name) as Record<string, string | boolean | number | null>;
+            
+            const rawBizNumber = (ocrResult.bizNumber as string) || '';
+            const cleaned = rawBizNumber.replace(/\D/g, "");
+            
+            let documentType = (ocrResult.orgType as string) || '기타';
+            if (cleaned.length >= 5) {
+                const typeCode = parseInt(cleaned.slice(3, 5), 10);
+                if (typeCode === 82) {
+                    documentType = '고유번호증';
+                } else if (typeCode >= 80 && typeCode <= 89) {
+                    documentType = '사업자등록증(비영리)';
+                } else {
+                    documentType = '사업자등록증(영리)';
+                }
+            }
+
+            const isNonProfit = documentType === '고유번호증' || documentType === '사업자등록증(비영리)';
+            const aiVerified = isNonProfit && cleaned.length > 0;
+            const extractedName = (ocrResult.orgName as string) || '';
+            const nameMatch = extractedName ? app.name.includes(extractedName) || extractedName.includes(app.name) : false;
+            const address = (ocrResult.address as string) || '';
+            const uniqueNumber = rawBizNumber;
+
             await updateOrganization(app.id, {
-                aiVerified: ocrResult.aiVerified || false,
+                aiVerified,
                 aiVerifyDetail: {
-                    documentType: ocrResult.documentType,
-                    uniqueNumber: ocrResult.uniqueNumber,
-                    extractedName: ocrResult.extractedName,
-                    nameMatch: ocrResult.nameMatch,
-                    address: ocrResult.address,
+                    documentType,
+                    uniqueNumber,
+                    extractedName,
+                    nameMatch,
+                    address,
                 },
-                uniqueNumber: ocrResult.uniqueNumber || '',
-                address: ocrResult.address || '',
+                uniqueNumber,
+                address,
             } as Record<string, unknown>);
 
             const updatedApp = {
                 ...app,
-                aiVerified: ocrResult.aiVerified as boolean || false,
+                aiVerified,
                 aiVerifyDetail: {
-                    documentType: ocrResult.documentType as string,
-                    uniqueNumber: ocrResult.uniqueNumber as string,
-                    extractedName: ocrResult.extractedName as string,
-                    nameMatch: ocrResult.nameMatch as boolean,
-                    address: ocrResult.address as string,
+                    documentType,
+                    uniqueNumber,
+                    extractedName,
+                    nameMatch,
+                    address,
                 },
-                uniqueNumber: (ocrResult.uniqueNumber as string) || '',
-                address: (ocrResult.address as string) || '',
+                uniqueNumber,
+                address,
             };
             setApplications(prev => prev.map(a => a.id === app.id ? updatedApp : a));
             setRejectedApps(prev => prev.map(a => a.id === app.id ? updatedApp : a));

@@ -59,9 +59,9 @@ export const notifyNewApplication = onDocumentWritten(
             const adminEmail = "ehsheh@gmail.com";
 
             const mailOptions = {
-                from: `"차량운행일지 시스템" <${process.env.GMAIL_USER}>`,
+                from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
                 to: adminEmail,
-                subject: `[차량운행일지] 새 기관 신청: ${orgName}`,
+                subject: `[실적관리 프로그램] 새 기관 신청: ${orgName}`,
                 html: `
                     <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
                         <div style="background: linear-gradient(135deg, #3B82F6, #2563EB); color: white; padding: 24px; border-radius: 12px 12px 0 0;">
@@ -98,7 +98,7 @@ export const notifyNewApplication = onDocumentWritten(
                             </div>
                         </div>
                         <p style="text-align: center; color: #94A3B8; font-size: 12px; margin-top: 16px;">
-                            이 메일은 차량운행일지 시스템에서 자동 발송되었습니다.
+                            이 메일은 실적관리 프로그램에서 자동 발송되었습니다.
                         </p>
                     </div>
                 `,

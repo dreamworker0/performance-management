@@ -26,8 +26,19 @@ async function assertCategoryAccess(
   if (!category.isLeaf) {
     throw { status: 400, message: '명단은 사업 단위(leaf)에만 등록할 수 있습니다.' };
   }
-  if (r.role === 'instructor' && !category.assignedUserIds.includes(r.uid)) {
-    throw { status: 403, message: '담당 사업이 아닙니다.' };
+  // instructor/teamLeader는 담당(개인·강사·팀) 또는 미지정 사업만 접근 가능.
+  if (r.role === 'instructor' || r.role === 'teamLeader') {
+    const assignedUserIds = category.assignedUserIds ?? [];
+    const assignedTeamIds = category.assignedTeamIds ?? [];
+    const instructorUserIds = category.instructorUserIds ?? [];
+    const isPersonal = assignedUserIds.includes(r.uid);
+    const isInstructor = instructorUserIds.includes(r.uid);
+    const isTeam = !!r.teamId && assignedTeamIds.includes(r.teamId);
+    const isUnassigned =
+      assignedUserIds.length === 0 && assignedTeamIds.length === 0 && instructorUserIds.length === 0;
+    if (!isPersonal && !isInstructor && !isTeam && !isUnassigned) {
+      throw { status: 403, message: '담당 사업이 아닙니다.' };
+    }
   }
 }
 
@@ -125,6 +136,16 @@ router.delete('/:id', async (req: Request, res: Response, next: NextFunction) =>
     if (!existing || existing.organizationId !== r.organizationId) {
       res.status(404).json({ error: '명단을 찾을 수 없습니다.' });
       return;
+    }
+
+    // instructor/teamLeader는 담당 사업의 명단만 제거 가능 (단건 id 우회 방지)
+    if (r.role === 'instructor' || r.role === 'teamLeader') {
+      try {
+        await assertCategoryAccess(r, existing.categoryId);
+      } catch (e) {
+        if (isHttpError(e)) { res.status(e.status).json({ error: e.message }); return; }
+        throw e;
+      }
     }
 
     await prisma.programEnrollment.delete({ where: { id } });

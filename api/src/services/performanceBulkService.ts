@@ -57,7 +57,7 @@ type ScopedCategory = {
   fiscalYear: number;
 };
 
-// 행별 카테고리 검증 공통 — 존재·leaf·instructor 담당·회계연도 일치를 순서대로 확인.
+// 행별 카테고리 검증 공통 — 존재·leaf·담당(instructor/teamLeader)·회계연도 일치를 순서대로 확인.
 // 통과 시 null, 실패 시 사람이 읽을 메시지를 반환한다. (세 일괄 등록이 동일 규칙 공유)
 function categoryRowError(
   category: ScopedCategory | undefined,
@@ -67,7 +67,7 @@ function categoryRowError(
 ): string | null {
   if (!category) return `${rowNo}행: 사업을 찾을 수 없습니다.`;
   if (!category.isLeaf) return `${rowNo}행: 실적은 사업 단위(leaf)에만 입력할 수 있습니다. (${category.name})`;
-  if (ctx.role === 'instructor') {
+  if (ctx.role === 'instructor' || ctx.role === 'teamLeader') {
     const isPersonalAssignee = category.assignedUserIds.includes(ctx.uid);
     const isUnassigned = category.assignedUserIds.length === 0 && category.assignedTeamIds.length === 0;
     if (!isPersonalAssignee && !isUnassigned) {

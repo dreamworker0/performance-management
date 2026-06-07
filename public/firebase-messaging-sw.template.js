@@ -23,7 +23,7 @@ messaging.onBackgroundMessage((payload) => {
 
     // data-only 메시지인 경우에만 수동 표시
     const { title, body, icon } = payload.data || {};
-    self.registration.showNotification(title || '차량운행일지', {
+    self.registration.showNotification(title || '실적관리 프로그램', {
         body: body || '새로운 알림이 있습니다.',
         icon: icon || '/icons/icon-512.png',
         badge: '/icons/icon-192.png',

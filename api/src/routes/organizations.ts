@@ -28,10 +28,20 @@ const ClientExtraFieldDefSchema = z
     type: z.enum(['text', 'number', 'date', 'select', 'textarea']),
     options: z.array(z.string().min(1).max(40)).max(20).optional(),
     required: z.boolean().optional(),
+    // 통계 분포 노출 여부. select/number/date 에서만 의미가 있다.
+    analyze: z.boolean().optional(),
+    // number 전용 구간 폭(예: 10 → 0~9, 10~19). 1 이상일 때만 구간화.
+    bucketSize: z.number().int().min(1).max(1000).optional(),
+    // date 전용 묶음 단위.
+    dateGranularity: z.enum(['year', 'month']).optional(),
   })
   .refine(
     (d) => d.type !== 'select' || (d.options && d.options.length > 0),
     { message: 'select 타입은 options가 1개 이상 필요합니다.' },
+  )
+  .refine(
+    (d) => !d.analyze || ['select', 'number', 'date'].includes(d.type),
+    { message: 'analyze는 select/number/date 타입에서만 사용할 수 있습니다.' },
   );
 
 const OrgUpdateSchema = z.object({
@@ -77,8 +87,8 @@ router.post('/', requireSuperAdmin, async (req: Request, res: Response, next: Ne
   } catch (err) { next(err); }
 });
 
-// ── 내 기관 정보 조회 (관리자) ───────────────────────────────────
-router.get('/me', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+// ── 내 기관 정보 조회 (인증된 사용자) ───────────────────────────────────
+router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }

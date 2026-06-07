@@ -24,6 +24,27 @@ export const ocrDashboard = async (imageBase64: string, mimeType: string, isElec
  */
 export const ocrDocumentVerify = async (imageUrl: string, orgName: string) => {
     const callable = httpsCallable(functions, 'ocrDocument', { timeout: 120000 });
-    const result = await callable({ imageUrl, orgName });
+    
+    // Firebase Storage URL에서 storagePath 추출
+    let storagePath: string | null = null;
+    try {
+        const decodedUrl = decodeURIComponent(imageUrl);
+        const match = decodedUrl.match(/\/o\/(.+?)\?/);
+        if (match && match[1]) {
+            storagePath = match[1];
+        } else {
+            const oIndex = imageUrl.indexOf('/o/');
+            if (oIndex !== -1) {
+                const afterO = imageUrl.substring(oIndex + 3);
+                const qIndex = afterO.indexOf('?');
+                const rawPath = qIndex !== -1 ? afterO.substring(0, qIndex) : afterO;
+                storagePath = decodeURIComponent(rawPath);
+            }
+        }
+    } catch (err) {
+        console.error('Failed to parse storagePath from imageUrl:', err);
+    }
+
+    const result = await callable({ storagePath, orgName });
     return result.data;
 };

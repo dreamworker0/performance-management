@@ -45,6 +45,7 @@ reflog.txt
 test-output.txt
 tsc-*.txt
 tsc.log
+
 # Firebase
 .firebase/
 *-adminsdk-*.json
@@ -58,6 +59,9 @@ ui-debug.log
 functions/.env
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
 
 # Functions
 functions/node_modules/

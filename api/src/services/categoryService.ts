@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { createId } from '@paralleldrive/cuid2';
+import type { Prisma } from '@prisma/client';
 
 export interface BulkRow {
   names: string[];
@@ -49,7 +50,7 @@ export async function bulkRegisterCategories(
   const seenLeafNames = new Set<string>();
 
   // 트랜잭션에서 최종 삽입할 신규 카테고리 목록
-  const newCategoriesToInsert: any[] = [];
+  const newCategoriesToInsert: Prisma.CategoryCreateManyInput[] = [];
   // isLeaf를 true -> false로 업데이트해야 할 기존 ID 목록
   const existingIdsToUpdateLeaf: Set<string> = new Set();
 
@@ -254,7 +255,7 @@ export async function copyYearTree(
 
   // 4. 가상 CUID를 발급해 ID 매핑 테이블 구성 및 벌크 인서트 데이터 형성
   const idMap = new Map<string, string>(); // oldId -> newId
-  const insertDataList: any[] = [];
+  const insertDataList: Prisma.CategoryCreateManyInput[] = [];
 
   for (const src of sourceRows) {
     const newId = createId();

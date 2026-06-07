@@ -7,8 +7,8 @@ import { handleRedirectResult } from '../lib/auth';
 import { setSentryUser } from '../lib/sentry';
 import { getMe } from '../lib/api/users';
 import { ApiError } from '../lib/api/client';
-import type { User as UserDoc, AdminPageKey, AdminPagePermissionLevel } from '../types/user';
-import { resolveRolePermissions } from '../types/user';
+import type { User as UserDoc, AdminPageKey, AdminPagePermissionLevel, MobilePageKey, MobilePageVisibility } from '../types/user';
+import { resolveRolePermissions, resolveMobilePermissions } from '../types/user';
 
 interface AuthContextType {
     user: FirebaseUser | null;
@@ -18,6 +18,7 @@ interface AuthContextType {
     orgDeleted: boolean;
     refreshUserData: () => Promise<void>;
     getPagePermission: (key: AdminPageKey) => AdminPagePermissionLevel;
+    getMobilePagePermission: (key: MobilePageKey) => MobilePageVisibility;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -47,6 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 status: 'active',
                 adminPagePermissions: apiUser.adminPagePermissions ?? undefined,
                 rolePermissionTemplates: apiUser.organization?.rolePermissionTemplates ?? undefined,
+                mobilePagePermissionTemplates: apiUser.organization?.mobilePagePermissionTemplates ?? undefined,
             };
 
             setUserData(userDoc);
@@ -182,12 +184,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return resolved[key] ?? 'none';
     };
 
+    /**
+     * 현재 사용자의 핸드폰 화면 공통 페이지 표시 여부를 반환한다.
+     * employee/teamLeader만 기관 템플릿을 따르고, 그 외 직책은 항상 'show'.
+     */
+    const getMobilePagePermission = (key: MobilePageKey): MobilePageVisibility => {
+        if (!userData) return 'show';
+        const resolved = resolveMobilePermissions(
+            userData.role,
+            userData.mobilePagePermissionTemplates ?? null,
+        );
+        return resolved[key] ?? 'show';
+    };
+
     return (
         <AuthContext.Provider value={{
             user, userData, loading, isSuperAdmin,
             orgDeleted: false, // TODO: API에서 기관 상태 체크 추가 시 구현
             refreshUserData,
             getPagePermission,
+            getMobilePagePermission,
         }}>
             {children}
         </AuthContext.Provider>

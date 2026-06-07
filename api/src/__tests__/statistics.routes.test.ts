@@ -5,8 +5,9 @@ import request from 'supertest';
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
-    client: { findFirst: vi.fn() },
+    client: { findFirst: vi.fn(), findMany: vi.fn() },
     performanceRecord: { findMany: vi.fn() },
+    organization: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
   },
 }));
@@ -35,7 +36,9 @@ beforeEach(() => {
   vi.mocked(prisma.category.findFirst).mockReset();
   vi.mocked(prisma.category.findMany).mockReset();
   vi.mocked(prisma.client.findFirst).mockReset();
+  vi.mocked(prisma.client.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
+  vi.mocked(prisma.organization.findUnique).mockReset();
 });
 
 describe('GET /api/statistics/by-category', () => {
@@ -130,11 +133,11 @@ describe('GET /api/statistics/by-age', () => {
     ] as never);
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
       // 50대 여자 유료
-      { clientId: 'c1', isPaid: true, client: { id: 'c1', profile: { gender: 'female', birthDate: new Date('1973-01-11') } } },
+      { categoryId: 'leaf1', clientId: 'c1', isPaid: true, client: { id: 'c1', profile: { gender: 'female', birthDate: new Date('1973-01-11') } } },
       // 같은 c1 한 번 더 → 실인원 1, 연인원 2
-      { clientId: 'c1', isPaid: true, client: { id: 'c1', profile: { gender: 'female', birthDate: new Date('1973-01-11') } } },
+      { categoryId: 'leaf1', clientId: 'c1', isPaid: true, client: { id: 'c1', profile: { gender: 'female', birthDate: new Date('1973-01-11') } } },
       // 70대 남자 무료
-      { clientId: 'c2', isPaid: false, client: { id: 'c2', profile: { gender: 'male', birthDate: new Date('1954-05-10') } } },
+      { categoryId: 'leaf1', clientId: 'c2', isPaid: false, client: { id: 'c2', profile: { gender: 'male', birthDate: new Date('1954-05-10') } } },
     ] as never);
 
     const res = await request(adminApp).get('/api/statistics/by-age?from=2026-01-01&to=2026-12-31');
@@ -146,5 +149,43 @@ describe('GET /api/statistics/by-age', () => {
     const band70 = rows.find((r) => r.ageBand === '70대')!;
     expect(band70.uniqueFreeMale).toBe(1);
     expect(band70.totalFreeMale).toBe(1);
+  });
+});
+
+describe('GET /api/statistics/members (기관 추가 필드 집계)', () => {
+  it('analyze 켜진 select/number 필드만 분포로 집계하고 옵션/구간 순서로 정렬한다', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({
+      clientExtraFieldsDef: [
+        { key: 'living', label: '독거여부', type: 'select', options: ['예', '아니오'], analyze: true },
+        { key: 'note', label: '비고', type: 'text' }, // analyze 없음 → 통계 제외
+        { key: 'hcount', label: '가구원수', type: 'number', bucketSize: 2, analyze: true },
+      ],
+    } as never);
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([
+      { id: 'c1', profile: { gender: 'female', birthDate: null, incomeBracket: null, adminDistrict: null, extraValues: { living: '예', hcount: 1, note: '자유텍스트' } } },
+      { id: 'c2', profile: { gender: 'male', birthDate: null, incomeBracket: null, adminDistrict: null, extraValues: { living: '예', hcount: 3 } } },
+      { id: 'c3', profile: { gender: 'female', birthDate: null, incomeBracket: null, adminDistrict: null, extraValues: { living: '아니오' } } },
+      { id: 'c4', profile: null },
+    ] as never);
+
+    const res = await request(adminApp).get('/api/statistics/members');
+    expect(res.status).toBe(200);
+
+    const extra = res.body.extra as Array<{ key: string; label: string; items: Array<{ value: string; total: number; male: number; female: number }> }>;
+    // analyze=false인 text 필드는 빠진다 → living, hcount 2개
+    expect(extra.map((e) => e.key)).toEqual(['living', 'hcount']);
+
+    const living = extra.find((e) => e.key === 'living')!;
+    expect(living.label).toBe('독거여부');
+    expect(living.items.map((i) => i.value)).toEqual(['예', '아니오']); // options 순서
+    const yes = living.items.find((i) => i.value === '예')!;
+    expect(yes.total).toBe(2);
+    expect(yes.female).toBe(1);
+    expect(yes.male).toBe(1);
+
+    const hcount = extra.find((e) => e.key === 'hcount')!;
+    // bucketSize 2 → 1→'0~1', 3→'2~3', 숫자 시작값 순 정렬
+    expect(hcount.items.map((i) => i.value)).toEqual(['0~1', '2~3']);
+    expect(hcount.items.every((i) => i.total === 1)).toBe(true);
   });
 });

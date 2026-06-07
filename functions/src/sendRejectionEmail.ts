@@ -61,9 +61,9 @@ export const sendRejectionEmail = onCall(
             : ``;
 
         const mailOptions = {
-            from: `"차량운행일지 시스템" <${process.env.GMAIL_USER}>`,
+            from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
             to: recipientEmail,
-            subject: `[차량운행일지] ${orgName} 기관 신청 반려 안내`,
+            subject: `[실적관리 프로그램] ${orgName} 기관 신청 반려 안내`,
             html: `
                 <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
                     <div style="background: linear-gradient(135deg, #EF4444, #DC2626); color: white; padding: 24px; border-radius: 12px 12px 0 0;">
@@ -74,7 +74,7 @@ export const sendRejectionEmail = onCall(
                         <p style="color: #475569;">신청해주신 <strong>${orgName}</strong> 기관의 가입 신청이 검토 결과 아쉽게도 반려되었습니다.</p>
                         
                         ${rejectionReasonHtml}
-
+ 
                         <p style="color: #475569; font-size: 14px;">본 서비스는 비영리 단체를 대상으로 제공되고 있으며, 제출해주신 증빙서류를 다시 한번 확인해 주시기 바랍니다.</p>
                         <p style="color: #475569; font-size: 14px;">서류 보완 후 홈페이지에서 다시 신청하실 수 있습니다.</p>
                         <div style="margin-top: 20px; text-align: center;">
@@ -85,7 +85,7 @@ export const sendRejectionEmail = onCall(
                         </div>
                     </div>
                     <p style="text-align: center; color: #94A3B8; font-size: 12px; margin-top: 16px;">
-                        이 메일은 차량운행일지 시스템에서 자동 발송되었습니다.
+                        이 메일은 실적관리 프로그램에서 자동 발송되었습니다.
                     </p>
                 </div>
             `,
