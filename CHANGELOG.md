@@ -7,6 +7,19 @@
 
 ---
 
+## Phase 50 — 플랫폼 운영 대시보드 📈
+
+> 2026-06-07
+
+### Added
+- **크로스-기관 운영 집계 API**: 슈퍼관리자 전용 `GET /platform-stats/overview` 엔드포인트 추가 — 전체 기관 KPI(기관·사용자·이용자·사업·실적 수), 실적 유형 분포, 최근 12개월 추이, 이용자 성별 분포, 실적 상위 기관/사업, 기관 규모 버킷 집계 (`requireSuperAdmin` 게이트로 `organizationId` 격리 우회)
+- **운영 대시보드 UI**: 슈퍼관리자 화면에 `OperationsDashboard` 추가 — 차트·KPI 카드로 플랫폼 전반 현황 시각화
+
+### Changed
+- **Cloud Functions 정리**: `apiHealthCheck`·`rateLimit`·`verifyHelpers` 정비 및 관련 운영 문서 갱신
+
+---
+
 ## Phase 49 — Sentry 모니터링 최적화 📊
 
 > 2026-05-17
