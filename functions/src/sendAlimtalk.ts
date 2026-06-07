@@ -11,7 +11,7 @@ interface AlimtalkResult {
     message?: string;
 }
 
-const SERVICE_URL = "https://vehicle-drive-log.web.app";
+const SERVICE_URL = "https://performance-management-e52ed.web.app";
 
 /**
  * 승인 알림톡 발송 (Cafe24 프록시 경유)

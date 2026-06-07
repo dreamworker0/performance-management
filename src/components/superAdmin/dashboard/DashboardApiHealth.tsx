@@ -1,7 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { useConfirm } from '../../../hooks/useConfirm';
-import { useToast } from '../../../hooks/useToast';
 
 /** 단일 API 헬스 결과 */
 interface ApiHealthResult {
@@ -53,12 +51,9 @@ interface HealthCheckResponse {
 }
 
 export default function DashboardApiHealth() {
-    const { confirm } = useConfirm();
-    const { showToast } = useToast();
     const [results, setResults] = useState<ApiHealthResult[] | null>(null);
     const [internalResults, setInternalResults] = useState<ApiHealthResult[] | null>(null);
     const [loading, setLoading] = useState(false);
-    const [resetting, setResetting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [lastChecked, setLastChecked] = useState<string | null>(null);
 
@@ -80,30 +75,6 @@ export default function DashboardApiHealth() {
         }
     }, []);
 
-    /** 캘린더 동기화 실패 카운터 리셋 */
-    const resetCalendarSync = useCallback(async () => {
-        const confirmed = await confirm({
-            title: '캘린더 동기화 리셋',
-            message: '캘린더 동기화 실패 카운터를 리셋하시겠습니까?\n모든 차량이 다음 주기에 재시도됩니다.',
-            confirmText: '리셋',
-            cancelText: '취소',
-        });
-        if (!confirmed) return;
-        setResetting(true);
-        try {
-            const functions = getFunctions(undefined, 'asia-northeast3');
-            const fn = httpsCallable<void, { resetCount: number; message: string }>(functions, 'resetCalendarSyncFails');
-            const response = await fn();
-            showToast(response.data.message, 'success');
-            // 헬스 체크 새로고침
-            await runHealthCheck();
-        } catch (err: unknown) {
-            showToast('리셋 실패: ' + ((err as Error).message || '알 수 없는 오류'), 'error');
-        } finally {
-            setResetting(false);
-        }
-    }, [runHealthCheck, confirm, showToast]);
-
     // 컴포넌트 마운트 시 자동 실행
     useEffect(() => {
         runHealthCheck();
@@ -118,11 +89,6 @@ export default function DashboardApiHealth() {
               error: allResults.filter(r => r.status === 'error').length,
           }
         : null;
-
-    // 캘린더 동기화 에러 여부 (리셋 버튼 표시용)
-    const hasCalendarIssue = internalResults?.some(
-        r => r.name === 'calendarSync' && r.status !== 'ok'
-    );
 
     return (
         <div className="glass-card p-5">
@@ -276,15 +242,6 @@ export default function DashboardApiHealth() {
                         <span className="inline-flex items-center gap-0.5 text-xs font-medium text-surface-500 bg-surface-100 dark:bg-surface-800 px-1.5 py-0.5 rounded-full">
                             {internalResults.length}
                         </span>
-                        {hasCalendarIssue && (
-                            <button
-                                onClick={resetCalendarSync}
-                                disabled={resetting}
-                                className="ml-auto btn-ghost text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1 disabled:opacity-50"
-                            >
-                                {resetting ? '리셋 중...' : '🔄 동기화 리셋'}
-                            </button>
-                        )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         {internalResults.map((api) => {

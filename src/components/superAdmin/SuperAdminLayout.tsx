@@ -10,7 +10,7 @@ import { getSuperAdminsCount } from '../../lib/firestore/superAdmin';
 import { SA_TEST_ROLE_KEY } from '../../App';
 import { useTheme } from '../../hooks/useTheme';
 import {
-    CogIcon, BuildingIcon, ChartBarIcon, UserIcon,
+    CogIcon, BuildingIcon, UserIcon,
     MenuIcon, MoonIcon, SunIcon, LogoutIcon, DocumentTextIcon,
     ChatIcon, ServerIcon,
 } from '../icons';
@@ -21,7 +21,6 @@ const OrgApplicationList = lazyWithRetry(() => import('./OrgApplicationList'));
 const OrgManagement = lazyWithRetry(() => import('./OrgManagement'));
 const FeedbackManagement = lazyWithRetry(() => import('./FeedbackManagement'));
 const SuperAdminManager = lazyWithRetry(() => import('./SuperAdminManager'));
-const ServiceDashboard = lazyWithRetry(() => import('./ServiceDashboard'));
 const ApiHealthPage = lazyWithRetry(() => import('./ApiHealthPage'));
 
 interface NavItemProps {
@@ -55,7 +54,6 @@ export default function SuperAdminLayout() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [pendingCount, setPendingCount] = useState(0);
     const [activeOrgCount, setActiveOrgCount] = useState(0);
-    const [totalOrgCount, setTotalOrgCount] = useState(0);
     const [feedbackCount, setFeedbackCount] = useState(0);
     const [adminCount, setAdminCount] = useState(0);
     const { isDark, toggleTheme } = useTheme();
@@ -76,7 +74,6 @@ export default function SuperAdminLayout() {
                 if (!isMounted) return;
 
                 setPendingCount(pendingsCount);
-                setTotalOrgCount(approvedCount);
                 setFeedbackCount(unreadFeedbackCount);
 
                 try {
@@ -152,12 +149,6 @@ export default function SuperAdminLayout() {
                         icon={<BuildingIcon className="w-5 h-5" />}
                         label="기관 관리"
                         badge={activeOrgCount}
-                    />
-                    <NavItem
-                        to="/super-admin/dashboard"
-                        icon={<ChartBarIcon className="w-5 h-5" />}
-                        label="운영 대시보드"
-                        badge={totalOrgCount}
                     />
                     <NavItem
                         to="/super-admin/feedbacks"
@@ -238,13 +229,12 @@ export default function SuperAdminLayout() {
                 <div className="flex-1 p-4 lg:p-6 overflow-y-auto">
                     <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="w-10 h-10 spinner" /></div>}>
                         <Routes>
-                            <Route path="dashboard" element={<ServiceDashboard />} />
                             <Route path="applications" element={<OrgApplicationList />} />
                             <Route path="organizations" element={<OrgManagement />} />
                             <Route path="feedbacks" element={<FeedbackManagement />} />
                             <Route path="admins" element={<SuperAdminManager />} />
                             <Route path="api-health" element={<ApiHealthPage />} />
-                            <Route path="" element={<Navigate to="dashboard" replace />} />
+                            <Route path="" element={<Navigate to="applications" replace />} />
                         </Routes>
                     </Suspense>
                 </div>

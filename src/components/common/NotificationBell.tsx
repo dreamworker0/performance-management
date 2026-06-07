@@ -33,8 +33,6 @@ function getNotificationIcon(type?: string) {
         case 'feedback_reply': return '💬';
         case 'approval': return '✅';
         case 'rejection': return '❌';
-        case 'reservation_cancelled': return '🚫';
-        case 'reservation_changed': return '✏️';
         case 'admin_notice': return '📢';
         default: return 'ℹ️';
     }

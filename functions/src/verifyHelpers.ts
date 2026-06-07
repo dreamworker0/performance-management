@@ -155,7 +155,7 @@ export async function geocodeByTmap(address: string, apiKey: string): Promise<{ 
 
 // ── 이메일 발송 ──
 
-const SERVICE_URL = "https://vehicle-drive-log.web.app";
+const SERVICE_URL = "https://performance-management-e52ed.web.app";
 
 /**
  * 승인 이메일 발송 (Nodemailer — Gmail SMTP)

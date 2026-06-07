@@ -1,7 +1,5 @@
 import { initializeApp } from "firebase-admin/app";
 import { setGlobalOptions } from "firebase-functions/v2";
-import { onSchedule } from "firebase-functions/v2/scheduler";
-import { recordHeartbeat } from "./helpers";
 
 // 시스템 전역 옵션 - 유휴 리소스 절감 및 불필요한 과금 방지
 setGlobalOptions({ 
@@ -19,7 +17,6 @@ initializeApp();
 import "./sentry";
 
 // OCR Functions
-export { ocrDashboard } from "./ocrDashboard";
 export { ocrDocument } from "./ocrDocument";
 export { autoVerifyDocument } from "./autoVerifyDocument";
 
@@ -49,35 +46,6 @@ export { sendRejectionEmail } from "./sendRejectionEmail";
 
 // 수동 승인 시 알림톡 발송
 export { sendManualApprovalAlimtalk } from "./sendManualApprovalAlimtalk";
-
-// SuperAdmin 대시보드 통계 캐싱 (1시간 주기 배치, 저녁/새벽은 3시간)
-import { computeAllDashboardStats } from "./caching/computeDashboardStats";
-
-export const computeDashboardStats = onSchedule(
-    {
-        schedule: "every 1 hours",
-        timeZone: "Asia/Seoul",
-        retryCount: 0,
-        memory: "512MiB",
-        timeoutSeconds: 300,
-    },
-    async function () {
-        // 저녁 20시 ~ 아침 8시 사이에는 통계 캐싱 스케줄러 실행을 완전히 건너뜀 (야간 유휴 시간 리소스 및 과금 절감)
-        const nowKST = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
-        const hour = nowKST.getHours();
-        
-        if (hour >= 20 || hour < 8) {
-            await recordHeartbeat("computeDashboardStats (skipped by night time policy)");
-            return;
-        }
-
-        await computeAllDashboardStats();
-        await recordHeartbeat("computeDashboardStats");
-    }
-);
-
-// SuperAdmin 대시보드 통계 수동 갱신
-export { refreshDashboardStats } from "./caching/refreshDashboardStats";
 
 // 직원 삭제 (Auth 비활성화 + Firestore 삭제)
 export { disableUser } from "./disableUser";

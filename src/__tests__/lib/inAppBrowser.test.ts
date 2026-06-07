@@ -81,8 +81,8 @@ describe('inAppBrowser', () => {
             // window.location.href 세터를 감시
             const hrefSetter = vi.fn();
             delete (window as unknown as Record<string, unknown>).location;
-            (window as unknown as Record<string, unknown>).location = { href: 'https://vehicle-drive-log.web.app/login' };
-            Object.defineProperty(window.location, 'href', { set: hrefSetter, get: () => 'https://vehicle-drive-log.web.app/login' });
+            (window as unknown as Record<string, unknown>).location = { href: 'https://performance-management-e52ed.web.app/login' };
+            Object.defineProperty(window.location, 'href', { set: hrefSetter, get: () => 'https://performance-management-e52ed.web.app/login' });
 
             const { openInExternalBrowser } = await import('../../lib/inAppBrowser');
             openInExternalBrowser();
@@ -96,8 +96,8 @@ describe('inAppBrowser', () => {
             vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 NAVER(inapp;) iPhone', vendor: '' });
             const hrefSetter = vi.fn();
             delete (window as unknown as Record<string, unknown>).location;
-            (window as unknown as Record<string, unknown>).location = { href: 'https://vehicle-drive-log.web.app/login' };
-            Object.defineProperty(window.location, 'href', { set: hrefSetter, get: () => 'https://vehicle-drive-log.web.app/login' });
+            (window as unknown as Record<string, unknown>).location = { href: 'https://performance-management-e52ed.web.app/login' };
+            Object.defineProperty(window.location, 'href', { set: hrefSetter, get: () => 'https://performance-management-e52ed.web.app/login' });
 
             const { openInExternalBrowser } = await import('../../lib/inAppBrowser');
             openInExternalBrowser();

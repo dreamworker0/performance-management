@@ -3,7 +3,7 @@
  */
 const { execSync } = require('child_process');
 
-const PROJECT_ID = 'vehicle-drive-log';
+const PROJECT_ID = 'performance-management-e52ed';
 const BASE_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 
 // gcloud 액세스 토큰 가져오기

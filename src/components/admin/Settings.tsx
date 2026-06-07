@@ -74,7 +74,7 @@ export default function Settings() {
                                         />
                                     )}
                                     <p className="text-xs text-surface-400 mt-1">
-                                        💡 주소를 입력하면 예약 시 목적지까지의 소요 시간, 거리, 톨게이트비가 자동으로 계산됩니다.
+                                        💡 기관 주소는 이용자 행정동 분석·내보내기 문서 등에 활용됩니다.
                                     </p>
                                 </div>
                                 <div>
@@ -120,7 +120,7 @@ export default function Settings() {
                                     </button>
                                 </label>
                             </div>
-                            <p className="text-xs text-surface-400 mb-4">PDF 운행일지에 표시될 결재란을 설정합니다. (수동 결재용)</p>
+                            <p className="text-xs text-surface-400 mb-4">PDF 내보내기 문서에 표시될 결재란을 설정합니다. (수동 결재용)</p>
 
                             <div className={`space-y-2 mb-3 transition-opacity ${form.hideApprovalLine ? 'opacity-40 pointer-events-none' : ''}`}>
                                 {form.approvalLine.map((item, idx) => (

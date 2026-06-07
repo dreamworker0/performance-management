@@ -9,7 +9,7 @@ import * as nodemailer from "nodemailer";
 import { checkRateLimitByUid } from "./rateLimit";
 import { RATE_LIMITS } from "./constants";
 
-const SERVICE_URL = "https://vehicle-drive-log.web.app";
+const SERVICE_URL = "https://performance-management-e52ed.web.app";
 
 function createTransporter() {
     return nodemailer.createTransport({
