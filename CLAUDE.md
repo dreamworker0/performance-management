@@ -9,12 +9,12 @@
 - Firebase Auth(로그인) / Sentry
 
 **백엔드 — 의도적 하이브리드**
-1. **신규 도메인 API** (`api/` 디렉토리) — Cloud Run + Express + Prisma + Cloud SQL for PostgreSQL
+1. **신규 도메인 API** (`api/` 디렉토리) — Cloud Run + Express + Prisma + Neon(PostgreSQL)
    - 이용자(Client), 사업(Category 트리), 단체(Partner), 실적(PerformanceRecord 5유형), 출석부(Enrollment), 상담(Counseling)
 2. **레거시 / 사이드이펙트** (`functions/` 디렉토리) — Cloud Functions (Node.js 22, asia-northeast3)
    - 기관 가입·승인 흐름, Auth Custom Claims 동기화, OCR, 이메일·알림톡·FCM, Firestore 백업·아카이브 배치
 3. **저장소**
-   - PostgreSQL: 신규 도메인(실적·이용자·사업·단체)
+   - PostgreSQL (Neon, ap-southeast-1): 신규 도메인(실적·이용자·사업·단체)
    - Firestore: 기관 신청서·승인 워크플로, 피드백, 공휴일 캐시, 알림 토큰, 슈퍼관리자 대시보드 캐시
 
 **배포**
@@ -24,7 +24,7 @@
 
 **환경 제약**
 - **Node 22 LTS 필수**. Node 24는 Rollup 빌드 실패. `fnm use 22` 후 작업.
-- API 환경변수: `DATABASE_URL` (Cloud SQL 연결 문자열), `FIREBASE_PROJECT_ID`, `CORS_ORIGINS`
+- API 환경변수: `DATABASE_URL` (Neon PostgreSQL 연결 문자열), `FIREBASE_PROJECT_ID`, `CORS_ORIGINS`, `KAKAO_REST_API_KEY` — Cloud Run에 평문 env-vars로 등록(Secret Manager 미사용)
 - Functions 환경변수: `GEMINI_API_KEY`, `EMAILJS_*`, `HOLIDAY_API_KEY`, `ALIMTALK_PROXY_*`
 
 ## 명령어
@@ -67,7 +67,7 @@
 
 **백엔드 — Cloud Functions (`functions/`)**
 - `functions/src/index.ts` — 모든 함수 export 진입점. 신규 함수는 여기 등록 필수.
-- 사이드이펙트성 작업 전용: OCR(`ocrDashboard`, `ocrDocument`, `autoVerifyDocument`), 가입 흐름(`joinOrganization`, `setCustomClaims`, `notifyNewApplication`), 알림(`sendApprovalEmail`, `sendManualApprovalAlimtalk`), 배치(`backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`).
+- 사이드이펙트성 작업 전용: OCR(`ocrDocument`, `autoVerifyDocument`), 가입 흐름(`joinOrganization`, `setCustomClaims`, `notifyNewApplication`), 알림(`sendApprovalEmail`, `sendManualApprovalAlimtalk`), 배치(`backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`).
 - 비즈니스 CRUD는 Cloud Run으로 보낸다. 새 도메인 데이터를 Functions에서 직접 다루지 않는다.
 
 ## 절대 규칙
