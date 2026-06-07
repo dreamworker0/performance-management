@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate, verifyToken } from '../middleware/auth.js';
+import { authenticate, verifyToken, requireSuperAdmin } from '../middleware/auth.js';
 import { orgGuard } from '../middleware/orgGuard.js';
 import counselingRouter from './counseling.js';
 import organizationsRouter from './organizations.js';
@@ -15,6 +15,7 @@ import exportsRouter from './exports.js';
 import addressLookupRouter from './addressLookup.js';
 import paymentsRouter from './payments.js';
 import statisticsRouter from './statistics.js';
+import platformStatsRouter from './platformStats.js';
 
 const router = Router();
 
@@ -45,5 +46,8 @@ router.use('/exports', exportsRouter);
 router.use('/address', addressLookupRouter);
 router.use('/payments', paymentsRouter);
 router.use('/statistics', statisticsRouter);
+
+// 슈퍼관리자 전용 크로스-기관 집계 (전체 기관 대상, organizationId 격리 우회)
+router.use('/platform-stats', requireSuperAdmin, platformStatsRouter);
 
 export default router;

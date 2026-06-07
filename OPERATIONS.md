@@ -178,7 +178,6 @@ gsutil cp backup_*.dump gs://<백업버킷>/pg/
 |----|----------|----------|
 | `GEMINI_API_KEY` | API 키 변경 시 | `functions/.env` 수정 → `firebase deploy --only functions` |
 | `EMAILJS_*` | 키 만료 시 | EmailJS 대시보드에서 재발급 → `.env` 수정 |
-| `VITE_TMAP_APP_KEY` | 키 만료 시 | 티맵 개발자센터에서 재발급 → `.env` 수정 → 빌드+배포 |
 | `VITE_SENTRY_DSN` | 프로젝트 변경 시 | Sentry 대시보드 → `.env` 수정 → 빌드+배포 |
 | `SENTRY_DSN_API` | Cloud Run API용 — 프로젝트 변경 시 | Sentry → `performance-management-api` 프로젝트 → Cloud Run 콘솔 → 서비스 → 새 버전 수정 및 배포 → 변수 및 보안 비밀 |
 

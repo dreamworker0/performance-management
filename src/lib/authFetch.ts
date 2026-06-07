@@ -1,7 +1,7 @@
 /**
  * authFetch — 인증된 HTTP 요청 유틸리티
  *
- * Cloud Function 프록시(tmapProxy, holidayProxy 등)가 Firebase Auth 토큰을
+ * Cloud Function 프록시(holidayProxy 등)가 Firebase Auth 토큰을
  * 요구하므로, 프로덕션 fetch 호출 시 Authorization 헤더를 자동 포함한다.
  */
 import { auth } from './firebase';

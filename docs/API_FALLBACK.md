@@ -4,31 +4,12 @@
 
 | API | 용도 | 대안 |
 |-----|------|------|
-| TMap API | 지오코딩, 경로 탐색, 거리 계산 | Kakao Map API, Naver Map API |
 | 공공데이터 포털 (한국천문연구원) | 공휴일 정보 | Firestore 수동 입력, 하드코딩 |
 | 알리고 API (카카오 알림톡) | 기관 승인·리마인드 알림톡 발송 | 직접 카카오 비즈메시지 연동, 이메일(EmailJS) 대체 |
 
 ---
 
-## 1. TMap API 장애 대응
-
-### 현재 방어 체계
-- **프록시 패턴**: 프로덕션에서는 Cloud Function(`tmapProxy`)를 통해 API 키 노출 방지
-- **3회 실패 쿨다운**: 연속 실패 시 5분간 API 호출 중단 → 불필요한 요청 방지
-- **POI 검색 폴백**: 지오코딩 실패 시 POI 검색으로 재시도
-
-### 장애 시 조치
-1. TMap 개발자센터(https://openapi.sk.com)에서 API 상태 확인
-2. API 키 만료 여부 확인 → Firebase Console → Functions Config에서 갱신
-3. 대안: `.env`에서 `VITE_TMAP_API_KEY`를 Kakao/Naver 키로 교체 + `tmap.ts`를 해당 API 형식으로 수정
-
-### 사용자 영향
-- 경로 거리 자동 계산 불가 → **수동 입력은 항상 가능** (startKm/endKm 직접 입력)
-- TMap 딥링크(네비 연결)는 앱 자체 기능이므로 API와 독립적
-
----
-
-## 2. 공휴일 API 장애 대응
+## 1. 공휴일 API 장애 대응
 
 ### 현재 방어 체계
 - **Firestore 캐시 우선**: `system/holidays` 문서에서 먼저 조회
@@ -46,7 +27,7 @@
 
 ---
 
-## 3. 알림톡 API (알리고) 장애 대응
+## 2. 알림톡 API (알리고) 장애 대응
 
 ### 현재 방어 체계
 - **PHP 프록시 패턴**: Cafe24 호스팅의 PHP 프록시를 경유하여 알리고 API로 전송. API 키가 Cloud Functions에 직접 노출되지 않음
@@ -69,6 +50,5 @@
 
 | 서비스 | 문의 |
 |--------|------|
-| TMap API | https://openapi.sk.com → 고객센터 |
 | 공공데이터 포털 | https://www.data.go.kr → 문의하기 |
 | 알리고 (알림톡) | https://smartsms.aligo.in → 고객센터 |

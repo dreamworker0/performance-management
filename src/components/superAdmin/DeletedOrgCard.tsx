@@ -1,6 +1,7 @@
 /**
  * DeletedOrgCard — 삭제된 기관 카드 (OrgManagement에서 분리)
  */
+import { parseTimestampToDate } from '../../lib/dateUtils';
 import type { Organization } from '../../types';
 
 interface DeletedOrgCardProps {
@@ -11,10 +12,8 @@ interface DeletedOrgCardProps {
 }
 
 function getDaysInfo(deletedAt: Organization['deletedAt']): { elapsed: number; remaining: number } {
-    if (!deletedAt) return { elapsed: 0, remaining: 30 };
-    const deletedDate = (typeof (deletedAt as unknown as { toDate?: () => Date }).toDate === 'function')
-        ? (deletedAt as { toDate: () => Date }).toDate()
-        : new Date(deletedAt as string | Date);
+    const deletedDate = parseTimestampToDate(deletedAt);
+    if (!deletedDate) return { elapsed: 0, remaining: 30 };
     const elapsed = Math.floor((Date.now() - deletedDate.getTime()) / (1000 * 60 * 60 * 24));
     return { elapsed, remaining: Math.max(0, 30 - elapsed) };
 }

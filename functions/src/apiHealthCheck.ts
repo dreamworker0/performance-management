@@ -1,7 +1,7 @@
 /**
  * apiHealthCheck — 외부 API 헬스 체크 (슈퍼관리자 전용)
  *
- * 5개 외부 API에 가벼운 핑을 병렬로 보내 상태를 확인한다.
+ * 외부 API에 가벼운 핑을 병렬로 보내 상태를 확인한다.
  * 대시보드에서 신호등(🟢/🟡/🔴)으로 시각화하기 위한 데이터를 반환한다.
  */
 import { onCall, HttpsError } from "firebase-functions/v2/https";
@@ -11,7 +11,6 @@ import { getAuth } from "firebase-admin/auth";
 import { getStorage } from "firebase-admin/storage";
 import { log } from "./helpers";
 
-const TMAP_API_KEY = defineString("TMAP_API_KEY");
 const HOLIDAY_API_KEY = defineString("HOLIDAY_API_KEY");
 const geminiApiKey = defineString("GEMINI_API_KEY");
 
@@ -68,22 +67,6 @@ async function pingApi(
             error: errorMsg.substring(0, 200),
             checkedAt: new Date().toISOString(),
         };
-    }
-}
-
-/** Tmap API 핑 — 가벼운 POI 검색 */
-async function pingTmap(): Promise<void> {
-    const apiKey = TMAP_API_KEY.value();
-    if (!apiKey) throw new Error("TMAP_API_KEY 미설정");
-
-    const url = `https://apis.openapi.sk.com/tmap/pois?version=1&format=json&searchKeyword=${encodeURIComponent("서울시청")}&resCoordType=WGS84GEO&reqCoordType=WGS84GEO&count=1`;
-    const response = await fetch(url, {
-        headers: { appKey: apiKey },
-        signal: AbortSignal.timeout(PING_TIMEOUT_MS),
-    });
-
-    if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
     }
 }
 
@@ -255,9 +238,8 @@ export const apiHealthCheck = onCall(
 
         log("INFO", "apiHealthCheck", "헬스 체크 시작", { uid: request.auth.uid });
 
-        // 5개 외부 API 병렬 핑
+        // 외부 API 병렬 핑
         const externalResults = await Promise.all([
-            pingApi("tmap", "T맵", pingTmap),
             pingApi("gemini", "Gemini AI", pingGemini),
             pingApi("holiday", "공공데이터포털", pingHoliday),
             pingApi("alimtalk", "알림톡 (Cafe24)", pingAlimtalk),

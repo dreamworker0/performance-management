@@ -10,6 +10,7 @@ import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
 import OrgCard from './OrgCard';
 import DeletedOrgCard from './DeletedOrgCard';
+import { parseTimestampToDate } from '../../lib/dateUtils';
 import type { Organization } from '../../types';
 
 interface OrgMember {
@@ -227,8 +228,8 @@ export default function OrgManagement() {
     const activeOrgs = organizations
         .filter(org => memberCountMap[org.id] > 0)
         .sort((a, b) => {
-            const aTime = (a.createdAt as unknown as { toDate?: () => Date })?.toDate?.()?.getTime?.() ?? 0;
-            const bTime = (b.createdAt as unknown as { toDate?: () => Date })?.toDate?.()?.getTime?.() ?? 0;
+            const aTime = parseTimestampToDate(a.createdAt)?.getTime() ?? 0;
+            const bTime = parseTimestampToDate(b.createdAt)?.getTime() ?? 0;
             return bTime - aTime; // 최신순
         });
     const inactiveOrgs = organizations.filter(org => !memberCountMap[org.id] || memberCountMap[org.id] === 0);
