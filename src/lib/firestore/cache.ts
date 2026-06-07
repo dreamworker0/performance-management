@@ -1,7 +1,7 @@
 /**
  * Firestore 인메모리 캐시 레이어
  * 동일한 쿼리가 여러 훅에서 독립 호출되는 문제를 해결하기 위한 TTL 기반 캐시.
- * 예: getVehicles(orgId)가 4곳에서 독립 호출 → 캐시로 1회만 실행
+ * 예: getClients(orgId)가 4곳에서 독립 호출 → 캐시로 1회만 실행
  */
 
 interface CacheEntry<T> {
@@ -16,7 +16,7 @@ const cache = new Map<string, CacheEntry<unknown>>();
  * TTL 기반 캐시 래퍼. 같은 키의 요청이 TTL 내에 재호출되면 캐시된 결과를 반환.
  * 동시 요청(race condition)도 하나의 Promise로 병합.
  *
- * @param key 캐시 키 (예: `vehicles:org123`)
+ * @param key 캐시 키 (예: `clients:org123`)
  * @param fetcher 실제 데이터를 가져오는 함수
  * @param ttlMs 캐시 유효 시간 (기본 30초)
  */

@@ -10,7 +10,7 @@ import { getFirestore } from "firebase-admin/firestore";
 // 에뮬레이터 호스트 설정
 process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080";
 process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099";
-process.env.GCLOUD_PROJECT = "demo-vehicle-log";
+process.env.GCLOUD_PROJECT = "demo-performance-management";
 
 let initialized = false;
 
@@ -21,7 +21,7 @@ let initialized = false;
 export function initializeTestApp() {
     if (initialized) return;
     if (getApps().length === 0) {
-        initializeApp({ projectId: "demo-vehicle-log" });
+        initializeApp({ projectId: "demo-performance-management" });
     }
     initialized = true;
 }
@@ -32,7 +32,7 @@ export function initializeTestApp() {
  */
 export async function clearFirestoreData() {
     const response = await fetch(
-        "http://127.0.0.1:8080/emulator/v1/projects/demo-vehicle-log/databases/(default)/documents",
+        "http://127.0.0.1:8080/emulator/v1/projects/demo-performance-management/databases/(default)/documents",
         { method: "DELETE" }
     );
     if (!response.ok) {
@@ -45,7 +45,7 @@ export async function clearFirestoreData() {
  */
 export async function clearAuthUsers() {
     const response = await fetch(
-        "http://127.0.0.1:9099/emulator/v1/projects/demo-vehicle-log/accounts",
+        "http://127.0.0.1:9099/emulator/v1/projects/demo-performance-management/accounts",
         { method: "DELETE" }
     );
     if (!response.ok) {

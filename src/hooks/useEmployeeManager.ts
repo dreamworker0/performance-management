@@ -127,7 +127,7 @@ export default function useEmployeeManager() {
     const handleCopyInviteCode = async (type: 'link' | 'code' = 'link') => {
         if (!organization?.inviteCode) return;
         const textToCopy = type === 'link' 
-            ? `https://vehicle-drive-log.web.app?code=${organization.inviteCode}`
+            ? `https://performance-management-e52ed.web.app?code=${organization.inviteCode}`
             : organization.inviteCode;
             
         try {

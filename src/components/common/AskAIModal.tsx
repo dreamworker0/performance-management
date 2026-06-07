@@ -190,7 +190,7 @@ const AskAIModal: React.FC<AskAIModalProps> = ({ isOpen, onClose }) => {
                                 앱 사용 방법이나 기능에 대해 물어보세요!
                             </p>
                             <div className="flex flex-wrap justify-center gap-2">
-                                {['예약은 어떻게 하나요?', '운행기록 수정은 어떻게 하나요?', '다크 모드 설정'].map(q => (
+                                {['실적은 어떻게 입력하나요?', '출석부 체크는 어떻게 하나요?', '다크 모드 설정'].map(q => (
                                     <button
                                         key={q}
                                         onClick={() => setQuestion(q)}

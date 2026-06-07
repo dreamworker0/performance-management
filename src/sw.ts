@@ -59,7 +59,7 @@ registerRoute(
     })
 );
 
-// Firebase Storage 캐싱 (차량 사진, OCR 등)
+// Firebase Storage 캐싱 (문서 이미지, OCR 등)
 registerRoute(
     /^https:\/\/firebasestorage\.googleapis\.com\/.*/i,
     new StaleWhileRevalidate({

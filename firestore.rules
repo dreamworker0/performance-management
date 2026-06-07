@@ -115,14 +115,6 @@ service cloud.firestore {
       allow delete: if resource.data.targetUid == request.auth.uid || isSuperAdmin();
     }
 
-    // === 즐겨찾기 ===
-    match /favorites/{favoriteId} {
-      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-
     // === 급식 운영일지 ===
     match /mealServiceLogs/{logId} {
       allow read: if belongsToMyOrg() || isSuperAdmin();

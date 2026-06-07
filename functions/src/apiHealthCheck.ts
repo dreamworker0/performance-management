@@ -172,42 +172,6 @@ async function pingFirestore(): Promise<void> {
     await ref.get();
 }
 
-/** Calendar Sync 상태 체크 — 실패 차량 비율 확인 */
-interface CalendarSyncStatus {
-    totalLinked: number;
-    failedCount: number;
-    permanentlyDisabled: number;
-    cooldownCount: number;
-}
-
-async function checkCalendarSyncStatus(): Promise<CalendarSyncStatus> {
-    const db = getFirestore();
-
-    // googleCalendarId가 있는 차량 조회
-    const linkedSnap = await db.collection("vehicles")
-        .where("googleCalendarId", "!=", "")
-        .get();
-
-    const totalLinked = linkedSnap.size;
-    let failedCount = 0;
-    let permanentlyDisabled = 0;
-    let cooldownCount = 0;
-
-    for (const doc of linkedSnap.docs) {
-        const data = doc.data();
-        const failCount = (data.calendarSyncFailCount as number) || 0;
-        if (failCount >= 10) {
-            permanentlyDisabled++;
-            failedCount++;
-        } else if (failCount >= 3) {
-            cooldownCount++;
-            failedCount++;
-        }
-    }
-
-    return { totalLinked, failedCount, permanentlyDisabled, cooldownCount };
-}
-
 /** Firebase Auth 핑 — 사용자 1명 조회 */
 async function pingAuth(): Promise<void> {
     const auth = getAuth();
@@ -230,9 +194,6 @@ interface SchedulerHealthResult {
 }
 
 const SCHEDULER_CONFIG: { name: string; displayName: string; expectedIntervalMs: number }[] = [
-    { name: "reservationReminder", displayName: "예약 알림", expectedIntervalMs: 30 * 60 * 1000 },        // 15분마다, 30분 여유
-    { name: "computeDashboardStats", displayName: "대시보드 캐싱", expectedIntervalMs: 2 * 60 * 60 * 1000 },  // 1시간마다, 2시간 여유
-    { name: "syncCalendarToApp", displayName: "캘린더 싱크", expectedIntervalMs: 4 * 60 * 60 * 1000 },      // 2시간마다, 4시간 여유
     { name: "syncHolidays", displayName: "공휴일 동기화", expectedIntervalMs: 32 * 24 * 60 * 60 * 1000 },    // 한달마다, 32일 여유
 ];
 
@@ -310,44 +271,6 @@ export const apiHealthCheck = onCall(
             pingApi("storage", "Cloud Storage", pingStorage),
         ]);
 
-        // Calendar Sync 상태 (핑이 아니라 DB 조회)
-        let calendarSyncResult: ApiHealthResult;
-        try {
-            const syncStatus = await checkCalendarSyncStatus();
-            const failRatio = syncStatus.totalLinked > 0
-                ? syncStatus.failedCount / syncStatus.totalLinked
-                : 0;
-
-            let status: "ok" | "degraded" | "error" = "ok";
-            let statusDetail = `${syncStatus.totalLinked}대 연동 중`;
-
-            if (syncStatus.permanentlyDisabled > 0) {
-                status = "error";
-                statusDetail = `${syncStatus.permanentlyDisabled}대 영구중단, ${syncStatus.cooldownCount}대 쿨다운`;
-            } else if (failRatio > 0.3) {
-                status = "degraded";
-                statusDetail = `${syncStatus.failedCount}/${syncStatus.totalLinked}대 실패 중`;
-            }
-
-            calendarSyncResult = {
-                name: "calendarSync",
-                displayName: "캘린더 동기화",
-                status,
-                latencyMs: 0,
-                error: status !== "ok" ? statusDetail : undefined,
-                checkedAt: new Date().toISOString(),
-            };
-        } catch (err: unknown) {
-            calendarSyncResult = {
-                name: "calendarSync",
-                displayName: "캘린더 동기화",
-                status: "error",
-                latencyMs: 0,
-                error: (err as Error).message?.substring(0, 200),
-                checkedAt: new Date().toISOString(),
-            };
-        }
-
         // 스케줄러 heartbeat 상태
         const schedulerResults: ApiHealthResult[] = [];
         try {
@@ -371,7 +294,7 @@ export const apiHealthCheck = onCall(
             // 스케줄러 체크 실패 시 무시
         }
 
-        const internalResults = [firestoreResult, authResult, storageResult, calendarSyncResult, ...schedulerResults];
+        const internalResults = [firestoreResult, authResult, storageResult, ...schedulerResults];
         const allResults = [...externalResults, ...internalResults];
 
         const errorCount = allResults.filter(r => r.status === "error").length;

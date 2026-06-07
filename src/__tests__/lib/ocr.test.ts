@@ -8,29 +8,20 @@ vi.mock('firebase/functions', () => ({
 vi.mock('../../lib/firebase', () => ({ default: {} }));
 
 describe('OCR 모듈', () => {
-    it('ocrDashboard 함수를 export해야 한다', async () => {
-        const mod = await import('../../lib/ocr.js');
-        expect(typeof mod.ocrDashboard).toBe('function');
-    });
-
     it('ocrDocumentVerify 함수를 export해야 한다', async () => {
         const mod = await import('../../lib/ocr.js');
         expect(typeof mod.ocrDocumentVerify).toBe('function');
     });
 
-    it('ocrDashboard 호출 시 Cloud Function을 호출해야 한다', async () => {
+    it('ocrDocumentVerify 호출 시 ocrDocument Cloud Function을 호출해야 한다', async () => {
         const { httpsCallable } = await import('firebase/functions');
-        const mockCallable = vi.fn().mockResolvedValue({ data: { km: 12345, battery: null, raw: '12345' } });
+        const mockCallable = vi.fn().mockResolvedValue({ data: { documentType: 'unique', aiVerified: true } });
         vi.mocked(httpsCallable).mockReturnValue(mockCallable as unknown as ReturnType<typeof httpsCallable>);
 
-        const { ocrDashboard } = await import('../../lib/ocr.js');
-        const result = await ocrDashboard('base64data', 'image/jpeg', false);
+        const { ocrDocumentVerify } = await import('../../lib/ocr.js');
+        const result = await ocrDocumentVerify('https://example.com/o/path%2Fimg.jpg?alt=media', '테스트복지관');
 
-        expect(mockCallable).toHaveBeenCalledWith({
-            imageBase64: 'base64data',
-            mimeType: 'image/jpeg',
-            isElectric: false,
-        });
-        expect(result).toEqual({ km: 12345, battery: null, raw: '12345' });
+        expect(mockCallable).toHaveBeenCalled();
+        expect(result).toEqual({ documentType: 'unique', aiVerified: true });
     });
 });

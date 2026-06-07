@@ -27,6 +27,6 @@ messaging.onBackgroundMessage((payload) => {
         body: body || '새로운 알림이 있습니다.',
         icon: icon || '/icons/icon-512.png',
         badge: '/icons/icon-192.png',
-        tag: 'vehicle-drive-log',
+        tag: 'performance-management-e52ed',
     });
 });
