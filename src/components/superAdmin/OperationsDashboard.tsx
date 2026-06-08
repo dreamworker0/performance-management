@@ -81,11 +81,6 @@ export default function OperationsDashboard() {
         return platform.topOrgsByRecords.map((o) => ({ label: o.name, value: o.count }));
     }, [platform]);
 
-    const categoryRank = useMemo(() => {
-        if (!platform) return [];
-        return platform.topCategories.map((c) => ({ label: c.name, value: c.count, sub: c.orgName }));
-    }, [platform]);
-
     const orgSizeItems = useMemo(() => {
         if (!platform) return [];
         return platform.orgSizeBuckets.map((b) => ({ label: b.label, value: b.count }));
@@ -165,19 +160,12 @@ export default function OperationsDashboard() {
                 </Section>
             </div>
 
-            {/* 랭킹 (API) */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <Section title="실적 상위 기관" subtitle="Top 10 · 전체 기간">
-                    {platform
-                        ? <ProgressList items={orgRecordRank} unit="건" />
-                        : <NoData />}
-                </Section>
-                <Section title="인기 사업 Top 10" subtitle="세부사업별 실적 건수">
-                    {platform
-                        ? <ProgressList items={categoryRank} unit="건" sub />
-                        : <NoData />}
-                </Section>
-            </div>
+            {/* 랭킹 (API) — 기관 단위 집계만 노출. 세부사업 단위 랭킹은 기관 내부 정보라 제외. */}
+            <Section title="실적 상위 기관" subtitle="Top 10 · 전체 기간">
+                {platform
+                    ? <ProgressList items={orgRecordRank} unit="건" />
+                    : <NoData />}
+            </Section>
 
             {!platform && (
                 <p className="text-xs text-amber-600 dark:text-amber-400">

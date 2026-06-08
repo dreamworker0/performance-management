@@ -26,7 +26,7 @@
 
 ### 방법 B: CLI
 ```bash
-firebase hosting:rollback --project vehicle-drive-log
+firebase hosting:rollback --project performance-management-e52ed
 ```
 
 ### 방법 C: 이전 커밋으로 재배포
@@ -47,7 +47,7 @@ git checkout master                     # 원래 브랜치로 복귀
 git log --oneline -5                    # 이전 정상 커밋 확인
 git checkout <commit-hash>              # 해당 커밋으로 이동
 cd functions && npm ci && npm run build # 의존성 설치 + 빌드
-cd .. && firebase deploy --only functions --project vehicle-drive-log
+cd .. && firebase deploy --only functions --project performance-management-e52ed
 git checkout master                     # 원래 브랜치로 복귀
 ```
 
@@ -75,13 +75,13 @@ firebase deploy --only functions:ocrDashboard,functions:joinOrganization
 ```bash
 git log --oneline -- firestore.rules    # 이전 정상 버전 확인
 git checkout <commit-hash> -- firestore.rules
-firebase deploy --only firestore:rules --project vehicle-drive-log
+firebase deploy --only firestore:rules --project performance-management-e52ed
 ```
 
 ### Storage Rules도 동일
 ```bash
 git checkout <commit-hash> -- storage.rules
-firebase deploy --only storage --project vehicle-drive-log
+firebase deploy --only storage --project performance-management-e52ed
 ```
 
 ---

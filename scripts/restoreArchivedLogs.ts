@@ -20,10 +20,10 @@ import { promisify } from "node:util";
 const gunzipAsync = promisify(gunzip);
 
 // Firebase 초기화
-initializeApp({ projectId: "vehicle-drive-log" });
+initializeApp({ projectId: "performance-management-e52ed" });
 
 const db = getFirestore();
-const bucket = getStorage().bucket("vehicle-drive-log.firebasestorage.app");
+const bucket = getStorage().bucket("performance-management-e52ed.firebasestorage.app");
 
 async function restoreArchive(archivePath: string) {
     console.log(`📦 아카이브 파일 다운로드: ${archivePath}`);

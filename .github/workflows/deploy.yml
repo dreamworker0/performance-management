@@ -47,11 +47,11 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
-          projectId: vehicle-drive-log
+          projectId: performance-management-e52ed
 
       - name: Deploy Functions & Rules
         run: |
           export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp)
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > $GOOGLE_APPLICATION_CREDENTIALS
-          npx firebase-tools deploy --only functions,firestore:rules --force --project vehicle-drive-log
+          npx firebase-tools deploy --only functions,firestore:rules --force --project performance-management-e52ed
           rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
