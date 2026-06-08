@@ -16,6 +16,7 @@ import addressLookupRouter from './addressLookup.js';
 import paymentsRouter from './payments.js';
 import statisticsRouter from './statistics.js';
 import platformStatsRouter from './platformStats.js';
+import holidayRouter from './holiday.js';
 
 const router = Router();
 
@@ -30,6 +31,7 @@ router.use(orgGuard);
 // 공통
 router.use('/organizations', organizationsRouter);
 router.use('/users', usersRouter);
+router.use('/holiday', holidayRouter);
 
 // 상담 (별도 도메인, M3에서 clientId 전환)
 router.use('/counseling', counselingRouter);

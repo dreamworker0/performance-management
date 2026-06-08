@@ -18,6 +18,9 @@ export function initSentry() {
         ],
         // 노이즈 에러 필터링
         ignoreErrors: [
+            // Firebase Analytics Dynamic Config fetch 실패 (광고 차단기, 네트워크 오프라인 등 환경 노이즈)
+            /Load failed \(firebase\.googleapis\.com\)/,
+            /TypeError: Load failed/i,
             'ResizeObserver loop',
             'Non-Error promise rejection',
             'Network request failed',

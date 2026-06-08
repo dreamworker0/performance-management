@@ -80,7 +80,7 @@ async function run() {
     console.log(`\n🎉 모든 PostgreSQL RDB 데이터 연동 및 정합성 조치 완료!`);
     console.log(`👉 연동된 RDB 기관명: ${org.name}`);
     console.log(`👉 초대 코드: ${org.code}`);
-    console.log(`👉 초대 링크: https://vehicle-drive-log.web.app?code=${org.code}`);
+    console.log(`👉 초대 링크: https://performance-management-e52ed.web.app?code=${org.code}`);
 
     await prisma.$disconnect();
 }

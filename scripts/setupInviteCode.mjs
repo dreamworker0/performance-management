@@ -91,7 +91,7 @@ async function run() {
     console.log(`\n🎉 모든 연동 설정 완료!`);
     console.log(`👉 연동된 기관: ${orgData.name || '테스트 기관'}`);
     console.log(`👉 초대 코드: ${orgData.inviteCode}`);
-    console.log(`👉 초대 링크: https://vehicle-drive-log.web.app?code=${orgData.inviteCode}`);
+    console.log(`👉 초대 링크: https://performance-management-e52ed.web.app?code=${orgData.inviteCode}`);
 }
 
 run().catch(console.error);
