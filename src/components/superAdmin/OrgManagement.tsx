@@ -20,6 +20,7 @@ interface OrgMember {
     role?: string;
     [key: string]: unknown;
 }
+const EMPTY_ARRAY: OrgMember[] = [];
 
 export default function OrgManagement() {
     const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -116,7 +117,7 @@ export default function OrgManagement() {
         }
     }, [confirm, showToast, fetchOrganizations]);
 
-    const handleRestore = async (org: Organization) => {
+    const handleRestore = useCallback(async (org: Organization) => {
         if (!await confirm({ message: `${org.name} 기관을 복구하시겠습니까?` })) return;
         try {
             await restoreOrganization(org.id);
@@ -126,9 +127,9 @@ export default function OrgManagement() {
             console.error('복구 실패:', err);
             showToast('복구에 실패했습니다.', 'error');
         }
-    };
+    }, [confirm, showToast, fetchOrganizations]);
 
-    const handlePermanentDelete = async (org: Organization) => {
+    const handlePermanentDelete = useCallback(async (org: Organization) => {
         if (!await confirm({ title: '⚠️ 영구 삭제', message: `${org.name} 기관을 영구 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다.\n소속된 모든 사용자 계정도 함께 삭제됩니다.`, confirmText: '영구 삭제', confirmColor: 'danger' })) return;
         if (!await confirm({ message: '정말로 영구 삭제를 진행하시겠습니까? 마지막 확인입니다.', confirmText: '확인', confirmColor: 'danger' })) return;
         setDeletingOrgId(org.id);
@@ -142,7 +143,7 @@ export default function OrgManagement() {
         } finally {
             setDeletingOrgId(null);
         }
-    };
+    }, [confirm, showToast, fetchOrganizations]);
 
     const handleRoleChange = useCallback(async (member: OrgMember, orgId: string, newRole: string) => {
         if (member.role === newRole) return;
@@ -331,7 +332,7 @@ export default function OrgManagement() {
                             <OrgCard
                                 key={org.id}
                                 org={org}
-                                members={membersMap[org.id] || []}
+                                members={membersMap[org.id] || EMPTY_ARRAY}
                                 memberCount={memberCountMap[org.id] || 0}
                                 isExpanded={expandedOrg === org.id}
                                 changingRole={changingRole}

@@ -6,7 +6,7 @@ import {
     getDeletedOrganizations,
 } from '../../../lib/firestore/organizations';
 import { getOrgMemberCounts } from '../../../lib/firestore/users';
-import { getUnreadFeedbacksCount } from '../../../lib/firestore/feedbacks';
+import { getUnreadFeedbacksCount } from '../../../lib/api/feedback';
 import { getSuperAdminsCount } from '../../../lib/firestore/superAdmin';
 import { getPlatformOverview, type PlatformOverview } from '../../../lib/api';
 import { parseTimestampToDate } from '../../../lib/dateUtils';

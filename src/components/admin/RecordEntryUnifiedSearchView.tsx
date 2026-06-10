@@ -99,7 +99,7 @@ export function UnifiedSearchView({
         onKeyDown={handleKeyDown}
         placeholder="사업, 이용자(이름·전화), 단체명 또는 직원명 검색"
         autoFocus
-        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded-lg bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded-lg bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
       />
 
       {/* 이용자 섹션 — 검색어가 있을 때만 노출 (전체 명단 노출 방지) */}
@@ -126,7 +126,7 @@ export function UnifiedSearchView({
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-sky-100 dark:bg-sky-900/30 flex items-center justify-center text-sm text-sky-700 dark:text-sky-300 flex-shrink-0">
+                      <div className="w-8 h-8 rounded-full bg-sky-100 dark:bg-sky-900/30 flex items-center justify-center text-sm text-sky-700 dark:text-sky-300 shrink-0">
                         👤
                       </div>
                       <div className="flex-1 min-w-0">
@@ -181,7 +181,7 @@ export function UnifiedSearchView({
                   className="w-full text-left px-3 py-2 rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800/50 transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center text-sm text-amber-700 dark:text-amber-300 flex-shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center text-sm text-amber-700 dark:text-amber-300 shrink-0">
                       🏢
                     </div>
                     <div className="flex-1 min-w-0">
@@ -219,7 +219,7 @@ export function UnifiedSearchView({
                   className="w-full text-left px-3 py-2 rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800/50 transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center text-sm text-emerald-700 dark:text-emerald-300 flex-shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center text-sm text-emerald-700 dark:text-emerald-300 shrink-0">
                       👥
                     </div>
                     <div className="flex-1 min-w-0">
@@ -256,7 +256,7 @@ export function UnifiedSearchView({
                 className="w-full text-left px-3 py-2 rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800/50"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm text-primary-700 dark:text-primary-300 flex-shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm text-primary-700 dark:text-primary-300 shrink-0">
                     📋
                   </div>
                   <div className="flex-1 min-w-0">

@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { getAnalyticsInstance } from '../../lib/firebase';
 
 /**
  * PWA 설치 유도 배너 (안드로이드 Chrome 전용).
@@ -19,11 +18,13 @@ const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000; // 2주(밀리초)
 /** Analytics에 이벤트를 안전하게 전송 (인스턴스 미초기화 시 무시) */
 function logPwaEvent(name: string) {
     try {
-        const analytics = getAnalyticsInstance();
-        if (!analytics) return;
-        import('firebase/analytics').then(({ logEvent }) => {
-            logEvent(analytics, name);
-        });
+        import('../../lib/firebase').then(({ getAnalyticsInstance }) => {
+            const analytics = getAnalyticsInstance();
+            if (!analytics) return;
+            import('firebase/analytics').then(({ logEvent }) => {
+                logEvent(analytics, name);
+            }).catch(() => {});
+        }).catch(() => {});
     } catch { /* Analytics 미사용 환경 무시 */ }
 }
 
@@ -94,7 +95,7 @@ export default function InstallPrompt() {
                 position: 'fixed',
                 bottom: '4.5rem',
                 left: '50%',
-                transform: 'translateX(-50%)',
+               transform: 'translateX(-50%)',
                 zIndex: 9998,
                 background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
                 color: 'white',

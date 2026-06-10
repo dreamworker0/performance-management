@@ -2,7 +2,7 @@
  * useEmployeeManager — 직원 관리 상태 + CRUD 로직
  * EmployeeManager에서 추출된 커스텀 훅
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from './useAuth';
 import { useToast } from './useToast';
 import { useConfirm } from './useConfirm';
@@ -37,7 +37,7 @@ export default function useEmployeeManager() {
 
     const orgId = userData?.organizationId;
 
-    const fetchData = async (silent = false) => {
+    const fetchData = useCallback(async (silent = false) => {
         const isSaTest = userData?.role === 'superAdmin' && typeof window !== 'undefined' && localStorage.getItem('sa-test-role');
         if (!orgId && !isSaTest) return;
         if (!silent) setLoading(true);
@@ -103,13 +103,13 @@ export default function useEmployeeManager() {
         } finally {
             if (!silent) setLoading(false);
         }
-    };
+    }, [orgId, userData?.role, resolvedOrgId]);
 
     /* eslint-disable react-hooks/exhaustive-deps */
     useEffect(() => { fetchData(); }, [orgId, userData?.role]);
     /* eslint-enable react-hooks/exhaustive-deps */
 
-    const handleAddEmployee = async (e: React.FormEvent<HTMLFormElement>) => {
+    const handleAddEmployee = useCallback(async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (!newEmployee.name.trim() || !resolvedOrgId) return;
         await runWithRetry('add-emp', async () => {
@@ -122,9 +122,9 @@ export default function useEmployeeManager() {
             setShowAddForm(false);
             await fetchData(true);
         }, { errorMessage: '직원 추가에 실패했습니다.' });
-    };
+    }, [newEmployee, resolvedOrgId, runWithRetry, fetchData]);
 
-    const handleCopyInviteCode = async (type: 'link' | 'code' = 'link') => {
+    const handleCopyInviteCode = useCallback(async (type: 'link' | 'code' = 'link') => {
         if (!organization?.inviteCode) return;
         const textToCopy = type === 'link' 
             ? `https://performance-management-e52ed.web.app?code=${organization.inviteCode}`
@@ -144,9 +144,9 @@ export default function useEmployeeManager() {
             setCopiedType(type);
             setTimeout(() => setCopiedType('none'), 2000);
         }
-    };
+    }, [organization?.inviteCode]);
 
-    const handleRegenerateCode = async () => {
+    const handleRegenerateCode = useCallback(async () => {
         if (!resolvedOrgId) return;
         if (!await confirm({ message: '초대 코드를 재발급하시겠습니까?\n기존 코드는 더 이상 사용할 수 없습니다.', confirmColor: 'warning' })) return;
         setRegenerating(true);
@@ -155,9 +155,9 @@ export default function useEmployeeManager() {
             setOrganization(prev => prev ? ({ ...prev, inviteCode: newCode }) : null);
         }, { errorMessage: '코드 재발급에 실패했습니다.' });
         setRegenerating(false);
-    };
+    }, [resolvedOrgId, confirm, runWithRetry]);
 
-    const getEmployeeEmoji = (email: string, name: string): string => {
+    const getEmployeeEmoji = useCallback((email: string, name: string): string => {
         const emojis = ['👩‍🦰', '👨', '🧑', '👧', '👩', '👨‍🦱', '👩‍🦱', '👱‍♂️', '👱‍♀️', '👩‍🦲', '👦'];
         let hash = 0;
         const str = (email || '') + (name || '');
@@ -166,9 +166,9 @@ export default function useEmployeeManager() {
         }
         const index = Math.abs(hash) % emojis.length;
         return emojis[index];
-    };
+    }, []);
 
-    const handleUpdateEmployee = async (
+    const handleUpdateEmployee = useCallback(async (
         empId: string,
         data: { name?: string; role?: UserRole; teamId?: string | null; phone?: string; status?: EmploymentStatus }
     ) => {
@@ -183,9 +183,9 @@ export default function useEmployeeManager() {
             showToast('직원 정보가 수정되었습니다.', 'success');
             await fetchData(true);
         }, { errorMessage: '직원 정보 수정에 실패했습니다.' });
-    };
+    }, [runWithRetry, showToast, fetchData]);
 
-    const handleDeleteEmployee = async (emp: User) => {
+    const handleDeleteEmployee = useCallback(async (emp: User) => {
         // 자기 자신 삭제 금지
         if (emp.id === userData?.uid) {
             showToast('자기 자신은 삭제할 수 없습니다.', 'warning');
@@ -216,18 +216,18 @@ export default function useEmployeeManager() {
                 }
             }
         });
-    };
+    }, [userData?.uid, showToast, confirm, runWithRetry, selectedEmployee?.id, fetchData]);
 
-    const handleRestoreEmployee = async (emp: User) => {
+    const handleRestoreEmployee = useCallback(async (emp: User) => {
         if (!await confirm({ message: `${emp.name || emp.email} 직원을 다시 활성화하시겠습니까?` })) return;
         await runWithRetry(`restore-emp-${emp.id}`, async () => {
             await updateEmployee(emp.id, { status: 'active' });
             showToast('직원이 활성화되었습니다.', 'success');
             await fetchData(true);
         }, { errorMessage: '활성화에 실패했습니다.' });
-    };
+    }, [confirm, runWithRetry, showToast, fetchData]);
 
-    const handleChangeRole = async (emp: User, newRole: UserRole) => {
+    const handleChangeRole = useCallback(async (emp: User, newRole: UserRole) => {
         // 자기 자신 역할 변경 금지
         if (emp.id === userData?.uid) {
             showToast('자신의 역할은 변경할 수 없습니다.', 'warning');
@@ -271,9 +271,9 @@ export default function useEmployeeManager() {
             setEmployees(previousEmployees);
             setSelectedEmployee(previousSelected);
         }
-    };
+    }, [userData?.uid, employees, selectedEmployee, showToast, fetchData, runWithRetry]);
 
-    const handleUpdatePagePermissions = async (
+    const handleUpdatePagePermissions = useCallback(async (
         empId: string,
         permissions: AdminPagePermissions | null,
     ) => {
@@ -287,9 +287,9 @@ export default function useEmployeeManager() {
             );
             await fetchData(true);
         }, { errorMessage: '메뉴 권한 수정에 실패했습니다.' });
-    };
+    }, [runWithRetry, showToast, fetchData]);
 
-    const handleDeletePreRegistered = async (preRegId: string) => {
+    const handleDeletePreRegistered = useCallback(async (preRegId: string) => {
         if (!resolvedOrgId) return;
         if (!await confirm({ message: '사전 등록을 취소하시겠습니까?', confirmColor: 'warning' })) return;
         await runWithRetry(`del-prereg-${preRegId}`, async () => {
@@ -297,16 +297,16 @@ export default function useEmployeeManager() {
             showToast('사전 등록이 취소되었습니다.', 'success');
             await fetchData(true);
         }, { errorMessage: '삭제에 실패했습니다.' });
-    };
+    }, [resolvedOrgId, confirm, runWithRetry, showToast, fetchData]);
 
-    const filteredEmployees = employees.filter(emp => {
+    const filteredEmployees = useMemo(() => employees.filter(emp => {
         if (!searchQuery.trim()) return true;
         const q = searchQuery.toLowerCase();
         return emp.name?.toLowerCase().includes(q) || emp.email?.toLowerCase().includes(q);
-    });
+    }), [employees, searchQuery]);
 
-    const admins = employees.filter(e => e.role === 'admin');
-    const regularEmployees = employees.filter(e => e.role === 'employee');
+    const admins = useMemo(() => employees.filter(e => e.role === 'admin'), [employees]);
+    const regularEmployees = useMemo(() => employees.filter(e => e.role === 'employee'), [employees]);
 
     // ── 통합 목록: 활성 + 가입대기 + 비활성 ──
     type MemberStatus = 'active' | 'pending' | 'disabled';
@@ -319,7 +319,7 @@ export default function useEmployeeManager() {
         original: User; // 원본 데이터 참조 (가입대기는 사용하지 않음)
     }
 
-    const unifiedList: UnifiedMember[] = [
+    const unifiedList = useMemo<UnifiedMember[]>(() => [
         // 1) 활성 직원 — 관리자 먼저, 이름순
         ...employees.map(emp => ({
             id: emp.id,
@@ -347,24 +347,24 @@ export default function useEmployeeManager() {
             memberStatus: 'disabled' as MemberStatus,
             original: emp,
         })),
-    ];
+    ], [employees, preRegisteredEmployees, disabledEmployees]);
 
     // 통합 검색
-    const filteredUnifiedList = unifiedList.filter(m => {
+    const filteredUnifiedList = useMemo(() => unifiedList.filter(m => {
         if (!searchQuery.trim()) return true;
         const q = searchQuery.toLowerCase();
         return m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q);
-    });
+    }), [unifiedList, searchQuery]);
 
     // 상태별 통계
-    const stats = {
+    const stats = useMemo(() => ({
         total: employees.length + preRegisteredEmployees.length + disabledEmployees.length,
         active: employees.length,
         pending: preRegisteredEmployees.length,
         disabled: disabledEmployees.length,
         admins: admins.length,
         regularEmployees: regularEmployees.length,
-    };
+    }), [employees.length, preRegisteredEmployees.length, disabledEmployees.length, admins.length, regularEmployees.length]);
 
     return {
         employees, disabledEmployees, preRegisteredEmployees, organization, loading,

@@ -1,0 +1,175 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+// 1. prisma 모킹
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {
+    feedback: {
+      create: vi.fn(),
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
+    user: { findUnique: vi.fn() },
+  },
+}));
+
+// 2. firebase-admin 모킹
+vi.mock('../lib/firebaseAdmin.js', () => ({ 
+  auth: {},
+  default: {
+    app: vi.fn(),
+    messaging: vi.fn(() => ({ send: vi.fn() }))
+  }
+}));
+
+vi.mock('firebase-admin/firestore', () => ({
+  getFirestore: vi.fn(() => ({
+    collection: vi.fn(() => ({
+      doc: vi.fn(() => ({
+        set: vi.fn()
+      }))
+    }))
+  }))
+}));
+
+import router from '../routes/feedbacks.js';
+import { prisma } from '../lib/prisma.js';
+import { errorHandler } from '../middleware/errorHandler.js';
+import type { Role } from '../middleware/auth.js';
+
+import { orgGuard } from '../middleware/orgGuard.js';
+
+function makeApp(opts: { role: Role; uid: string; organizationId: string | null }) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    Object.assign(req, opts);
+    next();
+  });
+  app.use('/api/feedbacks', router);
+  app.use(orgGuard);
+  app.use(errorHandler);
+  return app;
+}
+
+const superAdminApp = makeApp({ role: 'superAdmin', uid: 'sa-uid', organizationId: null });
+const userApp = makeApp({ role: 'employee', uid: 'user-uid', organizationId: 'org1' });
+
+beforeEach(() => {
+  vi.mocked(prisma.feedback.create).mockReset();
+  vi.mocked(prisma.feedback.findMany).mockReset();
+  vi.mocked(prisma.feedback.findUnique).mockReset();
+  vi.mocked(prisma.feedback.update).mockReset();
+  vi.mocked(prisma.feedback.delete).mockReset();
+  vi.mocked(prisma.user.findUnique).mockReset();
+});
+
+describe('POST /api/feedbacks', () => {
+  it('Zod 검증 실패 시 400을 반환한다 (message 누락)', async () => {
+    const res = await request(userApp).post('/api/feedbacks').send({ title: '오류 발생' });
+    expect(res.status).toBe(400);
+  });
+
+  it('누구나 피드백을 생성할 수 있다 (message -> content 매핑)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ 
+      name: '사용자', 
+      email: 'user@test.com',
+      organization: { name: '테스트기관' } 
+    } as never);
+    
+    vi.mocked(prisma.feedback.create).mockResolvedValueOnce({ id: 'fb-1', content: '피드백 내용' } as never);
+
+    const res = await request(userApp).post('/api/feedbacks').send({ message: '피드백 내용' });
+    expect(res.status).toBe(201);
+    expect(vi.mocked(prisma.feedback.create)).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        content: '피드백 내용',
+        authorUid: 'user-uid',
+        organizationId: 'org1',
+      })
+    }));
+  });
+
+  it('organizationId가 없는 사용자(소속 대기/거절)도 피드백을 생성할 수 있다', async () => {
+    const noOrgApp = makeApp({ role: 'employee', uid: 'no-org-uid', organizationId: null });
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ 
+      name: '소속없는사용자', 
+      email: 'noorg@test.com',
+      organization: null
+    } as never);
+    
+    vi.mocked(prisma.feedback.create).mockResolvedValueOnce({ id: 'fb-2', content: '소속 전 피드백' } as never);
+
+    const res = await request(noOrgApp).post('/api/feedbacks').send({ message: '소속 전 피드백' });
+    expect(res.status).toBe(201);
+    expect(vi.mocked(prisma.feedback.create)).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        content: '소속 전 피드백',
+        authorUid: 'no-org-uid',
+        organizationId: null,
+      })
+    }));
+  });
+});
+
+describe('GET /api/feedbacks', () => {
+  it('일반 사용자는 403을 반환한다 (슈퍼관리자 전용)', async () => {
+    const res = await request(userApp).get('/api/feedbacks');
+    expect(res.status).toBe(403);
+  });
+
+  it('슈퍼관리자는 전체 피드백을 조회할 수 있다', async () => {
+    vi.mocked(prisma.feedback.findMany).mockResolvedValueOnce([
+      { id: 'fb-1', content: '내용' } as never,
+    ]);
+
+    const res = await request(superAdminApp).get('/api/feedbacks');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(vi.mocked(prisma.feedback.findMany)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PATCH /api/feedbacks/:id', () => {
+  it('일반 사용자는 403을 반환한다', async () => {
+    const res = await request(userApp).patch('/api/feedbacks/fb-1').send({ status: 'read' });
+    expect(res.status).toBe(403);
+  });
+
+  it('슈퍼관리자는 피드백 상태와 답변을 업데이트할 수 있다', async () => {
+    vi.mocked(prisma.feedback.findUnique).mockResolvedValueOnce({ id: 'fb-1' } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ name: '슈퍼관리자' } as never);
+    vi.mocked(prisma.feedback.update).mockResolvedValueOnce({ id: 'fb-1', status: 'resolved' } as never);
+
+    const res = await request(superAdminApp)
+      .patch('/api/feedbacks/fb-1')
+      .send({ status: 'resolved', reply: '처리되었습니다.' });
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.feedback.update)).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        status: 'resolved',
+        reply: '처리되었습니다.',
+        repliedBy: '슈퍼관리자',
+      })
+    }));
+  });
+});
+
+describe('DELETE /api/feedbacks/:id', () => {
+  it('일반 사용자는 403을 반환한다', async () => {
+    const res = await request(userApp).delete('/api/feedbacks/fb-1');
+    expect(res.status).toBe(403);
+  });
+
+  it('슈퍼관리자는 피드백을 삭제할 수 있다', async () => {
+    vi.mocked(prisma.feedback.findUnique).mockResolvedValueOnce({ id: 'fb-1' } as never);
+
+    const res = await request(superAdminApp).delete('/api/feedbacks/fb-1');
+    expect(res.status).toBe(204);
+    expect(vi.mocked(prisma.feedback.delete)).toHaveBeenCalledWith({ where: { id: 'fb-1' } });
+  });
+});

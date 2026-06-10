@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { getPendingOrganizations, getRejectedOrganizations, rejectOrganization, deleteOrganization, createNotification, updateOrganization, generateInviteCode } from '../../lib/firestore';
 import { sendApprovalEmail } from '../../lib/emailService';
 import { collection, query, where, getDocs } from 'firebase/firestore';
@@ -46,7 +46,7 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const handleApprove = async (app: Organization) => {
+    const handleApprove = useCallback(async (app: Organization) => {
         setActionLoading(prev => ({ ...prev, [app.id]: 'approve' }));
         try {
             const inviteCode = generateInviteCode();
@@ -114,9 +114,9 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         } finally {
             setActionLoading(prev => ({ ...prev, [app.id]: null }));
         }
-    };
+    }, [onCountChange, showToast]);
 
-    const handleReject = async (app: Organization, reason: string) => {
+    const handleReject = useCallback(async (app: Organization, reason: string) => {
         if (!reason.trim()) return;
 
         setActionLoading(prev => ({ ...prev, [app.id]: 'reject' }));
@@ -172,9 +172,9 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         } finally {
             setActionLoading(prev => ({ ...prev, [app.id]: null }));
         }
-    };
+    }, [onCountChange, showToast]);
 
-    const handleDelete = async (app: Organization) => {
+    const handleDelete = useCallback(async (app: Organization) => {
         if (!await confirm({ message: `${app.name} 기관의 신청 기록을 완전히 삭제하시겠습니까?`, confirmColor: 'danger' })) return;
 
         setActionLoading(prev => ({ ...prev, [app.id]: 'delete' }));
@@ -187,10 +187,10 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         } finally {
             setActionLoading(prev => ({ ...prev, [app.id]: null }));
         }
-    };
+    }, [confirm]);
 
     // 거절된 신청을 대기중으로 되돌리기
-    const handleMoveToPending = async (app: Organization) => {
+    const handleMoveToPending = useCallback(async (app: Organization) => {
         if (!await confirm({ message: `${app.name} 기관의 신청을 대기 중 상태로 되돌리시겠습니까?` })) return;
 
         setActionLoading(prev => ({ ...prev, [app.id]: 'moveToPending' }));
@@ -209,10 +209,10 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         } finally {
             setActionLoading(prev => ({ ...prev, [app.id]: null }));
         }
-    };
+    }, [confirm, showToast, onCountChange]);
 
     // AI 재분석
-    const handleAiReanalyze = async (app: Organization) => {
+    const handleAiReanalyze = useCallback(async (app: Organization) => {
         if (!app.uniqueNumberImageUrl) {
             showToast('고유번호증 사본이 없어 AI 분석을 할 수 없습니다.', 'warning');
             return;
@@ -278,7 +278,11 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         } finally {
             setActionLoading(prev => ({ ...prev, [app.id]: null }));
         }
-    };
+    }, [showToast]);
+
+    const handleToggleImage = useCallback((id: string) => {
+        setSelectedApp(prev => prev === id ? null : id);
+    }, []);
 
     const rawList = tab === 'pending' ? applications : rejectedApps;
     const currentList = rawList.filter(app => {
@@ -383,7 +387,7 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
                             onDelete={handleDelete}
                             onMoveToPending={handleMoveToPending}
                             onAiReanalyze={handleAiReanalyze}
-                            onToggleImage={(id) => setSelectedApp(selectedApp === id ? null : id)}
+                            onToggleImage={handleToggleImage}
                         />
                     ))}
                 </div>

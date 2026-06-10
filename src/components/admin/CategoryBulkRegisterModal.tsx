@@ -311,7 +311,7 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
                             onChange={(e) => updateName(row.id, lvlIdx, e.target.value)}
                             onPaste={(e) => handlePaste(e, idx, myColIdx)}
                             placeholder={label}
-                            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                           />
                         </td>
                       );
@@ -329,7 +329,7 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
                               value={row.targetCount}
                               onChange={(e) => updateMeta(row.id, 'targetCount', e.target.value)}
                               onPaste={(e) => handlePaste(e, idx, countCol)}
-                              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                             />
                           </td>
                           <td className="px-1 py-1">
@@ -339,7 +339,7 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
                               value={row.targetUniquePeople}
                               onChange={(e) => updateMeta(row.id, 'targetUniquePeople', e.target.value)}
                               onPaste={(e) => handlePaste(e, idx, uniqueCol)}
-                              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                             />
                           </td>
                           <td className="px-1 py-1">
@@ -349,7 +349,7 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
                               value={row.targetTotalPeople}
                               onChange={(e) => updateMeta(row.id, 'targetTotalPeople', e.target.value)}
                               onPaste={(e) => handlePaste(e, idx, totalCol)}
-                              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                             />
                           </td>
                         </>

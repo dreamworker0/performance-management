@@ -92,7 +92,7 @@ export default function InviteCodePage() {
     };
 
     return (
-        <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-surface-50 to-primary-50 px-4">
+        <div className="min-h-dvh flex flex-col items-center justify-center bg-gradient-to-br from-surface-50 to-primary-50 px-4">
             <div className="w-full max-w-sm animate-scale-in">
                 <div className="text-center mb-8">
                     <div className="w-16 h-16 mx-auto mb-4 bg-primary-100 rounded-2xl flex items-center justify-center">

@@ -102,7 +102,7 @@ export default function HolidayManager({
                 <div className="flex justify-end">
                     <button
                         onClick={() => setShowAddForm(v => !v)}
-                        className="btn-sm btn-primary flex-shrink-0"
+                        className="btn-sm btn-primary shrink-0"
                     >
                         {showAddForm ? '닫기' : '+ 커스텀 추가'}
                     </button>
@@ -116,7 +116,7 @@ export default function HolidayManager({
                         type="date"
                         value={holidayForm.date}
                         onChange={e => setHolidayForm({ ...holidayForm, date: e.target.value })}
-                        className="input text-sm flex-shrink-0"
+                        className="input text-sm shrink-0"
                         style={{ width: '160px' }}
                         required
                     />
@@ -128,7 +128,7 @@ export default function HolidayManager({
                         placeholder="휴일명 (예: 창립기념일)"
                         required
                     />
-                    <button type="submit" disabled={addingHoliday} className="btn-sm btn-primary flex-shrink-0">
+                    <button type="submit" disabled={addingHoliday} className="btn-sm btn-primary shrink-0">
                         {addingHoliday ? (<div className="w-4 h-4 spinner" />) : '추가'}
                     </button>
                 </form>
@@ -154,14 +154,14 @@ export default function HolidayManager({
                                             : h.date?.toDate?.()?.getDate?.() || '?';
                                         return (
                                             <div key={idx} className="flex items-start gap-1.5 group">
-                                                <span className="text-xs text-surface-400 dark:text-surface-500 font-mono w-5 text-right flex-shrink-0">{day}</span>
+                                                <span className="text-xs text-surface-400 dark:text-surface-500 font-mono w-5 text-right shrink-0">{day}</span>
                                                 <span className={`text-xs leading-tight ${h.type === 'custom' ? 'text-primary-500 dark:text-primary-400' : 'text-red-500 dark:text-red-400'}`}>
                                                     {h.name}
                                                 </span>
                                                 {h.type === 'custom' && (
                                                     <button
                                                         onClick={() => onDeleteHoliday(h.id!)}
-                                                        className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-all ml-auto flex-shrink-0"
+                                                        className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-all ml-auto shrink-0"
                                                         title="삭제"
                                                     >
                                                         <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">

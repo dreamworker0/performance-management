@@ -68,7 +68,7 @@ export default memo(function OrgMemberTable({ members, orgId, changingRole, load
                                     value={member.role || 'employee'}
                                     onChange={(e) => onRoleChange(member, orgId, e.target.value)}
                                     disabled={changingRole === member.id}
-                                    className={`text-xs border border-surface-200 dark:border-surface-600 rounded-lg px-2 py-1 bg-white dark:bg-surface-800 text-surface-600 dark:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/30 cursor-pointer transition-colors ${changingRole === member.id ? 'opacity-50' : ''}`}
+                                    className={`text-xs border border-surface-200 dark:border-surface-600 rounded-lg px-2 py-1 bg-white dark:bg-surface-800 text-surface-600 dark:text-surface-400 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 cursor-pointer transition-colors ${changingRole === member.id ? 'opacity-50' : ''}`}
                                 >
                                     <option value="admin">기관관리자</option>
                                     <option value="employee">직원</option>

@@ -151,7 +151,7 @@ export function PermissionsPanel({
                             <span className="text-xs font-semibold text-surface-800 dark:text-surface-200 flex-1 min-w-0 truncate pr-2">
                                 {EMP_PAGE_LABELS[key]}
                             </span>
-                            <div className="flex items-center rounded-lg overflow-hidden border border-surface-200 dark:border-surface-700 flex-shrink-0">
+                            <div className="flex items-center rounded-lg overflow-hidden border border-surface-200 dark:border-surface-700 shrink-0">
                                 {opts.map((opt, idx) => {
                                     const isActive = currentPerm === opt.value;
                                     const colorMap: Record<string, string> = {

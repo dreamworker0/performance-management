@@ -1,15 +1,12 @@
 import * as XLSX from 'xlsx';
 import type { useClientBulkUpload } from '../../hooks/useClientBulkUpload';
-import type {
-  BulkClientRow,
-  BulkPreviewResult,
-} from '../../lib/api/clients';
 import { getClientsForExport } from '../../lib/api/clients';
 import type { ClientExtraFieldDef } from '../../types/client';
 import { GENDER_LABEL } from '../../types/client';
 import type { ClientNumberPolicy } from '../../lib/api/organizations';
 import { useToast } from '../../hooks/useToast';
 import { ID_COLUMN_HEADER } from '../../hooks/utils/clientBulkParse';
+import { BulkPreviewView } from './ClientBulkUploadPreview';
 
 type BulkUpload = ReturnType<typeof useClientBulkUpload>;
 
@@ -28,19 +25,12 @@ function extraSample(def: ClientExtraFieldDef): string {
   return '';
 }
 
-// 일괄 등록용 엑셀 다운로드.
-// - withExistingData=true: 현재 이용자 전체 프로필 + 샘플 1행. 기존 자료 점검·보완용.
-//   주소·소득·장애·메모·커스텀 필드까지 채우려면 목록 API로 부족해 별도 내보내기 API를 호출한다.
-// - withExistingData=false: 헤더 + 샘플 1행만. 신규 등록용 (API 호출 없음).
-// 컬럼 순서: 이름 | (이용자번호) | 생년월일 | 성별 | 연락처 | 주소 | 소득구분 | 장애유형 | 메모 | (기관 추가 필드…)
-// 행정동은 주소로부터 추론 가능하므로 템플릿에서 제외 — 등록 후 개별 편집으로 보정.
 async function downloadTemplate(
   policy: ClientNumberPolicy,
   withExistingData: boolean,
   extraFields: ClientExtraFieldDef[],
 ) {
   const includeNumber = policy !== 'HIDDEN';
-  // 고유번호(client.id) 열은 "현재 데이터 포함"에만 맨 앞에 둔다. 빈 틀(신규)에는 없다.
   const idHeader = withExistingData ? [ID_COLUMN_HEADER] : [];
   const header = [
     ...idHeader,
@@ -68,7 +58,6 @@ async function downloadTemplate(
         '샘플 행 — 작성 후 삭제 가능',
       ]
     : ['홍길동', '1950-03-15', '남', '010-0000-0000', '서울특별시 강남구 …', '', '지체장애', '샘플 행 — 작성 후 삭제 가능'];
-  // 신규 샘플 행은 고유번호를 비워둔다(빈 칸 = 신규로 등록).
   const sampleRow = [...idHeader.map(() => ''), ...baseSample, ...extraFields.map(extraSample)];
 
   let aoa: (string | undefined)[][];
@@ -162,12 +151,12 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
           <>
             <div className="overflow-y-auto p-5 space-y-5">
               <div className="flex gap-3">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
+                <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
                 <div className="flex-1 space-y-2">
                   <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 다운로드</p>
                   <p className="text-xs text-surface-500">처음 등록하면 <strong>빈 틀</strong>을, 기존 자료를 정리하려면 <strong>현재 데이터 포함</strong>을 받으세요.</p>
                   <p className="text-xs text-amber-600 dark:text-amber-400">
-                    💡 <strong>현재 데이터 포함</strong> 파일의 맨 앞 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">{ID_COLUMN_HEADER}</code> 열은 같은 사람을 정확히 알아보기 위한 식별값입니다. <strong>지우거나 바꾸지 마세요.</strong> 이 열이 있으면 이름·생년월일·연락처를 고쳐도 같은 이용자로 업데이트됩니다. 새 이용자는 이 칸을 비워두면 됩니다.
+                    💡 <strong>현재 데이터 포함</strong> 파일의 맨 앞 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">{ID_COLUMN_HEADER}</code> 열은 같은 사람을 정확히 알아보기 위한 식별값입니다. <strong>지우거나 바꾸지 마세요.</strong> 이 열이 있으면 이름·생년월일·연락처를 고쳐도 같은 이용자로 업데이트됩니다. 새 이용자는 이 칸을 비워두면 됩니다.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -200,7 +189,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
               <div className="border-t border-surface-200 dark:border-surface-700" />
 
               <div className="flex gap-3">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
+                <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
                 <div className="flex-1 space-y-2">
                   <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀에 이용자 정보 추가</p>
                   <p className="text-xs text-surface-500">각 열을 아래 형식에 맞게 작성하세요. <strong className="text-surface-900 dark:text-surface-100">이름은 필수</strong>입니다.</p>
@@ -225,7 +214,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                     </table>
                   </div>
                   <p className="text-xs text-surface-500">
-                    성별: <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">남</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">여</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">기타</code> · 장애유형은 쉼표로 구분 · 소득구분·장애유형은 마스터에 등록된 이름과 정확히 일치해야 매칭됩니다. 행정동은 주소를 입력하면 등록 후 개별 편집에서 보정합니다.
+                    성별: <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">남</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">여</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">기타</code> · 장애유형은 쉼표로 구분 · 소득구분·장애유형은 마스터에 등록된 이름과 정확히 일치해야 매칭됩니다. 행정동은 주소를 입력하면 등록 후 개별 편집에서 보정합니다.
                   </p>
                   {extraFields.length > 0 && (
                     <p className="text-xs text-surface-500">
@@ -235,7 +224,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                         const sel = extraFields.find((f) => f.type === 'select' && f.options && f.options.length > 0);
                         return sel ? <> (예: {sel.label} → {sel.options!.join(' / ')})</> : null;
                       })()}
-                      . 날짜는 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">YYYY-MM-DD</code> 형식입니다.
+                      . 날짜는 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">YYYY-MM-DD</code> 형식입니다.
                     </p>
                   )}
                   <p className="text-xs text-primary-700 dark:text-primary-300">
@@ -257,7 +246,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
               <div className="border-t border-surface-200 dark:border-surface-700" />
 
               <div className="flex gap-3">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">3</span>
+                <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">3</span>
                 <div className="flex-1 space-y-2">
                   <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 업로드</p>
                   <label
@@ -279,7 +268,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                       className="hidden"
                     />
                     <svg className="w-8 h-8 mx-auto text-surface-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5-5m-5-5v12" />
                     </svg>
                     <p className="text-sm font-medium text-surface-700 dark:text-surface-300">
                       {bulkUploading ? '미리보기 준비 중...' : '파일 첨부하기'}
@@ -294,7 +283,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
               <button
                 onClick={() => { if (!bulkUploading) { setShowBulk(false); resetBulk(); } }}
                 disabled={bulkUploading}
-                className="px-4 py-2 bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600 disabled:opacity-50 text-sm font-medium rounded"
+                className="px-4 py-2 bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600 disabled:opacity-50 text-surface-900 dark:text-surface-100 text-sm font-medium rounded"
               >
                 닫기
               </button>
@@ -362,323 +351,5 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
         )}
       </div>
     </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// 일괄 등록 미리보기 화면 — 엑셀 내부 중복 그룹 + DB 중복 후보를 행별로 검토.
-// 부모(모달)가 결정 상태를 보유하고, 본 컴포넌트는 그것을 변경한다.
-function BulkPreviewView({
-  preview,
-  rows,
-  dbDecisions,
-  setDbDecisions,
-  groupDecisions,
-  setGroupDecisions,
-  submitting,
-  onBack,
-  onConfirm,
-}: {
-  preview: BulkPreviewResult;
-  rows: BulkClientRow[];
-  dbDecisions: Record<number, 'skip' | 'updateExisting' | 'create'>;
-  setDbDecisions: React.Dispatch<React.SetStateAction<Record<number, 'skip' | 'updateExisting' | 'create'>>>;
-  groupDecisions: Record<number, { action: 'pickOne' | 'merge' | 'separate'; representativeIndex: number }>;
-  setGroupDecisions: React.Dispatch<
-    React.SetStateAction<Record<number, { action: 'pickOne' | 'merge' | 'separate'; representativeIndex: number }>>
-  >;
-  submitting: boolean;
-  onBack: () => void;
-  onConfirm: () => void;
-}) {
-  // 그룹에 속한 행 인덱스 집합 — 신규 행 카운트에서 제외 + 중복 표시 회피용
-  const groupedIndexes = new Set<number>();
-  preview.intraGroups.forEach((g) => g.rowIndexes.forEach((i) => groupedIndexes.add(i)));
-
-  const dbMatchRows = preview.rows.filter((p) => p.dbMatch && !groupedIndexes.has(p.index));
-  const newRows = preview.rows.filter((p) => !p.dbMatch && !groupedIndexes.has(p.index));
-
-  // 최종 등록 예정 카운트 (현재 결정 기준)
-  function estimateFinalCount(): { create: number; update: number; skip: number } {
-    let create = 0;
-    let update = 0;
-    let skip = 0;
-
-    // 그룹: 결정에 따라 카운트
-    for (const g of preview.intraGroups) {
-      const decision = groupDecisions[g.groupId];
-      const memberRows = g.rowIndexes.map((i) => preview.rows.find((p) => p.index === i)!);
-      if (!decision || decision.action === 'pickOne' || decision.action === 'merge') {
-        const repIdx = decision?.representativeIndex ?? g.rowIndexes[0]!;
-        const repPreview = preview.rows.find((p) => p.index === repIdx);
-        if (repPreview?.dbMatch) {
-          const d = dbDecisions[repIdx] ?? 'skip';
-          if (d === 'updateExisting') update++;
-          else if (d === 'create') create++;
-          else skip++;
-        } else {
-          create++;
-        }
-        skip += memberRows.length - 1;
-      } else {
-        // separate
-        for (const mp of memberRows) {
-          if (mp?.dbMatch) {
-            const d = dbDecisions[mp.index] ?? 'skip';
-            if (d === 'updateExisting') update++;
-            else if (d === 'create') create++;
-            else skip++;
-          } else {
-            create++;
-          }
-        }
-      }
-    }
-    // 그룹 밖
-    for (const p of preview.rows) {
-      if (groupedIndexes.has(p.index)) continue;
-      if (p.dbMatch) {
-        const d = dbDecisions[p.index] ?? 'skip';
-        if (d === 'updateExisting') update++;
-        else if (d === 'create') create++;
-        else skip++;
-      } else {
-        create++;
-      }
-    }
-    return { create, update, skip };
-  }
-
-  const est = estimateFinalCount();
-
-  function setGroup(
-    groupId: number,
-    patch: Partial<{ action: 'pickOne' | 'merge' | 'separate'; representativeIndex: number }>,
-  ) {
-    setGroupDecisions((prev) => ({
-      ...prev,
-      [groupId]: { ...(prev[groupId] ?? { action: 'pickOne', representativeIndex: 0 }), ...patch },
-    }));
-  }
-
-  function setDb(idx: number, value: 'skip' | 'updateExisting' | 'create') {
-    setDbDecisions((prev) => ({ ...prev, [idx]: value }));
-  }
-
-  function formatRowSummary(idx: number): string {
-    const row = rows[idx];
-    if (!row) return '';
-    const parts: string[] = [row.name];
-    if (row.birthDate) parts.push(row.birthDate);
-    if (row.phone) parts.push(row.phone);
-    return parts.join(' · ');
-  }
-
-  function formatRowExtras(idx: number): string {
-    const row = rows[idx];
-    if (!row) return '';
-    const extras: string[] = [];
-    if (row.adminDistrictName) extras.push(`동: ${row.adminDistrictName}`);
-    if (row.incomeBracketName) extras.push(`소득: ${row.incomeBracketName}`);
-    if (row.address) extras.push(`주소: ${row.address}`);
-    if (row.disabilityTypeNames && row.disabilityTypeNames.length > 0) extras.push(`장애: ${row.disabilityTypeNames.join(', ')}`);
-    if (row.note) extras.push(`메모: ${row.note}`);
-    return extras.join(' · ');
-  }
-
-  return (
-    <>
-      <div className="overflow-y-auto p-5 space-y-5">
-        <div className="grid grid-cols-4 gap-2 text-center">
-          <div className="bg-surface-100 dark:bg-surface-800 rounded px-2 py-2">
-            <p className="text-xs text-surface-500">엑셀 총</p>
-            <p className="text-base font-semibold text-surface-900 dark:text-surface-100">{preview.totalRows}행</p>
-          </div>
-          <div className="bg-green-50 dark:bg-green-900/20 rounded px-2 py-2">
-            <p className="text-xs text-green-700 dark:text-green-300">신규 (중복 없음)</p>
-            <p className="text-base font-semibold text-green-700 dark:text-green-300">{newRows.length}건</p>
-          </div>
-          <div className="bg-amber-50 dark:bg-amber-900/20 rounded px-2 py-2">
-            <p className="text-xs text-amber-700 dark:text-amber-300">엑셀 내부 중복</p>
-            <p className="text-base font-semibold text-amber-700 dark:text-amber-300">{preview.intraGroupCount}그룹</p>
-          </div>
-          <div className="bg-blue-50 dark:bg-blue-900/20 rounded px-2 py-2">
-            <p className="text-xs text-blue-700 dark:text-blue-300">DB 중복 후보</p>
-            <p className="text-base font-semibold text-blue-700 dark:text-blue-300">{dbMatchRows.length}건</p>
-          </div>
-        </div>
-
-        {/* 엑셀 내부 중복 그룹 */}
-        {preview.intraGroups.length > 0 && (
-          <section className="space-y-3">
-            <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">
-              엑셀 내부 중복 ({preview.intraGroups.length}그룹)
-            </p>
-            <p className="text-xs text-surface-500">
-              <strong>이름·생년월일·연락처</strong>가 모두 같은 행입니다. 처리 방식을 선택하세요.
-            </p>
-            {preview.intraGroups.map((g) => {
-              const decision = groupDecisions[g.groupId] ?? { action: 'pickOne' as const, representativeIndex: g.rowIndexes[0] ?? 0 };
-              const firstRow = rows[g.rowIndexes[0] ?? 0];
-              return (
-                <div key={g.groupId} className="border border-amber-200 dark:border-amber-800/50 rounded-lg p-3 bg-amber-50/30 dark:bg-amber-900/10 space-y-3">
-                  <p className="text-sm font-medium text-surface-900 dark:text-surface-100">
-                    {firstRow?.name} · {firstRow?.birthDate ?? '생년월일 없음'} · {firstRow?.phone ?? '연락처 없음'}
-                    <span className="ml-2 text-xs text-surface-500">({g.rowIndexes.length}개 행)</span>
-                  </p>
-
-                  <div className="space-y-1">
-                    {(['pickOne', 'merge', 'separate'] as const).map((act) => (
-                      <label key={act} className="flex items-start gap-2 cursor-pointer text-sm">
-                        <input
-                          type="radio"
-                          name={`group-${g.groupId}`}
-                          checked={decision.action === act}
-                          onChange={() => setGroup(g.groupId, { action: act })}
-                          className="mt-0.5"
-                        />
-                        <span className="text-surface-700 dark:text-surface-300">
-                          {act === 'pickOne' && <><strong>대표 행만 등록</strong> — 선택한 행만 등록, 나머지는 건너뜀</>}
-                          {act === 'merge' && <><strong>병합 등록</strong> — 대표 행의 빈 칸을 다른 행 값으로 채워서 등록</>}
-                          {act === 'separate' && <><strong>모두 별개로 등록</strong> — 동명이인일 수도 있으니 따로 등록</>}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-
-                  {(decision.action === 'pickOne' || decision.action === 'merge') && (
-                    <div className="border-t border-amber-200 dark:border-amber-800/50 pt-2 space-y-1">
-                      <p className="text-xs text-surface-500">대표 행 선택:</p>
-                      {g.rowIndexes.map((idx) => (
-                        <label key={idx} className="flex items-start gap-2 cursor-pointer text-xs">
-                          <input
-                            type="radio"
-                            name={`group-rep-${g.groupId}`}
-                            checked={decision.representativeIndex === idx}
-                            onChange={() => setGroup(g.groupId, { representativeIndex: idx })}
-                            className="mt-0.5"
-                          />
-                          <span className="text-surface-700 dark:text-surface-300">
-                            <span className="font-mono text-surface-500">행 {idx + 1}</span>
-                            {formatRowExtras(idx) ? <> · {formatRowExtras(idx)}</> : <span className="text-surface-400"> · (추가 정보 없음)</span>}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </section>
-        )}
-
-        {/* DB 중복 후보 */}
-        {dbMatchRows.length > 0 && (
-          <section className="space-y-3">
-            <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">
-              기존 이용자와 일치 ({dbMatchRows.length}건)
-            </p>
-            <p className="text-xs text-surface-500">
-              이미 등록된 이용자와 매칭되는 행입니다. <strong>고유번호 일치</strong>는 다운로드한 이용자가 확실하므로 기본 <strong>업데이트</strong>, 그 외 추정 매칭은 안전을 위해 기본 <strong>건너뛰기</strong>입니다. 필요시 변경하세요.
-            </p>
-            {dbMatchRows.map((p) => {
-              const m = p.dbMatch!;
-              const decision = dbDecisions[p.index] ?? 'skip';
-              return (
-                <div key={p.index} className="border border-blue-200 dark:border-blue-800/50 rounded-lg p-3 bg-blue-50/30 dark:bg-blue-900/10 space-y-2">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <p className="text-surface-500 mb-0.5">엑셀 행 {p.rowNo}</p>
-                      <p className="text-surface-900 dark:text-surface-100">{formatRowSummary(p.index)}</p>
-                      {formatRowExtras(p.index) && <p className="text-surface-500 mt-0.5">{formatRowExtras(p.index)}</p>}
-                    </div>
-                    <div>
-                      <p className="text-surface-500 mb-0.5">
-                        기존 이용자 <span className={`ml-1 px-1.5 py-0.5 rounded ${
-                          m.kind === 'id'
-                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-                            : m.kind === 'exact'
-                              ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-                              : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-                        }`}>{m.kind === 'id' ? '고유번호 일치' : m.kind === 'exact' ? '완전 일치' : '유사 일치'}</span>
-                      </p>
-                      <p className="text-surface-900 dark:text-surface-100">
-                        {m.name} · <span className="font-mono text-surface-500">{m.clientNumber}</span>
-                        {m.status === 'closed' && <span className="ml-1 text-xs text-surface-500">(종결)</span>}
-                      </p>
-                      <p className="text-surface-500 mt-0.5">{[m.birthDate, m.phone].filter(Boolean).join(' · ') || '추가 정보 없음'}</p>
-                      <p className="text-surface-500 mt-0.5">{m.reason}</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-3 pt-1 border-t border-blue-200/60 dark:border-blue-800/40">
-                    {(['skip', 'updateExisting', 'create'] as const).map((v) => (
-                      <label key={v} className="flex items-center gap-1.5 cursor-pointer text-sm">
-                        <input
-                          type="radio"
-                          name={`db-${p.index}`}
-                          checked={decision === v}
-                          onChange={() => setDb(p.index, v)}
-                        />
-                        <span className="text-surface-700 dark:text-surface-300">
-                          {v === 'skip' && '건너뛰기'}
-                          {v === 'updateExisting' && '기존 정보 업데이트'}
-                          {v === 'create' && '별개로 등록 (동명이인)'}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-        )}
-
-        {/* 신규 — 매칭 없는 행 */}
-        {newRows.length > 0 && (
-          <section>
-            <details>
-              <summary className="text-sm font-semibold text-surface-900 dark:text-surface-100 cursor-pointer">
-                신규 등록 예정 ({newRows.length}건)
-              </summary>
-              <div className="mt-2 max-h-40 overflow-y-auto bg-surface-50 dark:bg-surface-800/50 rounded p-2 text-xs space-y-0.5">
-                {newRows.map((p) => (
-                  <p key={p.index} className="text-surface-700 dark:text-surface-300">
-                    행 {p.rowNo}: {formatRowSummary(p.index)}
-                  </p>
-                ))}
-              </div>
-            </details>
-          </section>
-        )}
-
-        {preview.totalRows === 0 && (
-          <p className="text-sm text-surface-500">엑셀에서 유효한 행을 찾지 못했습니다.</p>
-        )}
-      </div>
-
-      <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-surface-200 dark:border-surface-700">
-        <p className="text-xs text-surface-600 dark:text-surface-400">
-          확정 시: <strong className="text-green-700 dark:text-green-300">{est.create}명 신규</strong>
-          {est.update > 0 && <> · <strong className="text-blue-700 dark:text-blue-300">{est.update}명 업데이트</strong></>}
-          {est.skip > 0 && <> · <strong className="text-surface-500">{est.skip}건 건너뜀</strong></>}
-        </p>
-        <div className="flex gap-2">
-          <button
-            onClick={onBack}
-            disabled={submitting}
-            className="px-4 py-2 bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600 disabled:opacity-50 text-sm font-medium rounded"
-          >
-            처음으로
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={submitting || (est.create === 0 && est.update === 0)}
-            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-medium rounded"
-          >
-            {submitting ? '등록 중...' : '확정 등록'}
-          </button>
-        </div>
-      </div>
-    </>
   );
 }

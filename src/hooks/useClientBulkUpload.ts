@@ -2,7 +2,7 @@
 // 4단계 흐름: upload(엑셀 파싱+미리보기) → preview(행별 결정) → confirm(서버 등록) → result.
 // 모달 표시는 호출 컴포넌트가 담당하고, 본 훅은 상태와 단계 전환 핸들러만 노출한다.
 
-import { useRef, useState } from 'react';
+import { useRef, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 import {
@@ -78,7 +78,7 @@ export function useClientBulkUpload(
   >({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  function resetBulk() {
+  const resetBulk = useCallback(() => {
     setBulkStep('upload');
     setBulkUploading(false);
     setBulkSubmitting(false);
@@ -88,9 +88,9 @@ export function useClientBulkUpload(
     setDbDecisions({});
     setGroupDecisions({});
     if (fileInputRef.current) fileInputRef.current.value = '';
-  }
+  }, []);
 
-  async function handleBulkUpload(file: File) {
+  const handleBulkUpload = useCallback(async (file: File) => {
     console.log('[bulk upload] start', { name: file.name, size: file.size, type: file.type });
     setBulkUploading(true);
     setBulkResult(null);
@@ -210,9 +210,9 @@ export function useClientBulkUpload(
       setBulkUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
-  }
+  }, [extraFields]);
 
-  async function handleBulkConfirm() {
+  const handleBulkConfirm = useCallback(async () => {
     if (!bulkPreview) return;
     setBulkSubmitting(true);
     try {
@@ -302,7 +302,7 @@ export function useClientBulkUpload(
     } finally {
       setBulkSubmitting(false);
     }
-  }
+  }, [bulkPreview, bulkRows, groupDecisions, dbDecisions, onSuccess]);
 
   return {
     showBulk,

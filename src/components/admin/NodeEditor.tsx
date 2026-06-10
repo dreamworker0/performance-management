@@ -175,7 +175,7 @@ export default function NodeEditor({
     <div className="border border-surface-200 dark:border-surface-700 rounded-lg bg-white dark:bg-surface-900 overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200 dark:border-surface-700">
         <div className="flex items-center gap-2 min-w-0">
-          <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium flex-shrink-0 ${LEVEL_CHIP_STYLE[node.level] ?? 'bg-surface-200 text-surface-700'}`}>
+          <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${LEVEL_CHIP_STYLE[node.level] ?? 'bg-surface-200 text-surface-700'}`}>
             {labelOf(node.level)}
           </span>
           <p className="text-sm font-semibold text-surface-900 dark:text-surface-100 truncate">{node.name}</p>
@@ -387,7 +387,7 @@ export default function NodeEditor({
             {/* 미지정 안내 */}
             {assignedUserIds.length === 0 && assignedTeamIds.length === 0 && (
               <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-2 flex items-center gap-1">
-                <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                <svg className="w-3 h-3 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                 </svg>
                 담당자 미지정 — 모든 강사가 이 사업에 실적을 입력할 수 있습니다.
@@ -408,7 +408,7 @@ export default function NodeEditor({
                 <button
                   type="button"
                   onClick={() => setIsMealService(!isMealService)}
-                  className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                  className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
                     isMealService
                       ? 'bg-primary-600'
                       : 'bg-surface-300 dark:bg-surface-600'

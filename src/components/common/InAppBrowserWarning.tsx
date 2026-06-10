@@ -24,7 +24,7 @@ export default function InAppBrowserWarning() {
     };
 
     return (
-        <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-primary-600 via-primary-700 to-primary-900 px-4">
+        <div className="min-h-dvh flex flex-col items-center justify-center bg-gradient-to-br from-primary-600 via-primary-700 to-primary-900 px-4">
             <div className="relative w-full max-w-sm glass-card p-6 space-y-6 animate-scale-in">
                 <div className="text-center">
                     <div className="w-12 h-12 mx-auto mb-3 bg-amber-100 dark:bg-amber-900/30 rounded-full flex items-center justify-center">

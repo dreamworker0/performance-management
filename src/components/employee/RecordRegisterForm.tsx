@@ -56,7 +56,7 @@ export default function RecordRegisterForm() {
             required
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-primary-500"
+            className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-hidden focus:border-primary-500"
           />
         </div>
 
@@ -67,7 +67,7 @@ export default function RecordRegisterForm() {
             required
             value={program}
             onChange={(e) => setProgram(e.target.value)}
-            className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-primary-500 dark:bg-surface-900"
+            className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-hidden focus:border-primary-500 dark:bg-surface-900"
           >
             <option value="">사업을 선택해줘</option>
             {programs.map((p, idx) => (
@@ -83,7 +83,7 @@ export default function RecordRegisterForm() {
             required
             value={client}
             onChange={(e) => setClient(e.target.value)}
-            className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-primary-500 dark:bg-surface-900"
+            className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-hidden focus:border-primary-500 dark:bg-surface-900"
           >
             <option value="">이용자를 선택해줘</option>
             {clients.map((c, idx) => (
@@ -101,7 +101,7 @@ export default function RecordRegisterForm() {
               placeholder="예: 2"
               value={hours}
               onChange={(e) => setHours(e.target.value)}
-              className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-primary-500"
+              className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-hidden focus:border-primary-500"
             />
           </div>
           <div>
@@ -111,7 +111,7 @@ export default function RecordRegisterForm() {
               placeholder="예: 5000"
               value={expense}
               onChange={(e) => setExpense(e.target.value)}
-              className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-primary-500"
+              className="w-full h-[48px] rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-hidden focus:border-primary-500"
             />
           </div>
         </div>
@@ -125,7 +125,7 @@ export default function RecordRegisterForm() {
             placeholder="제공한 서비스 내용과 대상자의 상태나 안부 사항을 기록해줘."
             value={details}
             onChange={(e) => setDetails(e.target.value)}
-            className="w-full rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-primary-500"
+            className="w-full rounded-xl border border-surface-200 dark:border-surface-700 bg-transparent px-3.5 py-2.5 text-sm outline-hidden focus:border-primary-500"
           />
         </div>
 

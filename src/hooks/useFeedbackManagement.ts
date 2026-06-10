@@ -1,14 +1,15 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { getAllFeedbacks, updateFeedback, deleteFeedback, getOrganization } from '../lib/firestore';
-import { getFunctions, httpsCallable } from 'firebase/functions';
+import { getAllFeedbacks, updateFeedback, deleteFeedback, sendFeedbackReply, regenerateFeedbackDraft } from '../lib/api/feedback';
 import type { Feedback } from '../types';
 import { useToast } from './useToast';
 
-function getTime(fb: Feedback) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function getTime(fb: Feedback | any) {
     const t = fb.createdAt;
     if (!t) return 0;
-    if ('toMillis' in t) return (t as { toMillis: () => number }).toMillis();
-    if ('seconds' in t) return (t as { seconds: number }).seconds * 1000;
+    if (typeof t === 'string') return new Date(t).getTime();
+    if ('toMillis' in t) return t.toMillis();
+    if ('seconds' in t) return t.seconds * 1000;
     return 0;
 }
 
@@ -21,7 +22,7 @@ export default function useFeedbackManagement() {
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Feedback | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const [orgNames, setOrgNames] = useState<Record<string, string>>({});
+    const [orgNames, _setOrgNames] = useState<Record<string, string>>({});
 
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
@@ -33,31 +34,24 @@ export default function useFeedbackManagement() {
 
     useEffect(() => {
         let isMounted = true;
-        getAllFeedbacks(300).then((data) => {
+        getAllFeedbacks().then((data) => {
             if (!isMounted) return;
-            setFeedbacks(data as Feedback[]);
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const mappedData = data.map((d: any) => ({
+                ...d,
+                userName: d.authorName || d.userName,
+                userEmail: d.authorEmail || d.userEmail,
+                message: d.content || d.message,
+            }));
+            setFeedbacks(mappedData as Feedback[]);
             setLoading(false);
-
-            // 고유 organizationId 수집 → 기관명 조회
-            const orgIds = [...new Set(data.map(fb => fb.organizationId).filter(Boolean))] as string[];
-            const newIds = orgIds.filter(id => !orgNames[id]);
-            if (newIds.length > 0) {
-                Promise.all(newIds.map(async id => {
-                    const org = await getOrganization(id);
-                    return [id, (org as Record<string, unknown>)?.name as string || id] as [string, string];
-                })).then(entries => {
-                    if (isMounted) {
-                        setOrgNames(prev => ({ ...prev, ... Object.fromEntries(entries) }));
-                    }
-                }).catch(err => console.error('조직명 일괄 불러오기 실패:', err));
-            }
         }).catch(err => {
             console.error(err);
             if (isMounted) setLoading(false);
         });
 
         return () => { isMounted = false; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+         
     }, []);
 
     const handleToggleResolve = useCallback(async (fb: Feedback) => {
@@ -106,14 +100,13 @@ export default function useFeedbackManagement() {
     const groupedFeedbacks = useMemo(() => {
         const groups = new Map<string, { key: string; name: string; email: string; orgName: string; items: Feedback[]; unreadCount: number }>();
         for (const fb of filteredRaw) {
-            const key = fb.userEmail || fb.userName || fb.id;
+            const key = fb.userEmail || fb.authorEmail || fb.userName || fb.authorName || fb.id;
             if (!groups.has(key)) {
-                const orgId = fb.organizationId || '';
                 groups.set(key, {
                     key,
-                    name: fb.userName || '이름 없음',
-                    email: fb.userEmail || '',
-                    orgName: fb.organizationName || (orgId ? (orgNames[orgId] || '') : ''),
+                    name: fb.userName || fb.authorName || '이름 없음',
+                    email: fb.userEmail || fb.authorEmail || '',
+                    orgName: fb.organizationName || orgNames[fb.organizationId || ''] || '',
                     items: [],
                     unreadCount: 0,
                 });
@@ -167,18 +160,16 @@ export default function useFeedbackManagement() {
     const handleRegenerateDraft = useCallback(async (feedbackId: string) => {
         setRegeneratingDraftId(feedbackId);
         try {
-            const fns = getFunctions(undefined, 'asia-northeast3');
-            const fn = httpsCallable<unknown, { success: boolean; faqId: string | null; confidence: number; draft: string }>(fns, 'regenerateFeedbackDraft');
-            const response = await fn({ feedbackId });
+            const response = await regenerateFeedbackDraft(feedbackId);
             
-            if (response.data && response.data.success) {
+            if (response && response.aiDraft) {
                 // 로컬 상태 업데이트
                 setFeedbacks(prev => prev.map(f => f.id === feedbackId ? {
                     ...f,
-                    aiDraft: response.data.draft,
-                    aiMatchedFaqId: response.data.faqId,
+                    aiDraft: response.aiDraft || undefined,
+                    aiMatchedFaqId: response.aiMatchedFaqId || null,
                     aiMatchedFaqIndex: undefined,
-                    aiConfidence: response.data.confidence,
+                    aiConfidence: response.aiConfidence || undefined,
                 } : f));
                 showToast('AI 초안이 새롭게 작성되었습니다.', 'success');
             } else {
@@ -197,9 +188,7 @@ export default function useFeedbackManagement() {
         setSendingReply(feedbackId);
         setReplyError(null);
         try {
-            const fns = getFunctions(undefined, 'asia-northeast3');
-            const fn = httpsCallable(fns, 'sendFeedbackReply');
-            await fn({ feedbackId, replyText });
+            await sendFeedbackReply(feedbackId, replyText);
             // 로컬 상태 즉시 업데이트
             setFeedbacks(prev =>
                 prev.map(f => f.id === feedbackId

@@ -77,7 +77,7 @@ export function StatusHistory({ detail }: { detail: ClientDetail }) {
           const isClose = c.action === 'close';
           return (
             <li key={c.id} className="flex gap-2">
-              <span className={`flex-shrink-0 ${isClose ? 'text-surface-400' : 'text-green-500'}`}>●</span>
+              <span className={`shrink-0 ${isClose ? 'text-surface-400' : 'text-green-500'}`}>●</span>
               <div className="flex-1">
                 <span className="text-surface-700 dark:text-surface-300 font-medium">
                   {isClose ? '종결' : '재활성화'}

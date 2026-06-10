@@ -23,7 +23,7 @@ export default function ReleaseNotesPage() {
     }, []);
 
     return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white">
+        <div className="min-h-dvh flex flex-col bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white">
             <SEOHead
                 title="업데이트 소식"
                 description="사회복지 실적관리 프로그램의 신규 기능, 개선 사항, 개편 내역을 확인하세요."

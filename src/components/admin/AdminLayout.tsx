@@ -159,7 +159,7 @@ export default function AdminLayout() {
         })
     ).filter(item => item.to !== '/admin/payment' || isAdmin);
     return (
-        <div className="min-h-screen bg-surface-50 dark:bg-surface-950 flex">
+        <div className="min-h-dvh bg-surface-50 dark:bg-surface-950 flex">
             {/* 모바일 오버레이 */}
             {sidebarOpen && (
                 <div className="fixed inset-0 bg-black/30 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
@@ -168,8 +168,8 @@ export default function AdminLayout() {
             {/* 사이드바 */}
             <aside className={`
         fixed lg:sticky lg:top-0 inset-y-0 left-0 z-50
-        w-64 h-screen bg-white dark:bg-surface-900 border-r border-surface-100 dark:border-surface-700
-        transform transition-transform duration-300 ease-out
+        w-64 h-dvh bg-white dark:bg-surface-900 border-r border-surface-100 dark:border-surface-700
+         transition-transform duration-300 ease-out
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         flex flex-col
       `}>
@@ -205,9 +205,9 @@ export default function AdminLayout() {
                         </div>
                         <button
                             onClick={toggleTheme}
-                            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-none ${isDark ? 'bg-primary-600' : 'bg-surface-200'}`}
+                            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-hidden ${isDark ? 'bg-primary-600' : 'bg-surface-200'}`}
                         >
-                            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition-transform duration-300 ${isDark ? 'translate-x-6' : 'translate-x-1'}`} />
+                            <span className={`inline-block h-5 w-5  rounded-full bg-white shadow-md transition-transform duration-300 ${isDark ? 'translate-x-6' : 'translate-x-1'}`} />
                         </button>
                     </div>
                     <button onClick={logout} className="sidebar-link w-full text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-300">

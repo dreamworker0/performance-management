@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 import {
@@ -78,9 +78,9 @@ export function useCategoryTree(): UseCategoryTreeResult {
   }, [currentPolicy]);
   const maxLevel = levelLabels.length;
 
-  function labelOf(level: number): string {
+  const labelOf = useCallback((level: number): string => {
     return levelLabels[level - 1] ?? `${level}단계`;
-  }
+  }, [levelLabels]);
 
   // 일괄 업로드 훅 연동
   const bulkUpload = useCategoryBulkUpload({
@@ -89,7 +89,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
     onSuccess: () => { void load(); },
   });
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const rows = await getCategories(year);
@@ -101,7 +101,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
     } finally {
       setLoading(false);
     }
-  }
+  }, [year]);
 
   async function loadPolicies() {
     try {
@@ -155,7 +155,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
     return list;
   }, [selectedNode, nodeIdByPath, flatNodes]);
 
-  function handleDownloadTemplate(withExistingData: boolean) {
+  const handleDownloadTemplate = useCallback((withExistingData: boolean) => {
     const header = [
       ...levelLabels,
       '목표 회수',
@@ -193,9 +193,9 @@ export function useCategoryTree(): UseCategoryTreeResult {
     XLSX.utils.book_append_sheet(wb, ws, '사업');
     const today = new Date().toISOString().slice(0, 10);
     XLSX.writeFile(wb, `사업_일괄등록_${fileNameSuffix}_${year}년_${today}.xlsx`);
-  }
+  }, [levelLabels, maxLevel, flatNodes, year]);
 
-  async function submitFullCreate(payload: FullCreatePayload) {
+  const submitFullCreate = useCallback(async (payload: FullCreatePayload) => {
     const names = payload.names.map((s) => s.trim()).slice(0, maxLevel);
 
     if (!names[0]) {
@@ -265,9 +265,9 @@ export function useCategoryTree(): UseCategoryTreeResult {
     } finally {
       setCreating(false);
     }
-  }
+  }, [maxLevel, labelOf, flatNodes, nodeIdByPath, year, load]);
 
-  async function submitCreate(parentId: string | null) {
+  const submitCreate = useCallback(async (parentId: string | null) => {
     const trimmed = newName.trim();
     if (!trimmed) {
       toast.error('이름을 입력해주세요.');
@@ -288,9 +288,9 @@ export function useCategoryTree(): UseCategoryTreeResult {
     } finally {
       setCreating(false);
     }
-  }
+  }, [newName, year, load]);
 
-  async function handleDelete(node: CategoryNode) {
+  const handleDelete = useCallback(async (node: CategoryNode) => {
     const ok = await confirm({
       message: `"${node.name}" 항목을 삭제하시겠습니까?\n하위 항목이 있으면 삭제할 수 없습니다.`,
       confirmColor: 'danger',
@@ -305,7 +305,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
       const msg = err instanceof Error ? err.message : '삭제에 실패했습니다.';
       toast.error(msg);
     }
-  }
+  }, [confirm, selectedId, load]);
 
   const pathDescription = levelLabels.join(' → ') + ` ${maxLevel}단계 트리. 가장 아래 단계(leaf)가 실제 사업 단위입니다. 각 단계 셀을 클릭하면 해당 단계 항목을 수정할 수 있습니다.`;
 

@@ -20,7 +20,7 @@ export default function OrgApplicationPage() {
     // ─── 성공 화면 ───
     if (success) {
         return (
-            <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-surface-50 to-accent-50 dark:from-surface-950 dark:to-surface-900 px-4">
+            <div className="min-h-dvh flex flex-col items-center justify-center bg-gradient-to-br from-surface-50 to-accent-50 dark:from-surface-950 dark:to-surface-900 px-4">
                 <div className="w-full max-w-sm text-center animate-scale-in">
                     <div className="w-20 h-20 mx-auto mb-6 bg-accent-100 rounded-full flex items-center justify-center">
                         <svg className="w-10 h-10 text-accent-600" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -45,7 +45,7 @@ export default function OrgApplicationPage() {
 
     // ─── 신청 폼 ───
     return (
-        <div className="min-h-screen bg-gradient-to-br from-surface-50 to-primary-50 dark:from-surface-950 dark:to-surface-900 py-8 px-4">
+        <div className="min-h-dvh bg-gradient-to-br from-surface-50 to-primary-50 dark:from-surface-950 dark:to-surface-900 py-8 px-4">
             <SEOHead
                 title="기관 사용 신청"
                 description="스마트 실적관리 프로그램의 30일 무료 체험 및 도입을 신청하세요."

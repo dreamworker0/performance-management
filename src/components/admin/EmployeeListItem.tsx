@@ -2,7 +2,7 @@
  * EmployeeListItem — 직원 목록의 개별 행 컴포넌트
  * EmployeeManager에서 분리된 서브 컴포넌트
  */
-import React from 'react';
+
 import type { UserRole, User } from '../../types';
 
 /** 통합 직원 목록 항목 — original은 active/disabled에서는 User, pending에서는 미사용. */
@@ -31,7 +31,7 @@ interface Props {
     hideActions?: boolean;
 }
 
-export default function EmployeeListItem({
+const EmployeeListItem = ({
     member,
     selfUid,
     onDelete,
@@ -42,7 +42,7 @@ export default function EmployeeListItem({
     selectedEmployeeId,
     getEmoji,
     hideActions = false,
-}: Props) {
+}: Props) => {
     const isSelf = member.memberStatus === 'active' && member.id === selfUid;
     const isActive = member.memberStatus === 'active';
     const isPending = member.memberStatus === 'pending';
@@ -73,7 +73,7 @@ export default function EmployeeListItem({
             <div className="flex items-center gap-4">
                     {/* 이모지 아바타 */}
                     <div
-                        className={`w-10 h-10 rounded-full ${avatarBg} flex items-center justify-center text-xl flex-shrink-0 select-none`}
+                        className={`w-10 h-10 rounded-full ${avatarBg} flex items-center justify-center text-xl shrink-0 select-none`}
                     >
                         {getEmoji && (member.email || member.name)
                             ? getEmoji(member.email || '', member.name || '')
@@ -127,7 +127,7 @@ export default function EmployeeListItem({
 
                     {/* 액션 버튼 — 역할 변경·삭제 권한이 없으면 전체 숨김(상세 패널에서 연락처·상태만 수정) */}
                     {!hideActions && (
-                    <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                         {/* 활성 직원: 역할 변경 + 비활성화 */}
                         {isActive && (
                             <>
@@ -138,7 +138,7 @@ export default function EmployeeListItem({
                                     }
                                     disabled={isSelf}
                                     title={isSelf ? '자신의 역할은 변경할 수 없습니다' : ''}
-                                    className={`text-xs border border-surface-200 dark:border-surface-600 rounded-lg px-2 py-1 bg-white dark:bg-surface-800 text-surface-600 dark:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/30 ${isSelf ? 'opacity-40 cursor-not-allowed' : ''}`}
+                                    className={`text-xs border border-surface-200 dark:border-surface-600 rounded-lg px-2 py-1 bg-white dark:bg-surface-800 text-surface-600 dark:text-surface-400 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 ${isSelf ? 'opacity-40 cursor-not-allowed' : ''}`}
                                 >
                                     <option value="employee">직원</option>
                                     <option value="teamLeader">팀장</option>
@@ -230,4 +230,7 @@ export default function EmployeeListItem({
                 </div>
         </div>
     );
-}
+};
+
+import React from 'react';
+export default React.memo(EmployeeListItem);

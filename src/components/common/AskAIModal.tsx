@@ -244,7 +244,7 @@ const AskAIModal: React.FC<AskAIModalProps> = ({ isOpen, onClose }) => {
                             onKeyDown={handleKeyDown}
                             placeholder="질문을 입력하세요..."
                             rows={1}
-                            className="flex-1 resize-none rounded-xl border border-surface-200 dark:border-surface-600 bg-surface-50 dark:bg-surface-900 text-surface-900 dark:text-surface-100 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-400 dark:focus:ring-primary-500"
+                            className="flex-1 resize-none rounded-xl border border-surface-200 dark:border-surface-600 bg-surface-50 dark:bg-surface-900 text-surface-900 dark:text-surface-100 px-4 py-2.5 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary-400 dark:focus:ring-primary-500"
                             disabled={loading}
                         />
                         <button

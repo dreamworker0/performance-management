@@ -34,6 +34,7 @@ model Organization {
   performanceRecords            PerformanceRecord[]
   teams                         Team[]
   users                         User[]
+  feedbacks                     Feedback[]
 
   @@map("organizations")
 }
@@ -432,4 +433,41 @@ enum RecordType {
   AGGREGATE
   PARTNER
   STAFF
+}
+
+enum FeedbackStatus {
+  unread
+  read
+  in_progress
+  resolved
+}
+
+model Feedback {
+  id                String         @id @default(cuid())
+  organizationId    String?
+  organizationName  String?        @db.VarChar(100)
+  authorUid         String         @db.VarChar(128)
+  authorName        String?        @db.VarChar(50)
+  authorEmail       String?        @db.VarChar(255)
+  category          String?        @db.VarChar(50)
+  title             String?        @db.VarChar(200)
+  content           String         @db.Text
+  imageUrls         String[]
+  status            FeedbackStatus @default(unread)
+  reply             String?        @db.Text
+  aiDraft           String?        @db.Text
+  aiMatchedFaqId    String?
+  aiMatchedFaqIndex Int?
+  aiConfidence      Float?
+  repliedAt         DateTime?
+  repliedBy         String?        @db.VarChar(50)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  organization      Organization?  @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([authorUid])
+  @@index([status])
+  @@map("feedbacks")
 }

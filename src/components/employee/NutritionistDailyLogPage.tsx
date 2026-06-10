@@ -4,170 +4,25 @@
  * - 기본: 새 입력 전용 (같은 날+사업 중복 시 차단)
  * - 목록에서 수정 버튼 → 편집 모드로 진입
  */
-import { useState, useRef, useEffect, useMemo } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { storage } from '../../lib/firebase';
-import imageCompression from 'browser-image-compression';
-import toast from 'react-hot-toast';
-import { useAuth } from '../../hooks/useAuth';
-import { createMealServiceLog, updateMealServiceLog, findExistingLog } from '../../lib/firestore/mealServiceLogs';
-import { getCategories } from '../../lib/api/categories';
-import type { CategoryNode } from '../../types/category';
-import type { MealServiceLog } from '../../types/mealServiceLog';
-
-interface ImageFile { file: File; preview: string }
+import { useNutritionistDailyLog } from './hooks/useNutritionistDailyLog';
 
 export default function NutritionistDailyLogPage() {
-    const { user, userData } = useAuth();
-    const navigate = useNavigate();
-    const location = useLocation();
-    const fileInputRef = useRef<HTMLInputElement>(null);
-
-    // 목록에서 수정 버튼으로 진입한 경우 state에 editLog가 담김
-    const editLog = (location.state as { editLog?: MealServiceLog })?.editLog ?? null;
-    const isEditMode = editLog !== null;
-
-    const [categories, setCategories] = useState<CategoryNode[]>([]);
-    const [saving, setSaving] = useState(false);
-    const [images, setImages] = useState<ImageFile[]>([]);
-    const [duplicateExists, setDuplicateExists] = useState(false);
-
-    // 편집 모드: 기존 사진 URL
-    const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(
-        editLog?.photoUrls?.[0] ?? null
-    );
-
-    const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
-
-    const [form, setForm] = useState({
-        date: editLog?.date ?? today,
-        categoryId: editLog?.categoryId ?? '',
-        menu: editLog?.menu ?? '',
-        personnel: editLog?.personnel ?? '',
-        issues: editLog?.issues ?? '',
-        unreceivedReason: editLog?.unreceivedReason ?? '',
-        notes: editLog?.notes ?? '',
-    });
-
-    // 급식 사업 목록 불러오기
-    useEffect(() => {
-        getCategories()
-            .then(cats => setCategories(cats.filter(c => c.isMealService && c.isLeaf && c.isActive)))
-            .catch(() => toast.error('사업 목록을 불러오지 못했습니다.'));
-    }, []);
-
-    // 카테고리 1개면 자동 선택 (새 입력 모드에서만)
-    useEffect(() => {
-        if (!isEditMode && categories.length === 1 && !form.categoryId) {
-            setForm(prev => ({ ...prev, categoryId: categories[0].id }));
-        }
-    }, [categories, form.categoryId, isEditMode]);
-
-    // 새 입력 모드: 날짜+사업 변경 시 중복 체크
-    useEffect(() => {
-        if (isEditMode) return; // 편집 모드에서는 중복 체크 안 함
-        if (!form.date || !form.categoryId || !user?.uid || !userData?.organizationId) {
-            setDuplicateExists(false);
-            return;
-        }
-
-        let cancelled = false;
-        findExistingLog(userData.organizationId, form.categoryId, form.date, user.uid)
-            .then(existing => {
-                if (!cancelled) setDuplicateExists(existing !== null);
-            })
-            .catch(() => { /* ignore */ });
-
-        return () => { cancelled = true; };
-    }, [form.date, form.categoryId, user?.uid, userData?.organizationId, isEditMode]);
-
-    const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        if (!['image/jpeg', 'image/png', 'image/jpg', 'image/heic', 'image/heif'].includes(file.type)) {
-            toast.error('JPG 또는 PNG 이미지만 업로드 가능합니다.');
-            return;
-        }
-        setImages(prev => {
-            prev.forEach(img => URL.revokeObjectURL(img.preview));
-            return [{ file, preview: URL.createObjectURL(file) }];
-        });
-        setExistingPhotoUrl(null);
-        if (fileInputRef.current) fileInputRef.current.value = '';
-    };
-
-    const removeImage = () => {
-        setImages(prev => {
-            prev.forEach(img => URL.revokeObjectURL(img.preview));
-            return [];
-        });
-        setExistingPhotoUrl(null);
-    };
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!form.categoryId) { toast.error('사업을 선택해주세요.'); return; }
-        if (!form.menu.trim()) { toast.error('금일메뉴를 입력해주세요.'); return; }
-        if (!user || !userData) { toast.error('로그인이 필요합니다.'); return; }
-        if (!isEditMode && duplicateExists) { toast.error('해당 날짜에 이미 작성된 일지가 있습니다.'); return; }
-
-        setSaving(true);
-        try {
-            // 사진 처리
-            let photoUrls: string[];
-            if (images.length > 0) {
-                photoUrls = [];
-                const compressed = await imageCompression(images[0].file, {
-                    maxSizeMB: 1, maxWidthOrHeight: 1600, useWebWorker: true, fileType: 'image/jpeg',
-                });
-                const path = `mealServicePhotos/${userData.organizationId}/${form.date}_${Date.now()}_0.jpg`;
-                const storageRef = ref(storage, path);
-                await uploadBytes(storageRef, compressed);
-                const url = await getDownloadURL(storageRef);
-                photoUrls.push(url);
-            } else if (existingPhotoUrl) {
-                photoUrls = [existingPhotoUrl];
-            } else {
-                photoUrls = [];
-            }
-
-            if (isEditMode && editLog) {
-                await updateMealServiceLog(editLog.id, {
-                    menu: form.menu.trim(),
-                    photoUrls,
-                    personnel: form.personnel.trim(),
-                    issues: form.issues.trim(),
-                    unreceivedReason: form.unreceivedReason.trim(),
-                    notes: form.notes.trim(),
-                });
-                toast.success('운영일지가 수정되었습니다.');
-            } else {
-                const selectedCat = categories.find(c => c.id === form.categoryId);
-                await createMealServiceLog({
-                    organizationId: userData.organizationId || '',
-                    categoryId: form.categoryId,
-                    categoryName: selectedCat?.name || '',
-                    date: form.date,
-                    menu: form.menu.trim(),
-                    photoUrls,
-                    personnel: form.personnel.trim(),
-                    issues: form.issues.trim(),
-                    unreceivedReason: form.unreceivedReason.trim(),
-                    notes: form.notes.trim(),
-                    createdById: user.uid,
-                    createdByName: userData.name || '',
-                });
-                toast.success('운영일지가 저장되었습니다.');
-            }
-            navigate('/employee/meal-logs');
-        } catch (err) {
-            console.error('일지 저장 실패:', err);
-            toast.error('저장 중 오류가 발생했습니다.');
-        } finally {
-            setSaving(false);
-        }
-    };
+    const {
+        form,
+        setForm,
+        categories,
+        isEditMode,
+        editLog,
+        saving,
+        images,
+        duplicateExists,
+        existingPhotoUrl,
+        fileInputRef,
+        handleImageChange,
+        removeImage,
+        handleSubmit,
+        navigate
+    } = useNutritionistDailyLog();
 
     const displayPhoto = images.length > 0
         ? { src: images[0].preview }
@@ -198,7 +53,7 @@ export default function NutritionistDailyLogPage() {
                         value={form.date}
                         onChange={e => setForm(prev => ({ ...prev, date: e.target.value }))}
                         disabled={isEditMode}
-                        className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 disabled:opacity-60"
+                        className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 disabled:opacity-60 dark:[color-scheme:dark]"
                     />
                 </div>
 
@@ -215,7 +70,7 @@ export default function NutritionistDailyLogPage() {
                         <select
                             value={form.categoryId}
                             onChange={e => setForm(prev => ({ ...prev, categoryId: e.target.value }))}
-                            className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+                            className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 dark:[color-scheme:dark]"
                         >
                             <option value="">사업을 선택하세요</option>
                             {categories.map(c => (
@@ -255,7 +110,7 @@ export default function NutritionistDailyLogPage() {
                                 value={form.menu}
                                 onChange={e => setForm(prev => ({ ...prev, menu: e.target.value }))}
                                 placeholder="예: 아욱국, 우육낙지볶음, 메추리알조림"
-                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 min-h-[60px] resize-y"
+                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 min-h-[60px] resize-y"
                             />
                         </div>
 
@@ -305,7 +160,7 @@ export default function NutritionistDailyLogPage() {
                                 value={form.personnel}
                                 onChange={e => setForm(prev => ({ ...prev, personnel: e.target.value }))}
                                 placeholder="예: 포장: 영산일자리(2명), 배달: 사회복지사(1명)"
-                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 min-h-[60px] resize-y"
+                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 min-h-[60px] resize-y"
                             />
                         </div>
 
@@ -317,7 +172,7 @@ export default function NutritionistDailyLogPage() {
                                 value={form.issues}
                                 onChange={e => setForm(prev => ({ ...prev, issues: e.target.value }))}
                                 placeholder="없으면 비워두세요"
-                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30"
                             />
                         </div>
 
@@ -329,7 +184,7 @@ export default function NutritionistDailyLogPage() {
                                 value={form.unreceivedReason}
                                 onChange={e => setForm(prev => ({ ...prev, unreceivedReason: e.target.value }))}
                                 placeholder="없으면 비워두세요"
-                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30"
                             />
                         </div>
 
@@ -340,7 +195,7 @@ export default function NutritionistDailyLogPage() {
                                 value={form.notes}
                                 onChange={e => setForm(prev => ({ ...prev, notes: e.target.value }))}
                                 placeholder="없으면 비워두세요"
-                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 min-h-[60px] resize-y"
+                                className="w-full px-3 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 min-h-[60px] resize-y"
                             />
                         </div>
 

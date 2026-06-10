@@ -133,7 +133,7 @@ export default function RecordsDashboard() {
           type="month"
           value={month}
           onChange={(e) => setMonth(e.target.value)}
-          className="border rounded px-2 py-1 text-sm text-surface-900 dark:text-surface-100 bg-white dark:bg-surface-800 border-surface-300 dark:border-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:[color-scheme:dark]"
+          className="border rounded px-2 py-1 text-sm text-surface-900 dark:text-surface-100 bg-white dark:bg-surface-800 border-surface-300 dark:border-surface-600 focus:outline-hidden focus:ring-1 focus:ring-primary-500 dark:[color-scheme:dark]"
         />
       </div>
 

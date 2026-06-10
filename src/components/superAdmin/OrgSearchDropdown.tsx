@@ -57,7 +57,7 @@ export default function OrgSearchDropdown({ selectedOrgId, onChange, orgs }: Org
                 {isOpen ? (
                     <input
                         type="text"
-                        className="w-full bg-transparent outline-none"
+                        className="w-full bg-transparent outline-hidden"
                         placeholder="기관명 검색..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}

@@ -277,7 +277,7 @@ function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: stri
       {/* 이전 날짜 안내 */}
       {readOnly && (
         <div className="flex items-center gap-2 px-3 py-2.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl">
-          <svg className="w-4 h-4 text-amber-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+          <svg className="w-4 h-4 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
           </svg>
           <p className="text-xs text-amber-700 dark:text-amber-400">이전 날짜는 조회만 가능합니다.</p>
@@ -339,7 +339,7 @@ function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: stri
                   }`}
                 >
                   {/* 아바타 */}
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold flex-shrink-0 transition-colors ${
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold shrink-0 transition-colors ${
                     isChecked
                       ? 'bg-primary-500 text-white'
                       : 'bg-surface-200 dark:bg-surface-700 text-surface-600 dark:text-surface-300'
@@ -362,7 +362,7 @@ function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: stri
                   </div>
 
                   {/* 출석 배지 */}
-                  <div className={`px-2.5 py-1 rounded-full text-xs font-semibold flex-shrink-0 ${
+                  <div className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
                     isChecked
                       ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300'
                       : 'bg-surface-100 dark:bg-surface-800 text-surface-400'

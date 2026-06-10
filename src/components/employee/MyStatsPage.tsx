@@ -193,7 +193,7 @@ export default function MyStatsPage() {
                         const isCurrent = month === thisMonthKey;
                         return (
                             <div key={month} className="flex items-center gap-2">
-                                <span className={`text-xs w-10 text-right flex-shrink-0 ${isCurrent ? 'font-bold text-primary-600 dark:text-primary-400' : 'text-surface-500 dark:text-surface-400'}`}>
+                                <span className={`text-xs w-10 text-right shrink-0 ${isCurrent ? 'font-bold text-primary-600 dark:text-primary-400' : 'text-surface-500 dark:text-surface-400'}`}>
                                     {formatShortMonth(month)}
                                 </span>
                                 <div className="flex-1 h-6 bg-surface-100 dark:bg-surface-800 rounded-lg overflow-hidden">
@@ -202,7 +202,7 @@ export default function MyStatsPage() {
                                         style={{ width: `${Math.max(widthPct, count > 0 ? 4 : 0)}%` }}
                                     />
                                 </div>
-                                <span className={`text-xs w-8 text-right flex-shrink-0 font-semibold ${isCurrent ? 'text-primary-600 dark:text-primary-400' : 'text-surface-600 dark:text-surface-300'}`}>
+                                <span className={`text-xs w-8 text-right shrink-0 font-semibold ${isCurrent ? 'text-primary-600 dark:text-primary-400' : 'text-surface-600 dark:text-surface-300'}`}>
                                     {count}
                                 </span>
                             </div>
@@ -216,7 +216,7 @@ export default function MyStatsPage() {
                 <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-3">🏷 실적 유형별 비율</h2>
                 <div className="flex items-center gap-5">
                     {/* CSS 도넛 차트 */}
-                    <div className="relative w-28 h-28 flex-shrink-0">
+                    <div className="relative w-28 h-28 shrink-0">
                         <div
                             className="w-full h-full rounded-full"
                             style={{
@@ -241,7 +241,7 @@ export default function MyStatsPage() {
                     <div className="flex-1 space-y-1.5">
                         {typeDist.entries.map(([type, count]) => (
                             <div key={type} className="flex items-center gap-2">
-                                <div className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${TYPE_COLORS[type]?.bg || 'bg-surface-400'}`} />
+                                <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${TYPE_COLORS[type]?.bg || 'bg-surface-400'}`} />
                                 <span className="text-xs text-surface-600 dark:text-surface-300 flex-1 truncate">
                                     {RECORD_TYPE_LABEL[type as RecordType] || type}
                                 </span>
@@ -265,7 +265,7 @@ export default function MyStatsPage() {
                             <div key={name}>
                                 <div className="flex items-center justify-between mb-1">
                                     <span className="text-xs text-surface-700 dark:text-surface-300 font-medium truncate flex-1 mr-2">{name}</span>
-                                    <span className="text-xs text-surface-500 dark:text-surface-400 flex-shrink-0">{count}건 ({pct}%)</span>
+                                    <span className="text-xs text-surface-500 dark:text-surface-400 shrink-0">{count}건 ({pct}%)</span>
                                 </div>
                                 <div className="h-2 bg-surface-100 dark:bg-surface-800 rounded-full overflow-hidden">
                                     <div
@@ -288,12 +288,12 @@ export default function MyStatsPage() {
                 <div className="space-y-2">
                     {recentRecords.map(rec => (
                         <div key={rec.id} className="flex items-center gap-3 py-2 border-b border-surface-100 dark:border-surface-800 last:border-0">
-                            <div className={`w-2 h-2 rounded-full flex-shrink-0 ${TYPE_COLORS[rec.recordType]?.bg || 'bg-surface-400'}`} />
+                            <div className={`w-2 h-2 rounded-full shrink-0 ${TYPE_COLORS[rec.recordType]?.bg || 'bg-surface-400'}`} />
                             <div className="flex-1 min-w-0">
                                 <p className="text-sm text-surface-900 dark:text-surface-100 font-medium truncate">{rec.category?.name || '기타 사업'}</p>
                                 <p className="text-[11px] text-surface-400">{rec.date.slice(0, 10)} · {RECORD_TYPE_LABEL[rec.recordType]} · {rec.session}회기</p>
                             </div>
-                            <span className="text-sm font-bold text-primary-600 dark:text-primary-400 flex-shrink-0">
+                            <span className="text-sm font-bold text-primary-600 dark:text-primary-400 shrink-0">
                                 {getRecordParticipants(rec)}명
                             </span>
                         </div>

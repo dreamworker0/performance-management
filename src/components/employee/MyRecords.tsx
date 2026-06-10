@@ -1,103 +1,27 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
-import { useAuth } from '../../hooks/useAuth';
-import { getPerformanceRecords, deletePerformanceRecord } from '../../lib/api/performance';
 import { RECORD_TYPE_LABEL } from '../../types/performance';
-import type { PerformanceRecord } from '../../types/performance';
-import { useToast } from '../../hooks/useToast';
-import { useConfirm } from '../../hooks/useConfirm';
 import { SkeletonBox, SkeletonList } from '../common/Skeleton';
+import { useMyRecords } from './hooks/useMyRecords';
 
 export default function MyRecords() {
-    const { user } = useAuth();
-    const [records, setRecords] = useState<PerformanceRecord[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [expandedId, setExpandedId] = useState<string | null>(null);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [selectedMonth, setSelectedMonth] = useState(() => {
-        const now = new Date();
-        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    });
-    const [selectedCategory, setSelectedCategory] = useState('all');
-    const [showSearch, setShowSearch] = useState(false);
-    const searchInputRef = useRef<HTMLInputElement>(null);
-    const { showToast } = useToast();
-    const { confirm } = useConfirm();
-
-    useEffect(() => {
-        if (!user?.uid) { setLoading(false); return; }
-        const fetchRecords = async () => {
-            try {
-                setLoading(true);
-                const data = await getPerformanceRecords();
-                // 본인이 작성한 실적만 필터링 (또는 전체 실적을 본인의 관점에서 필터링)
-                const myData = data.filter(r => r.createdById === user?.uid);
-                setRecords(myData);
-            } catch (err) {
-                console.error('실적 로드 실패:', err);
-                showToast('실적 기록을 불러오는데 실패했습니다.', 'error');
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchRecords();
-    }, [user?.uid, showToast]);
-
-    const handleDelete = async (id: string) => {
-        if (!await confirm({ message: '이 실적 기록을 정말 삭제하시겠습니까?\n삭제된 실적은 복구할 수 없습니다.', confirmColor: 'danger' })) return;
-        try {
-            await deletePerformanceRecord(id);
-            showToast('실적 기록이 성공적으로 삭제되었습니다.', 'success');
-            setRecords(prev => prev.filter(r => r.id !== id));
-        } catch (err) {
-            console.error('실적 삭제 실패:', err);
-            showToast('실적 기록 삭제에 실패했습니다.', 'error');
-        }
-    };
-
-    const filteredRecords = useMemo(() => {
-        if (!searchQuery.trim()) return records;
-        const q = searchQuery.trim().toLowerCase();
-        return records.filter(rec =>
-            (rec.category?.name || '').toLowerCase().includes(q) ||
-            (rec.client?.name || '').toLowerCase().includes(q) ||
-            (rec.partner?.name || '').toLowerCase().includes(q) ||
-            (rec.participant?.name || '').toLowerCase().includes(q) ||
-            (rec.note || '').toLowerCase().includes(q)
-        );
-    }, [records, searchQuery]);
-
-    // 월/사업 필터 옵션 추출
-    const monthOptions = useMemo(() => {
-        const months = new Set<string>();
-        records.forEach(rec => {
-            const d = new Date(rec.date);
-            if (!isNaN(d.getTime())) months.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-        });
-        return Array.from(months).sort().reverse();
-    }, [records]);
-
-    const categoryOptions = useMemo(() => {
-        const cats = new Set<string>();
-        records.forEach(rec => {
-            if (rec.category?.name) cats.add(rec.category.name);
-        });
-        return Array.from(cats).sort();
-    }, [records]);
-
-    // 월 + 사업 교차 필터링
-    const finalRecords = useMemo(() => {
-        return filteredRecords.filter(rec => {
-            if (selectedMonth !== 'all') {
-                const d = new Date(rec.date);
-                const recMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                if (recMonth !== selectedMonth) return false;
-            }
-            if (selectedCategory !== 'all') {
-                if ((rec.category?.name || '기타 사업') !== selectedCategory) return false;
-            }
-            return true;
-        });
-    }, [filteredRecords, selectedMonth, selectedCategory]);
+    const {
+        loading,
+        expandedId,
+        setExpandedId,
+        searchQuery,
+        setSearchQuery,
+        selectedMonth,
+        setSelectedMonth,
+        selectedCategory,
+        setSelectedCategory,
+        showSearch,
+        handleToggleSearch,
+        handleDelete,
+        finalRecords,
+        monthOptions,
+        categoryOptions,
+        records,
+        totalParticipants
+    } = useMyRecords();
 
     if (loading) {
         return (
@@ -108,23 +32,6 @@ export default function MyRecords() {
             </div>
         );
     }
-
-    const handleToggleSearch = () => {
-        setShowSearch(prev => {
-            if (!prev) setTimeout(() => searchInputRef.current?.focus(), 100);
-            else setSearchQuery('');
-            return !prev;
-        });
-    };
-
-    // 총 수혜 인원수 집계 (필터 적용된 결과 기준)
-    const totalParticipants = finalRecords.reduce((sum, r) => {
-        if (r.headCount != null) return sum + r.headCount;
-        const m = (r.freeMaleCount ?? 0) + (r.paidMaleCount ?? 0);
-        const f = (r.freeFemaleCount ?? 0) + (r.paidFemaleCount ?? 0);
-        if (m + f > 0) return sum + (m + f);
-        return sum + (r.clientId ? 1 : 0);
-    }, 0);
 
     const formatMonthLabel = (value: string) => {
         const [y, m] = value.split('-');
@@ -143,7 +50,7 @@ export default function MyRecords() {
             {showSearch && (
                 <div className="relative mb-3 animate-fade-in">
                     <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
-                    <input ref={searchInputRef} type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="사업명, 이용자, 단체, 비고 검색…" className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-700 text-sm text-surface-900 dark:text-surface-100 placeholder-surface-400 border border-surface-200 dark:border-surface-600 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition-colors" />
+                    <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="사업명, 이용자, 단체, 비고 검색…" className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-700 text-sm text-surface-900 dark:text-surface-100 placeholder-surface-400 border border-surface-200 dark:border-surface-600 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition-colors" autoFocus />
                     {searchQuery && (
                         <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-surface-400 hover:text-surface-600 dark:text-surface-500 dark:hover:text-surface-300">
                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
@@ -152,14 +59,13 @@ export default function MyRecords() {
                 </div>
             )}
 
-
             {/* 월 / 사업 필터 드롭다운 */}
             <div className="flex items-center gap-2 mb-3">
                 <div className="flex-1 relative">
                     <select
                         value={selectedMonth}
                         onChange={e => setSelectedMonth(e.target.value)}
-                        className="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm font-medium text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition-colors cursor-pointer"
+                        className="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm font-medium text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition-colors cursor-pointer dark:[color-scheme:dark]"
                     >
                         <option value="all">📅 전체 월</option>
                         {monthOptions.map(m => (
@@ -172,7 +78,7 @@ export default function MyRecords() {
                     <select
                         value={selectedCategory}
                         onChange={e => setSelectedCategory(e.target.value)}
-                        className="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm font-medium text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition-colors cursor-pointer"
+                        className="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm font-medium text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition-colors cursor-pointer dark:[color-scheme:dark]"
                     >
                         <option value="all">📁 전체 사업</option>
                         {categoryOptions.map(c => (
@@ -222,7 +128,7 @@ export default function MyRecords() {
                                 <button onClick={() => setExpandedId(expandedId === rec.id ? null : rec.id)} className="w-full p-4 text-left flex items-center gap-3 group">
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-1.5 flex-wrap">
-                                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold ${typeColors[rec.recordType] || 'bg-surface-100 text-surface-600'}`}>
+                                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold ${typeColors[rec.recordType] || 'bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-surface-400'}`}>
                                                 {RECORD_TYPE_LABEL[rec.recordType]}
                                             </span>
                                             <p className="font-semibold text-sm text-surface-900 dark:text-surface-100 truncate flex-1">{rec.category?.name || '기타 사업'}</p>
@@ -232,11 +138,11 @@ export default function MyRecords() {
                                             <span className="text-xs text-surface-600 dark:text-surface-300 font-medium">
                                                 {rec.recordType === 'AGGREGATE' ? '집계 대상' : displayTarget}
                                             </span>
-                                            <span className="text-xs text-surface-300">|</span>
+                                            <span className="text-xs text-surface-300 dark:text-surface-600">|</span>
                                             <span className="text-xs text-surface-500 dark:text-surface-400">{rec.session}회기</span>
                                             {rec.isPaid != null && (
                                                 <>
-                                                    <span className="text-xs text-surface-300">|</span>
+                                                    <span className="text-xs text-surface-300 dark:text-surface-600">|</span>
                                                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${rec.isPaid ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400'}`}>
                                                         {rec.isPaid ? '유료' : '무료'}
                                                     </span>
@@ -244,7 +150,7 @@ export default function MyRecords() {
                                             )}
                                         </div>
                                     </div>
-                                    <div className="text-right flex-shrink-0 flex flex-col items-end gap-1.5">
+                                    <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
                                         <p className="text-sm font-bold text-primary-600 dark:text-primary-400">
                                             {rec.headCount != null 
                                                 ? `${rec.headCount}명` 
@@ -302,7 +208,7 @@ export default function MyRecords() {
                                         </div>
                                         <div className="flex gap-2 mt-3">
                                             <button onClick={() => handleDelete(rec.id)} className="btn-soft-red flex-1 text-xs py-2">
-                                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>
+                                                <svg className="w-4 h-4 mr-1 inline-block" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>
                                                 삭제
                                             </button>
                                         </div>

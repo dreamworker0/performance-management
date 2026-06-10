@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { httpsCallable } from 'firebase/functions';
-import { firebaseFunctions } from '../../lib/firebase';
+import { createPublicFeedback } from '../../lib/api/feedback';
 import toast from 'react-hot-toast';
 
 interface PublicFeedbackModalProps {
@@ -24,10 +23,9 @@ export default function PublicFeedbackModal({ isOpen, onClose }: PublicFeedbackM
         if (!message.trim()) return toast.error('문의하실 내용을 입력해주세요.');
 
         setIsSubmitting(true);
-        const submitFn = httpsCallable(firebaseFunctions, 'submitPublicFeedback');
 
         try {
-            await submitFn({
+            await createPublicFeedback({
                 userName: name.trim(),
                 userEmail: email.trim(),
                 message: message.trim(),
