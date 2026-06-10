@@ -7,6 +7,21 @@
 
 ---
 
+## Phase 51 — 보안 점검 및 취약점 일괄 해소 🔒
+
+> 2026-06-10
+
+### Security
+- **의존성 취약점 일괄 패치**: react-router(비인증 RCE 등 high 6건), protobufjs, shell-quote 등 루트·api·functions 전 영역 high/critical 0건 달성
+- **xlsx 교체**: 패치 중단된 npm판 → SheetJS 공식 배포판 0.20.3 (Prototype Pollution·ReDoS 해소)
+- **기관 가입 신청 스팸 방어 복원**: 임시 해제됐던 Rate Limit(이메일당 1시간 3회)·중복 신청 차단 재활성화 + 단위 테스트 6건
+- **관리자 알림 이메일 환경변수화**: 하드코딩 제거 (`ADMIN_NOTIFY_EMAIL`)
+
+### Fixed
+- **웹푸시 클릭 이동 버그**: FCM webpush fcmOptions의 잘못된 `_link` 필드를 `link`로 교정 — 알림 클릭 시 URL 이동 정상화
+
+---
+
 ## Phase 50 — 플랫폼 운영 대시보드 📈
 
 > 2026-06-07
