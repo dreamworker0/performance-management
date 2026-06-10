@@ -151,7 +151,7 @@ export default function PaymentPage() {
   };
 
   return (
-    <div className="min-h-screen bg-surface-50 dark:bg-surface-900">
+    <div className="min-h-dvh bg-surface-50 dark:bg-surface-900">
       {/* 헤더 */}
       <header className="sticky top-0 z-10 flex items-center gap-3 bg-white/80 dark:bg-surface-800/80 backdrop-blur-md border-b border-surface-200 dark:border-surface-700 px-4 py-3">
         <button

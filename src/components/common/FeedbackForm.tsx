@@ -5,10 +5,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { storage } from '../../lib/firebase';
-import { createFeedback } from '../../lib/firestore/feedbacks';
+import { createFeedback } from '../../lib/api/feedback';
 import { useAuth } from '../../hooks/useAuth';
 import imageCompression from 'browser-image-compression';
-import type { CreateFeedbackData } from '../../types/feedback';
 import AskAIModal from './AskAIModal';
 
 interface FeedbackFormProps {
@@ -21,7 +20,7 @@ interface ImageFile {
 }
 
 export default function FeedbackForm({ onClose }: FeedbackFormProps) {
-    const { user, userData } = useAuth();
+    const { user } = useAuth();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -116,17 +115,11 @@ export default function FeedbackForm({ onClose }: FeedbackFormProps) {
                 imageUrls.push(url);
             }
 
-            // Firestore에 피드백 저장
-            const feedbackData: CreateFeedbackData = {
+            // Cloud Run API에 피드백 저장
+            await createFeedback({
                 message: message.trim(),
                 imageUrls,
-                userEmail: user.email || '',
-                userName: user.displayName || userData?.name || '',
-                organizationId: userData?.organizationId || '',
-                authorUid: user.uid,
-            };
-
-            await createFeedback(feedbackData);
+            });
 
             setSuccess(true);
 
@@ -181,7 +174,7 @@ export default function FeedbackForm({ onClose }: FeedbackFormProps) {
                         onClick={() => setShowAskAI(true)}
                         className="w-full text-left flex items-center gap-2 text-sm text-primary-700 dark:text-primary-300 hover:text-primary-800 dark:hover:text-primary-200 transition-colors"
                     >
-                        <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
                         </svg>
                         <span><strong className="underline">AI에게 먼저 물어보기</strong></span>

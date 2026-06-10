@@ -84,7 +84,7 @@ export default function NutritionistLogListPage() {
                     <select
                         value={selectedMonth}
                         onChange={e => setSelectedMonth(e.target.value)}
-                        className="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm font-medium text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 cursor-pointer"
+                        className="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm font-medium text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 cursor-pointer"
                     >
                         <option value="all">📅 전체 월</option>
                         {monthOptions.map(m => (
@@ -116,7 +116,7 @@ export default function NutritionistLogListPage() {
                                     className="w-full p-3.5 text-left flex items-center gap-3"
                                 >
                                     {/* 날짜 */}
-                                    <div className="w-12 h-12 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex flex-col items-center justify-center flex-shrink-0">
+                                    <div className="w-12 h-12 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex flex-col items-center justify-center shrink-0">
                                         <span className="text-lg font-bold text-primary-600 dark:text-primary-400 leading-none">{parseInt(log.date.slice(8))}</span>
                                         <span className="text-[9px] text-primary-500">{parseInt(log.date.slice(5, 7))}월</span>
                                     </div>
@@ -125,9 +125,9 @@ export default function NutritionistLogListPage() {
                                         <p className="text-xs text-surface-500 dark:text-surface-400 truncate mt-0.5">{log.menu}</p>
                                     </div>
                                     {log.photoUrls.length > 0 && (
-                                        <span className="text-xs text-surface-400 flex-shrink-0">📷{log.photoUrls.length}</span>
+                                        <span className="text-xs text-surface-400 shrink-0">📷{log.photoUrls.length}</span>
                                     )}
-                                    <svg className={`w-4 h-4 text-surface-400 transition-transform flex-shrink-0 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                    <svg className={`w-4 h-4 text-surface-400 transition-transform shrink-0 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                                         <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
                                     </svg>
                                 </button>
@@ -145,7 +145,7 @@ export default function NutritionistLogListPage() {
                                                             key={i}
                                                             type="button"
                                                             onClick={() => setPhotoModal(url)}
-                                                            className="w-24 h-24 rounded-xl overflow-hidden flex-shrink-0 border border-surface-200 dark:border-surface-700"
+                                                            className="w-24 h-24 rounded-xl overflow-hidden shrink-0 border border-surface-200 dark:border-surface-700"
                                                         >
                                                             <img src={url} alt={`식단 ${i + 1}`} className="w-full h-full object-cover" loading="lazy" />
                                                         </button>

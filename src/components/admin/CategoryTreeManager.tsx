@@ -268,7 +268,7 @@ export default function CategoryTreeManager() {
             {!bulkResult ? (
               <div className="overflow-y-auto p-5 space-y-5">
                 <div className="flex gap-3">
-                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
+                  <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
                   <div className="flex-1 space-y-2">
                     <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 다운로드</p>
                     <p className="text-xs text-surface-500">처음 등록하면 <strong>빈 틀</strong>을, 기존 자료를 정리하려면 <strong>현재 데이터 포함</strong>을 받으세요.</p>
@@ -298,7 +298,7 @@ export default function CategoryTreeManager() {
                 <div className="border-t border-surface-200 dark:border-surface-700" />
 
                 <div className="flex gap-3">
-                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
+                  <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
                   <div className="flex-1 space-y-2">
                     <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀에 사업 정보 추가</p>
                     <p className="text-xs text-surface-500">
@@ -342,7 +342,7 @@ export default function CategoryTreeManager() {
                 <div className="border-t border-surface-200 dark:border-surface-700" />
 
                 <div className="flex gap-3">
-                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">3</span>
+                  <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">3</span>
                   <div className="flex-1 space-y-2">
                     <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 업로드</p>
                     <label

@@ -399,7 +399,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                       onChange={(e) => updateCell(row.id, 'categoryName', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'categoryName')}
                       placeholder="세부사업명"
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     />
                   </td>
                   <td className="px-1 py-1">
@@ -408,7 +408,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                       value={row.date}
                       onChange={(e) => updateCell(row.id, 'date', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'date')}
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     />
                   </td>
                   <td className="px-1 py-1">
@@ -417,7 +417,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                       min={1}
                       value={row.session}
                       onChange={(e) => updateCell(row.id, 'session', e.target.value)}
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     />
                   </td>
                   {uploadType === 'INDIVIDUAL' && (<>
@@ -426,7 +426,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                         onChange={(e) => updateCell(row.id, 'clientNumber', e.target.value)}
                         onPaste={(e) => handlePaste(e, idx, 'clientNumber')}
                         placeholder="번호"
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                       />
                     </td>
                     <td className="px-1 py-1">
@@ -434,21 +434,21 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                         onChange={(e) => updateCell(row.id, 'clientName', e.target.value)}
                         onPaste={(e) => handlePaste(e, idx, 'clientName')}
                         placeholder="이름"
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                       />
                     </td>
                     <td className="px-1 py-1">
                       <input type="date" value={row.clientBirthDate}
                         onChange={(e) => updateCell(row.id, 'clientBirthDate', e.target.value)}
                         onPaste={(e) => handlePaste(e, idx, 'clientBirthDate')}
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                       />
                     </td>
                     <td className="px-1 py-1">
                       <select value={row.isPaid}
                         onChange={(e) => updateCell(row.id, 'isPaid', e.target.value as Row['isPaid'])}
                         onPaste={(e) => handlePaste(e, idx, 'isPaid')}
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                       >
                         <option value="">—</option>
                         <option value="paid">유료</option>
@@ -462,7 +462,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                         <input type="number" min={0} value={row[k]}
                           onChange={(e) => updateCell(row.id, k, e.target.value)}
                           onPaste={(e) => handlePaste(e, idx, k)}
-                          className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500 text-right"
+                          className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 text-right"
                         />
                       </td>
                     ))}
@@ -473,21 +473,21 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                         onChange={(e) => updateCell(row.id, 'partnerName', e.target.value)}
                         onPaste={(e) => handlePaste(e, idx, 'partnerName')}
                         placeholder="단체명"
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                       />
                     </td>
                     <td className="px-1 py-1">
                       <input type="number" min={1} value={row.headCount}
                         onChange={(e) => updateCell(row.id, 'headCount', e.target.value)}
                         onPaste={(e) => handlePaste(e, idx, 'headCount')}
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500 text-right"
+                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 text-right"
                       />
                     </td>
                     <td className="px-1 py-1">
                       <select value={row.isPaid}
                         onChange={(e) => updateCell(row.id, 'isPaid', e.target.value as Row['isPaid'])}
                         onPaste={(e) => handlePaste(e, idx, 'isPaid')}
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                       >
                         <option value="">—</option>
                         <option value="paid">유료</option>
@@ -500,7 +500,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                       onChange={(e) => updateCell(row.id, 'note', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'note')}
                       placeholder="메모"
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     />
                   </td>
                   <td className="px-2 py-1.5 text-center">

@@ -40,7 +40,7 @@ export default function Settings() {
 
             {success && (
                 <div className="mb-4 p-4 rounded-xl bg-accent-50 border border-accent-200 text-accent-700 text-sm flex items-center gap-2 animate-fade-in">
-                    <CheckIcon className="w-5 h-5 flex-shrink-0" />
+                    <CheckIcon className="w-5 h-5 shrink-0" />
                     저장되었습니다!
                 </div>
             )}
@@ -90,7 +90,7 @@ export default function Settings() {
                                     onClick={() => setShowFeedback(true)}
                                     className="text-xs text-primary-500 dark:text-primary-400 hover:text-primary-600 dark:hover:text-primary-300 flex items-center gap-1 transition-colors"
                                 >
-                                    <LockClosedIcon className="w-3.5 h-3.5 flex-shrink-0" />
+                                    <LockClosedIcon className="w-3.5 h-3.5 shrink-0" />
                                     기관명과 주소 변경은 슈퍼관리자에게 요청하세요.
                                 </button>
                                 <div className="flex justify-end">
@@ -116,7 +116,7 @@ export default function Settings() {
                                         onClick={() => setForm({ ...form, hideApprovalLine: !form.hideApprovalLine })}
                                         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${!form.hideApprovalLine ? 'bg-primary-600' : 'bg-surface-300 dark:bg-surface-600'}`}
                                     >
-                                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${!form.hideApprovalLine ? 'translate-x-6' : 'translate-x-1'}`} />
+                                        <span className={`inline-block h-4 w-4  rounded-full bg-white transition-transform ${!form.hideApprovalLine ? 'translate-x-6' : 'translate-x-1'}`} />
                                     </button>
                                 </label>
                             </div>

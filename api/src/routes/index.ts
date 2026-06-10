@@ -17,8 +17,13 @@ import paymentsRouter from './payments.js';
 import statisticsRouter from './statistics.js';
 import platformStatsRouter from './platformStats.js';
 import holidayRouter from './holiday.js';
+import feedbacksRouter from './feedbacks.js';
+import publicFeedbacksRouter from './publicFeedbacks.js';
 
 const router = Router();
+
+// 퍼블릭 피드백 접수는 인증 불필요
+router.use('/public-feedbacks', publicFeedbacksRouter);
 
 // 신규 사용자 등록은 토큰만 검증한다.
 // (authenticate는 DB 사용자 조회까지 하므로 신규 가입 요청이 404로 막힌다.)
@@ -26,6 +31,10 @@ router.post('/users', verifyToken, createUserHandler);
 
 // 그 외 모든 API 라우트는 Firebase Auth 인증 + DB 사용자 조회 + 기관 격리 검증 필요
 router.use(authenticate);
+
+// 피드백은 organizationId가 없는 상태(소속 대기/거절)에서도 작성 가능해야 함
+router.use('/feedbacks', feedbacksRouter);
+
 router.use(orgGuard);
 
 // 공통

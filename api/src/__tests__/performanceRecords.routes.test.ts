@@ -3,15 +3,22 @@ import express from 'express';
 import request from 'supertest';
 
 // ── Mocks ──────────────────────────────────────────────────────
+vi.mock('../services/performanceBulkService.js', () => ({
+  bulkCreateAggregate: vi.fn(),
+  bulkCreateIndividual: vi.fn(),
+  bulkCreatePartner: vi.fn(),
+}));
+
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    category: { findUnique: vi.fn() },
-    performanceRecord: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn() },
+    category: { findUnique: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
+    performanceRecord: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
     programEnrollment: { findUnique: vi.fn(), findMany: vi.fn() },
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
 
+import { bulkCreateAggregate, bulkCreateIndividual, bulkCreatePartner } from '../services/performanceBulkService.js';
 import router from '../routes/performanceRecords.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
@@ -48,8 +55,19 @@ const leafCategory = {
 
 beforeEach(() => {
   vi.mocked(prisma.category.findUnique).mockReset();
+  vi.mocked(prisma.category.findMany).mockReset();
+  vi.mocked(prisma.category.findFirst).mockReset();
   vi.mocked(prisma.performanceRecord.create).mockReset();
+  vi.mocked(prisma.performanceRecord.createMany).mockReset();
+  vi.mocked(prisma.performanceRecord.findMany).mockReset();
+  vi.mocked(prisma.performanceRecord.findUnique).mockReset();
+  vi.mocked(prisma.performanceRecord.update).mockReset();
+  vi.mocked(prisma.performanceRecord.delete).mockReset();
   vi.mocked(prisma.programEnrollment.findUnique).mockReset();
+  vi.mocked(prisma.programEnrollment.findMany).mockReset();
+  vi.mocked(bulkCreateAggregate).mockReset();
+  vi.mocked(bulkCreateIndividual).mockReset();
+  vi.mocked(bulkCreatePartner).mockReset();
 });
 
 describe('POST /api/performance-records — recordType 분기', () => {
@@ -319,5 +337,251 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
       expect(res.status).toBe(400);
     });
+  });
+});
+
+// GET /api/performance-records
+describe('GET /api/performance-records', () => {
+  it('organizationId가 없으면 403', async () => {
+    const app = makeApp({ role: 'admin', uid: 'x', organizationId: null });
+    const res = await request(app).get('/api/performance-records');
+    expect(res.status).toBe(403);
+  });
+
+  it('기본 조회 성공 (200) 및 findMany 파라미터 검증', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([]);
+
+    const res = await request(adminApp).get('/api/performance-records?categoryId=cat1&recordType=INDIVIDUAL');
+    
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+    
+    const callArgs = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as never;
+    expect(callArgs.where.organizationId).toBe('org1');
+    expect(callArgs.where.categoryId).toBe('cat1');
+    expect(callArgs.where.recordType).toBe('INDIVIDUAL');
+  });
+
+  it('instructor 조회 시 담당 카테고리만 필터링 (scopeCategoriesForRole 검증)', async () => {
+    // instructor 스코프: findMany 두 번 호출 (자식 leaf, 부모 등)
+    vi.mocked(prisma.category.findMany)
+      .mockResolvedValueOnce([{ id: 'cat-inst', path: '/2026/cat-inst', fiscalYear: 2026 }] as never)
+      .mockResolvedValueOnce([{ id: 'anc-inst' }] as never);
+      
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([]);
+
+    const res = await request(instructorApp).get('/api/performance-records');
+    expect(res.status).toBe(200);
+
+    const callArgs = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as never;
+    expect(callArgs.where.categoryId).toEqual({ in: ['cat-inst', 'anc-inst'] });
+  });
+
+  it('mode=light일 때 select 쿼리가 적용되는지 검증', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([]);
+
+    const res = await request(adminApp).get('/api/performance-records?mode=light');
+    expect(res.status).toBe(200);
+
+    const callArgs = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as never;
+    expect(callArgs.select).toBeDefined();
+    expect(callArgs.include).toBeUndefined();
+  });
+});
+
+// POST /bulk (ATTENDANCE / STAFF)
+describe('POST /api/performance-records/bulk', () => {
+  it('ATTENDANCE 일괄 등록 시 명단에 없는 이용자는 스킵', async () => {
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+    // enrolled return only c1
+    vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([{ clientId: 'c1' }] as never);
+    vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk')
+      .send({
+        recordType: 'ATTENDANCE',
+        categoryId: leafCategory.id,
+        date: '2026-01-01',
+        session: 1,
+        entries: [{ clientId: 'c1' }, { clientId: 'c2' }], // c2 should be skipped
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.requested).toBe(2);
+    expect(res.body.added).toBe(1);
+    expect(res.body.skipped).toBe(1);
+
+    const callArgs = vi.mocked(prisma.performanceRecord.createMany).mock.calls[0]?.[0] as never;
+    expect(callArgs.data.length).toBe(1);
+    expect(callArgs.data[0].clientId).toBe('c1');
+  });
+
+  it('STAFF 일괄 등록 정상', async () => {
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+    vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 2 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk')
+      .send({
+        recordType: 'STAFF',
+        categoryId: leafCategory.id,
+        date: '2026-01-01',
+        session: 1,
+        entries: [{ participantUserId: 'u1' }, { participantUserId: 'u2' }],
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.added).toBe(2);
+    expect(res.body.skipped).toBe(0);
+  });
+});
+
+// POST /bulk-aggregate
+describe('POST /api/performance-records/bulk-aggregate', () => {
+  it('성공 시 201', async () => {
+    vi.mocked(bulkCreateAggregate).mockResolvedValueOnce({ ok: true, added: 1, requested: 1, errors: [] });
+    
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-aggregate')
+      .send({
+        rows: [{ categoryId: leafCategory.id, date: '2026-01-01' }]
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.added).toBe(1);
+  });
+
+  it('실패 시 400 + 첫 에러 메시지', async () => {
+    vi.mocked(bulkCreateAggregate).mockResolvedValueOnce({ 
+      ok: false, added: 0, requested: 1, errors: [{ row: 1, message: 'some error' }] 
+    });
+    
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-aggregate')
+      .send({
+        rows: [{ categoryId: leafCategory.id, date: '2026-01-01' }]
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('some error');
+  });
+});
+
+// POST /bulk-individual
+describe('POST /api/performance-records/bulk-individual', () => {
+  it('성공 시 201', async () => {
+    vi.mocked(bulkCreateIndividual).mockResolvedValueOnce({ ok: true, added: 1, requested: 1, errors: [] });
+    
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-individual')
+      .send({
+        rows: [{ categoryId: leafCategory.id, date: '2026-01-01', clientNumber: '123' }]
+      });
+
+    expect(res.status).toBe(201);
+  });
+});
+
+// POST /bulk-partner
+describe('POST /api/performance-records/bulk-partner', () => {
+  it('성공 시 201', async () => {
+    vi.mocked(bulkCreatePartner).mockResolvedValueOnce({ ok: true, added: 1, requested: 1, errors: [] });
+    
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-partner')
+      .send({
+        rows: [{ categoryId: leafCategory.id, date: '2026-01-01', partnerName: '단1', headCount: 10 }]
+      });
+
+    expect(res.status).toBe(201);
+  });
+});
+
+// PATCH /:id
+describe('PATCH /api/performance-records/:id', () => {
+  const existingRecord = {
+    id: 'rec1',
+    organizationId: 'org1',
+    categoryId: 'cat-leaf',
+    createdById: 'inst-uid',
+  };
+
+  it('존재하지 않는 실적이면 404', async () => {
+    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(null);
+    const res = await request(adminApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
+    expect(res.status).toBe(404);
+  });
+
+  it('다른 기관의 실적이면 404 (보안 격리)', async () => {
+    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce({
+      ...existingRecord,
+      organizationId: 'org2',
+    } as never);
+    const res = await request(adminApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
+    expect(res.status).toBe(404);
+  });
+
+  it('admin은 타인의 실적 수정 가능', async () => {
+    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(existingRecord as never);
+    vi.mocked(prisma.performanceRecord.update).mockResolvedValueOnce({ ...existingRecord, note: 'mod' } as never);
+
+    const res = await request(adminApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
+    expect(res.status).toBe(200);
+  });
+
+  it('instructor는 본인이 작성한 실적이며, 현재 본인 담당 카테고리일 때만 수정 가능', async () => {
+    // 1. checkCategoryAccess 에서 카테고리 권한 체크 (findFirst)
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
+      ...leafCategory,
+      assignedUserIds: ['inst-uid'],
+      instructorUserIds: [],
+    } as never);
+    
+    // 2. 실적 조회
+    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(existingRecord as never);
+    vi.mocked(prisma.performanceRecord.update).mockResolvedValueOnce({ ...existingRecord, note: 'mod' } as never);
+
+    const res = await request(instructorApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
+    expect(res.status).toBe(200);
+  });
+
+  it('instructor가 남이 쓴 실적 수정 시 403', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
+      ...leafCategory,
+      assignedUserIds: ['inst-uid'],
+      instructorUserIds: [],
+    } as never);
+    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce({
+      ...existingRecord,
+      createdById: 'other-uid',
+    } as never);
+
+    const res = await request(instructorApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
+    expect(res.status).toBe(403);
+  });
+});
+
+// DELETE /:id
+describe('DELETE /api/performance-records/:id', () => {
+  const existingRecord = {
+    id: 'rec1',
+    organizationId: 'org1',
+    categoryId: 'cat-leaf',
+    createdById: 'inst-uid',
+  };
+
+  it('존재하지 않는 실적이면 404', async () => {
+    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(null);
+    const res = await request(adminApp).delete('/api/performance-records/rec1');
+    expect(res.status).toBe(404);
+  });
+
+  it('정상 삭제 처리 (204)', async () => {
+    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(existingRecord as never);
+    vi.mocked(prisma.performanceRecord.delete).mockResolvedValueOnce(existingRecord as never);
+
+    const res = await request(adminApp).delete('/api/performance-records/rec1');
+    expect(res.status).toBe(204);
   });
 });

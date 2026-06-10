@@ -21,21 +21,21 @@ export default function WelcomeGuide({ onDismiss }: WelcomeGuideProps) {
             <h3 className="text-base font-bold text-surface-900 dark:text-surface-100 mb-3">👋 환영합니다!</h3>
             <div className="space-y-2.5 text-sm text-surface-600 dark:text-surface-400">
                 <div className="flex items-start gap-3">
-                    <span className="w-7 h-7 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm flex-shrink-0">📋</span>
+                    <span className="w-7 h-7 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm shrink-0">📋</span>
                     <div>
                         <p className="font-medium text-surface-800 dark:text-surface-200">담당 사업 확인</p>
                         <p className="text-xs text-surface-400">오늘 진행할 사업과 등록된 이용자 명단을 먼저 확인하세요!</p>
                     </div>
                 </div>
                 <div className="flex items-start gap-3">
-                    <span className="w-7 h-7 rounded-lg bg-accent-100 dark:bg-accent-900/30 flex items-center justify-center text-sm flex-shrink-0">✅</span>
+                    <span className="w-7 h-7 rounded-lg bg-accent-100 dark:bg-accent-900/30 flex items-center justify-center text-sm shrink-0">✅</span>
                     <div>
                         <p className="font-medium text-surface-800 dark:text-surface-200">실적 입력</p>
                         <p className="text-xs text-surface-400">출석부에서 참석한 이용자를 체크하거나 개별 실적을 입력하면 끝이에요.</p>
                     </div>
                 </div>
                 <div className="flex items-start gap-3">
-                    <span className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center text-sm flex-shrink-0">📊</span>
+                    <span className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center text-sm shrink-0">📊</span>
                     <div>
                         <p className="font-medium text-surface-800 dark:text-surface-200">자동 집계</p>
                         <p className="text-xs text-surface-400">입력한 실적은 자동으로 집계되어 통계에 바로 반영된답니다.</p>

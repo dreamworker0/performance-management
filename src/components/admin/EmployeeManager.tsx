@@ -398,7 +398,7 @@ export default function EmployeeManager() {
                                 </button>
                             </div>
 
-                            <div className="p-4 space-y-5 max-h-[calc(100vh-180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                            <div className="p-4 space-y-5 max-h-[calc(100vh_-_180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                                 {/* 아바타 + 이름 + 통합 편집 버튼 */}
                                 <div className="flex flex-col items-center text-center">
                                     <div className="w-20 h-20 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-5xl shadow-sm select-none">

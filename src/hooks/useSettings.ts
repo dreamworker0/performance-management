@@ -111,7 +111,7 @@ export default function useSettings() {
             .sort((a, b) => a.date.localeCompare(b.date));
     }, [customHolidays, holidayYear]);
 
-    const handleSave = async (e?: React.FormEvent | null, overrides?: Partial<SettingsForm>) => {
+    const handleSave = useCallback(async (e?: React.FormEvent | null, overrides?: Partial<SettingsForm>) => {
         if (e) e.preventDefault();
         if (!orgId) return;
         setSaving(true);
@@ -127,7 +127,7 @@ export default function useSettings() {
                 requireReservationApproval: targetData.requireReservationApproval,
             });
             if (overrides) {
-                setForm(targetData);
+                setForm(targetData as SettingsForm);
             }
             setSuccess(true);
             setTimeout(() => setSuccess(false), 3000);
@@ -137,7 +137,7 @@ export default function useSettings() {
         } finally {
             setSaving(false);
         }
-    };
+    }, [orgId, form, showToast]);
 
     // 전화번호 포맷팅 핸들러 (010-0000-0000)
     const handlePhoneChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -145,7 +145,7 @@ export default function useSettings() {
         setForm(prev => ({ ...prev, phone: formatted }));
     }, []);
 
-    const handleRegenCode = async () => {
+    const handleRegenCode = useCallback(async () => {
         if (!orgId) return;
         if (!await confirm({ message: '초대 코드를 재발급하시겠습니까?\n기존 코드는 더 이상 사용할 수 없습니다.', confirmColor: 'warning' })) return;
         try {
@@ -154,9 +154,9 @@ export default function useSettings() {
         } catch (err) {
             console.error('코드 재발급 실패:', err);
         }
-    };
+    }, [orgId, confirm]);
 
-    const handleAddHoliday = async (e: React.FormEvent) => {
+    const handleAddHoliday = useCallback(async (e: React.FormEvent) => {
         e.preventDefault();
         if (!holidayForm.date || !holidayForm.name.trim() || !orgId) return;
         setAddingHoliday(true);
@@ -173,9 +173,9 @@ export default function useSettings() {
         } finally {
             setAddingHoliday(false);
         }
-    };
+    }, [holidayForm, orgId, showToast]);
 
-    const handleDeleteHoliday = async (holidayId: string) => {
+    const handleDeleteHoliday = useCallback(async (holidayId: string) => {
         if (!orgId) return;
         if (!await confirm({ message: '이 휴일을 삭제하시겠습니까?', confirmColor: 'danger' })) return;
         try {
@@ -185,7 +185,7 @@ export default function useSettings() {
             console.error('휴일 삭제 실패:', err);
             showToast('휴일 삭제에 실패했습니다.', 'error');
         }
-    };
+    }, [orgId, confirm, showToast]);
 
     return {
         org, orgId, loading, saving, success,

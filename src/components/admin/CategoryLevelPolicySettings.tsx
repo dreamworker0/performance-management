@@ -129,7 +129,7 @@ export default function CategoryLevelPolicySettings() {
         </div>
 
         <p className="text-xs text-amber-600 dark:text-amber-400 mt-3 flex items-center gap-1">
-          <svg className="w-3.5 h-3.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+          <svg className="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
             <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd"/>
           </svg>
           저장 후 모든 화면(사업 관리, 실적 입력 등)의 기본 연도가 변경됩니다. 각 화면에서 드롭다운으로 다른 연도를 선택하는 것은 여전히 가능합니다.

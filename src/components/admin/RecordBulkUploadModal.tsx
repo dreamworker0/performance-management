@@ -360,7 +360,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
 
           {/* 1. 템플릿 다운로드 */}
           <div className="flex gap-3">
-            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
+            <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">1</span>
             <div className="flex-1 space-y-2">
               <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">
                 {meta.label} 템플릿 다운로드
@@ -384,7 +384,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
 
           {/* 2. 정보 추가 가이드 */}
           <div className="flex gap-3">
-            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
+            <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
             <div className="flex-1 space-y-2">
               <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀에 실적 입력</p>
               <div className="overflow-x-auto border border-surface-200 dark:border-surface-700 rounded">
@@ -430,7 +430,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
 
           {/* 3. 파일 업로드 */}
           <div className="flex gap-3">
-            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">3</span>
+            <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">3</span>
             <div className="flex-1 space-y-2">
               <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 업로드</p>
               <label

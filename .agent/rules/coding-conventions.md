@@ -261,7 +261,7 @@ showToast('저장되었습니다', 'success');
 
 - **React 19**: 함수 컴포넌트 + Hooks만 사용 (클래스 컴포넌트 금지)
 - **TypeScript**: `any` 타입 사용 엄격히 금지. `unknown` + 타입 가드 사용
-- **TailwindCSS v3**: `@apply`, `@layer` 사용 가능, v4 문법 사용 금지
+- **TailwindCSS v4**: `@theme` 등 v4 문법 사용 권장
 - **라우팅**: React Router v6 (`Routes`, `Route`, `NavLink`, `useNavigate`, `useLocation`)
 - **Firebase**: v9+ Modular SDK (`import { ... } from 'firebase/firestore'`)
 - **상태 관리**: Zustand (전역 UI 상태), `useState`/`useEffect` (로컬·서버 데이터)

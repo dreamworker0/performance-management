@@ -113,7 +113,7 @@ function DonutWithLegend({ data, centerLabel = '계', unit = '명' }: {
   if (total === 0) return <div className="flex items-center justify-center py-12 text-surface-400">데이터가 없습니다.</div>;
   return (
     <div className="flex items-center justify-center gap-6 flex-wrap">
-      <div className="relative flex-shrink-0">
+      <div className="relative shrink-0">
         <ResponsiveContainer width={180} height={180}>
           <PieChart>
             <Pie data={filtered} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={55} outerRadius={80} paddingAngle={3} startAngle={90} endAngle={-270} stroke="none">
@@ -130,7 +130,7 @@ function DonutWithLegend({ data, centerLabel = '계', unit = '명' }: {
       <div className="space-y-2.5 min-w-[140px] max-h-[200px] overflow-y-auto pr-1">
         {filtered.map((d, i) => (
           <div key={i} className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: d.color }} />
+            <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
             <span className="text-sm text-surface-600 dark:text-surface-300">{d.name}</span>
             <span className="text-sm font-bold text-surface-800 dark:text-surface-100 ml-auto tabular-nums">{d.value.toLocaleString()}{unit}</span>
             <span className="text-[11px] text-surface-400 dark:text-surface-500 w-10 text-right tabular-nums">{((d.value / total) * 100).toFixed(1)}%</span>
@@ -225,7 +225,7 @@ export default function GraphStatsTab({ tree, startDate, endDate, expanded, onTo
 
   return (
     <div className="flex flex-col flex-1 overflow-hidden bg-surface-100 dark:bg-surface-950">
-      <div className="px-4 pt-4 flex-shrink-0">
+      <div className="px-4 pt-4 shrink-0">
         <div className="inline-flex gap-1 p-1 bg-surface-200/70 dark:bg-surface-800 rounded-xl">
           <PillTab active={subTab === 'performance'} onClick={() => setSubTab('performance')}>📈 실적 통계</PillTab>
           <PillTab active={subTab === 'member'} onClick={() => setSubTab('member')}>👥 회원 통계</PillTab>
@@ -370,16 +370,16 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle }: Pro
   return (
     <div className="flex flex-1 overflow-hidden">
       {/* 사이드바 */}
-      <aside className={`border-r border-surface-200 dark:border-surface-700 overflow-y-auto bg-surface-50 dark:bg-surface-900 transition-all duration-300 flex-shrink-0 ${
+      <aside className={`border-r border-surface-200 dark:border-surface-700 overflow-y-auto bg-surface-50 dark:bg-surface-900 transition-all duration-300 shrink-0 ${
         isSidebarOpen ? 'w-72 p-3' : 'w-0 p-0 border-r-0 overflow-hidden'
       }`}>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-semibold text-surface-700 dark:text-surface-300">사업 선택</h2>
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {checkedIds.size > 0
               ? <button type="button" className="text-xs text-primary-600 dark:text-primary-400 hover:underline font-semibold" onClick={handleClearAll}>전체 해제</button>
               : <button type="button" className="text-xs text-primary-600 dark:text-primary-400 hover:underline font-semibold" onClick={handleSelectAll}>전체 선택</button>}
-            <button type="button" onClick={() => setIsSidebarOpen(false)} className="p-1 rounded-lg hover:bg-surface-200 dark:hover:bg-surface-800 text-surface-400 hover:text-surface-600 transition-colors flex items-center justify-center flex-shrink-0" title="사업 선택 접기">
+            <button type="button" onClick={() => setIsSidebarOpen(false)} className="p-1 rounded-lg hover:bg-surface-200 dark:hover:bg-surface-800 text-surface-400 hover:text-surface-600 transition-colors flex items-center justify-center shrink-0" title="사업 선택 접기">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="m18.75 5.25-7.5 7.5 7.5 7.5m-6-15L5.25 12l7.5 7.5" />
               </svg>

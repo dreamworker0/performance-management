@@ -54,7 +54,7 @@ export default function PersonalSettings() {
       <section className="glass-card p-5">
         <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-3">내 계정</h2>
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 bg-primary-100 dark:bg-primary-900/40 rounded-full flex items-center justify-center flex-shrink-0">
+          <div className="w-12 h-12 bg-primary-100 dark:bg-primary-900/40 rounded-full flex items-center justify-center shrink-0">
             <UserIcon className="w-6 h-6 text-primary-600 dark:text-primary-400" />
           </div>
           <div className="min-w-0 flex-1">
@@ -72,7 +72,7 @@ export default function PersonalSettings() {
           </div>
           <button
             onClick={logout}
-            className="flex-shrink-0 flex items-center gap-1.5 text-xs text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 px-3 py-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
+            className="shrink-0 flex items-center gap-1.5 text-xs text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 px-3 py-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
           >
             <LogoutIcon className="w-4 h-4" />
             로그아웃
@@ -120,9 +120,9 @@ export default function PersonalSettings() {
           </div>
           <button
             onClick={toggleTheme}
-            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-none ${isDark ? 'bg-primary-600' : 'bg-surface-200'}`}
+            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-hidden ${isDark ? 'bg-primary-600' : 'bg-surface-200'}`}
           >
-            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition-transform duration-300 ${isDark ? 'translate-x-6' : 'translate-x-1'}`} />
+            <span className={`inline-block h-5 w-5  rounded-full bg-white shadow-md transition-transform duration-300 ${isDark ? 'translate-x-6' : 'translate-x-1'}`} />
           </button>
         </div>
       </section>

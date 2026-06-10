@@ -96,7 +96,7 @@ export default function ClientDetailPanel({
         </button>
       </div>
 
-      <div className="p-4 space-y-5 max-h-[calc(100vh-180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      <div className="p-4 space-y-5 max-h-[calc(100vh_-_180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         {/* 아바타 + 이름 */}
         <div className="flex flex-col items-center text-center">
           <div className="w-20 h-20 rounded-full bg-surface-200 dark:bg-surface-700 flex items-center justify-center text-2xl font-medium text-surface-700 dark:text-surface-200">
@@ -268,7 +268,7 @@ export default function ClientDetailPanel({
                     type="button"
                     onClick={() => handleLookupDistrict(false)}
                     disabled={lookingUpDistrict || !(form.address ?? '').trim()}
-                    className="flex-shrink-0 px-3 py-1 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-700 dark:text-surface-300 text-xs font-medium rounded border border-surface-300 dark:border-surface-600 disabled:opacity-50"
+                    className="shrink-0 px-3 py-1 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-700 dark:text-surface-300 text-xs font-medium rounded border border-surface-300 dark:border-surface-600 disabled:opacity-50"
                     title="주소로 행정동 다시 찾기"
                   >
                     {lookingUpDistrict ? '찾는 중...' : '다시 찾기'}

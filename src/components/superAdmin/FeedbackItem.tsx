@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, memo } from 'react';
 import { formatTimestampFull } from '../../lib/dateUtils';
 import type { Feedback } from '../../types';
 
@@ -22,7 +22,7 @@ interface FeedbackItemProps {
     onRegenerateDraft: (id: string) => void;
 }
 
-export default function FeedbackItem({
+const FeedbackItem = memo(({
     fb,
     showAuthorInfo = false,
     expandedId,
@@ -38,7 +38,7 @@ export default function FeedbackItem({
     onCopyMessage,
     onSendReply,
     onRegenerateDraft,
-}: FeedbackItemProps) {
+}: FeedbackItemProps) => {
     const isExpanded = expandedId === fb.id;
     const isResolved = fb.status === 'read' || fb.status === 'resolved';
     const isUnread = !isResolved;
@@ -99,7 +99,7 @@ export default function FeedbackItem({
                             )}
                         </div>
                     </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                         {isResolved ? (
                             <span className="px-2.5 py-1 rounded-lg text-xs font-medium bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-300">
                                 ✅ 처리완료
@@ -221,11 +221,13 @@ export default function FeedbackItem({
                                         ) : null}
                                         {!fb.aiDraft && (() => {
                                             const createdMs = fb.createdAt
-                                                ? ('toMillis' in fb.createdAt
-                                                    ? (fb.createdAt as { toMillis: () => number }).toMillis()
-                                                    : 'seconds' in fb.createdAt
-                                                        ? (fb.createdAt as { seconds: number }).seconds * 1000
-                                                        : 0)
+                                                ? (typeof fb.createdAt === 'string'
+                                                    ? new Date(fb.createdAt).getTime()
+                                                    : 'toMillis' in (fb.createdAt as { toMillis: () => number })
+                                                        ? (fb.createdAt as { toMillis: () => number }).toMillis()
+                                                        : 'seconds' in (fb.createdAt as { seconds: number })
+                                                            ? (fb.createdAt as { seconds: number }).seconds * 1000
+                                                            : 0)
                                                 : 0;
                                             // eslint-disable-next-line react-hooks/purity
                                             const elapsed = Date.now() - createdMs;
@@ -245,7 +247,7 @@ export default function FeedbackItem({
                                     <button
                                         onClick={() => onRegenerateDraft(fb.id)}
                                         disabled={regeneratingDraftId === fb.id || sendingReply === fb.id}
-                                        className="flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-surface-500 dark:text-surface-400 hover:text-primary-600 dark:hover:text-primary-400 bg-surface-100 dark:bg-surface-700 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                        className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-surface-500 dark:text-surface-400 hover:text-primary-600 dark:hover:text-primary-400 bg-surface-100 dark:bg-surface-700 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                         title="새로운 답변 초안 생성"
                                     >
                                         {regeneratingDraftId === fb.id ? (
@@ -308,4 +310,6 @@ export default function FeedbackItem({
             )}
         </div>
     );
-}
+});
+
+export default FeedbackItem;

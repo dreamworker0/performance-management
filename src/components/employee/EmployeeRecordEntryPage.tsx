@@ -2,12 +2,14 @@ import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useRecordEntry } from '../admin/hooks/useRecordEntry';
+import { useConfirm } from '../../hooks/useConfirm';
 import RecordCreatePanel from '../admin/RecordCreatePanel';
 import RecordDetailPanel from '../admin/RecordDetailPanel';
 import type { PerformanceRecord } from '../../types/performance';
 
 export default function EmployeeRecordEntryPage() {
   const navigate = useNavigate();
+  const { confirm } = useConfirm();
   const {
     categories,
     records,
@@ -49,7 +51,7 @@ export default function EmployeeRecordEntryPage() {
   };
 
   const handleRowDelete = async (id: string) => {
-    if (window.confirm('정말 이 실적을 삭제하시겠습니까?')) {
+    if (await confirm({ message: '정말 이 실적을 삭제하시겠습니까?' })) {
       try {
         await handleDelete(id);
         toast.success('실적이 성공적으로 삭제되었습니다.');

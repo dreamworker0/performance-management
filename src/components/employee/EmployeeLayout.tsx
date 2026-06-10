@@ -58,7 +58,7 @@ export default function EmployeeLayout() {
     }, [userData?.organizationId]);
 
     return (
-        <div className="min-h-screen bg-surface-50 dark:bg-surface-950 flex flex-col">
+        <div className="min-h-dvh bg-surface-50 dark:bg-surface-950 flex flex-col">
             {/* 상단 바 */}
             <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 px-4 h-14 flex items-center justify-between safe-top">
                 <div className="flex items-center gap-3">
@@ -256,14 +256,14 @@ export default function EmployeeLayout() {
                         return (
                             <div className="flex items-center h-[68px] max-w-lg mx-auto px-4 relative">
                                 <div className="flex flex-1 justify-around">{leftTabs.map(renderTab)}</div>
-                                {mobileVisible.input && <div className="w-14 flex-shrink-0" aria-hidden="true" />}
+                                {mobileVisible.input && <div className="w-14 shrink-0" aria-hidden="true" />}
                                 <div className="flex flex-1 justify-around">{rightTabs.map(renderTab)}</div>
                                 {mobileVisible.input && (
                                     <NavLink
                                         to="/employee/input"
                                         onClick={(e) => navClick(e, '/employee/input')}
                                         className={({ isActive }) =>
-                                            `absolute left-1/2 -translate-x-1/2 -top-5 flex flex-col items-center justify-center w-14 h-14 rounded-full shadow-lg transition-all duration-300 transform hover:scale-105 active:scale-95 ${isActive
+                                            `absolute left-1/2 -translate-x-1/2 -top-5 flex flex-col items-center justify-center w-14 h-14 rounded-full shadow-lg transition-all duration-300  hover:scale-105 active:scale-95 ${isActive
                                                 ? 'bg-primary-600 text-white ring-4 ring-white/50 dark:ring-surface-900/50'
                                                 : 'bg-surface-800 text-surface-50 dark:bg-surface-200 dark:text-surface-900 ring-4 ring-surface-50 dark:ring-surface-900 shadow-surface-300/50 dark:shadow-black/50 hover:bg-surface-700 dark:hover:bg-surface-300'
                                             }`

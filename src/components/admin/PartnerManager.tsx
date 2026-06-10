@@ -1,149 +1,41 @@
-import { useEffect, useState } from 'react';
-import toast from 'react-hot-toast';
+import React from 'react';
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
-import { getPartners, createPartner, updatePartner, deletePartner } from '../../lib/api/partners';
-import { getMasterItems } from '../../lib/api/master';
-import type { Partner, CreatePartnerInput } from '../../types/partner';
-import type { PartnerType } from '../../types/master';
-import { useConfirm } from '../../hooks/useConfirm';
+import { usePartnerManager } from '../../hooks/usePartnerManager';
+import { Section, InfoRow, EditField } from './PartnerManagerHelpers';
+import { PartnerCreateModal } from './PartnerCreateModal';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 
 type ActiveFilter = 'all' | 'active' | 'inactive';
 
-const EMPTY_FORM: CreatePartnerInput = { name: '', partnerTypeId: '', contactName: '', phone: '', isActive: true };
-
 export default function PartnerManager() {
-  const [partners, setPartners] = useState<Partner[]>([]);
-  const [types, setTypes] = useState<PartnerType[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeFilter, setActiveFilter] = useState<ActiveFilter>('active');
-  const [search, setSearch] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<CreatePartnerInput>(EMPTY_FORM);
-  const { confirm } = useConfirm();
-
-  // 상세 패널 상태
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editMode, setEditMode] = useState<'none' | 'edit'>('none');
-  const [editForm, setEditForm] = useState<CreatePartnerInput>(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
-
-  const detail = partners.find((p) => p.id === selectedId);
-
-  async function load() {
-    setLoading(true);
-    try {
-      const [p, t] = await Promise.all([
-        getPartners({
-          isActive: activeFilter === 'all' ? undefined : activeFilter === 'active',
-          search: search.trim() || undefined,
-        }),
-        getMasterItems<PartnerType>('partner-types'),
-      ]);
-      setPartners(p);
-      setTypes(t);
-    } catch {
-      toast.error('단체 목록을 불러오지 못했습니다.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeFilter]);
-
-  function openCreate() {
-    setForm({ ...EMPTY_FORM, partnerTypeId: types[0]?.id ?? '' });
-    setShowForm(true);
-  }
-
-  function closeForm() {
-    setShowForm(false);
-    setForm(EMPTY_FORM);
-  }
-
-  async function handleCreateSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const name = form.name.trim();
-    if (!name) { toast.error('단체명을 입력해주세요.'); return; }
-    if (!form.partnerTypeId) { toast.error('단체유형을 선택해주세요.'); return; }
-    try {
-      await createPartner({
-        name,
-        partnerTypeId: form.partnerTypeId,
-        contactName: form.contactName || null,
-        phone: form.phone || null,
-        isActive: form.isActive ?? true,
-      });
-      toast.success('등록되었습니다.');
-      closeForm();
-      await load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
-    }
-  }
-
-  // 우측 상세 수정 핸들러
-  function enterEdit() {
-    if (!detail) return;
-    setEditForm({
-      name: detail.name,
-      partnerTypeId: detail.partnerTypeId,
-      contactName: detail.contactName ?? '',
-      phone: detail.phone ?? '',
-      isActive: detail.isActive,
-    });
-    setEditMode('edit');
-  }
-
-  function cancelEdit() {
-    setEditMode('none');
-    setEditForm(EMPTY_FORM);
-  }
-
-  async function handleSaveEdit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedId || !detail) return;
-    const name = editForm.name.trim();
-    if (!name) { toast.error('단체명을 입력해주세요.'); return; }
-    if (!editForm.partnerTypeId) { toast.error('단체유형을 선택해주세요.'); return; }
-    setSaving(true);
-    try {
-      await updatePartner(selectedId, {
-        name,
-        partnerTypeId: editForm.partnerTypeId,
-        contactName: editForm.contactName || null,
-        phone: editForm.phone || null,
-        isActive: editForm.isActive,
-      });
-      toast.success('수정되었습니다.');
-      setEditMode('none');
-      await load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDelete() {
-    if (!selectedId || !detail) return;
-    const ok = await confirm({
-      message: `"${detail.name}" 단체를 완전히 삭제하시겠습니까?`,
-      confirmColor: 'danger',
-    });
-    if (!ok) return;
-    try {
-      await deletePartner(selectedId);
-      toast.success('삭제되었습니다.');
-      setSelectedId(null);
-      await load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '삭제에 실패했습니다.');
-    }
-  }
+  const {
+    partners,
+    types,
+    loading,
+    activeFilter,
+    setActiveFilter,
+    search,
+    setSearch,
+    showForm,
+    form,
+    setForm,
+    selectedId,
+    setSelectedId,
+    editMode,
+    setEditMode,
+    editForm,
+    setEditForm,
+    saving,
+    detail,
+    load,
+    openCreate,
+    closeForm,
+    handleCreateSubmit,
+    enterEdit,
+    cancelEdit,
+    handleSaveEdit,
+    handleDelete
+  } = usePartnerManager();
 
   return (
     <div className="p-4 space-y-4">
@@ -151,7 +43,7 @@ export default function PartnerManager() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">단체 관리</h1>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
+          <span className="badge-primary text-xs">
             전체: {partners.length}개
           </span>
         </div>
@@ -185,7 +77,7 @@ export default function PartnerManager() {
               className={`px-3 py-1.5 text-xs font-medium rounded ${
                 activeFilter === s
                   ? 'bg-white dark:bg-surface-700 text-surface-900 dark:text-surface-100 shadow-sm'
-                  : 'text-surface-600 dark:text-surface-400'
+                  : 'text-surface-600 dark:text-surface-400 hover:text-surface-900 dark:hover:text-surface-200'
               }`}
             >
               {s === 'active' ? '활성' : s === 'inactive' ? '비활성' : '전체'}
@@ -207,7 +99,7 @@ export default function PartnerManager() {
           />
           <button
             type="submit"
-            className="px-3 py-2 bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600 text-sm font-medium rounded"
+            className="px-3 py-2 bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600 text-surface-900 dark:text-surface-100 text-sm font-medium rounded"
           >
             검색
           </button>
@@ -236,7 +128,7 @@ export default function PartnerManager() {
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-surface-200 dark:bg-surface-700 flex items-center justify-center text-base font-medium text-surface-700 dark:text-surface-200 flex-shrink-0 select-none">
+                    <div className="w-10 h-10 rounded-full bg-surface-200 dark:bg-surface-700 flex items-center justify-center text-base font-medium text-surface-700 dark:text-surface-200 shrink-0 select-none">
                       {p.name.slice(0, 1)}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -252,10 +144,8 @@ export default function PartnerManager() {
                       </p>
                     </div>
                     <span
-                      className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${
-                        p.isActive
-                          ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-                          : 'bg-surface-200 text-surface-600 dark:bg-surface-700 dark:text-surface-300'
+                      className={`shrink-0 ${
+                        p.isActive ? 'badge-success' : 'badge-neutral'
                       }`}
                     >
                       {p.isActive ? '활성' : '비활성'}
@@ -295,7 +185,7 @@ export default function PartnerManager() {
               </div>
 
               {/* 본문 */}
-              <div className="p-4 space-y-5 max-h-[calc(100vh-180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+              <div className="p-4 space-y-5 max-h-[calc(100vh_-_180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                 {/* 아바타 및 이름 */}
                 <div className="flex flex-col items-center text-center">
                   <div className="w-20 h-20 rounded-full bg-surface-200 dark:bg-surface-700 flex items-center justify-center text-2xl font-medium text-surface-700 dark:text-surface-200">
@@ -435,7 +325,7 @@ export default function PartnerManager() {
                   <button
                     type="button"
                     onClick={handleDelete}
-                    className="w-full px-3 py-2 text-sm font-medium rounded border border-red-300 dark:border-red-800/60 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
+                    className="w-full mt-4 px-3 py-2 text-sm font-medium rounded border border-red-300 dark:border-red-800/60 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
                   >
                     단체 삭제
                   </button>
@@ -448,128 +338,14 @@ export default function PartnerManager() {
 
       {/* 신규 등록 모달 다이얼로그 */}
       {showForm && (
-        <div
-          className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-          onClick={closeForm}
-        >
-          <div
-            className="bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-md p-6 space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-100">
-              신규 단체 등록
-            </h2>
-            <form onSubmit={handleCreateSubmit} className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
-                  단체명 *
-                </label>
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  maxLength={100}
-                  autoFocus
-                  className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
-                  단체유형 *
-                </label>
-                <select
-                  value={form.partnerTypeId}
-                  onChange={(e) => setForm({ ...form, partnerTypeId: e.target.value })}
-                  className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-                >
-                  <option value="">선택...</option>
-                  {types.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
-                    담당자
-                  </label>
-                  <input
-                    type="text"
-                    value={form.contactName ?? ''}
-                    onChange={(e) => setForm({ ...form, contactName: e.target.value })}
-                    maxLength={50}
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
-                    연락처
-                  </label>
-                  <input
-                    type="text"
-                    value={form.phone ?? ''}
-                    onChange={(e) => setForm({ ...form, phone: formatPhoneNumber(e.target.value) })}
-                    maxLength={20}
-                    placeholder="010-0000-0000"
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-                  />
-                </div>
-              </div>
-              <label className="flex items-center gap-2 text-sm select-none py-1">
-                <input
-                  type="checkbox"
-                  checked={form.isActive ?? true}
-                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                />
-                <span className="text-surface-700 dark:text-surface-300">활성</span>
-              </label>
-              <div className="flex gap-2 justify-end pt-2">
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  className="px-4 py-2 bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600 text-sm font-medium rounded"
-                >
-                  취소
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
-                >
-                  등록
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <PartnerCreateModal
+          form={form}
+          setForm={setForm}
+          types={types}
+          onSubmit={handleCreateSubmit}
+          onClose={closeForm}
+        />
       )}
-    </div>
-  );
-}
-
-// 상세 패널 컴포넌트 내부 헬퍼 (Section, InfoRow, EditField)
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <p className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-2 border-b border-surface-100 dark:border-surface-800 pb-1">{title}</p>
-      {children}
-    </div>
-  );
-}
-
-function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <p className="text-xs text-surface-500 mb-0.5">{label}</p>
-      <div className="text-sm font-medium text-surface-900 dark:text-surface-100">{value}</div>
-    </div>
-  );
-}
-
-function EditField({ label, children, colSpan }: { label: string; children: React.ReactNode; colSpan?: boolean }) {
-  return (
-    <div className={colSpan ? 'col-span-2' : ''}>
-      <p className="text-xs text-surface-500 mb-1">{label}</p>
-      {children}
     </div>
   );
 }

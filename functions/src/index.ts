@@ -64,14 +64,7 @@ export { trackFirstEmployee } from "./trackFirstEmployee";
 
 
 
-// 피드백 AI 답변 초안 생성 (의견 등록 시 자동 실행)
-export { generateFeedbackDraft } from "./generateFeedbackDraft";
 
-// 피드백 AI 답변 수동 재생성 (관리자 호출)
-export { regenerateFeedbackDraft } from "./regenerateFeedbackDraft";
-
-// 피드백 답변 발송 (슈퍼관리자 → 사용자 알림)
-export { sendFeedbackReply } from "./sendFeedbackReply";
 
 // AI에게 물어보기 (FAQ 기반 Gemini 답변)
 export { askAI } from "./askAI";
@@ -94,9 +87,6 @@ export { scheduledDiscordBriefing } from "./discordScheduler";
 
 // 익명 로그인 대체용 기관 신청 API
 export { submitOrgApplication } from "./submitOrgApplication";
-
-// 랜딩 페이지 비번/기관 미로그인 유저의 문의 접수용 API
-export { submitPublicFeedback } from "./submitPublicFeedback";
 
 // 회원 탈퇴 시 개인정보 익명화 트리거
 export { onUserDelete } from "./onUserDelete";

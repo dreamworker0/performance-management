@@ -110,7 +110,7 @@ export default function FAQPage() {
     }, [search]);
 
     return (
-        <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white">
+        <div className="min-h-dvh flex flex-col bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white">
             <SEOHead
                 title="자주 하는 질문"
                 description="실적관리 프로그램 사용법, 실적 입력, 이용자·사업 관리 등 자주 묻는 질문과 답변입니다."
@@ -149,7 +149,7 @@ export default function FAQPage() {
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 placeholder="어떤 점이 궁금하신가요?"
-                                className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-white/10 bg-white/5 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all"
+                                className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-white/10 bg-white/5 text-sm text-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/50 transition-all"
                             />
                             {search && (
                                 <button
@@ -203,11 +203,11 @@ export default function FAQPage() {
                                                     toggle(idx);
                                                 }
                                             }}
-                                            className={`cursor-pointer w-full flex items-center gap-3 px-4 py-3.5 text-left outline-none focus-visible:bg-white/10 transition-colors ${
+                                            className={`cursor-pointer w-full flex items-center gap-3 px-4 py-3.5 text-left outline-hidden focus-visible:bg-white/10 transition-colors ${
                                                 isHighlighted ? 'bg-transparent' : 'bg-white/5 hover:bg-white/10'
                                             }`}
                                         >
-                                            <span className="flex-shrink-0 w-7 h-7 rounded-lg bg-indigo-600/30 text-indigo-300 flex items-center justify-center text-xs font-bold border border-indigo-500/20">
+                                            <span className="shrink-0 w-7 h-7 rounded-lg bg-indigo-600/30 text-indigo-300 flex items-center justify-center text-xs font-bold border border-indigo-500/20">
                                                 Q{idx + 1}
                                             </span>
                                             <span className="flex-1 text-sm font-semibold text-slate-100 leading-snug">
@@ -216,7 +216,7 @@ export default function FAQPage() {
                                             {/* 링크 복사 버튼 */}
                                             <button
                                                 onClick={(e) => copyLink(idx, e)}
-                                                className="flex-shrink-0 w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center transition-colors group relative"
+                                                className="shrink-0 w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center transition-colors group relative"
                                                 title="이 질문 링크 복사"
                                             >
                                                 {copiedIdx === idx ? (
@@ -230,7 +230,7 @@ export default function FAQPage() {
                                                 )}
                                             </button>
                                             <svg
-                                                className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                                                className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
                                                 fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"
                                             >
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />

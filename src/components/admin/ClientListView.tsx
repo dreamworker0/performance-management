@@ -1,8 +1,9 @@
-import type { ClientListItem } from '../../types/client';
+import React from 'react';
+import type { ClientListItem as ClientListItemType } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
 
 interface ClientListViewProps {
-  clients: ClientListItem[];
+  clients: ClientListItemType[];
   loading: boolean;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
@@ -13,6 +14,70 @@ interface ClientListViewProps {
   load: (page?: number) => void;
   showClientNumber: boolean;
 }
+
+const ClientListItem = React.memo(({
+  c,
+  idx,
+  currentPage,
+  limit,
+  selectedId,
+  setSelectedId,
+  showClientNumber,
+}: {
+  c: ClientListItemType;
+  idx: number;
+  currentPage: number;
+  limit: number;
+  selectedId: string | null;
+  setSelectedId: (id: string | null) => void;
+  showClientNumber: boolean;
+}) => {
+  const age = computeAge(c.profile?.birthDate);
+  const isSelected = c.id === selectedId;
+  const rowNumber = (currentPage - 1) * limit + idx + 1;
+  return (
+    <button
+      onClick={() => setSelectedId(c.id)}
+      className={`w-full text-left px-4 py-3 rounded-lg border transition-colors ${
+        isSelected
+          ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+          : 'border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800/50'
+      }`}
+    >
+      <div className="flex items-center gap-3">
+        <span className="text-xs font-medium text-surface-400 dark:text-surface-500 tabular-nums w-6 text-right shrink-0">
+          {rowNumber}
+        </span>
+        <div className="w-10 h-10 rounded-full bg-surface-200 dark:bg-surface-700 flex items-center justify-center text-base font-medium text-surface-700 dark:text-surface-200 shrink-0">
+          {c.name.slice(0, 1)}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">{c.name}</p>
+          <p className="text-xs text-surface-500 mt-0.5 truncate">
+            {showClientNumber && <span className="font-mono">{c.clientNumber}</span>}
+            {c.profile?.birthDate && (
+              <>{showClientNumber && ' · '}{c.profile.birthDate.slice(0, 10)}{age !== null ? ` (만 ${age}세)` : ''}</>
+            )}
+            {c.profile?.gender && <> · {GENDER_LABEL[c.profile.gender]}</>}
+            {c.profile?.phone && <> · {c.profile.phone}</>}
+            {c.profile?.adminDistrict?.name && <> · {c.profile.adminDistrict.name}</>}
+            {c.profile?.incomeBracket?.name && <> · {c.profile.incomeBracket.name}</>}
+            <> · 등록: {new Date(c.createdAt).toLocaleDateString('ko-KR')}</>
+          </p>
+        </div>
+        <span
+          className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${
+            c.status === 'active'
+              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+              : 'bg-surface-200 text-surface-600 dark:bg-surface-700 dark:text-surface-300'
+          }`}
+        >
+          {c.status === 'active' ? '활성' : '종결'}
+        </span>
+      </div>
+    </button>
+  );
+});
 
 export default function ClientListView({
   clients,
@@ -33,54 +98,18 @@ export default function ClientListView({
       ) : clients.length === 0 ? (
         <p className="text-sm text-surface-500">조회된 이용자가 없습니다.</p>
       ) : (
-        clients.map((c, idx) => {
-          const age = computeAge(c.profile?.birthDate);
-          const isSelected = c.id === selectedId;
-          const rowNumber = (currentPage - 1) * limit + idx + 1;
-          return (
-            <button
-              key={c.id}
-              onClick={() => setSelectedId(c.id)}
-              className={`w-full text-left px-4 py-3 rounded-lg border transition-colors ${
-                isSelected
-                  ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                  : 'border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800/50'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-medium text-surface-400 dark:text-surface-500 tabular-nums w-6 text-right flex-shrink-0">
-                  {rowNumber}
-                </span>
-                <div className="w-10 h-10 rounded-full bg-surface-200 dark:bg-surface-700 flex items-center justify-center text-base font-medium text-surface-700 dark:text-surface-200 flex-shrink-0">
-                  {c.name.slice(0, 1)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">{c.name}</p>
-                  <p className="text-xs text-surface-500 mt-0.5 truncate">
-                    {showClientNumber && <span className="font-mono">{c.clientNumber}</span>}
-                    {c.profile?.birthDate && (
-                      <>{showClientNumber && ' · '}{c.profile.birthDate.slice(0, 10)}{age !== null ? ` (만 ${age}세)` : ''}</>
-                    )}
-                    {c.profile?.gender && <> · {GENDER_LABEL[c.profile.gender]}</>}
-                    {c.profile?.phone && <> · {c.profile.phone}</>}
-                    {c.profile?.adminDistrict?.name && <> · {c.profile.adminDistrict.name}</>}
-                    {c.profile?.incomeBracket?.name && <> · {c.profile.incomeBracket.name}</>}
-                    <> · 등록: {new Date(c.createdAt).toLocaleDateString('ko-KR')}</>
-                  </p>
-                </div>
-                <span
-                  className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${
-                    c.status === 'active'
-                      ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-                      : 'bg-surface-200 text-surface-600 dark:bg-surface-700 dark:text-surface-300'
-                  }`}
-                >
-                  {c.status === 'active' ? '활성' : '종결'}
-                </span>
-              </div>
-            </button>
-          );
-        })
+        clients.map((c, idx) => (
+          <ClientListItem
+            key={c.id}
+            c={c}
+            idx={idx}
+            currentPage={currentPage}
+            limit={limit}
+            selectedId={selectedId}
+            setSelectedId={setSelectedId}
+            showClientNumber={showClientNumber}
+          />
+        ))
       )}
 
       {/* 모던 프리미엄 페이지네이션 컨트롤 */}

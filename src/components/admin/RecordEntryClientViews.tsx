@@ -38,7 +38,7 @@ export function ClientCategoryPickView({
         onChange={(e) => setSearch(e.target.value)}
         placeholder="사업 이름·경로로 검색"
         autoFocus
-        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded-lg bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none"
+        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded-lg bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden"
       />
       <div className="space-y-2">
         {filtered.length === 0 ? (
@@ -53,7 +53,7 @@ export function ClientCategoryPickView({
               className="w-full text-left px-3 py-2 rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800/50"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm text-primary-700 dark:text-primary-300 flex-shrink-0">
+                <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-sm text-primary-700 dark:text-primary-300 shrink-0">
                   📋
                 </div>
                 <div className="flex-1 min-w-0">

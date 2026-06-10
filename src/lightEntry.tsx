@@ -13,16 +13,18 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './lib/firebaseAuth';
 
-// 경량 모드에서는 lazy loading 없이 직접 import (번들 자체가 작으므로)
-import LandingPage from './components/auth/LandingPage';
-import LoginPage from './components/auth/LoginPage';
-import OrgApplicationPage from './components/auth/OrgApplicationPage';
-import TermsPage from './components/auth/TermsPage';
-import PrivacyPage from './components/auth/PrivacyPage';
-import ReleaseNotesPage from './components/auth/ReleaseNotesPage';
-import FAQPage from './components/auth/FAQPage';
-import InstallPrompt from './components/common/InstallPrompt';
-import IOSInstallPrompt from './components/common/IOSInstallPrompt';
+import { lazyWithRetry } from './lib/lazyWithRetry';
+import { Suspense } from 'react';
+
+const LandingPage = lazyWithRetry(() => import('./components/auth/LandingPage'));
+const LoginPage = lazyWithRetry(() => import('./components/auth/LoginPage'));
+const OrgApplicationPage = lazyWithRetry(() => import('./components/auth/OrgApplicationPage'));
+const TermsPage = lazyWithRetry(() => import('./components/auth/TermsPage'));
+const PrivacyPage = lazyWithRetry(() => import('./components/auth/PrivacyPage'));
+const ReleaseNotesPage = lazyWithRetry(() => import('./components/auth/ReleaseNotesPage'));
+const FAQPage = lazyWithRetry(() => import('./components/auth/FAQPage'));
+const InstallPrompt = lazyWithRetry(() => import('./components/common/InstallPrompt'));
+const IOSInstallPrompt = lazyWithRetry(() => import('./components/common/IOSInstallPrompt'));
 
 export function renderLightApp() {
     const rootEl = document.getElementById('root')!;
@@ -45,19 +47,25 @@ export function renderLightApp() {
     lightRoot.render(
         <StrictMode>
             <BrowserRouter>
-                <div className="flex flex-col min-h-screen">
-                    <IOSInstallPrompt />
-                    <Routes>
-                        <Route path="/" element={<LandingPage />} />
-                        <Route path="/login" element={<LoginPage />} />
-                        <Route path="/apply" element={<OrgApplicationPage />} />
-                        <Route path="/terms" element={<TermsPage />} />
-                        <Route path="/privacy" element={<PrivacyPage />} />
-                        <Route path="/release-notes" element={<ReleaseNotesPage />} />
-                        <Route path="/faq" element={<FAQPage />} />
-                        <Route path="*" element={<Navigate to="/" replace />} />
-                    </Routes>
-                    <InstallPrompt />
+                <div className="flex flex-col min-h-dvh">
+                    <Suspense fallback={null}>
+                        <IOSInstallPrompt />
+                    </Suspense>
+                    <Suspense fallback={<div className="flex items-center justify-center min-h-dvh"><div className="w-8 h-8 spinner" /></div>}>
+                        <Routes>
+                            <Route path="/" element={<LandingPage />} />
+                            <Route path="/login" element={<LoginPage />} />
+                            <Route path="/apply" element={<OrgApplicationPage />} />
+                            <Route path="/terms" element={<TermsPage />} />
+                            <Route path="/privacy" element={<PrivacyPage />} />
+                            <Route path="/release-notes" element={<ReleaseNotesPage />} />
+                            <Route path="/faq" element={<FAQPage />} />
+                            <Route path="*" element={<Navigate to="/" replace />} />
+                        </Routes>
+                    </Suspense>
+                    <Suspense fallback={null}>
+                        <InstallPrompt />
+                    </Suspense>
                 </div>
             </BrowserRouter>
         </StrictMode>,

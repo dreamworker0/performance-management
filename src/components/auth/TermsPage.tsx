@@ -5,7 +5,7 @@ export default function TermsPage() {
     const navigate = useNavigate();
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-surface-50 to-primary-50 py-8 px-4">
+        <div className="min-h-dvh bg-gradient-to-br from-surface-50 to-primary-50 py-8 px-4">
             <SEOHead
                 title="이용약관"
                 description="사회복지 실적관리 프로그램 서비스 이용약관입니다."

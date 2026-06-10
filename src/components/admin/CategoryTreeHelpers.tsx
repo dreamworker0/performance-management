@@ -261,7 +261,7 @@ export const AssigneePicker = memo(function AssigneePicker({
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder={selectedIds.length === 0 ? '이름 또는 이메일 검색' : ''}
-          className="flex-1 min-w-[80px] bg-transparent text-sm text-surface-900 dark:text-surface-100 outline-none px-1"
+          className="flex-1 min-w-[80px] bg-transparent text-sm text-surface-900 dark:text-surface-100 outline-hidden px-1"
         />
       </div>
 
@@ -376,7 +376,7 @@ export const ComboInput = memo(function ComboInput({
           <button
             type="button"
             onClick={() => { onChange(''); setMode('select'); }}
-            className="text-xs px-2 py-1 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-700 dark:text-surface-300 rounded border border-surface-300 dark:border-surface-600 flex-shrink-0"
+            className="text-xs px-2 py-1 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-700 dark:text-surface-300 rounded border border-surface-300 dark:border-surface-600 shrink-0"
             title="기존 목록에서 선택"
           >
             목록

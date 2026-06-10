@@ -96,7 +96,7 @@ export function DonutWithLegend({ data, centerLabel = '계', unit = '' }: {
     if (total === 0) return <div className="flex items-center justify-center py-12 text-surface-400">데이터가 없습니다.</div>;
     return (
         <div className="flex items-center justify-center gap-6 flex-wrap">
-            <div className="relative flex-shrink-0">
+            <div className="relative shrink-0">
                 <ResponsiveContainer width={180} height={180}>
                     <PieChart>
                         <Pie data={filtered} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={55} outerRadius={80} paddingAngle={3} startAngle={90} endAngle={-270} stroke="none">
@@ -113,7 +113,7 @@ export function DonutWithLegend({ data, centerLabel = '계', unit = '' }: {
             <div className="space-y-2.5 min-w-[140px] max-h-[200px] overflow-y-auto pr-1">
                 {filtered.map((d, i) => (
                     <div key={i} className="flex items-center gap-2">
-                        <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: d.color }} />
+                        <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
                         <span className="text-sm text-surface-600 dark:text-surface-300">{d.name}</span>
                         <span className="text-sm font-bold text-surface-800 dark:text-surface-100 ml-auto tabular-nums">{d.value.toLocaleString()}{unit}</span>
                         <span className="text-[11px] text-surface-400 dark:text-surface-500 w-10 text-right tabular-nums">{((d.value / total) * 100).toFixed(1)}%</span>

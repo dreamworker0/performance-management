@@ -304,7 +304,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                       onChange={(e) => updateCell(row.id, 'name', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'name')}
                       placeholder="이름"
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     />
                   </td>
                   <td className="px-1 py-1">
@@ -313,7 +313,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                       value={row.birthDate}
                       onChange={(e) => updateCell(row.id, 'birthDate', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'birthDate')}
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     />
                   </td>
                   <td className="px-1 py-1">
@@ -321,7 +321,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                       value={row.gender}
                       onChange={(e) => updateCell(row.id, 'gender', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'gender')}
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     >
                       <option value="">—</option>
                       <option value="male">남</option>
@@ -336,7 +336,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                       onChange={(e) => updateCell(row.id, 'phone', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'phone')}
                       placeholder="010-0000-0000"
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     />
                   </td>
                   <td className="px-1 py-1">
@@ -346,7 +346,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                       onChange={(e) => updateCell(row.id, 'address', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'address')}
                       placeholder="주소"
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     />
                   </td>
                   <td className="px-1 py-1">
@@ -354,7 +354,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                       value={row.incomeBracketName}
                       onChange={(e) => updateCell(row.id, 'incomeBracketName', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'incomeBracketName')}
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500"
+                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
                     >
                       <option value="">—</option>
                       {incomes.map((i) => (

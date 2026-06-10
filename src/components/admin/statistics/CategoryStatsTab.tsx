@@ -192,12 +192,12 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
 
   return (
     <div className="flex flex-1 overflow-hidden">
-      <aside className={`border-r border-gray-200 dark:border-gray-700 overflow-y-auto bg-gray-50 dark:bg-gray-900 transition-all duration-300 flex-shrink-0 relative ${
+      <aside className={`border-r border-gray-200 dark:border-gray-700 overflow-y-auto bg-gray-50 dark:bg-gray-900 transition-all duration-300 shrink-0 relative ${
         isSidebarOpen ? 'w-72 p-3' : 'w-0 p-0 border-r-0 overflow-hidden'
       }`}>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">사업 선택</h2>
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {checkedIds.size > 0 ? (
               <button
                 type="button"
@@ -218,7 +218,7 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
             <button
               type="button"
               onClick={() => setIsSidebarOpen(false)}
-              className="p-1 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-600 transition-colors flex items-center justify-center flex-shrink-0"
+              className="p-1 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-600 transition-colors flex items-center justify-center shrink-0"
               title="사업 선택 접기"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
@@ -265,7 +265,7 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
 
       <main className="flex-1 overflow-hidden p-4 flex flex-col bg-white dark:bg-gray-950">
         {rows.length > 0 && (
-          <div className="flex items-center gap-2 mb-4 bg-gray-50 dark:bg-gray-900 p-3 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex-shrink-0 flex-wrap">
+          <div className="flex items-center gap-2 mb-4 bg-gray-50 dark:bg-gray-900 p-3 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm shrink-0 flex-wrap">
             {!isSidebarOpen && (
               <button
                 type="button"

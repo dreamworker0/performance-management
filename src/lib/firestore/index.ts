@@ -50,13 +50,7 @@ export {
     deleteCustomHoliday,
 } from './holidays';
 
-// 피드백 (Feedbacks)
-export {
-    createFeedback,
-    getAllFeedbacks,
-    updateFeedback,
-    deleteFeedback,
-} from './feedbacks';
+
 
 // 슈퍼관리자 관리
 export {

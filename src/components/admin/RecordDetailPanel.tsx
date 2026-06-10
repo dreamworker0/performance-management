@@ -57,7 +57,7 @@ export default function RecordDetailPanel({
         </button>
       </div>
 
-      <div className="p-4 space-y-5 max-h-[calc(100vh-180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      <div className="p-4 space-y-5 max-h-[calc(100vh_-_180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         {/* 프로필 헤더 */}
         <div className="flex flex-col items-center text-center">
           <div className={`w-20 h-20 rounded-full flex items-center justify-center text-2xl ${TYPE_BG[record.recordType] ?? 'bg-surface-200 dark:bg-surface-700'}`}>

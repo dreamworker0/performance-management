@@ -5,7 +5,7 @@ export default function PrivacyPage() {
     const navigate = useNavigate();
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-surface-50 to-primary-50 py-8 px-4">
+        <div className="min-h-dvh bg-gradient-to-br from-surface-50 to-primary-50 py-8 px-4">
             <SEOHead
                 title="개인정보 처리방침"
                 description="사회복지 실적관리 프로그램 서비스의 개인정보 수집·이용·보호에 관한 방침입니다."

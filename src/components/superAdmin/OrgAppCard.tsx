@@ -2,10 +2,11 @@
  * OrgAppCard — 기관 신청 카드 컴포넌트
  * OrgApplicationList에서 추출된 서브 컴포넌트
  */
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { formatTimestampFull } from '../../lib/dateUtils';
 import DocumentViewer from '../common/DocumentViewer';
 import type { Organization } from '../../types';
+import { useOrgAppCard } from './hooks/useOrgAppCard';
 
 interface OrgAppCardProps {
     app: Organization;
@@ -32,14 +33,14 @@ export default memo(function OrgAppCard({
     onAiReanalyze,
     onToggleImage,
 }: OrgAppCardProps) {
-    const [isRejecting, setIsRejecting] = useState(false);
-    const [rejectReason, setRejectReason] = useState('');
-
-    const handleRejectClick = () => {
-        const defaultReason = app.aiVerifyDetail?.reason || '비영리 목적의 사업자등록증이 제출되지 않았거나 내용 식별이 어렵습니다.\n서류 보완 후 다시 신청해 주시기 바랍니다.';
-        setRejectReason(defaultReason);
-        setIsRejecting(true);
-    };
+    const {
+        isRejecting,
+        rejectReason,
+        setRejectReason,
+        handleRejectClick,
+        submitReject,
+        cancelReject,
+    } = useOrgAppCard({ app, onReject });
 
     return (
         <div className="glass-card p-5 hover:shadow-glass-lg transition-shadow">
@@ -49,27 +50,27 @@ export default memo(function OrgAppCard({
                     <div className="flex items-center gap-3 flex-wrap">
                         <h3 className="text-lg font-semibold text-surface-900 dark:text-surface-100">{app.name}</h3>
                         {tab === 'rejected' && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400">
+                            <span className="badge-danger">
                                 거절됨
                             </span>
                         )}
                         {tab === 'pending' && (
                             app.aiVerified ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-700">
+                                <span className="badge-success gap-1 border border-green-200 dark:border-green-700">
                                     ✅ AI 자동 승인
                                 </span>
                             ) : app.aiVerifyDetail ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-700">
+                                <span className="badge-danger gap-1 border border-red-200 dark:border-red-700">
                                     ❌ AI: 거절 추천
                                 </span>
                             ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-surface-100 dark:bg-surface-800 text-surface-500 dark:text-surface-400 border border-surface-200 dark:border-surface-600">
+                                <span className="badge-neutral gap-1 border border-surface-200 dark:border-surface-600">
                                     🔍 AI 분석 필요
                                 </span>
                             )
                         )}
                         {tab === 'rejected' && app.aiVerifyDetail?.rejected && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-700">
+                            <span className="badge-danger gap-1 border border-red-200 dark:border-red-700">
                                 🤖 AI 자동 거부
                             </span>
                         )}
@@ -158,7 +159,7 @@ export default memo(function OrgAppCard({
                                 type="button"
                                 onClick={() => onAiReanalyze(app)}
                                 disabled={!!actionLoading[app.id]}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-700 hover:bg-primary-100 dark:hover:bg-primary-900/30 transition-all disabled:opacity-50"
+                                className="btn-soft-primary btn-sm flex items-center gap-1.5"
                             >
                                 {actionLoading[app.id] === 'ai' ? (
                                     <><div className="w-3.5 h-3.5 spinner" /> AI 분석 중...</>
@@ -187,15 +188,15 @@ export default memo(function OrgAppCard({
                                 <div className="flex items-center gap-1.5">
                                     <span className={`w-2 h-2 rounded-full ${app.aiVerifyDetail.documentType === '고유번호증' || app.aiVerifyDetail.documentType === '사업자등록증(비영리)' ? 'bg-green-500 dark:bg-green-400' : 'bg-red-500 dark:bg-red-400'}`} />
                                     <span className="text-surface-400">문서 유형:</span>
-                                    <span className={`font-medium ${app.aiVerifyDetail.documentType === '고유번호증' || app.aiVerifyDetail.documentType === '사업자등록증(비영리)' ? 'text-green-700' : 'text-red-700'}`}>
+                                    <span className={`font-medium ${app.aiVerifyDetail.documentType === '고유번호증' || app.aiVerifyDetail.documentType === '사업자등록증(비영리)' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
                                         {app.aiVerifyDetail.documentType || '확인 불가'}
                                     </span>
                                 </div>
                                 {app.aiVerifyDetail.extractedName && (
                                     <div className="flex items-center gap-1.5">
-                                        <span className={`w-2 h-2 rounded-full ${app.aiVerifyDetail.nameMatch ? 'bg-green-500' : 'bg-red-500'}`} />
+                                        <span className={`w-2 h-2 rounded-full ${app.aiVerifyDetail.nameMatch ? 'bg-green-500 dark:bg-green-400' : 'bg-red-500 dark:bg-red-400'}`} />
                                         <span className="text-surface-400">추출 기관명:</span>
-                                        <span className={`font-medium ${app.aiVerifyDetail.nameMatch ? 'text-green-700' : 'text-red-700'}`}>
+                                        <span className={`font-medium ${app.aiVerifyDetail.nameMatch ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
                                             {app.aiVerifyDetail.extractedName}
                                             {app.aiVerifyDetail.nameMatch ? ' ✓' : ' ✗'}
                                         </span>
@@ -240,7 +241,7 @@ export default memo(function OrgAppCard({
                         <button
                             onClick={() => onApprove(app)}
                             disabled={!!actionLoading[app.id]}
-                            className="btn-success btn-sm flex-1 md:flex-none"
+                            className="btn-success btn-sm flex-1 md:flex-none flex justify-center"
                         >
                             {actionLoading[app.id] === 'approve' ? (
                                 <div className="w-4 h-4 spinner" />
@@ -249,7 +250,7 @@ export default memo(function OrgAppCard({
                         <button
                             onClick={handleRejectClick}
                             disabled={!!actionLoading[app.id]}
-                            className="btn-danger btn-sm flex-1 md:flex-none"
+                            className="btn-danger btn-sm flex-1 md:flex-none flex justify-center"
                         >
                             {actionLoading[app.id] === 'reject' ? (
                                 <div className="w-4 h-4 spinner" />
@@ -263,7 +264,7 @@ export default memo(function OrgAppCard({
                         <button
                             onClick={() => onMoveToPending(app)}
                             disabled={!!actionLoading[app.id]}
-                            className="btn-sm text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 border border-amber-200 dark:border-amber-700 hover:border-amber-300 dark:hover:border-amber-600 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
+                            className="btn-soft-amber btn-sm flex items-center justify-center flex-1 md:flex-none"
                         >
                             {actionLoading[app.id] === 'moveToPending' ? (
                                 <div className="w-4 h-4 spinner" />
@@ -272,7 +273,7 @@ export default memo(function OrgAppCard({
                         <button
                             onClick={() => onDelete(app)}
                             disabled={!!actionLoading[app.id]}
-                            className="btn-sm text-surface-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 border border-surface-200 dark:border-surface-600 hover:border-red-200 dark:hover:border-red-700 rounded-lg px-3 py-1.5 text-sm transition-colors"
+                            className="btn-soft-red btn-sm flex items-center justify-center flex-1 md:flex-none"
                         >
                             {actionLoading[app.id] === 'delete' ? (
                                 <div className="w-4 h-4 spinner" />
@@ -289,22 +290,19 @@ export default memo(function OrgAppCard({
                     <textarea
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
-                        className="w-full text-sm p-3 rounded-md border border-red-200 dark:border-red-800/50 bg-white dark:bg-surface-900 focus:ring-2 focus:ring-red-500/20 outline-none resize-y min-h-[120px] text-surface-900 dark:text-surface-100"
+                        className="w-full text-sm p-3 rounded-md border border-red-200 dark:border-red-800/50 bg-white dark:bg-surface-900 focus:ring-2 focus:ring-red-500/20 outline-hidden resize-y min-h-[120px] text-surface-900 dark:text-surface-100"
                         rows={5}
                         placeholder="신청자에게 발송될 거절 사유를 입력하세요."
                     />
                     <div className="flex justify-end gap-2 mt-3">
                         <button
-                            onClick={() => setIsRejecting(false)}
+                            onClick={cancelReject}
                             className="px-4 py-2 text-sm font-medium rounded-md bg-white dark:bg-surface-800 text-surface-600 dark:text-surface-300 hover:bg-surface-50 dark:hover:bg-surface-700 border border-surface-200 dark:border-surface-700 transition-colors"
                         >
                             취소
                         </button>
                         <button
-                            onClick={() => {
-                                setIsRejecting(false);
-                                onReject(app, rejectReason);
-                            }}
+                            onClick={submitReject}
                             className="px-4 py-2 text-sm font-medium rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             disabled={!!actionLoading[app.id] || !rejectReason.trim()}
                         >

@@ -171,7 +171,7 @@ export default function RecordCreatePanel({
         </button>
       </div>
 
-      <div className="max-h-[calc(100vh-180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      <div className="max-h-[calc(100vh_-_180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         {stage === 'search' && (
           <UnifiedSearchView
             search={search}

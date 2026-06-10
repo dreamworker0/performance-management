@@ -35,7 +35,7 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 px-4">
+        <div className="min-h-dvh flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 px-4">
             <SEOHead
                 title="로그인"
                 description="Google 계정으로 사회복지 실적관리 프로그램에 로그인하세요."

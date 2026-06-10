@@ -50,7 +50,7 @@ export default function PaymentSuccess() {
   }, [searchParams]);
 
   return (
-    <div className="min-h-screen bg-surface-50 dark:bg-surface-900 flex items-center justify-center px-4">
+    <div className="min-h-dvh bg-surface-50 dark:bg-surface-900 flex items-center justify-center px-4">
       <div className="max-w-md w-full bg-white dark:bg-surface-800 rounded-2xl p-8 shadow-lg border border-surface-200 dark:border-surface-700 text-center space-y-6">
         {/* 로딩 */}
         {status === 'loading' && (

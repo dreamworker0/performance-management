@@ -271,7 +271,7 @@ export function IndividualForm({
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => setIsOpen(true)}
               onKeyDown={handleKeyDown}
-              className="w-full pl-8 pr-3 py-1.5 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+              className="w-full pl-8 pr-3 py-1.5 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
             />
             <div className="absolute left-2.5 top-1/2 -translate-y-1/2 text-surface-400">
               {searching ? (

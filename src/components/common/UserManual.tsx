@@ -2,7 +2,7 @@
  * UserManual — 사용 설명서 모달
  * 콘텐츠 데이터는 public/data/manualSections.json에서 비동기 로드
  */
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { loadManualSections, type ManualSection } from '../../lib/manualSections';
 
 /* 항목 타입별 스타일 */
@@ -40,7 +40,7 @@ function ContentItem({ item }: { item: ManualContent }) {
                     rel="noopener noreferrer"
                     className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors text-sm font-medium text-red-600 dark:text-red-400"
                 >
-                    <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
                     </svg>
                     {item.text}
@@ -54,7 +54,7 @@ function ContentItem({ item }: { item: ManualContent }) {
     if (style) {
         return (
             <li className="flex gap-2 text-xs leading-relaxed">
-                <span className={`flex-shrink-0 mt-0.5 ${style.dotCls}`}>•</span>
+                <span className={`shrink-0 mt-0.5 ${style.dotCls}`}>•</span>
                 <span className="flex-1">
                     <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded border mr-1.5 align-middle ${style.badgeCls}`}>
                         {style.badge}
@@ -69,7 +69,7 @@ function ContentItem({ item }: { item: ManualContent }) {
 
     return (
         <li className="flex gap-2 text-xs text-surface-600 dark:text-surface-400 leading-relaxed">
-            <span className="text-primary-400 mt-0.5 flex-shrink-0">•</span>
+            <span className="text-primary-400 mt-0.5 shrink-0">•</span>
             <span>{item.text}</span>
         </li>
     );
