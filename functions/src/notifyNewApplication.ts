@@ -51,12 +51,15 @@ export const notifyNewApplication = onDocumentWritten(
                 console.error("GMAIL_USER 또는 GMAIL_APP_PASSWORD 환경변수가 설정되지 않았습니다.");
                 return;
             }
+            const adminEmail = process.env.ADMIN_NOTIFY_EMAIL;
+            if (!adminEmail) {
+                console.error("ADMIN_NOTIFY_EMAIL 환경변수가 설정되지 않아 관리자 알림 이메일을 건너뜁니다.");
+                return;
+            }
 
             const appliedAt = after.createdAt
                 ? new Date((after.createdAt as { seconds: number }).seconds * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })
                 : new Date().toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
-
-            const adminEmail = "ehsheh@gmail.com";
 
             const mailOptions = {
                 from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
