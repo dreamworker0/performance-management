@@ -137,7 +137,7 @@
 
 - 프론트엔드 Sentry: [src/lib/sentry.ts](src/lib/sentry.ts) — `ignoreErrors` 리스트 + `beforeSend` 훅. 노이즈 에러는 여기에만 추가.
 - Cloud Functions Sentry: [functions/src/sentry.ts](functions/src/sentry.ts) — `@sentry/node` 사용.
-- Cloud Run API: 현재 Sentry 미연결 (TODO — 신규 도메인 운영 트래픽 안정화 후 도입).
+- Cloud Run API Sentry: [api/src/lib/sentry.ts](api/src/lib/sentry.ts) — `SENTRY_DSN_API` 환경변수로 활성화(운영 설정 완료), 미설정 시 no-op. 5xx만 capture.
 - 사용자 메시지 출력은 `react-hot-toast`. `alert()` 금지.
 
 ## 작업 스타일
