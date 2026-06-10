@@ -45,7 +45,7 @@ export async function sendPushToUser(uid: string, notification: Notification, da
             },
             webpush: {
                 headers: { Urgency: "high" },
-                fcmOptions: { _link: clickUrl },
+                fcmOptions: { link: clickUrl },
                 notification: {
                     requireInteraction: true,
                     vibrate: [200, 100, 200],
