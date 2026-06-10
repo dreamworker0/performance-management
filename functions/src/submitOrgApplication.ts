@@ -44,11 +44,11 @@ export const submitOrgApplication = onCall(
 
         // 2. Rate Limit 검사: 동일 이메일로 1시간에 3회 이상 신청 불가 (무단 반복 요청 방지)
         // checkRateLimitByUid는 원래 uid 기반이지만, 이메일을 uid처럼 활용하여 제한
-        // await checkRateLimitByUid("submitOrgApplication", email, 3, 3600); // 임시 주석 처리
+        await checkRateLimitByUid("submitOrgApplication", email, 3, 3600);
 
         // 2-1. 동일 이메일로 이미 pending 또는 approved 기관이 있는지 확인 (중복 신청 방지)
+        // rejected 상태는 재신청을 허용해야 하므로 검사 대상에서 제외
         const db = getFirestore();
-        /*
         const existingOrgSnap = await db
             .collection("organizations")
             .where("applicantEmail", "==", email)
@@ -62,7 +62,6 @@ export const submitOrgApplication = onCall(
                 "이미 신청한 기관이 있습니다. 이메일로 발송된 초대 코드를 확인하거나, 문의해주세요."
             );
         }
-        */ // 임시 주석 처리
 
         try {
             const storage = getStorage();
