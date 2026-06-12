@@ -245,8 +245,9 @@ model ClientProfile {
   clientId        String         @id
   gender          Gender?
   birthDate       DateTime?      @db.Date
-  phone           String?        @db.VarChar(20)
-  address         String?        @db.VarChar(200)
+  // phone/address는 AES-256-GCM 암호문(enc:v1:...)으로 저장 — 평문보다 길어 TEXT 사용 (lib/pii.ts)
+  phone           String?
+  address         String?
   adminDistrictId String?
   incomeBracketId String?
   hasDisability   Boolean        @default(false)
