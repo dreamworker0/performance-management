@@ -28,19 +28,6 @@
           {
             "type": "command",
             "command": "node .claude/hooks/deploy-warning.mjs",
-            "if": "Bash(firebase deploy*)",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "node .claude/hooks/deploy-warning.mjs",
-            "if": "Bash(gcloud run deploy*)",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "node .claude/hooks/deploy-warning.mjs",
-            "if": "Bash(npx firebase deploy*)",
             "timeout": 5
           }
         ]
