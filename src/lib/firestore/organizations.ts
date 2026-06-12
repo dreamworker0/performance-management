@@ -106,6 +106,16 @@ export const updateOrganization = async (orgId: string, data: Partial<Organizati
     }
 };
 
+// 기관 지도 좌표 수정 (슈퍼관리자 지도 화면 마커 팝업에서 사용)
+export const updateOrgCoordinates = async (orgId: string, lat: number, lng: number) => {
+    try {
+        await updateDoc(doc(db, 'organizations', orgId), { lat, lng });
+    } catch (error) {
+        captureError(error, { context: 'updateOrgCoordinates', orgId, lat, lng });
+        throw error;
+    }
+};
+
 // 기관 Soft delete (30일 내 복구 가능)
 // 소속 직원 문서도 함께 삭제 → 재로그인 시 초대 코드 화면으로 이동
 export const deleteOrganization = async (orgId: string) => {

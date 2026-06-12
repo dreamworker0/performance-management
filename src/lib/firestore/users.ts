@@ -61,6 +61,22 @@ export const updateUser = async (uid: string, data: Partial<User>) => {
     }
 };
 
+// 기관의 admin 역할 사용자 uid 목록 조회 (기관 승인 흐름에서 사용)
+export const getOrgAdminUserIds = async (orgId: string): Promise<string[]> => {
+    try {
+        const q = query(
+            collection(db, 'users'),
+            where('organizationId', '==', orgId),
+            where('role', '==', 'admin')
+        );
+        const snap = await getDocs(q);
+        return snap.docs.map(d => d.id);
+    } catch (error) {
+        captureError(error, { context: 'getOrgAdminUserIds', orgId });
+        throw error;
+    }
+};
+
 // 기관 소속 직원 목록 조회
 export const getOrganizationMembers = async (orgId: string) => {
     try {
