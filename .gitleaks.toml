@@ -6,8 +6,11 @@
 useDefault = true
 
 [allowlist]
-description = "시크릿 가드 규칙·스킬 문서의 예시 패턴 — 실제 자격증명 아님"
+description = "시크릿 가드 규칙·스킬 문서의 예시 패턴, 공개 설계인 Firebase 웹 API 키 — 실제 비밀 아님"
 paths = [
   '''\.agent/rules/secret-guard\.md''',
   '''\.agent/skills/.*/SKILL\.md''',
+  # FCM 서비스워커는 정적 파일이라 빌드 시 웹 API 키가 주입됨.
+  # Firebase 웹 API 키는 클라이언트 번들에 항상 노출되는 공개 식별자 (보안은 Firestore Rules·App Check가 담당).
+  '''public/firebase-messaging-sw\.js''',
 ]
