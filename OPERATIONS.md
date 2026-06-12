@@ -22,6 +22,7 @@
 | npm 보안 감사 | `npm run audit` |
 | Functions 사용량 | Firebase Console → Functions → 사용량 탭 |
 | Firestore 읽기/쓰기 | Firebase Console → Firestore → Usage 탭 |
+| PostgreSQL 덤프 | §4.4 — `pg_dump` 후 GCS `backups/pg/` 업로드, 최근 덤프 존재 확인 |
 
 ---
 
@@ -128,45 +129,41 @@ Firestore 백업에서 복구가 필요한 경우:
 2. Firebase Console → Firestore → 수동으로 문서 생성
 3. 또는 Firebase Admin SDK 스크립트로 일괄 복원
 
-### 4.4 PostgreSQL (Cloud SQL) 백업·복구
+### 4.4 PostgreSQL (Neon) 백업·복구
 
-신규 도메인(이용자·사업·실적·단체)은 Cloud SQL for PostgreSQL에 있으며, Firestore와는 별도의 백업 체계를 따른다.
+신규 도메인(이용자·사업·실적·단체)은 **Neon**(서버리스 PostgreSQL, ap-southeast-1)에 있으며, Firestore와는 별도의 백업 체계를 따른다.
 
-**자동 백업 (Cloud SQL 내장)**
-- Cloud Console → SQL → 인스턴스 → **백업** 탭에서 활성 상태 확인
-- 일일 자동 백업: 매일 새벽 (인스턴스 설정 윈도우 내)
-- PITR (Point-in-Time Recovery): WAL 보관 7일 — 실수 삭제 시 분 단위 복원 가능
-- 보관: 일일 7개
+> ⚠️ 과거 문서는 Cloud SQL 기준이었으나 실제 운영 DB는 Neon이다. `gcloud sql ...` 명령은 이 프로젝트에 해당 없음.
 
-**백업 상태 점검 (주간 확인 항목)**
+**내장 보호 — Restore History (PITR)**
+- Neon은 WAL 기반 복원 이력을 자동 보관한다. 보관 기간은 **플랜에 따라 다름**:
+  - Free: 최근 **6시간** 또는 데이터 변경 1GB 중 먼저 도달하는 쪽
+  - Launch: 7일 / Scale 이상: 30일
+- 현재 플랜·보관 기간 확인: [console.neon.tech](https://console.neon.tech) → 프로젝트 → Settings → **History retention**
+- **Free 플랜이라면 실수 삭제를 6시간 안에 발견해야만 복원 가능** — 아래 주기적 덤프가 필수 보완책.
+
+**복구 절차 (Restore from history)**
+1. Neon Console → Branches → **Restore** → 복원 시점(타임스탬프) 선택
+2. 복원은 새 브랜치로 생성됨 — 운영 브랜치를 직접 덮어쓰지 않는다
+3. 복원 브랜치의 연결 문자열로 `pg_dump` → 필요한 테이블/행만 추출해 운영에 선택 반영
+4. 검증 후 복원 브랜치 삭제
+
+**스키마·데이터 수동 덤프 (마이그레이션·대규모 import 직전 필수)**
 ```bash
-gcloud sql backups list --instance=performance-management-db --limit=10
-```
-- 최근 7일 내 backup 상태가 모두 `SUCCESSFUL`인지 확인. 하나라도 `FAILED`면 인스턴스 디스크/IAM 점검.
-
-**스키마·데이터 수동 덤프 (마이그레이션 전 권장)**
-```bash
-# Cloud SQL Auth Proxy 실행 후
+# Neon은 직접 연결 가능 (프록시 불필요). api/.env의 DATABASE_URL 사용
 pg_dump "$DATABASE_URL" --no-owner --no-acl --format=custom --file=backup_$(date +%Y%m%d).dump
-# Cloud Storage로 업로드
-gsutil cp backup_*.dump gs://<백업버킷>/pg/
+# Cloud Storage로 업로드 (Firestore 백업과 같은 버킷)
+gsutil cp backup_*.dump gs://performance-management-e52ed.appspot.com/backups/pg/
 ```
-큰 변경(마이그레이션, 대규모 import) 직전에 반드시 수동 덤프를 한 번 떠둔다.
 
-**복구 절차**
-1. **PITR로 인스턴스 복제** (운영 인스턴스는 절대 직접 덮어쓰지 않음):
-   ```bash
-   gcloud sql instances clone performance-management-db \
-     performance-management-db-restore \
-     --point-in-time='2026-05-26T03:00:00.000Z'
-   ```
-2. 복제 인스턴스에서 `pg_dump`로 필요한 테이블만 추출
-3. 운영 인스턴스에 선택적 `pg_restore` (또는 SQL UPDATE/INSERT)
-4. 검증 후 복제 인스턴스 삭제
+**주기 백업 (주간 확인 항목)**
+- 주 1회 위 덤프를 떠서 GCS `backups/pg/`에 올린다. (자동화 권장: GitHub Actions cron + `DATABASE_URL` 시크릿 — 도입 시 별도 작업)
+- 점검: `gsutil ls gs://performance-management-e52ed.appspot.com/backups/pg/ | tail -5` 로 최근 덤프 존재 확인
 
 **복구 시 주의**
 - `PerformanceRecord`는 부분 UNIQUE / CHECK 제약이 raw SQL로 정의되어 있어 (`api/prisma/migrations/`), `pg_restore --data-only` 시 제약 위반 가능. 전체 복원은 스키마+데이터 모두 복원이 안전.
 - 복원 후 반드시 `npm run api:db:migrate`로 최신 스키마 정렬 상태 확인.
+- 이용자 연락처·주소는 암호문(enc:v1:)으로 저장됨 — 덤프 파일만으로는 평문 복원 불가, **`PII_ENCRYPTION_KEY`(Secret Manager)가 함께 있어야** 의미 있는 복구가 된다. 키 백업 상태를 분기 1회 확인.
 
 ---
 
