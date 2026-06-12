@@ -57,7 +57,9 @@ for KEY in DATABASE_URL KAKAO_REST_API_KEY SENTRY_DSN_API PII_ENCRYPTION_KEY; do
 done
 
 echo "── 4. Cloud Run env-var → 시크릿 참조 교체 (새 리비전 배포)"
+# 같은 이름의 평문 env-var가 이미 있으면 타입 충돌이 나므로 제거와 시크릿 추가를 한 명령으로 처리
 gcloud run services update $SVC --project $PROJECT --region $REGION \
+  --remove-env-vars=DATABASE_URL,KAKAO_REST_API_KEY,SENTRY_DSN_API \
   --update-secrets=DATABASE_URL=DATABASE_URL:latest,KAKAO_REST_API_KEY=KAKAO_REST_API_KEY:latest,SENTRY_DSN_API=SENTRY_DSN_API:latest,PII_ENCRYPTION_KEY=PII_ENCRYPTION_KEY:latest
 
 echo "── 5. 확인"
