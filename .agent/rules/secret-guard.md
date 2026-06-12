@@ -10,6 +10,8 @@
 에이전트가 코드, 설정 파일, 주석을 **생성하거나 수정한 직후**, 아래 패턴이 포함되어 있는지 반드시 자가 점검한다.  
 하나라도 탐지되면 **즉시 중단하고 사용자에게 보고**한다.
 
+**시크릿 보관처 (2026-06 기준)**: 운영 원본은 **GCP Secret Manager** (`DATABASE_URL`, `KAKAO_REST_API_KEY`, `SENTRY_DSN_API`, `PII_ENCRYPTION_KEY`), 로컬 개발은 `.env`/`api/.env`(gitignore), CI는 GitHub Secrets(`ENV_FILE`, `FUNCTIONS_ENV_FILE`, `FIREBASE_SERVICE_ACCOUNT`). 이 세 곳 외에 시크릿이 존재하면 위반이다. CI 스캔(gitleaks)의 오탐 처리는 `.gitleaks.toml` 허용 목록으로만 한다.
+
 ---
 
 ## 탐지 대상 패턴
@@ -54,7 +56,7 @@ CORS_ORIGINS=https://...  ← 민감 도메인 직접 노출
 }
 ```
 
-### 4. Cloud SQL / PostgreSQL 연결 문자열
+### 4. PostgreSQL(Neon) 연결 문자열
 
 ```
 postgresql://user:password@host/dbname

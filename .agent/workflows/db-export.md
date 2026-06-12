@@ -1,15 +1,19 @@
 ---
-description: Firestore 주요 데이터 백업 및 오프라인 보관 자동화 스크립트 도우미
+description: 운영 데이터 백업 — Firestore 자동 백업 확인 + Neon PostgreSQL pg_dump
 ---
-# /db-export (Firestore 로컬 백업) 워크플로우
+# /db-export (운영 데이터 백업) 워크플로우
 
-로컬 에뮬레이터에서 프로덕션과 유사한 데이터 환경을 구축해야 하거나, 만일을 대비한 데이터셋(`backup_data` / `seeds`)을 만들어 보관할 때 사용합니다.
+저장소가 두 곳이므로 백업도 두 갈래다. 상세 절차·복구는 [OPERATIONS.md §4](../../OPERATIONS.md)가 원본이다.
 
-1. **원격 Firestore 데이터 추출 (예: gcloud 활용)**
-   원래 GCP CLI가 필요하지만, 간이로 Node 스크립트를 짜서 `admin.firestore().collection('vehicles').get()` 로 특정 컬렉션만 JSON으로 내려받습니다.
-   
-2. **에이전트에게 백업 스크립트 생성 요청**
-   데이터 백업 스크립트는 `scripts/db-export.ts` 위치에 생성해 달라고 하고, 이를 Node를 통해 실행합니다.
-   
-3. **Seed 데이터 보관**
-   결과물인 `vehicles.json` 등을 `seeds/` 디렉토리에 보관하여 테스트 환경에서 `import` 할 수 있게 유지합니다.
+1. **Firestore (레거시 도메인)** — 매일 03:00 KST `backupFirestore` 함수가 자동 백업한다. 수동 확인:
+   ```
+   gsutil ls gs://performance-management-e52ed.appspot.com/backups/firestore/ | tail -3
+   ```
+
+2. **PostgreSQL/Neon (신규 도메인 — 이용자·사업·실적)** — 자동 백업 없음. Neon restore history는 플랜에 따라 6시간~30일뿐이므로, 마이그레이션·대량 import 전과 주 1회 수동 덤프:
+   ```
+   pg_dump "$DATABASE_URL" --no-owner --no-acl --format=custom --file=backup_$(date +%Y%m%d).dump
+   gsutil cp backup_*.dump gs://performance-management-e52ed.appspot.com/backups/pg/
+   ```
+
+3. **주의** — 이용자 연락처·주소는 암호문(enc:v1:)으로 덤프된다. `PII_ENCRYPTION_KEY`(Secret Manager) 없이는 복구해도 읽을 수 없다 → [rules/pii-encryption.md](../rules/pii-encryption.md).

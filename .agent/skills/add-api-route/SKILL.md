@@ -202,6 +202,7 @@ export function getMyEntities(): Promise<MyEntity[]> {
 - [ ] 모든 쿼리에 `organizationId` 포함
 - [ ] instructor 스코프(`scopeCategoriesForRole`) 적용 — 카테고리 기반이면
 - [ ] 수정·삭제는 본인 소유 확인 + `canEditRecord` (실적이면)
+- [ ] 개인정보(연락처·주소 등) 필드를 다루면 → [rules/pii-encryption.md](../../rules/pii-encryption.md) (raw 쿼리·DB 검색 제약 확인)
 - [ ] `routes/index.ts`에 등록
 - [ ] 통합 테스트(`api/src/__tests__/<도메인>.routes.test.ts`) 작성
 - [ ] `src/lib/api/<도메인>.ts` 클라이언트 함수 추가

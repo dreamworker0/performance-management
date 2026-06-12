@@ -6,9 +6,9 @@
 
 | 역할 | 설명 | 주요 권한 |
 |---|---|---|
-| `superAdmin` | 시스템 운영자 (Anthropic 측) | 전기관 CRUD, 가입 신청 승인 |
+| `superAdmin` | 서비스 운영자 | 전기관 CRUD, 가입 신청 승인 |
 | `admin` | 기관 관리자 | 자기관 전체 CRUD, 마스터 데이터 |
-| `teamLeader` | 팀장 (M5 활성) | 자기 팀 데이터 CRUD, 결재 단계 |
+| `teamLeader` | 팀장 | 자기 팀 데이터 CRUD, 결재 단계 |
 | `employee` | 일반 직원 | 본인 작성분만 U·D, 전기관 R |
 | `instructor` | 외부 강사 | 담당 사업(`assignedUserIds`/`assignedTeamIds`)만 입력 |
 

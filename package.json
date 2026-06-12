@@ -87,6 +87,9 @@
     "*.{ts,tsx,js,jsx}": [
       "eslint --fix --no-warn-ignored --max-warnings=0",
       "vitest related --run"
+    ],
+    "api/src/**/*.ts": [
+      "vitest related --run --root api"
     ]
   }
 }
