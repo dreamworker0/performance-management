@@ -43,7 +43,8 @@
 | `npm test` | Vitest 단위 |
 | `npm run test:e2e` | Playwright |
 | `npm run audit` | 보안 감사 |
-| `firebase deploy --only hosting` | 프론트엔드 배포 |
+| `git push origin master` | **프로덕션 배포 (1차 경로)** — CI 검증 후 Hosting+Functions+Rules 자동 배포. 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
+| `firebase deploy --only hosting` | 프론트엔드 수동 배포 (비상용) |
 
 ### 로그인 환경 스위치
 * `.env.local`의 `VITE_USE_EMULATOR=false` (기본값): 실제 구글 로그인으로 테스트
@@ -114,12 +115,13 @@
 | 컴포넌트 추가 | [.agent/skills/add-component/SKILL.md](.agent/skills/add-component/SKILL.md) |
 | PDF/Excel 내보내기 | [.agent/skills/add-pdf-export/SKILL.md](.agent/skills/add-pdf-export/SKILL.md), [.agent/skills/add-excel-export/SKILL.md](.agent/skills/add-excel-export/SKILL.md) |
 | 이메일 알림 | [.agent/skills/add-email-notification/SKILL.md](.agent/skills/add-email-notification/SKILL.md) |
-| PWA 기능 추가 | [.agent/skills/add-pwa-feature/SKILL.md](.agent/skills/add-pwa-feature/SKILL.md) |
+| PWA / 모바일 가이드 | [.agent/rules/pwa-mobile-first.md](.agent/rules/pwa-mobile-first.md) |
 | 다크모드 점검 | [.agent/skills/dark-mode-audit/SKILL.md](.agent/skills/dark-mode-audit/SKILL.md) |
 | 좌측 목록 + 우측 상세 패널 디자인 | [.agent/skills/detail-panel-pattern/SKILL.md](.agent/skills/detail-panel-pattern/SKILL.md) (Claude Code·Antigravity 자동 발동) |
 | 한국어 문구 다듬기 | [.agent/skills/humanize-korean/SKILL.md](.agent/skills/humanize-korean/SKILL.md) |
 | 테스트 작성 | [.agent/skills/write-test/SKILL.md](.agent/skills/write-test/SKILL.md) |
-| 배포 문제 진단 | [.agent/skills/troubleshoot-deployment/SKILL.md](.agent/skills/troubleshoot-deployment/SKILL.md) |
+| 개인정보(연락처·주소) 필드 작업 | [.agent/rules/pii-encryption.md](.agent/rules/pii-encryption.md) — raw 쿼리·DB 검색 제약 필독 |
+| 배포 문제 진단 | [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) (자동배포), [.agent/skills/troubleshoot-deployment/SKILL.md](.agent/skills/troubleshoot-deployment/SKILL.md) |
 
 자동 발동되는 스킬:
 - **`pre-deploy-check`** — 배포 전 점검 루틴 (Claude Code 전용, `.claude/skills/`)

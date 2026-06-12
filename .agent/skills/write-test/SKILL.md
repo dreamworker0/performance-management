@@ -355,7 +355,7 @@ cd api && npm run test:watch # watch 모드
 
 ## 5. 언제 테스트를 작성하는가
 
-> [agents.md §5.3 판단 가이드](../agents.md) 참고
+> [agents.md §5.3 판단 가이드](../../agents.md) 참고
 
 | 상황 | 테스트 여부 |
 |------|-----------|
@@ -369,9 +369,15 @@ cd api && npm run test:watch # watch 모드
 ## 6. 실행 명령어
 
 ```bash
-npm run test            # 프론트엔드 단위 테스트
+npm run test            # 프론트엔드 단위 테스트 (루트 vitest — api/는 제외됨)
 npm run test:e2e        # E2E 테스트
-cd api && npm test      # Cloud Run API 테스트
+cd api && npm test      # Cloud Run API 테스트 (자체 node_modules + Prisma client 필요)
 ```
 
+> **루트 vitest는 `api/`를 제외한다** (vitest.config.js exclude). api 테스트는 반드시 `api/` 안에서 실행 — CI도 같은 구조(전용 스텝). 루트에서 api 테스트가 돈다면 설정 회귀다.
+>
 > 전체 테스트 스위트 실행은 `/test` 워크플로우를 사용한다.
+
+## 7. E2E 카피 동기화 (회귀 주의)
+
+랜딩·공개 페이지의 **문구를 바꾸면 E2E 단언도 함께 바꿔야 한다**. e2e/landing.spec.ts·login.spec.ts·org-application.spec.ts·responsive.spec.ts는 실제 카피를 단언한다 (2026-06-13에 구 카피로 10건 깨진 전례). 카피 출처는 [src/components/auth/LandingPage.tsx](../../../src/components/auth/LandingPage.tsx).

@@ -1,19 +1,21 @@
 ---
-description: 최신 내용 갱신, 커밋 및 차량운행일지 프로덕션 빌드 및 배포
+description: 실적관리프로그램 프로덕션 배포 — 1차 경로는 push 자동배포, 이 문서는 문서 갱신 + push + 모니터링 절차
 ---
 
 > 📋 **배포 전 체크리스트**: 실행 전에 [agents.md §4 배포 시](../agents.md) 항목을 모두 확인한다.
 
 // turbo-all
 
-> ⚠️ **반드시 Node 22 LTS를 사용해야 합니다.** Node 24에서는 Rollup 스택 오버플로우가 발생합니다.
+> 🔄 **2026-06-13부터 배포의 1차 경로는 `master` push다.** push하면 GitHub Actions가 검증(테스트·E2E·번들·감사) 후 Hosting + Functions + Rules를 자동 배포한다. 아래 STEP 2의 수동 firebase deploy는 **CI가 죽었을 때의 비상 경로**다. 상세 파이프라인은 [rules/ci-cd.md](../rules/ci-cd.md), 모니터링·트러블슈팅은 [push-deploy.md](push-deploy.md) 참고.
+>
+> ⚠️ Cloud Run API(`api/`)는 자동 배포에 **포함되지 않는다** — [cloud-run-deploy.md](cloud-run-deploy.md)로 별도 배포. DB 스키마 변경이 있으면 배포 전 `npm run api:db:migrate` 선행.
 
 ### --- [STEP 0: 프리-배포 문서화 과정] ---
 
-1. Update Documentations 
+1. Update Documentations
    - **지시사항**: 에이전트는 본격적인 배포를 시작하기 전, 다음 항목들을 갱신해야 합니다.
      - **사용자 앱 내 알림 문서**: `업데이트 소식`, `자주 하는 질문`, `사용 설명서` (최근 작업 내역 반영)
-     - **개발/프로젝트 문서**: `구현계획서.md`, `README.md` (가장 마지막 수정 이후의 개선사항 요약 반영)
+     - **개발/프로젝트 문서**: `CHANGELOG.md`, `README.md` (가장 마지막 수정 이후의 개선사항 요약 반영)
    - 작업 내용을 모두 갱신한 후 다음 단계로 넘어갑니다.
 
 2. Commit Changes
@@ -23,42 +25,57 @@ git add . ; git commit -m "chore: 배포 전 문서 및 환경 갱신 완료"
 ```
 Working directory: `.`
 
-### --- [STEP 1: 프로덕션 빌드 및 배포] ---
+### --- [STEP 1: push 자동 배포 (1차 경로)] ---
 
-3. Activate fnm + Switch to Node 22 LTS:
+3. Push to master:
+```
+git push origin master
+```
+Working directory: `.`
+
+4. CI·배포 모니터링 (둘 다 success 확인):
+```
+gh run list --limit 2; gh run watch $(gh run list --workflow "Deploy — 프로덕션 배포" --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
+```
+Working directory: `.`
+⚠️ 실패 시 `gh run view <id> --log-failed`로 실패 단계 확인 → [push-deploy.md §트러블슈팅](push-deploy.md) 참고. 인프라 원인(권한 등)을 고친 경우 `gh run rerun <id> --failed`로 실패 잡만 재실행.
+
+5. 배포 후 확인:
+```
+curl -s https://performance-management-e52ed.web.app/ -o /dev/null -w "%{http_code}"
+```
+기대값 200. 끝 — 평시 배포는 여기서 종료.
+
+### --- [STEP 2: 수동 배포 (비상 경로 — CI 불능 시에만)] ---
+
+> ⚠️ **반드시 Node 22 LTS를 사용해야 합니다.** Node 24에서는 Rollup 스택 오버플로우가 발생합니다.
+
+6. Activate fnm + Switch to Node 22 LTS:
 ```
 fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 22
 ```
 Working directory: `.`
 
-4. Verify Node version (반드시 v22.x 확인):
-```
-node --version
-```
-Working directory: `.`
-
 > [!IMPORTANT]
-> 프로덕션 빌드 시 Sentry 소스맵을 원활히 업로드하려면 환경변수(또는 `.env.local`)에 `SENTRY_AUTH_TOKEN`이 설정되어 있어야 합니다. (필요 시 확인)
+> 프로덕션 빌드 시 Sentry 소스맵을 원활히 업로드하려면 환경변수(또는 `.env.local`)에 `SENTRY_AUTH_TOKEN`이 설정되어 있어야 합니다.
 
-5. Build for production:
+7. Build for production:
 ```
 npm run build
 ```
 Working directory: `.`
 
-6. Deploy Rules + Hosting:
+8. Deploy Rules + Hosting:
 ```
 fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 22; firebase deploy --only "firestore,storage,hosting"
 ```
 Working directory: `.`
 ⚠️ exit code 1로 실패하면 최대 2회 재시도한다.
 
-7. Build and Deploy Functions:
+9. Deploy Functions (빌드는 firebase.json predeploy 훅이 자동 수행):
 ```
-fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 22; cd functions; npm run build; cd ..; firebase deploy --only functions
+fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 22; firebase deploy --only functions
 ```
 Working directory: `.`
 ⚠️ exit code 1로 실패하면 최대 2회 재시도한다.
 💡 `functions/` 디렉터리에 변경이 없으면 이 단계를 **건너뛴다**.
-   - 판단 기준: `src/`, `public/`, `package.json`(루트) 등 프론트엔드 코드만 변경된 경우 → 스킵
-   - `functions/src/`, `functions/package.json` 등 백엔드 로직이 변경된 경우 → 반드시 실행

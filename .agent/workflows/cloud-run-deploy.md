@@ -33,7 +33,7 @@ gcloud run deploy performance-management-api --source ./api --region asia-northe
 gcloud run services update performance-management-api --region asia-northeast3 --update-env-vars KEY1=value1,KEY2=value2
 ```
 
-### 비밀(Secret Manager 경유 권장 — DSN/DB URL)
+### 비밀(Secret Manager — 2026-06-12부터 민감값 전부 적용 완료)
 
 ```
 echo -n "<값>" | gcloud secrets create <이름> --data-file=- --replication-policy=automatic
@@ -48,15 +48,16 @@ gcloud run services describe performance-management-api --region asia-northeast3
 
 비어있으면 기본 Compute SA: `<프로젝트번호>-compute@developer.gserviceaccount.com`
 
-### 환경변수 목록 (2026-05 기준)
+### 환경변수 목록 (2026-06 기준 — 민감값은 전부 Secret Manager 시크릿 참조 적용됨)
 
 | 키 | 용도 | 비밀? |
 |---|---|---|
-| `DATABASE_URL` | Cloud SQL 연결 문자열 | ✅ Secret Manager |
+| `DATABASE_URL` | Neon PostgreSQL 연결 문자열 (ap-southeast-1) | ✅ Secret Manager |
 | `FIREBASE_PROJECT_ID` | 토큰 검증용 | ⭕ env-vars |
 | `CORS_ORIGINS` | 허용 도메인(쉼표 구분) | ⭕ env-vars |
-| `SENTRY_DSN_API` | Sentry 프로젝트 DSN | ✅ Secret Manager 권장 |
-| `KAKAO_REST_API_KEY` | 카카오 행정동 조회 | ✅ Secret Manager 권장 |
+| `SENTRY_DSN_API` | Sentry 프로젝트 DSN | ✅ Secret Manager |
+| `KAKAO_REST_API_KEY` | 카카오 행정동 조회 | ✅ Secret Manager |
+| `PII_ENCRYPTION_KEY` | 이용자 연락처·주소 AES-256-GCM 키 — **분실 시 복구 불가** | ✅ Secret Manager |
 | `SENTRY_RELEASE` | (선택) 릴리스 추적 | ⭕ env-vars, 매 배포 시 갱신 |
 
 ## 3. 새 revision 트래픽 확인
@@ -103,21 +104,19 @@ gcloud run revisions list --service performance-management-api --region asia-nor
 ## 6. Prisma 마이그레이션 (DB 스키마 변경 시)
 
 > ⚠️ 코드 배포보다 **먼저** 마이그레이션을 적용해야 한다. 미적용 상태로 코드 배포 시 운영 쿼리가 실패한다.
+> ⚠️ **마이그레이션은 GitHub Actions CI에 포함되지 않는다** — 항상 수동 적용.
 
-개발 DB:
+개발 마이그레이션 생성:
 ```
 cd api && npm run db:migrate:dev -- --name <변경설명>
 ```
 
-운영 DB: 두 가지 방식.
-
-**A. 로컬에서 직접 (작은 변경)**
+운영(Neon) 적용 — `api/.env`의 DATABASE_URL이 운영 DB를 가리키므로 그대로 실행:
 ```
-cd api && DATABASE_URL="<운영 URL>" npm run db:migrate
+cd api && npx prisma migrate deploy
 ```
-
-**B. Cloud Build 단계에 포함** (권장)
-`api/cloudbuild.yaml` 또는 빌드팩 후크에서 `prisma migrate deploy` 실행. 현재 프로젝트는 미설정 — 도입 시 별도 작업.
+💡 Neon은 콜드스타트로 간헐적 P1001(연결 불가)이 난다 — 잠시 후 재시도하면 붙는다.
+💡 큰 변경 전에는 [OPERATIONS.md §4.4](../../OPERATIONS.md)대로 pg_dump를 먼저 떠둔다.
 
 ## 7. 트러블슈팅
 
@@ -126,7 +125,7 @@ cd api && DATABASE_URL="<운영 URL>" npm run db:migrate
 | 502 / 503 응답 | `gcloud run services logs read` → init 단계 에러(.env 누락, Prisma 연결 실패) |
 | Sentry 미작동 | `SENTRY_DSN_API` 환경변수 존재 여부, init 로그 확인 |
 | CORS 차단 | `CORS_ORIGINS`에 프론트 도메인(`https://performance-management-e52ed.web.app`) 포함 여부 |
-| Cloud SQL 연결 실패 | `DATABASE_URL`의 호스트가 `/cloudsql/<인스턴스>` 형식인지, Cloud SQL 인스턴스가 같은 리전인지 |
+| DB(Neon) 연결 실패 | P1001이면 콜드스타트 — 재시도. 지속되면 Neon 콘솔에서 compute 상태·연결 문자열 확인 |
 | 새 라우트 404 | `api/src/routes/index.ts`에 등록했는지 |
 
 ## 참고

@@ -4,6 +4,19 @@
 > 세부 규칙은 `rules/`, 패턴 가이드는 `skills/`, 자동화는 `workflows/`에 있다.
 > **에이전트는 하위 문서를 선제적으로 읽지 않으며, 현재 작업 도메인에 해당하는 문서만 선택적으로 참조한다.**
 
+## §0. 도구 간 연동 구조 (Antigravity ↔ Claude Code)
+
+**`.agent/`가 단일 원본(SSOT)이다.** 룰·스킬·워크플로는 여기에만 작성하고, 도구별 진입점으로 노출한다:
+
+| 노출 대상 | 방법 |
+|---|---|
+| Claude Code 슬래시 명령 | `.claude/commands/<이름>.md` — 해당 `.agent/workflows/` 파일을 가리키는 5줄 포인터만 작성 (사본 금지) |
+| Claude Code 작업 맥락 | `CLAUDE.md`의 "자주 하는 작업" 표에 `.agent/skills/` 링크 추가 |
+| 강제 가드 (차단·경고) | `.claude/hooks/*.mjs` + `.claude/settings.json` — Antigravity 쪽은 같은 내용을 `rules/`의 GUARD 문서로 미러 |
+| Claude Code 전용 자동발동 | `.claude/skills/` (현재 pre-deploy-check, sentry-noise-filter 2개뿐 — 도구 종속적인 것만) |
+
+양쪽에 같은 내용의 사본을 만들지 않는다. 사본이 불가피하면 한쪽에 "원본은 X" 표기를 남긴다.
+
 ---
 
 ## §1. 절대 금지 목록 (Don'ts)
@@ -29,7 +42,8 @@
 | D14 | 무한 루프 방지 없이 트리거가 같은 문서 수정 | `syncSource` 등 플래그로 제어 | [cloud-functions §3.3](rules/cloud-functions.md) |
 | D15 | 불필요한 새 라이브러리 추가 | 기존 라이브러리로 해결 가능한지 먼저 확인 | [coding-conventions §8](rules/coding-conventions.md) |
 | D16 | 터치 타겟 48px 미만 | 최소 48px 확보 | [pwa-mobile-first §2](rules/pwa-mobile-first.md) |
-| D18 | 브라우저 서브 에이전트 자의적 실행 | 사용자 명시적 요청 시에만 | [browser-subagent](rules/browser-subagent.md) |
+| D17 | (예약 — 미사용) | — | — |
+| D18 | 브라우저 서브 에이전트 자의적 실행 | 사용자 명시적 요청 시에만 | (이 행이 규칙 원본) |
 | D19 | 사용자에게 질문/확인을 요청한 뒤 승인 없이 임의 단계 진행 | 반드시 사용자의 명확한 답변/승인을 기다린 후 다음 태스크 수행 | [user_global](rules) |
 | D20 | 800줄 이상의 거대한 React 단일 파일 생성 | 커스텀 훅 및 Helpers/Sub-components로 의무 분할 | [refactoring-guideline](skills/refactoring-guideline/SKILL.md) |
 | D21 | 불필요하거나 쓰이지 않는 대규모 마스터 데이터 호출 | 렌더링에 필요한 컬렉션만 선별 조회하여 비용/성능 최적화 | [api-query-minimization](skills/api-query-minimization/SKILL.md) |
@@ -149,7 +163,6 @@ Git 커밋 시 `Husky` + `lint-staged`가 스테이징 파일에 ESLint를 자�
 - [ ] 공통 CSS 클래스 우선 사용 (`glass-card`, `btn-*`, `badge-*`)
 - [ ] 다크 모드 확인 → D8, [dark-mode-audit 스킬](skills/dark-mode-audit/SKILL.md)
 - [ ] 터치 타겟 최소 48px → D16
-- [ ] 차량 표시 시 → [vehicle-color 스킬](skills/vehicle-color/SKILL.md)
 - [ ] 자동 교정 루프 실행 → §2
 
 ### Cloud Functions 추가/수정 시

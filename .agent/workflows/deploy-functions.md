@@ -1,3 +1,5 @@
+
+> ⚠️ **비상용 수동 경로** — 평시 배포는 master push 자동 배포가 1차 경로다 ([push-deploy.md](push-deploy.md)). 이 워크플로는 CI 불능 시에만 사용한다.
 ---
 description: Cloud Functions만 Firebase에 배포
 ---

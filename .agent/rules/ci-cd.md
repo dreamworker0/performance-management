@@ -1,5 +1,5 @@
 ---
-description: 차량운행일지 GitHub Actions 기반 CI/CD 파이프라인 규칙 및 배포 시나리오별 지침
+description: 실적관리프로그램 GitHub Actions 기반 CI/CD 파이프라인 규칙 및 배포 시나리오별 지침
 triggers:
   - ".github/workflows/ 파일을 생성하거나 수정할 때"
   - "CI/CD 파이프라인, GitHub Actions, Dependabot, Sentry 소스맵에 관한 질문"
@@ -8,25 +8,34 @@ triggers:
 
 # 🚀 CI/CD 파이프라인 규칙
 
-이 문서는 차량운행일지 프로젝트의 GitHub Actions 워크플로우를 다룰 때 에이전트와 개발자가 준수해야 할 규칙이다.
+이 문서는 실적관리프로그램 프로젝트의 GitHub Actions 워크플로우를 다룰 때 에이전트와 개발자가 준수해야 할 규칙이다.
 
 > **에이전트 발동 조건**: `.github/workflows/` 파일을 생성·수정하거나, GitHub Actions·Dependabot·Sentry 소스맵·Node.js CI 버전과 관련된 요청이 들어올 때 이 파일을 참조한다.
+
+> **핵심 원칙 (2026-06-13~)**: **배포의 1차 경로는 `master` push다.** push만 하면 CI 검증 후 Hosting + Functions + Rules가 자동 배포된다. 수동 배포 워크플로(deploy-functions/hosting/rules.md)는 비상 경로다. 절차는 [workflows/push-deploy.md](../workflows/push-deploy.md) 참고.
 
 ---
 
 ## 1. 워크플로우 구성
 
-`.github/workflows/` 디렉터리에 다음 3가지 핵심 워크플로우가 존재한다.
+저장소: `dreamworker0/performance-management` (비공개). `.github/workflows/`에 3개 워크플로우가 있다.
 
-1. **`ci.yml` (CI/CD 검증)**
-   - **트리거**: PR 생성 및 `main` 브랜치 푸시
-   - **목적**: 빌드 및 테스트 통과 여부 검증 (Lint, Type Check, Build, Test)
-2. **`deploy.yml` (프로덕션 배포)**
-   - **트리거**: `main` 브랜치 푸시 (배포 조건 충족 시)
-   - **목적**: Firebase Hosting, Functions, Firestore Rules 배포
-3. **`preview.yml` (미리보기 배포)**
+1. **`ci.yml` (CI — 린트 · 테스트 · 빌드)**
+   - **트리거**: PR 생성 및 `master` 푸시
+   - **단계 순서**: Secret scan(gitleaks, `.gitleaks.toml` 허용 목록 적용) → God Component 검사(D20, 800줄 초과 차단) → Lint → Type check → Build → Unit tests(루트) → **API unit tests(`api/`에서 `npm ci` + `prisma generate` + `vitest run` — 루트 vitest와 별개)** → Playwright E2E → 번들 크기 → npm audit
+2. **`deploy.yml` (Deploy — 프로덕션 배포)**
+   - **트리거**: `master` 푸시 (CI와 병렬 실행)
+   - **게이트**: Build → Unit tests → API unit tests → Security audit 통과 후에만 배포 단계 진입
+   - **배포**: Hosting(action-hosting-deploy) → Functions + Firestore Rules(`firebase-tools deploy`)
+   - **GitHub Secrets**: `ENV_FILE`(루트 .env 내용), `FUNCTIONS_ENV_FILE`, `FIREBASE_SERVICE_ACCOUNT`(firebase-adminsdk SA 키)
+3. **`preview.yml` (PR 미리보기)**
    - **트리거**: PR 생성
-   - **목적**: PR에서 변경된 내용을 임시 Firebase Hosting URL로 배포하여 시각적 검증
+   - **목적**: 변경 내용을 임시 Firebase Hosting URL로 배포하여 시각적 검증
+
+### 1.1 배포 SA 권한 (재구성 시 필수 목록)
+`firebase-adminsdk-fbsvc@...` SA에 부여된 역할: `roles/firebase.admin`, `roles/run.viewer`(hosting의 /api→Cloud Run rewrite 확정에 필요), `roles/cloudscheduler.admin`(스케줄 함수 잡 갱신), 런타임 SA 2개(appspot·compute)에 `roles/iam.serviceAccountUser`. Cloud Billing API 활성화 필요.
+
+> ⚠️ **Cloud Run API(`api/`)는 이 파이프라인에 포함되지 않는다** — `gcloud run deploy`로 별도 배포 ([workflows/cloud-run-deploy.md](../workflows/cloud-run-deploy.md)). Prisma 마이그레이션도 CI에 없으므로 배포 전 수동 `migrate deploy` 필수.
 
 ---
 
@@ -37,15 +46,16 @@ triggers:
 - Node 24 이상 버전에서는 Rollup 메모리 초과/스택 오버플로우 등의 빌드 에러가 보고되었으므로 절대 사용하지 않는다.
 - 로컬 스크립트 실행 시 `fnm use 22` 명령어를 항상 동반한다.
 
-### 2.2 Cloud Functions 빌드 최적화
-Cloud Build에서의 2차 불필요한 빌드를 방지하기 위해 다음 설정을 유지한다.
-- `functions/package.json`의 스크립트: `"gcp-build": ""`
-- `functions/package.json`의 진입점: `"main": "lib/functions/src/index.js"`
-- GitHub Actions 배포 단계에서 `firebase deploy --only functions` 실행 전, 로컬 워크스페이스에서 `cd functions && npm run build`를 선행하여 트랜스파일링된 결과물(`lib/`)을 업로드한다.
+### 2.2 Cloud Functions 빌드
+- **`firebase.json`의 `functions.predeploy` 훅이 배포 직전 `npm --prefix functions run build`를 자동 실행한다** — CI든 로컬 수동 배포든 빌드 누락이 발생하지 않는다. 이 훅을 제거하면 CI 배포가 `lib/.../index.js 없음`으로 실패한다.
+- Cloud Build 2차 빌드 방지 설정 유지: `functions/package.json`의 `"gcp-build": ""`, 진입점 `"main": "lib/functions/src/index.js"`
 
 ### 2.3 `.firebaseignore` 규칙
 배포 시 용량 초과나 불필요한 파일 전송을 막기 위해 Cloud Functions 전송 범위는 최적화되어야 한다.
 - `node_modules/`, `src/` (TypeScript 원본), 테스트 파일 등은 배포 대상에서 제외된다.
+
+### 2.4 Secret scan 허용 목록
+gitleaks 오탐은 `.gitleaks.toml` `[allowlist]`의 경로로만 관리한다 — 현재 허용: 가드 문서의 패턴 예시(`.agent/rules/secret-guard.md`, `SKILL.md`), 공개 설계인 FCM 서비스워커의 Firebase 웹 API 키. **실제 키는 절대 허용 목록으로 풀지 않는다.**
 
 ---
 
