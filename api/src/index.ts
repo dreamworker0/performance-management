@@ -96,7 +96,7 @@ app.use('/api', apiRouter);
 // ── 에러 핸들러 ──────────────────────────────────────────────────
 app.use(errorHandler);
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`[API] 실적관리 API 서버 시작 — port ${PORT}`);
   // 주요 외부 의존성 환경변수 로드 상태 — 누락 시 운영자가 즉시 알 수 있게 표시.
   const kakaoKey = process.env.KAKAO_REST_API_KEY;
@@ -106,5 +106,34 @@ app.listen(PORT, () => {
     console.warn('[API] ⚠ KAKAO_REST_API_KEY 미설정 — 행정동 자동 추론 비활성');
   }
 });
+
+// ── Graceful Shutdown ────────────────────────────────────────────
+// Cloud Run은 새 리비전 배포·스케일다운 시 SIGTERM 후 10초 내 종료를 기대한다.
+// 신규 연결을 끊고 진행 중인 요청을 마친 뒤 DB 커넥션을 정리해야
+// 배포 중 요청 끊김·트랜잭션 강제 롤백을 막을 수 있다.
+let shuttingDown = false;
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[API] ${signal} 수신 — graceful shutdown 시작`);
+  // server.close: 신규 연결 거부, 진행 중 요청 완료 대기
+  server.close(async () => {
+    try {
+      const { prisma } = await import('./lib/prisma.js');
+      await prisma.$disconnect();
+      console.log('[API] DB 연결 종료 완료');
+    } catch (err) {
+      console.error('[API] DB 연결 종료 실패:', err);
+    }
+    process.exit(0);
+  });
+  // Cloud Run 강제 종료(10초) 전에 자체 타임아웃으로 마무리
+  setTimeout(() => {
+    console.warn('[API] shutdown 타임아웃 — 강제 종료');
+    process.exit(1);
+  }, 8_000).unref();
+}
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));
 
 export default app;
