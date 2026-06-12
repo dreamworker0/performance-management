@@ -15,6 +15,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # gitleaks가 push 범위(여러 커밋)를 스캔하려면 전체 이력이 필요 —
+          # shallow clone(기본 depth 1)이면 다중 커밋 push에서 fatal
+          fetch-depth: 0
 
       - name: Setup Node 22
         uses: actions/setup-node@v4
