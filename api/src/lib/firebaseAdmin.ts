@@ -1,6 +1,6 @@
 import admin from 'firebase-admin';
 import type { Auth } from 'firebase-admin/auth';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,12 +20,18 @@ if (!admin.apps.length) {
     // (gcloud ADC 캐시가 다른 프로젝트를 가리켜 "aud" 불일치가 나는 것을 방지)
     // api/src/lib → ../../ → api/firebase-service-account.json
     const serviceAccountPath = resolve(__dirname, '../../firebase-service-account.json');
-    const serviceAccount = JSON.parse(readFileSync(serviceAccountPath, 'utf-8'));
-
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
-      projectId: process.env.FIREBASE_PROJECT_ID,
-    });
+    if (existsSync(serviceAccountPath)) {
+      const serviceAccount = JSON.parse(readFileSync(serviceAccountPath, 'utf-8'));
+      admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+        projectId: process.env.FIREBASE_PROJECT_ID,
+      });
+    } else {
+      // CI·단위 테스트: 자격증명 파일이 없음. 토큰 검증은 테스트에서 모킹되므로
+      // projectId만으로 초기화한다 — import 시점 크래시 방지가 목적.
+      console.warn('[API] firebase-service-account.json 없음 — 자격증명 없이 초기화 (CI/테스트 전용)');
+      admin.initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID ?? 'test-project' });
+    }
   }
 }
 
