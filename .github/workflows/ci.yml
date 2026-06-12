@@ -66,6 +66,14 @@ jobs:
       - name: Unit tests
         run: npx vitest run
 
+      # api/는 자체 의존성·Prisma client가 필요해 루트 vitest에서 제외되어 있음 (vitest.config.js)
+      - name: API unit tests
+        working-directory: api
+        run: |
+          npm ci
+          npx prisma generate
+          npx vitest run
+
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 

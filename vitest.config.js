@@ -24,7 +24,8 @@ export default defineConfig({
         environment: 'jsdom',
         globals: true,
         setupFiles: ['./src/__tests__/setup.ts'],
-        exclude: ['**/node_modules/**', '**/e2e/**', '**/functions/**'],
+        // api/는 자체 vitest 환경(자체 node_modules + Prisma client)에서 실행 — cd api && npx vitest run
+        exclude: ['**/node_modules/**', '**/e2e/**', '**/functions/**', '**/api/**'],
         coverage: {
             provider: 'v8',
             reporter: ['text', 'text-summary', 'json', 'lcov'],
