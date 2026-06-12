@@ -11,6 +11,7 @@ export {
     createUser,
     leaveOrganization,
     updateUser,
+    getOrgAdminUserIds,
     getOrganizationMembers,
     getOrgMemberCounts,
 } from './users';
@@ -20,6 +21,7 @@ export {
     createOrganization,
     getOrganization,
     updateOrganization,
+    updateOrgCoordinates,
     deleteOrganization,
     permanentDeleteOrganization,
     restoreOrganization,

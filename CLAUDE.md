@@ -131,7 +131,7 @@
 - 단위 테스트(Vitest)는 PR 머지 조건. lint-staged가 변경 파일 관련 테스트 자동 실행.
 - 프론트엔드: `src/__tests__/` (Vitest + RTL).
 - Cloud Functions: `functions/src/__tests__/` (일부 에뮬레이터 기반).
-- Cloud Run API: 아직 단위 테스트 비어 있음 — 신규 라우트 추가 시 `api/src/__tests__/`에 점진 도입.
+- Cloud Run API: `api/src/__tests__/` (Vitest + Supertest, 라우트·미들웨어·서비스 커버). 실행은 `cd api && npx vitest run` — 루트 vitest와 별개.
 - E2E: `e2e/` (Playwright).
 
 ## 에러/로깅

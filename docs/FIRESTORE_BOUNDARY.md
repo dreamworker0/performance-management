@@ -37,18 +37,18 @@
 
 ---
 
-## 3. 컴포넌트·훅의 Firestore 직접 호출 (위반 — 캡슐화 필요)
+## 3. 컴포넌트·훅의 Firestore 직접 호출 (해소 완료 — 2026-06-12)
 
-다음 파일들은 `firebase/firestore`를 직접 import한다. 단순 type-only import는 OK이지만, 런타임 호출은 `src/lib/firestore/`로 옮겨야 한다.
+과거 위반 6건은 모두 `src/lib/firestore/` 모듈로 캡슐화됐다. 현재 `src/components/`·`src/hooks/`에서 `firebase/firestore` 런타임 import는 0건.
 
-| 파일 | 위반 내용 | 권장 종착지 |
-|---|---|---|
-| [src/hooks/useEmployeeManager.ts](../src/hooks/useEmployeeManager.ts) | `organizations/{orgId}/preRegistered` CRUD를 컴포넌트 훅에서 직접 | `src/lib/firestore/preRegistered.ts` 신규 모듈로 추출 |
-| [src/hooks/serviceDashboard/loadNotificationStats.ts](../src/hooks/serviceDashboard/loadNotificationStats.ts) | `notifications` 집계 쿼리 직접 호출 | `src/lib/firestore/notifications.ts`에 `getNotificationStats()` 추가 |
-| [src/hooks/useServiceDashboard.ts](../src/hooks/useServiceDashboard.ts) | `system/*` 캐시 문서를 `getDoc`으로 직접 | `src/lib/firestore/superAdmin.ts`에 통합 |
-| [src/components/superAdmin/OrgApplicationList.tsx](../src/components/superAdmin/OrgApplicationList.tsx) | `users` 컬렉션 쿼리 직접 | `src/lib/firestore/users.ts`에 `findUsersByOrgApplication()` 등 추가 |
-| [src/components/superAdmin/OrgMapView.tsx](../src/components/superAdmin/OrgMapView.tsx) | `organizations/{id}` 좌표 `updateDoc` 직접 | `src/lib/firestore/organizations.ts`에 `updateOrgCoords()` 추가 (또는 `/api/organizations/:id/coords` PATCH로 이관) |
-| [src/components/superAdmin/dashboard/DashboardOrgTable.tsx](../src/components/superAdmin/dashboard/DashboardOrgTable.tsx) | `organizations/{id}` 좌표 `updateDoc` 직접 | 위와 동일 |
+| 과거 위반 파일 | 캡슐화 종착지 |
+|---|---|
+| useEmployeeManager.ts (preRegistered CRUD) | `src/lib/firestore/preRegistered.ts` |
+| loadNotificationStats.ts, useServiceDashboard.ts | `src/lib/firestore/notifications.ts`, `superAdmin.ts` |
+| OrgApplicationList.tsx (users 쿼리) | `src/lib/firestore/users.ts` — `getOrgAdminUserIds()` |
+| OrgMapView.tsx, DashboardOrgTable.tsx (좌표 updateDoc) | `src/lib/firestore/organizations.ts` — `updateOrgCoordinates()` |
+
+새 코드가 이 규칙을 어기지 않는지 확인: `grep -rln "from 'firebase/firestore'" src/components/ src/hooks/`
 
 ---
 
