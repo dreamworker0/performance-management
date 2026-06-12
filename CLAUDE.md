@@ -24,7 +24,8 @@
 
 **환경 제약**
 - **Node 22 LTS 필수**. Node 24는 Rollup 빌드 실패. `fnm use 22` 후 작업.
-- API 환경변수: `DATABASE_URL` (Neon PostgreSQL 연결 문자열), `FIREBASE_PROJECT_ID`, `CORS_ORIGINS`, `KAKAO_REST_API_KEY` — Cloud Run에 평문 env-vars로 등록(Secret Manager 미사용)
+- API 환경변수: 민감값(`DATABASE_URL`, `KAKAO_REST_API_KEY`, `SENTRY_DSN_API`, `PII_ENCRYPTION_KEY`)은 Secret Manager 시크릿 참조, 비민감값(`FIREBASE_PROJECT_ID`, `CORS_ORIGINS`)은 평문 env-vars
+- `PII_ENCRYPTION_KEY`: 이용자 연락처·주소 AES-256-GCM 암호화 키 (`api/src/lib/pii.ts`). **분실 시 암호문 복구 불가** — Secret Manager가 원본.
 - Functions 환경변수: `GEMINI_API_KEY`, `EMAILJS_*`, `HOLIDAY_API_KEY`, `ALIMTALK_PROXY_*`
 
 ## 명령어

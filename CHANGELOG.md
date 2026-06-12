@@ -7,6 +7,22 @@
 
 ---
 
+## Phase 52 — 개인정보 암호화·시크릿 관리·배포 안정화 🔐
+
+> 2026-06-12
+
+### Security
+- **이용자 연락처·주소 AES-256-GCM 암호화**: `ClientProfile.phone/address`를 애플리케이션 레벨에서 암호화 저장 (`api/src/lib/pii.ts` + Prisma `$allOperations` 확장). 기존 평문 16건 백필 완료, 운영 DB 평문 잔여 0건. `birthDate`는 중복탐지 DB 필터·연령통계 의존으로 평문 유지(근거 주석 참조)
+- **Cloud Run 시크릿 → Secret Manager 이전**: `DATABASE_URL`·`KAKAO_REST_API_KEY`·`SENTRY_DSN_API`를 평문 env-vars에서 시크릿 참조로 교체, `PII_ENCRYPTION_KEY` 신규 발급 (`api/scripts/migrate-secrets-to-secret-manager.sh`)
+
+### Fixed
+- **Cloud Run graceful shutdown**: SIGTERM 수신 시 진행 중 요청 완료 후 Prisma 연결 정리 — 배포 중 요청 끊김·트랜잭션 강제 롤백 방지
+
+### Changed
+- **DB 스키마**: `client_profiles.phone/address` 컬럼 VarChar → TEXT (암호문 길이 수용)
+
+---
+
 ## Phase 51 — 보안 점검 및 취약점 일괄 해소 🔒
 
 > 2026-06-10
