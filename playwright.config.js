@@ -7,13 +7,13 @@ export default defineConfig({
     timeout: 30000,
     retries: isCI ? 2 : 1,
     use: {
-        baseURL: isCI ? 'http://localhost:4173' : 'http://localhost:5173',
+        baseURL: 'http://localhost:5178',
         headless: true,
         screenshot: 'only-on-failure',
     },
     webServer: {
-        command: isCI ? 'npx vite preview --port 4173' : 'npm run dev',
-        port: isCI ? 4173 : 5173,
-        reuseExistingServer: !isCI,
+        command: 'npx vite preview --port 5178',
+        port: 5178,
+        reuseExistingServer: false,
     },
 });

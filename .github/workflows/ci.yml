@@ -91,5 +91,10 @@ jobs:
       - name: Bundle size check
         run: npx tsx scripts/check-bundle-size.ts
 
+      - name: Lighthouse CI
+        run: |
+          npm install -g @lhci/cli@0.12.x
+          lhci autorun
+
       - name: Security audit
         run: npm run audit

@@ -381,7 +381,7 @@ export default function LandingPage() {
             </section>
 
             {/* ─── 푸터 ─── */}
-            <footer className="relative bg-slate-950 text-slate-500 border-t border-white/5 text-center text-xs px-4 py-8 space-y-3" role="contentinfo">
+            <footer className="relative bg-slate-950 text-slate-400 border-t border-white/5 text-center text-xs px-4 py-8 space-y-3" role="contentinfo">
                 <nav className="space-x-3" aria-label="법적 고지">
                     <a href="/terms" className="hover:text-slate-300 underline underline-offset-2 transition-colors duration-150">이용약관</a>
                     <span className="text-slate-800" aria-hidden="true">|</span>

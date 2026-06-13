@@ -33,11 +33,6 @@ vi.mock('../lib/computeProgress.js', () => ({
   computeProgress: vi.fn(),
 }));
 
-vi.mock('../services/categoryService.js', () => ({
-  bulkRegisterCategories: vi.fn(),
-  copyYearTree: vi.fn(),
-}));
-
 import router from '../routes/categories.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';

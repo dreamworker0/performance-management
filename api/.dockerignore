@@ -4,3 +4,9 @@ src
 !src/index.ts
 .env
 .env.*
+
+# 시크릿 — Docker 이미지에 절대 포함 금지
+firebase-service-account.json
+*-adminsdk-*.json
+*.pem
+*.key

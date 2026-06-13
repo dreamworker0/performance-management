@@ -2,6 +2,19 @@ import { auth } from '../firebase';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
 
+export interface FetchOptions extends RequestInit {
+  cachePolicy?: 'network-only' | 'cache-first' | 'stale-while-revalidate';
+}
+
+interface CacheEntry<T> {
+  data: T;
+  timestamp: number;
+}
+
+// Stale-While-Revalidate를 위한 인메모리 캐시 스토어
+const cacheStore = new Map<string, CacheEntry<unknown>>();
+const CACHE_TTL = 5 * 60 * 1000; // 5분
+
 async function getToken(forceRefresh = false): Promise<string> {
   const token = await auth.currentUser?.getIdToken(forceRefresh);
   if (!token) throw new Error('로그인이 필요합니다.');
@@ -30,22 +43,16 @@ async function fetchWithToken<T>(
   });
 }
 
-export async function apiFetch<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
+// 실제 fetch를 실행하여 fresh 데이터를 리턴하는 헬퍼 함수
+async function executeFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await getToken();
   let res = await fetchWithToken<T>(path, options, token);
 
-  // 401 첫 번째 응답: 로그인 직후 타이밍 이슈(checkRevoked 동기화 지연) 대응.
-  // 토큰을 강제 갱신(forceRefresh=true) 후 1회 재시도한다.
-  // 재시도 후에도 401이면 계정이 실제로 무효이므로 로그아웃 처리한다.
   if (res.status === 401 && auth.currentUser) {
     try {
-      const freshToken = await getToken(true); // 강제 갱신
+      const freshToken = await getToken(true);
       res = await fetchWithToken<T>(path, options, freshToken);
     } catch {
-      // 토큰 갱신 자체가 실패하면(계정 삭제 등) 로그아웃
       auth.signOut().catch(() => {});
       throw new ApiError(401, '세션이 만료되었습니다. 다시 로그인해주세요.');
     }
@@ -53,7 +60,6 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    // 재시도 후에도 401이면 계정이 무효이므로 로컬 세션도 파기
     if (res.status === 401) {
       auth.signOut().catch(() => {});
     }
@@ -62,6 +68,68 @@ export async function apiFetch<T>(
 
   if (res.status === 204) return undefined as unknown as T;
   return res.json() as Promise<T>;
+}
+
+// 백그라운드 비동기 캐시 재검증 수행 및 갱신 전파
+async function revalidate<T>(path: string, options: RequestInit) {
+  try {
+    const freshData = await executeFetch<T>(path, options);
+    const cached = cacheStore.get(path);
+
+    if (JSON.stringify(cached?.data) !== JSON.stringify(freshData)) {
+      cacheStore.set(path, { data: freshData, timestamp: Date.now() });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('api-cache-updated', {
+          detail: { path, data: freshData }
+        }));
+      }
+    }
+  } catch (err) {
+    console.warn('[apiClient] Revalidation failed quietly:', err);
+  }
+}
+
+// POST/PUT/DELETE 등의 요청이 들어왔을 때 연관 캐시 무효화
+function invalidateRelatedCache(mutationPath: string) {
+  const segments = mutationPath.split('/');
+  if (segments.length < 2) return;
+  const baseSegment = `/${segments[1]}`;
+
+  for (const key of cacheStore.keys()) {
+    if (key === baseSegment || key.startsWith(baseSegment + '/') || key.startsWith(baseSegment + '?')) {
+      cacheStore.delete(key);
+    }
+  }
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: FetchOptions = {},
+): Promise<T> {
+  const method = options.method ?? 'GET';
+  const policy = options.cachePolicy ?? (method === 'GET' ? 'stale-while-revalidate' : 'network-only');
+
+  if (method !== 'GET') {
+    invalidateRelatedCache(path);
+  }
+
+  if (method === 'GET' && (policy === 'stale-while-revalidate' || policy === 'cache-first')) {
+    const cached = cacheStore.get(path);
+    if (cached && (Date.now() - cached.timestamp < CACHE_TTL)) {
+      if (policy === 'stale-while-revalidate') {
+        revalidate<T>(path, options).catch(() => {});
+      }
+      return cached.data as T;
+    }
+  }
+
+  const freshData = await executeFetch<T>(path, options);
+
+  if (method === 'GET' && policy !== 'network-only') {
+    cacheStore.set(path, { data: freshData, timestamp: Date.now() });
+  }
+
+  return freshData;
 }
 
 /**
@@ -74,7 +142,6 @@ export async function apiFetchBlob(
 ): Promise<Blob> {
   const token = await getToken();
 
-  // Content-Type을 주입하지 않아야 multipart/form-data 등 바이너리 응답이 깨지지 않는다.
   const saTestRole = typeof window !== 'undefined' ? localStorage.getItem('sa-test-role') : null;
   const saHeaders: Record<string, string> = {};
   if (saTestRole) saHeaders['x-sa-test-role'] = saTestRole;
@@ -110,12 +177,10 @@ export async function apiFetchBlob(
   return res.blob();
 }
 
-
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
-    // 응답 본문 전체 보존 — 진단용 추가 필드(kakaoDetail, keyLength 등) 접근에 사용
     public readonly body?: unknown,
   ) {
     super(message);

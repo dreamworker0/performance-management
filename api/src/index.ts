@@ -50,6 +50,8 @@ import helmet from 'helmet';
 import compression from 'compression';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
+import swaggerJSDoc from 'swagger-jsdoc';
+import swaggerUi from 'swagger-ui-express';
 import { errorHandler } from './middleware/errorHandler.js';
 import apiRouter from './routes/index.js';
 
@@ -89,6 +91,45 @@ app.use('/api', rateLimit({
 
 // ── Health Check ─────────────────────────────────────────────────
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+
+// ── Swagger UI (OpenAPI 3.0) ─────────────────────────────────────
+const swaggerOptions: swaggerJSDoc.Options = {
+  definition: {
+    openapi: '3.0.0',
+    info: {
+      title: '실적관리프로그램 API',
+      version: '1.0.0',
+      description: '실적관리프로그램 백엔드 API 문서 (JSDoc Swagger)',
+    },
+    servers: [
+      {
+        url: 'http://localhost:8080',
+        description: '로컬 개발 서버',
+      },
+    ],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+        },
+      },
+    },
+    security: [
+      {
+        bearerAuth: [],
+      },
+    ],
+  },
+  apis: [
+    resolve(dirname(fileURLToPath(import.meta.url)), './routes/*.ts'),
+    resolve(dirname(fileURLToPath(import.meta.url)), './routes/*.js'),
+  ],
+};
+
+const swaggerSpec = swaggerJSDoc(swaggerOptions);
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // ── API 라우트 ───────────────────────────────────────────────────
 app.use('/api', apiRouter);
