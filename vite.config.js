@@ -57,19 +57,22 @@ export default defineConfig({
     chunkSizeWarningLimit: 500,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'firebase-auth': ['firebase/app', 'firebase/auth'],
-          'firebase-db': ['firebase/firestore', 'firebase/storage'],
-          'firebase-ext': ['firebase/functions', 'firebase/app-check'],
-          'firebase-messaging': ['firebase/messaging'],
-          'firebase-analytics': ['firebase/analytics'],
-          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-          'xlsx': ['xlsx'],
-          'sentry': ['@sentry/react'],
-          'date-fns': ['date-fns'],
-          'recharts': ['recharts'],
-          'leaflet': ['leaflet'],
-          'image-compression': ['browser-image-compression'],
+        // vite 8(Rolldown)은 객체 형태 manualChunks를 지원하지 않아 함수 형태로 변환.
+        // node_modules 경로 기준으로 벤더를 청크에 매핑한다.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('/firebase/app') || id.includes('/firebase/auth') || id.includes('/@firebase/auth') || id.includes('/@firebase/app')) return 'firebase-auth';
+          if (id.includes('/firebase/firestore') || id.includes('/firebase/storage') || id.includes('/@firebase/firestore') || id.includes('/@firebase/storage')) return 'firebase-db';
+          if (id.includes('/firebase/functions') || id.includes('/firebase/app-check') || id.includes('/@firebase/functions') || id.includes('/@firebase/app-check')) return 'firebase-ext';
+          if (id.includes('/firebase/messaging') || id.includes('/@firebase/messaging')) return 'firebase-messaging';
+          if (id.includes('/firebase/analytics') || id.includes('/@firebase/analytics')) return 'firebase-analytics';
+          if (id.includes('/react-router') || id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) return 'react-vendor';
+          if (id.includes('/xlsx/')) return 'xlsx';
+          if (id.includes('/@sentry')) return 'sentry';
+          if (id.includes('/date-fns/')) return 'date-fns';
+          if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) return 'recharts';
+          if (id.includes('/leaflet/')) return 'leaflet';
+          if (id.includes('/browser-image-compression/')) return 'image-compression';
         },
       },
     },

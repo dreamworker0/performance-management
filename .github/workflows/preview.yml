@@ -4,6 +4,13 @@ on:
   pull_request:
     branches: [master]
 
+# Firebase 미리보기 배포 액션이 check run 생성 + PR에 미리보기 URL 코멘트를
+# 달기 위해 checks: write·pull-requests: write 필요 (기본 read-only면 403).
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
 jobs:
   preview:
     if: github.event.pull_request.head.repo.full_name == github.repository
