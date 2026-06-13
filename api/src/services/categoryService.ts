@@ -1,6 +1,9 @@
 import { prisma } from '../lib/prisma.js';
 import { createId } from '@paralleldrive/cuid2';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, Category } from '@prisma/client';
+import { checkCategoryAccess, scopeCategoriesForRole } from '../middleware/auth.js';
+import type { Role } from '../middleware/auth.js';
+import { computeProgress } from '../lib/computeProgress.js';
 
 export interface BulkRow {
   names: string[];
@@ -306,4 +309,353 @@ export async function copyYearTree(
   });
 
   return { copiedCount: sourceRows.length, toYear };
+}
+
+export async function getYearPolicies(organizationId: string) {
+  return await prisma.categoryYearPolicy.findMany({
+    where: { organizationId },
+    orderBy: { fiscalYear: 'desc' },
+  });
+}
+
+export async function getYearPolicy(organizationId: string, year: number) {
+  return await prisma.categoryYearPolicy.findUnique({
+    where: { organizationId_fiscalYear: { organizationId, fiscalYear: year } },
+  });
+}
+
+export async function upsertYearPolicy(organizationId: string, fiscalYear: number, levelLabels: string[]) {
+  // 해당 년도에 이미 카테고리가 있으면, levelLabels 길이를 더 줄이는 변경은 거부.
+  const existing = await prisma.categoryYearPolicy.findUnique({
+    where: { organizationId_fiscalYear: { organizationId, fiscalYear } },
+  });
+  if (existing && existing.levelLabels.length > levelLabels.length) {
+    const maxLevelExists = await prisma.category.findFirst({
+      where: { organizationId, fiscalYear, level: { gt: levelLabels.length } },
+      select: { id: true },
+    });
+    if (maxLevelExists) {
+      throw Object.assign(new Error('해당 년도에 더 깊은 단계의 사업이 존재해 단계 수를 줄일 수 없습니다.'), { status: 409 });
+    }
+  }
+
+  return await prisma.categoryYearPolicy.upsert({
+    where: { organizationId_fiscalYear: { organizationId, fiscalYear } },
+    create: {
+      organizationId,
+      fiscalYear,
+      levelLabels,
+    },
+    update: { levelLabels },
+  });
+}
+
+export async function deleteYearPolicy(organizationId: string, year: number) {
+  const hasCategory = await prisma.category.findFirst({
+    where: { organizationId, fiscalYear: year }, select: { id: true },
+  });
+  if (hasCategory) {
+    throw Object.assign(new Error('해당 년도에 카테고리가 있어 정책을 삭제할 수 없습니다.'), { status: 409 });
+  }
+  await prisma.categoryYearPolicy.delete({
+    where: { organizationId_fiscalYear: { organizationId, fiscalYear: year } },
+  }).catch(() => null);
+}
+
+export async function getCategoryYears(organizationId: string) {
+  const rows = await prisma.category.groupBy({
+    by: ['fiscalYear'],
+    where: { organizationId },
+    orderBy: { fiscalYear: 'desc' },
+  });
+  return rows.map((r) => r.fiscalYear);
+}
+
+export async function getCategoryTree(
+  organizationId: string,
+  year: number,
+  role: Role,
+  uid: string,
+  myScope: boolean
+) {
+  let scope: Record<string, unknown>;
+  if (myScope) {
+    scope = await scopeCategoriesForRole(organizationId, 'instructor', uid, year);
+  } else {
+    scope = await scopeCategoriesForRole(organizationId, role, uid, year);
+  }
+
+  return await prisma.category.findMany({
+    where: { organizationId, fiscalYear: year, ...scope },
+    orderBy: [{ level: 'asc' }, { path: 'asc' }],
+  });
+}
+
+export async function getCategoryById(organizationId: string, id: string) {
+  const category = await prisma.category.findFirst({ where: { id, organizationId } });
+  if (!category) {
+    throw Object.assign(new Error('카테고리를 찾을 수 없습니다.'), { status: 404 });
+  }
+  return category;
+}
+
+export async function getCategoryProgress(organizationId: string, id: string, role: Role, uid: string, yearQuery?: string) {
+  const cat = await checkCategoryAccess(id, organizationId, role, uid);
+  const year = parseInt(yearQuery ?? String(cat.fiscalYear), 10);
+  if (!year || year < 2000 || year > 2100) {
+    throw Object.assign(new Error('year 파라미터가 유효하지 않습니다.'), { status: 400 });
+  }
+  return await computeProgress(organizationId, id, year);
+}
+
+export async function createCategoryNode(
+  organizationId: string,
+  year: number,
+  data: { parentId?: string | null; name: string }
+) {
+  let level = 1;
+  let path = `/${data.name}`;
+  let parent = null;
+  
+  const policy = await prisma.categoryYearPolicy.findUnique({
+    where: { organizationId_fiscalYear: { organizationId, fiscalYear: year } },
+  });
+  const maxLevel = policy?.levelLabels.length ?? 4;
+
+  if (data.parentId) {
+    parent = await prisma.category.findFirst({ where: { id: data.parentId, organizationId } });
+    if (!parent) {
+      throw Object.assign(new Error('상위 항목을 찾을 수 없습니다.'), { status: 404 });
+    }
+    if (parent.fiscalYear !== year) {
+      throw Object.assign(new Error('상위 항목과 회계연도가 일치하지 않습니다.'), { status: 400 });
+    }
+    if (parent.level >= maxLevel) {
+      throw Object.assign(new Error(`${maxLevel}단계까지만 생성할 수 있습니다.`), { status: 400 });
+    }
+    level = parent.level + 1;
+    path = `${parent.path}/${data.name}`;
+  }
+
+  // 새 노드는 항상 leaf로 시작 → 같은 회계연도 내 leaf 이름 중복 차단
+  const dupLeaf = await prisma.category.findFirst({
+    where: {
+      organizationId,
+      fiscalYear: year,
+      isLeaf: true,
+      name: data.name,
+    },
+    select: { path: true },
+  });
+  if (dupLeaf) {
+    throw Object.assign(new Error(`이미 같은 이름의 사업 단위가 있습니다: ${dupLeaf.path}`), { status: 409 });
+  }
+
+  return await prisma.$transaction(async (tx) => {
+    const node = await tx.category.create({
+      data: {
+        organizationId,
+        fiscalYear: year,
+        parentId: data.parentId ?? null,
+        name: data.name,
+        level,
+        path,
+        isLeaf: true,
+      },
+    });
+    if (parent && parent.isLeaf) {
+      await tx.category.updateMany({
+        where: { id: parent.id, organizationId },
+        data: { isLeaf: false }
+      });
+    }
+    return node;
+  });
+}
+
+export interface CategoryUpdateInput {
+  name?: string;
+  isActive?: boolean;
+  targetCount?: number | null;
+  targetUniquePeople?: number | null;
+  targetTotalPeople?: number | null;
+  isPaid?: boolean | null;
+  assignedUserIds?: string[];
+  assignedTeamIds?: string[];
+  instructorUserIds?: string[];
+  isMealService?: boolean;
+}
+
+export async function updateCategoryNode(
+  organizationId: string,
+  id: string,
+  role: Role,
+  uid: string,
+  data: CategoryUpdateInput
+) {
+  const existing = await prisma.category.findFirst({ where: { id, organizationId } });
+  if (!existing) {
+    throw Object.assign(new Error('카테고리를 찾을 수 없습니다.'), { status: 404 });
+  }
+
+  // 팀장 가드: 자기 팀 사업(leaf)의 메타만 수정 가능
+  if (role === 'teamLeader') {
+    await checkCategoryAccess(id, organizationId, role, uid);
+    if (!existing.isLeaf) {
+      throw Object.assign(new Error('사업 단위(leaf)만 수정할 수 있습니다.'), { status: 403 });
+    }
+    if (data.name !== undefined || data.assignedTeamIds !== undefined) {
+      throw Object.assign(new Error('이름 변경·팀 배정은 관리자만 할 수 있습니다.'), { status: 403 });
+    }
+  }
+
+  const cleanData = { ...data };
+  delete cleanData.name;
+
+  if (data.name && data.name !== existing.name) {
+    if (existing.isLeaf) {
+      const dupLeaf = await prisma.category.findFirst({
+        where: {
+          organizationId,
+          fiscalYear: existing.fiscalYear,
+          isLeaf: true,
+          name: data.name,
+          NOT: { id },
+        },
+        select: { path: true },
+      });
+      if (dupLeaf) {
+        throw Object.assign(new Error(`이미 같은 이름의 사업 단위가 있습니다: ${dupLeaf.path}`), { status: 409 });
+      }
+    }
+
+    const oldPath = existing.path;
+    const parentPath = oldPath.substring(0, oldPath.lastIndexOf('/'));
+    const newPath = `${parentPath}/${data.name}`;
+
+    return await prisma.$transaction(async (tx) => {
+      await tx.category.updateMany({
+        where: { id, organizationId },
+        data: { name: data.name, path: newPath, ...cleanData },
+      });
+      // 후손 path 일괄 갱신 — 같은 회계연도 안에서만
+      await tx.$executeRaw`
+        UPDATE categories
+        SET path = ${newPath} || SUBSTRING(path FROM ${oldPath.length + 1})
+        WHERE "organizationId" = ${organizationId}
+          AND "fiscalYear" = ${existing.fiscalYear}
+          AND path LIKE ${oldPath + '/%'}
+      `;
+      return await tx.category.findFirst({ where: { id, organizationId } });
+    });
+  } else {
+    await prisma.category.updateMany({
+      where: { id, organizationId },
+      data: cleanData
+    });
+    return await prisma.category.findFirst({ where: { id, organizationId } });
+  }
+}
+
+export async function deleteCategoryNode(organizationId: string, id: string) {
+  const existing = await prisma.category.findFirst({ where: { id, organizationId } });
+  if (!existing) {
+    throw Object.assign(new Error('카테고리를 찾을 수 없습니다.'), { status: 404 });
+  }
+
+  const childCount = await prisma.category.count({ where: { parentId: id, organizationId } });
+  if (childCount > 0) {
+    throw Object.assign(new Error('하위 항목이 있어 삭제할 수 없습니다.'), { status: 409 });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.category.deleteMany({
+      where: { id, organizationId }
+    });
+    if (existing.parentId) {
+      const parentId: string = existing.parentId!;
+      const siblings = await tx.category.count({ where: { parentId, organizationId } });
+      if (siblings === 0) {
+        await tx.category.updateMany({
+          where: { id: parentId, organizationId },
+          data: { isLeaf: true }
+        });
+      }
+    }
+  });
+}
+
+export async function getAttendanceMatrix(
+  organizationId: string,
+  id: string,
+  role: Role,
+  uid: string,
+  year: number,
+  month: number
+) {
+  if (!year || !month || month < 1 || month > 12) {
+    throw Object.assign(new Error('year·month 파라미터가 필요합니다.'), { status: 400 });
+  }
+
+  const category = await checkCategoryAccess(id, organizationId, role, uid);
+  if (!category.isLeaf) {
+    throw Object.assign(new Error('매트릭스는 사업 단위(leaf)만 지원합니다.'), { status: 400 });
+  }
+
+  const from = new Date(Date.UTC(year, month - 1, 1));
+  const to = new Date(Date.UTC(year, month, 0));
+  const daysInMonth = to.getUTCDate();
+
+  const enrollments = await prisma.programEnrollment.findMany({
+    where: { categoryId: id, organizationId },
+    include: {
+      client: { select: { id: true, clientNumber: true, name: true } },
+    },
+    orderBy: { client: { name: 'asc' } },
+  });
+
+  const records = await prisma.performanceRecord.findMany({
+    where: {
+      categoryId: id,
+      organizationId,
+      recordType: { in: ['INDIVIDUAL', 'ATTENDANCE'] },
+      date: { gte: from, lte: to },
+    },
+    select: { clientId: true, date: true },
+  });
+
+  const cellMap = new Map<string, Set<number>>();
+  records.forEach((rec) => {
+    if (!rec.clientId) return;
+    const day = new Date(rec.date).getUTCDate();
+    if (!cellMap.has(rec.clientId)) cellMap.set(rec.clientId, new Set());
+    cellMap.get(rec.clientId)!.add(day);
+  });
+
+  const rowsOut = enrollments.map((e) => {
+    const days = cellMap.get(e.clientId) ?? new Set<number>();
+    const cells: (1 | 0)[] = [];
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push(days.has(d) ? 1 : 0);
+    }
+    return {
+      client: e.client,
+      cells,
+      rowTotal: days.size,
+    };
+  });
+
+  const colTotals: number[] = [];
+  for (let d = 0; d < daysInMonth; d++) {
+    colTotals.push(rowsOut.reduce((sum, r) => sum + r.cells[d], 0));
+  }
+
+  return {
+    year,
+    month,
+    daysInMonth,
+    rows: rowsOut,
+    colTotals,
+    grandTotal: colTotals.reduce((a, b) => a + b, 0),
+  };
 }

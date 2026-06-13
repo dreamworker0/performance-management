@@ -114,7 +114,7 @@ export default function LoginPage() {
                     <a href="/faq" className="hover:text-white underline underline-offset-2 transition-colors">자주 하는 질문</a>
                 </p>
 
-                <p className="text-center text-slate-500 text-xs mt-2">
+                <p className="text-center text-slate-400 text-xs mt-2">
                     © 2026 사회복지 실적관리 프로그램. All rights reserved.
                 </p>
             </div>

@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { Prisma } from '@prisma/client';
 import { generateClientNumber } from '../lib/clientNumber.js';
 import {
   birthDateToISO,
@@ -11,6 +12,8 @@ import {
   KakaoApiKeyMissingError,
   resolveAddressToAdminDong,
 } from '../lib/kakaoAddress.js';
+import { scopeCategoriesForRole } from '../middleware/auth.js';
+import type { Role } from '../middleware/auth.js';
 
 // 기관 커스텀 필드 정의 1개의 런타임 표현 (Organization.clientExtraFieldsDef)
 export type ClientExtraFieldDef = {
@@ -458,4 +461,540 @@ export async function bulkUpsertClients(
   }
 
   return { successCount: success.length, failedCount: failed.length, skippedCount, success, failed };
+}
+
+async function teamScopedCategoryIds(organizationId: string, role: Role, uid: string, teamId: string | null): Promise<string[] | null> {
+  const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
+  if (!scope.id) return null;
+  return (scope.id as { in: string[] }).in;
+}
+
+async function teamScopedClientIds(organizationId: string, role: Role, uid: string, teamId: string | null): Promise<string[] | null> {
+  const catIds = await teamScopedCategoryIds(organizationId, role, uid, teamId);
+  if (catIds === null) return null;
+  if (catIds.length === 0) return [];
+  const [recs, enrolls] = await Promise.all([
+    prisma.performanceRecord.findMany({
+      where: { organizationId, categoryId: { in: catIds }, clientId: { not: null } },
+      select: { clientId: true },
+      distinct: ['clientId'],
+    }),
+    prisma.programEnrollment.findMany({
+      where: { organizationId, categoryId: { in: catIds } },
+      select: { clientId: true },
+      distinct: ['clientId'],
+    }),
+  ]);
+  const ids = new Set<string>();
+  for (const x of recs) if (x.clientId) ids.add(x.clientId);
+  for (const x of enrolls) ids.add(x.clientId);
+  return Array.from(ids);
+}
+
+async function isClientInTeamScope(organizationId: string, role: Role, uid: string, teamId: string | null, clientId: string): Promise<boolean> {
+  const catIds = await teamScopedCategoryIds(organizationId, role, uid, teamId);
+  if (catIds === null) return true;
+  if (catIds.length === 0) return false;
+  const [rec, enr] = await Promise.all([
+    prisma.performanceRecord.findFirst({
+      where: { organizationId, clientId, categoryId: { in: catIds } },
+      select: { id: true },
+    }),
+    prisma.programEnrollment.findFirst({
+      where: { organizationId, clientId, categoryId: { in: catIds } },
+      select: { id: true },
+    }),
+  ]);
+  return !!rec || !!enr;
+}
+
+export async function getClientsList(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  status?: 'active' | 'closed',
+  search?: string,
+  page?: number,
+  limit?: number
+) {
+  const scopedClientIds = await teamScopedClientIds(organizationId, role, uid, teamId);
+
+  const where = {
+    organizationId,
+    ...(scopedClientIds !== null ? { id: { in: scopedClientIds } } : {}),
+    ...(status ? { status } : {}),
+    ...(search
+      ? {
+          OR: [
+            { name: { contains: search, mode: 'insensitive' as const } },
+            { clientNumber: { contains: search, mode: 'insensitive' as const } },
+          ],
+        }
+      : {}),
+  };
+
+  const select = {
+    id: true,
+    clientNumber: true,
+    name: true,
+    status: true,
+    closedAt: true,
+    createdAt: true,
+    profile: {
+      select: {
+        gender: true,
+        birthDate: true,
+        phone: true,
+        adminDistrict: { select: { id: true, name: true } },
+        incomeBracket: { select: { id: true, name: true } },
+      },
+    },
+  };
+
+  const orderBy = [{ status: 'asc' as const }, { name: 'asc' as const }];
+
+  if (page !== undefined && limit !== undefined && !isNaN(page) && !isNaN(limit)) {
+    const skip = (page - 1) * limit;
+    const take = limit;
+
+    const [clients, total] = await Promise.all([
+      prisma.client.findMany({
+        where,
+        select,
+        orderBy,
+        skip,
+        take,
+      }),
+      prisma.client.count({ where }),
+    ]);
+
+    return { clients, total, page, limit };
+  } else {
+    const clients = await prisma.client.findMany({
+      where,
+      select,
+      orderBy,
+      take: 10000,
+    });
+    return clients;
+  }
+}
+
+export async function exportClients(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  status?: 'active' | 'closed'
+) {
+  const scopedClientIds = await teamScopedClientIds(organizationId, role, uid, teamId);
+
+  const where = {
+    organizationId,
+    ...(scopedClientIds !== null ? { id: { in: scopedClientIds } } : {}),
+    ...(status ? { status } : {}),
+  };
+
+  return await prisma.client.findMany({
+    where,
+    select: {
+      id: true,
+      clientNumber: true,
+      name: true,
+      status: true,
+      profile: {
+        select: {
+          gender: true,
+          birthDate: true,
+          phone: true,
+          address: true,
+          note: true,
+          extraValues: true,
+          adminDistrict: { select: { id: true, name: true } },
+          incomeBracket: { select: { id: true, name: true } },
+        },
+      },
+      disabilities: {
+        select: { disabilityType: { select: { id: true, name: true } } },
+      },
+    },
+    orderBy: [{ status: 'asc' as const }, { name: 'asc' as const }],
+    take: 10000,
+  });
+}
+
+export async function getClientDetail(
+  organizationId: string,
+  id: string,
+  role: Role,
+  uid: string,
+  teamId: string | null
+) {
+  const client = await prisma.client.findUnique({
+    where: { id },
+    include: {
+      profile: {
+        include: {
+          adminDistrict: { select: { id: true, name: true } },
+          incomeBracket: { select: { id: true, name: true } },
+        },
+      },
+      disabilities: {
+        include: { disabilityType: { select: { id: true, name: true } } },
+      },
+      statusChanges: {
+        orderBy: { createdAt: 'desc' },
+        include: { user: { select: { id: true, name: true } } },
+      },
+    },
+  });
+
+  if (!client || client.organizationId !== organizationId) {
+    throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
+  }
+
+  if (!(await isClientInTeamScope(organizationId, role, uid, teamId, client.id))) {
+    throw Object.assign(new Error('담당 팀 사업의 이용자가 아닙니다.'), { status: 403 });
+  }
+
+  return client;
+}
+
+export async function checkClientDuplicate(
+  organizationId: string,
+  name: string,
+  birthDate?: string | null,
+  phone?: string | null
+) {
+  if (!birthDate || !normalizePhone(phone)) {
+    return null;
+  }
+
+  const candidates = await prisma.client.findMany({
+    where: {
+      organizationId,
+      name: name.trim(),
+      profile: { birthDate: new Date(birthDate) },
+    },
+    select: {
+      id: true,
+      clientNumber: true,
+      name: true,
+      status: true,
+      profile: { select: { birthDate: true, phone: true } },
+    },
+  });
+
+  const normalizedTarget = normalizePhone(phone);
+  const match = candidates.find((c) => normalizePhone(c.profile?.phone ?? null) === normalizedTarget);
+  if (!match) {
+    return null;
+  }
+
+  return {
+    id: match.id,
+    clientNumber: match.clientNumber,
+    name: match.name,
+    status: match.status,
+    birthDate: birthDateToISO(match.profile?.birthDate ?? null),
+    phone: match.profile?.phone ?? null,
+  };
+}
+
+export async function createClientSingle(
+  organizationId: string,
+  name: string,
+  clientNumberInput?: string
+) {
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { clientNumberPolicy: true },
+  });
+  const policy = org?.clientNumberPolicy ?? 'AUTO';
+
+  let clientNumber: string;
+  if (policy === 'MANUAL') {
+    if (!clientNumberInput) {
+      throw Object.assign(new Error('이용자번호를 입력해주세요. (기관 정책: 수동 입력)'), { status: 400 });
+    }
+    clientNumber = clientNumberInput;
+  } else if (policy === 'HYBRID') {
+    clientNumber = clientNumberInput ?? (await generateClientNumber(organizationId));
+  } else {
+    clientNumber = await generateClientNumber(organizationId);
+  }
+
+  return await prisma.client.create({
+    data: {
+      organizationId,
+      clientNumber,
+      name,
+      profile: { create: {} },
+    },
+    include: { profile: true },
+  });
+}
+
+export async function updateClientName(
+  organizationId: string,
+  id: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  name: string
+) {
+  const existing = await prisma.client.findUnique({ where: { id } });
+  if (!existing || existing.organizationId !== organizationId) {
+    throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
+  }
+  if (!(await isClientInTeamScope(organizationId, role, uid, teamId, existing.id))) {
+    throw Object.assign(new Error('담당 팀 사업의 이용자가 아닙니다.'), { status: 403 });
+  }
+
+  return await prisma.client.update({ where: { id }, data: { name } });
+}
+
+export async function deleteClientSingle(organizationId: string, id: string) {
+  const existing = await prisma.client.findUnique({ where: { id } });
+  if (!existing || existing.organizationId !== organizationId) {
+    throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
+  }
+
+  const [performanceCount, counselingCount] = await Promise.all([
+    prisma.performanceRecord.count({ where: { clientId: id } }),
+    prisma.counselingRecord.count({ where: { clientId: id } }),
+  ]);
+  if (performanceCount > 0 || counselingCount > 0) {
+    throw Object.assign(new Error('실적 또는 상담 기록이 있어 삭제할 수 없습니다.'), {
+      status: 409,
+      performanceCount,
+      counselingCount,
+    });
+  }
+
+  await prisma.client.delete({ where: { id } });
+}
+
+export async function closeClient(
+  organizationId: string,
+  id: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  closureReason: string
+) {
+  const existing = await prisma.client.findUnique({ where: { id } });
+  if (!existing || existing.organizationId !== organizationId) {
+    throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
+  }
+  if (!(await isClientInTeamScope(organizationId, role, uid, teamId, existing.id))) {
+    throw Object.assign(new Error('담당 팀 사업의 이용자가 아닙니다.'), { status: 403 });
+  }
+  if (existing.status === 'closed') {
+    throw Object.assign(new Error('이미 종결된 이용자입니다.'), { status: 409 });
+  }
+
+  const [, updated] = await prisma.$transaction([
+    prisma.clientStatusChange.create({
+      data: {
+        clientId: id,
+        organizationId,
+        action: 'close',
+        reason: closureReason,
+        userId: uid,
+      },
+    }),
+    prisma.client.update({
+      where: { id },
+      data: {
+        status: 'closed',
+        closedAt: new Date(),
+        closureReason,
+      },
+    }),
+  ]);
+  return updated;
+}
+
+export async function reactivateClient(
+  organizationId: string,
+  id: string,
+  role: Role,
+  uid: string,
+  teamId: string | null
+) {
+  const existing = await prisma.client.findUnique({ where: { id } });
+  if (!existing || existing.organizationId !== organizationId) {
+    throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
+  }
+  if (!(await isClientInTeamScope(organizationId, role, uid, teamId, existing.id))) {
+    throw Object.assign(new Error('담당 팀 사업의 이용자가 아닙니다.'), { status: 403 });
+  }
+
+  const [, updated] = await prisma.$transaction([
+    prisma.clientStatusChange.create({
+      data: {
+        clientId: id,
+        organizationId,
+        action: 'reactivate',
+        userId: uid,
+      },
+    }),
+    prisma.client.update({
+      where: { id },
+      data: {
+        status: 'active',
+        closedAt: null,
+        closureReason: null,
+      },
+    }),
+  ]);
+  return updated;
+}
+
+export interface ClientProfileInput {
+  name?: string;
+  birthDate?: string | Date | null;
+  adminDistrictName?: string | null;
+  incomeBracketId?: string | null;
+  extraValues?: Record<string, string | number | null> | null;
+  [key: string]: unknown;
+}
+
+export async function upsertClientProfile(
+  organizationId: string,
+  id: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  data: ClientProfileInput
+) {
+  const client = await prisma.client.findUnique({ where: { id } });
+  if (!client || client.organizationId !== organizationId) {
+    throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
+  }
+  if (!(await isClientInTeamScope(organizationId, role, uid, teamId, client.id))) {
+    throw Object.assign(new Error('담당 팀 사업의 이용자가 아닙니다.'), { status: 403 });
+  }
+
+  let normalizedExtra: Record<string, string | number> | null | undefined = undefined;
+  if (data.extraValues !== undefined) {
+    if (data.extraValues === null) {
+      normalizedExtra = null;
+    } else {
+      const org = await prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { clientExtraFieldsDef: true },
+      });
+      const defs = (org?.clientExtraFieldsDef as ClientExtraFieldDef[] | null | undefined) ?? null;
+      normalizedExtra = normalizeExtraValues(data.extraValues, defs);
+    }
+  }
+
+  let resolvedDistrictId: string | null | undefined = undefined;
+  if (data.adminDistrictName !== undefined) {
+    const name = (data.adminDistrictName ?? '').trim();
+    if (!name) {
+      resolvedDistrictId = null;
+    } else {
+      const existing = await prisma.adminDistrict.findFirst({
+        where: { organizationId, name },
+        select: { id: true },
+      });
+      resolvedDistrictId = existing
+        ? existing.id
+        : (
+            await prisma.adminDistrict.create({
+              data: { organizationId, name },
+              select: { id: true },
+            })
+          ).id;
+    }
+  }
+
+  const { adminDistrictName: _unused, ...dataWithoutDistrictName } = data;
+  void _unused;
+  const profileData = {
+    ...dataWithoutDistrictName,
+    ...(data.birthDate !== undefined && {
+      birthDate: data.birthDate
+        ? (typeof data.birthDate === 'string' ? new Date(data.birthDate) : (data.birthDate as Date))
+        : null
+    }),
+    ...(normalizedExtra !== undefined && { extraValues: normalizedExtra }),
+    ...(resolvedDistrictId !== undefined && { adminDistrictId: resolvedDistrictId }),
+  };
+
+  return await prisma.clientProfile.upsert({
+    where: { clientId: id },
+    update: profileData as Prisma.ClientProfileUpdateInput,
+    create: ({ clientId: id, ...profileData } as unknown) as Prisma.ClientProfileCreateInput,
+    include: {
+      adminDistrict: { select: { id: true, name: true } },
+      incomeBracket: { select: { id: true, name: true } },
+    },
+  });
+}
+
+export async function addClientDisability(
+  organizationId: string,
+  id: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  disabilityTypeId: string
+) {
+  const client = await prisma.client.findUnique({ where: { id } });
+  if (!client || client.organizationId !== organizationId) {
+    throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
+  }
+
+  if (!(await isClientInTeamScope(organizationId, role, uid, teamId, client.id))) {
+    throw Object.assign(new Error('담당 팀 사업의 이용자가 아닙니다.'), { status: 403 });
+  }
+
+  const type = await prisma.disabilityType.findUnique({ where: { id: disabilityTypeId } });
+  if (!type || type.organizationId !== organizationId) {
+    throw Object.assign(new Error('장애유형을 찾을 수 없습니다.'), { status: 404 });
+  }
+
+  await prisma.clientDisability.create({
+    data: { clientId: id, disabilityTypeId },
+  });
+  
+  await prisma.clientProfile.upsert({
+    where: { clientId: id },
+    update: { hasDisability: true },
+    create: { clientId: id, hasDisability: true },
+  });
+}
+
+export async function removeClientDisability(
+  organizationId: string,
+  id: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  disabilityTypeId: string
+) {
+  const client = await prisma.client.findUnique({ where: { id } });
+  if (!client || client.organizationId !== organizationId) {
+    throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
+  }
+  if (!(await isClientInTeamScope(organizationId, role, uid, teamId, client.id))) {
+    throw Object.assign(new Error('담당 팀 사업의 이용자가 아닙니다.'), { status: 403 });
+  }
+
+  await prisma.clientDisability.delete({
+    where: { clientId_disabilityTypeId: { clientId: id, disabilityTypeId } },
+  });
+
+  const remaining = await prisma.clientDisability.count({ where: { clientId: id } });
+  if (remaining === 0) {
+    await prisma.clientProfile.updateMany({
+      where: { clientId: id },
+      data: { hasDisability: false },
+    });
+  }
 }

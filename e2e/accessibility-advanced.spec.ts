@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 
 test.describe('접근성 심화 검증', () => {
     test('ConfirmModal에서 Tab 키로 포커스가 순환한다', async ({ page }) => {
@@ -59,5 +60,17 @@ test.describe('접근성 심화 검증', () => {
         const dnsPrefetch = page.locator('link[rel="dns-prefetch"]');
         const count = await dnsPrefetch.count();
         expect(count).toBeGreaterThanOrEqual(1);
+    });
+
+    test('axe-core로 페이지의 웹 접근성 위반 사항이 없어야 한다', async ({ page }) => {
+        await page.goto('/');
+        await page.waitForTimeout(2000);
+        
+        const accessibilityScanResults = await new AxeBuilder({ page })
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'section508'])
+            .exclude('iframe')
+            .analyze();
+            
+        expect(accessibilityScanResults.violations).toEqual([]);
     });
 });

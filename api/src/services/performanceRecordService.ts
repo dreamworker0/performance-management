@@ -1,0 +1,312 @@
+import { prisma } from '../lib/prisma.js';
+import { canEditRecord, scopeCategoriesForRole, checkCategoryAccess } from '../middleware/auth.js';
+import type { Role } from '../middleware/auth.js';
+import { fiscalYearOf } from '../lib/fiscalYear.js';
+import {
+  bulkCreateAggregate,
+  bulkCreateIndividual,
+  bulkCreatePartner,
+  type BulkContext,
+} from './performanceBulkService.js';
+
+export async function assertValidCategory(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  categoryId: string,
+  recordType: string,
+  dateStr?: string,
+) {
+  void recordType;
+  const category = await prisma.category.findUnique({ where: { id: categoryId } });
+  if (!category || category.organizationId !== organizationId) {
+    throw Object.assign(new Error('사업을 찾을 수 없습니다.'), { status: 404 });
+  }
+  if (!category.isLeaf) {
+    throw Object.assign(new Error('실적은 사업 단위(leaf)에만 입력할 수 있습니다.'), { status: 400 });
+  }
+  if (role === 'instructor' || role === 'teamLeader') {
+    if (category.assignedUserIds.includes(uid)) {
+      // ok
+    } else if (category.assignedUserIds.length === 0 && category.assignedTeamIds.length === 0) {
+      // 미지정
+    } else {
+      if (!teamId || !category.assignedTeamIds.includes(teamId)) {
+        throw Object.assign(new Error('담당 사업이 아닙니다.'), { status: 403 });
+      }
+    }
+  }
+  if (dateStr) {
+    const fy = fiscalYearOf(new Date(dateStr + 'T00:00:00Z'));
+    if (category.fiscalYear !== fy) {
+      throw Object.assign(
+        new Error(`이 사업은 ${category.fiscalYear}년도 트리에 속해 있어 ${fy}년도 일자(${dateStr})로는 입력할 수 없습니다.`),
+        { status: 400 }
+      );
+    }
+  }
+  return category;
+}
+
+export async function getPerformanceRecordsList(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  query: { categoryId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string }
+) {
+  const { categoryId, recordType, from, to, mode, limit, offset } = query;
+
+  const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
+  const scopedCategoryFilter = scope.id
+    ? { categoryId: scope.id as { in: string[] } }
+    : {};
+
+  const takeVal = limit ? Math.min(Number(limit), 1000) : 1000;
+  const skipVal = offset ? Number(offset) : undefined;
+
+  const queryOptions: Record<string, unknown> = {
+    where: {
+      organizationId,
+      ...scopedCategoryFilter,
+      ...(categoryId && { categoryId }),
+      ...(recordType && { recordType: recordType as never }),
+      ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
+    },
+    orderBy: [{ date: 'desc' }, { session: 'asc' }],
+    take: takeVal,
+    skip: skipVal,
+  };
+
+  if (mode === 'light') {
+    queryOptions.select = {
+      id: true,
+      categoryId: true,
+      date: true,
+      session: true,
+      recordType: true,
+      clientId: true,
+      participantUserId: true,
+      partnerId: true,
+      headCount: true,
+      freeMaleCount: true,
+      freeFemaleCount: true,
+      paidMaleCount: true,
+      paidFemaleCount: true,
+      isPaid: true,
+      note: true,
+      client: {
+        select: {
+          id: true,
+          clientNumber: true,
+          name: true,
+        },
+      },
+      category: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    };
+  } else {
+    queryOptions.include = {
+      client: {
+        select: {
+          id: true,
+          clientNumber: true,
+          name: true,
+          profile: { select: { gender: true, birthDate: true } },
+        },
+      },
+      partner: { select: { id: true, name: true } },
+      participant: { select: { id: true, name: true } },
+      category: { select: { id: true, name: true, path: true } },
+      createdBy: { select: { id: true, name: true } },
+    };
+  }
+
+  return await prisma.performanceRecord.findMany(queryOptions as never);
+}
+
+export interface PerformanceRecordInput {
+  categoryId: string;
+  date: string;
+  session: number;
+  recordType: "INDIVIDUAL" | "ATTENDANCE" | "AGGREGATE" | "PARTNER" | "STAFF";
+  clientId?: string | null;
+  participantUserId?: string | null;
+  partnerId?: string | null;
+  headCount?: number | null;
+  freeMaleCount?: number | null;
+  freeFemaleCount?: number | null;
+  paidMaleCount?: number | null;
+  paidFemaleCount?: number | null;
+  extraValues?: Record<string, string | number | null> | null;
+  isPaid?: boolean | null;
+  note?: string | null;
+}
+
+export async function createPerformanceRecordSingle(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  body: PerformanceRecordInput
+) {
+  const recordType = body.recordType;
+  if (!recordType) {
+    throw Object.assign(new Error('recordType이 필요합니다.'), { status: 400 });
+  }
+
+  await assertValidCategory(organizationId, role, uid, teamId, body.categoryId, recordType, body.date);
+
+  if (recordType === 'ATTENDANCE') {
+    const enrolled = await prisma.programEnrollment.findUnique({
+      where: { categoryId_clientId: { categoryId: body.categoryId, clientId: body.clientId! } },
+    });
+    if (!enrolled) {
+      throw Object.assign(new Error('명단에 등록되지 않은 이용자입니다.'), { status: 400 });
+    }
+  }
+
+  try {
+    return await prisma.performanceRecord.create({
+      data: {
+        organizationId,
+        categoryId: body.categoryId!,
+        date: new Date(body.date!),
+        session: body.session!,
+        recordType: body.recordType! as "INDIVIDUAL" | "ATTENDANCE" | "AGGREGATE" | "PARTNER" | "STAFF",
+        clientId: body.clientId ?? null,
+        participantUserId: body.participantUserId ?? null,
+        partnerId: body.partnerId ?? null,
+        headCount: body.headCount ?? null,
+        freeMaleCount: body.freeMaleCount ?? null,
+        freeFemaleCount: body.freeFemaleCount ?? null,
+        paidMaleCount: body.paidMaleCount ?? null,
+        paidFemaleCount: body.paidFemaleCount ?? null,
+        extraValues: (body.extraValues as never) ?? null,
+        isPaid: body.isPaid ?? null,
+        note: body.note ?? null,
+        createdById: uid,
+      },
+    });
+  } catch (err: unknown) {
+    const error = err as { code?: string };
+    if (error && typeof error === 'object' && error.code === 'P2002') {
+      const map: Record<string, string> = {
+        INDIVIDUAL: '같은 이용자가 이미 등록되어 있습니다.',
+        ATTENDANCE: '같은 이용자가 이미 등록되어 있습니다.',
+        PARTNER: '같은 단체가 이미 등록되어 있습니다.',
+        STAFF: '같은 직원이 이미 등록되어 있습니다.',
+      };
+      throw Object.assign(new Error(map[recordType] ?? '중복된 실적입니다.'), { status: 409 });
+    }
+    throw err;
+  }
+}
+
+export async function createBulkAttendance(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  body: { categoryId: string; recordType: string; date: string; session: number; entries: Record<string, unknown>[] }
+) {
+  await assertValidCategory(organizationId, role, uid, teamId, body.categoryId, body.recordType, body.date);
+
+  let validEntries = body.entries;
+  if (body.recordType === 'ATTENDANCE') {
+    const enrolled = await prisma.programEnrollment.findMany({
+      where: { categoryId: body.categoryId },
+      select: { clientId: true },
+    });
+    const enrolledSet = new Set(enrolled.map((e) => e.clientId));
+    validEntries = body.entries.filter((e) => e.clientId && enrolledSet.has(e.clientId as string));
+  }
+
+  const records = validEntries.map((e) => ({
+    organizationId,
+    categoryId: body.categoryId,
+    date: new Date(body.date),
+    session: body.session,
+    recordType: body.recordType as "ATTENDANCE" | "STAFF",
+    clientId: body.recordType === 'ATTENDANCE' ? (e.clientId as string)! : null,
+    participantUserId: body.recordType === 'STAFF' ? (e.participantUserId as string)! : null,
+    isPaid: (e.isPaid as boolean | null) ?? null,
+    createdById: uid,
+  }));
+
+  const result = await prisma.performanceRecord.createMany({
+    data: records,
+    skipDuplicates: true,
+  });
+
+  return {
+    added: result.count,
+    requested: body.entries.length,
+    skipped: body.entries.length - validEntries.length,
+  };
+}
+
+export async function updatePerformanceRecord(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  id: string,
+  data: Partial<PerformanceRecordInput>
+) {
+  const existing = await prisma.performanceRecord.findUnique({ where: { id } });
+  if (!existing || existing.organizationId !== organizationId) {
+    throw Object.assign(new Error('실적을 찾을 수 없습니다.'), { status: 404 });
+  }
+
+  if (role === 'instructor' || role === 'teamLeader') {
+    try {
+      await checkCategoryAccess(existing.categoryId, organizationId, role, uid);
+    } catch {
+      throw Object.assign(new Error('담당 사업의 실적만 수정할 수 있습니다.'), { status: 403 });
+    }
+  }
+
+  const rMock = { role, uid, teamId };
+  if (!canEditRecord(existing, rMock as unknown as Parameters<typeof canEditRecord>[1])) {
+    throw Object.assign(new Error('본인이 작성한 실적만 수정할 수 있습니다.'), { status: 403 });
+  }
+
+  return await prisma.performanceRecord.update({ where: { id }, data: data as never });
+}
+
+export async function deletePerformanceRecord(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  id: string
+) {
+  const existing = await prisma.performanceRecord.findUnique({ where: { id } });
+  if (!existing || existing.organizationId !== organizationId) {
+    throw Object.assign(new Error('실적을 찾을 수 없습니다.'), { status: 404 });
+  }
+
+  if (role === 'instructor' || role === 'teamLeader') {
+    try {
+      await checkCategoryAccess(existing.categoryId, organizationId, role, uid);
+    } catch {
+      throw Object.assign(new Error('담당 사업의 실적만 삭제할 수 있습니다.'), { status: 403 });
+    }
+  }
+
+  const rMock = { role, uid, teamId };
+  if (!canEditRecord(existing, rMock as unknown as Parameters<typeof canEditRecord>[1])) {
+    throw Object.assign(new Error('본인이 작성한 실적만 삭제할 수 있습니다.'), { status: 403 });
+  }
+
+  await prisma.performanceRecord.delete({ where: { id } });
+}
+
+export { bulkCreateAggregate, bulkCreateIndividual, bulkCreatePartner };
+export type { BulkContext };
