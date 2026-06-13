@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [master]
 
+# gitleaks가 PR 이벤트에서 커밋 목록 API(pulls/{n}/commits)를 호출하므로
+# pull-requests: read 필요. 기본 토큰이 read-only면 PR 스캔이 403으로 실패.
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
