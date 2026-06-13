@@ -217,13 +217,15 @@ export function useCategoryTree(): UseCategoryTreeResult {
     try {
       let parentId: string | null = null;
       let lastCreated: CategoryNode | null = null;
-      
+      // useMemo 결과(nodeIdByPath)를 직접 변형하지 않고, 이번 생성분은 로컬 맵에 누적
+      const createdByPath = new Map<string, string>();
+
       for (let i = 0; i < names.length; i++) {
         const n = names[i];
         if (!n) break;
 
         const currentPath = '/' + names.slice(0, i + 1).join('/');
-        const existingId = nodeIdByPath.get(currentPath);
+        const existingId = nodeIdByPath.get(currentPath) ?? createdByPath.get(currentPath);
 
         if (existingId) {
           parentId = existingId;
@@ -232,7 +234,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
         } else {
           lastCreated = await createCategory({ parentId, name: n, year });
           parentId = lastCreated.id;
-          nodeIdByPath.set(currentPath, lastCreated.id);
+          createdByPath.set(currentPath, lastCreated.id);
         }
       }
 
