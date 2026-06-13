@@ -58,6 +58,13 @@ import apiRouter from './routes/index.js';
 const app = express();
 const PORT = process.env.PORT ?? 8080;
 
+// ── 프록시 신뢰 ──────────────────────────────────────────────────
+// Cloud Run은 단일 프록시(1홉)를 거쳐 X-Forwarded-For를 설정한다.
+// 이를 신뢰해야 express-rate-limit이 실제 클라이언트 IP로 사용자를 구분한다.
+// (미설정 시 모든 요청이 프록시 IP로 묶여 분당 300 제한이 전체 합산으로 동작)
+// 'true'(전체 신뢰)가 아닌 1홉만 신뢰해 IP 스푸핑 여지를 줄인다.
+app.set('trust proxy', 1);
+
 // ── 보안 헤더 ────────────────────────────────────────────────────
 app.use(helmet());
 
