@@ -124,14 +124,13 @@ export default function MyStatsPage() {
         const total = records.length || 1;
         const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
 
-        // CSS conic-gradient용 세그먼트 계산
-        let cumulative = 0;
-        const segments = entries.map(([type, count]) => {
+        // CSS conic-gradient용 세그먼트 계산 — 직전 세그먼트의 end를 이어받아 누적
+        const segments: { type: string; count: number; pct: number; start: number; end: number }[] = [];
+        for (const [type, count] of entries) {
             const pct = (count / total) * 100;
-            const start = cumulative;
-            cumulative += pct;
-            return { type, count, pct, start, end: cumulative };
-        });
+            const start = segments[segments.length - 1]?.end ?? 0;
+            segments.push({ type, count, pct, start, end: start + pct });
+        }
         return { entries, total, segments };
     }, [records]);
 
