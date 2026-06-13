@@ -193,48 +193,49 @@ export default function FAQPage() {
                                         ref={el => { itemRefs.current[idx] = el; }}
                                         className={`border rounded-xl overflow-hidden transition-all duration-700 ease-out origin-center ${containerClasses}`}
                                     >
+                                        {/* 헤더 행: 토글 버튼과 복사 버튼을 형제로 분리 (중첩 인터랙티브 방지) */}
                                         <div
-                                            role="button"
-                                            tabIndex={0}
-                                            onClick={() => toggle(idx)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter' || e.key === ' ') {
-                                                    e.preventDefault();
-                                                    toggle(idx);
-                                                }
-                                            }}
-                                            className={`cursor-pointer w-full flex items-center gap-3 px-4 py-3.5 text-left outline-hidden focus-visible:bg-white/10 transition-colors ${
+                                            className={`w-full flex items-center gap-3 px-4 py-3.5 transition-colors ${
                                                 isHighlighted ? 'bg-transparent' : 'bg-white/5 hover:bg-white/10'
                                             }`}
                                         >
-                                            <span className="shrink-0 w-7 h-7 rounded-lg bg-indigo-600/30 text-indigo-300 flex items-center justify-center text-xs font-bold border border-indigo-500/20">
-                                                Q{idx + 1}
-                                            </span>
-                                            <span className="flex-1 text-sm font-semibold text-slate-100 leading-snug">
-                                                {item.question}
-                                            </span>
-                                            {/* 링크 복사 버튼 */}
                                             <button
+                                                type="button"
+                                                aria-expanded={isOpen}
+                                                onClick={() => toggle(idx)}
+                                                className="cursor-pointer flex-1 flex items-center gap-3 text-left outline-hidden focus-visible:bg-white/10 bg-transparent"
+                                            >
+                                                <span className="shrink-0 w-7 h-7 rounded-lg bg-indigo-600/30 text-indigo-300 flex items-center justify-center text-xs font-bold border border-indigo-500/20">
+                                                    Q{idx + 1}
+                                                </span>
+                                                <span className="flex-1 text-sm font-semibold text-slate-100 leading-snug">
+                                                    {item.question}
+                                                </span>
+                                                <svg
+                                                    className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                                                    fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" aria-hidden="true"
+                                                >
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                                                </svg>
+                                            </button>
+                                            {/* 링크 복사 버튼 (토글과 형제) */}
+                                            <button
+                                                type="button"
                                                 onClick={(e) => copyLink(idx, e)}
                                                 className="shrink-0 w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center transition-colors group relative"
                                                 title="이 질문 링크 복사"
+                                                aria-label="이 질문 링크 복사"
                                             >
                                                 {copiedIdx === idx ? (
-                                                    <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                                                    <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" aria-hidden="true">
                                                         <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
                                                     </svg>
                                                 ) : (
-                                                    <svg className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-300" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                                    <svg className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-300" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" aria-hidden="true">
                                                         <path strokeLinecap="round" strokeLinejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" />
                                                     </svg>
                                                 )}
                                             </button>
-                                            <svg
-                                                className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-                                                fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"
-                                            >
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-                                            </svg>
                                         </div>
 
                                         {/* 답변 영역 */}

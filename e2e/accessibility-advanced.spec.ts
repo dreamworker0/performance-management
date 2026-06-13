@@ -62,15 +62,21 @@ test.describe('접근성 심화 검증', () => {
         expect(count).toBeGreaterThanOrEqual(1);
     });
 
-    test('axe-core로 페이지의 웹 접근성 위반 사항이 없어야 한다', async ({ page }) => {
-        await page.goto('/');
-        await page.waitForTimeout(2000);
-        
-        const accessibilityScanResults = await new AxeBuilder({ page })
-            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'section508'])
-            .exclude('iframe')
-            .analyze();
-            
-        expect(accessibilityScanResults.violations).toEqual([]);
-    });
+    // 공개 페이지 전반 axe 위반 0 보장 (회귀 방지). 인증 페이지는 로그인 필요로 제외.
+    const PUBLIC_ROUTES = ['/', '/login', '/apply', '/terms', '/privacy', '/faq', '/release-notes'];
+    for (const route of PUBLIC_ROUTES) {
+        test(`axe-core 위반이 없어야 한다: ${route}`, async ({ page }) => {
+            await page.goto(route);
+            await page.waitForTimeout(1500);
+
+            const results = await new AxeBuilder({ page })
+                .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'section508'])
+                .exclude('iframe')
+                .analyze();
+
+            // 위반이 있으면 어떤 규칙·요소인지 메시지로 노출
+            const summary = results.violations.map((v) => `${v.id}(${v.impact}) → ${v.nodes[0]?.target?.[0]}`);
+            expect(summary, summary.join('\n')).toEqual([]);
+        });
+    }
 });
