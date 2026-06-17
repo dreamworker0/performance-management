@@ -4,7 +4,8 @@
  * 멤버 데이터는 기관 카드를 펼칠 때 레이지 로딩
  */
 import { useState, useEffect, useCallback } from 'react';
-import { getApprovedOrganizations, deleteOrganization, getDeletedOrganizations, restoreOrganization, permanentDeleteOrganization, getOrganizationMembers, updateUser, leaveOrganization, updateOrganization, getOrgMemberCounts } from '../../lib/firestore';
+import { getApprovedOrganizations, deleteOrganization, getDeletedOrganizations, restoreOrganization, permanentDeleteOrganization, getOrganizationMembers, leaveOrganization, updateOrganization, getOrgMemberCounts } from '../../lib/firestore';
+import { updateUserRole } from '../../lib/api/users';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -158,7 +159,9 @@ export default function OrgManagement() {
 
         setChangingRole(member.id);
         try {
-            await updateUser(member.id, { role: newRole as import('../../types').UserRole });
+            // 역할은 Postgres(앱 /me)·Firebase 클레임·Firestore를 함께 동기화하는 API로 변경한다.
+            // (과거 Firestore updateUser만 호출해 Postgres role이 어긋나 메뉴가 직원으로 고정되던 버그 수정)
+            await updateUserRole(member.id, newRole as 'admin' | 'teamLeader' | 'employee' | 'instructor');
             setMembersMap(prev => ({
                 ...prev,
                 [orgId]: prev[orgId].map((m) =>
