@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
@@ -25,6 +25,11 @@ export default function InviteCodePage() {
     const [error, setError] = useState('');
     const navigate = useNavigate();
 
+    // 첫 렌더 시점의 코드(=초대 링크/localStorage로 미리 채워진 값)를 기억해 둔다.
+    // 이 값이 있으면 사용자가 버튼을 누르지 않아도 자동으로 가입을 시도한다.
+    const prefilledCodeRef = useRef(code);
+    const [autoJoinTried, setAutoJoinTried] = useState(false);
+
     // 코드 값을 성공적으로 불러왔다면, 더 이상 불필요하므로 정리
     useEffect(() => {
         if (code) {
@@ -32,8 +37,7 @@ export default function InviteCodePage() {
         }
     }, [code]);
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const joinWithCode = useCallback(async () => {
         if (code.length < 5 || code.length > 20) {
             setError('5~20자리의 초대 코드를 입력해주세요.');
             return;
@@ -63,15 +67,19 @@ export default function InviteCodePage() {
                     role: joinRes.data.role,
                     organizationId: joinRes.data.orgId
                 });
+
+                // 가입·DB 등록이 끝나면 SPA 전환(navigate) 대신 전체 새로고침으로 앱에 진입한다.
+                // navigate + refreshUserData 는 토큰 갱신·조회가 한 번이라도 실패하면 invite 화면에
+                // 갇히지만, 하드 리로드는 인증 부트스트랩을 처음부터 다시 돌려 /me 를 깨끗이 재조회하므로
+                // 일시적 토큰/네트워크 오류에 훨씬 강하다.
+                // (API 인증은 DB 역할 기준이라 토큰 클레임 즉시 갱신이 필요 없다.)
+                window.location.assign('/');
+                return;
             }
 
-            // Custom Claims 갱신을 위해 토큰 강제 리프레시
+            // 가입 응답이 성공이 아닌 예외적 경우의 폴백 — 기존 SPA 흐름 유지.
             if (auth.currentUser) await refreshTokenSilently(auth.currentUser);
-
-            // AuthContext의 userData 를 즉시 재조회해서 라우터가 /invite 로 되돌리지 않도록 한다.
-            // (과거 Firestore onSnapshot 시절엔 자동 갱신됐으나 PostgreSQL 이전 후엔 명시 호출 필요)
             await refreshUserData();
-
             navigate('/', { replace: true });
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : '';
@@ -89,7 +97,23 @@ export default function InviteCodePage() {
         } finally {
             setLoading(false);
         }
+    }, [code, user, refreshUserData, navigate]);
+
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        void joinWithCode();
     };
+
+    // 초대 링크로 코드가 미리 채워진 채 들어왔다면 로그인 완료 후 한 번 자동 제출한다.
+    // (실패 시 에러를 보여주고 수동 재시도를 허용하기 위해 시도는 1회로 제한)
+    useEffect(() => {
+        if (autoJoinTried) return;
+        const prefilled = prefilledCodeRef.current;
+        if (!prefilled || prefilled.length < 5) return;
+        if (!user || user.isAnonymous) return;
+        setAutoJoinTried(true);
+        void joinWithCode();
+    }, [user, autoJoinTried, joinWithCode]);
 
     return (
         <div className="min-h-dvh flex flex-col items-center justify-center bg-gradient-to-br from-surface-50 to-primary-50 px-4">
