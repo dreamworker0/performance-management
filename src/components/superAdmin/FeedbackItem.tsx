@@ -229,7 +229,6 @@ const FeedbackItem = memo(({
                                                             ? (fb.createdAt as { seconds: number }).seconds * 1000
                                                             : 0)
                                                 : 0;
-                                            // eslint-disable-next-line react-hooks/purity
                                             const elapsed = Date.now() - createdMs;
                                             const isTimeout = elapsed > 30_000;
 

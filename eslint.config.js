@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'functions', 'scratch', 'api/dist']),
+  globalIgnores(['dist', 'coverage', 'functions', 'scratch', 'api/dist']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
