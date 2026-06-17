@@ -27,50 +27,50 @@ export interface ApiFeedback {
 
 export async function getAllFeedbacks(status?: string): Promise<ApiFeedback[]> {
   const query = status ? `?status=${status}` : '';
-  return apiFetch(`/api/feedbacks${query}`);
+  return apiFetch(`/feedbacks${query}`);
 }
 
 export async function createFeedback(data: { category?: string; title?: string; message: string; imageUrls?: string[] }): Promise<ApiFeedback> {
-  return apiFetch('/api/feedbacks', {
+  return apiFetch('/feedbacks', {
     method: 'POST',
     body: JSON.stringify(data),
   });
 }
 
 export async function createPublicFeedback(data: { userName: string; userEmail: string; message: string }): Promise<ApiFeedback> {
-  return apiFetch('/api/public-feedbacks', {
+  return apiFetch('/public-feedbacks', {
     method: 'POST',
     body: JSON.stringify(data),
   });
 }
 
 export async function updateFeedback(id: string, data: { status?: string; reply?: string }): Promise<ApiFeedback> {
-  return apiFetch(`/api/feedbacks/${id}`, {
+  return apiFetch(`/feedbacks/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
 }
 
 export async function deleteFeedback(id: string): Promise<void> {
-  return apiFetch(`/api/feedbacks/${id}`, {
+  return apiFetch(`/feedbacks/${id}`, {
     method: 'DELETE',
   });
 }
 
 export async function sendFeedbackReply(id: string, replyText: string): Promise<ApiFeedback> {
-  return apiFetch(`/api/feedbacks/${id}/reply`, {
+  return apiFetch(`/feedbacks/${id}/reply`, {
     method: 'POST',
     body: JSON.stringify({ replyText }),
   });
 }
 
 export async function regenerateFeedbackDraft(id: string): Promise<ApiFeedback> {
-  return apiFetch(`/api/feedbacks/${id}/draft`, {
+  return apiFetch(`/feedbacks/${id}/draft`, {
     method: 'POST',
   });
 }
 
 export async function getUnreadFeedbacksCount(): Promise<number> {
-  const feedbacks = await apiFetch<ApiFeedback[]>('/api/feedbacks?status=unread');
+  const feedbacks = await apiFetch<ApiFeedback[]>('/feedbacks?status=unread');
   return feedbacks.length;
 }
