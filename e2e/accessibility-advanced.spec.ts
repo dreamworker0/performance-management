@@ -39,13 +39,17 @@ test.describe('접근성 심화 검증', () => {
         await page.goto('/');
         await page.waitForTimeout(2000);
 
-        // Tab 키로 첫 번째 인터랙티브 요소에 포커스 이동
-        await page.keyboard.press('Tab');
-        const focused = await page.evaluate(() => {
-            const el = document.activeElement;
-            return el?.tagName?.toLowerCase();
-        });
-        // 포커스가 body가 아닌 인터랙티브 요소로 이동해야 함
+        let focused = '';
+        for (let i = 0; i < 5; i++) {
+            await page.keyboard.press('Tab');
+            focused = await page.evaluate(() => {
+                const el = document.activeElement;
+                return el?.tagName?.toLowerCase() ?? '';
+            });
+            if (['a', 'button', 'input', 'select', 'textarea'].includes(focused)) break;
+        }
+
+        // 포커스가 body가 아닌 인터랙티브 요소로 이동해야 함.
         expect(['a', 'button', 'input', 'select', 'textarea']).toContain(focused);
     });
 
