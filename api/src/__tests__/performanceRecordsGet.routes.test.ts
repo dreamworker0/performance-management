@@ -34,6 +34,7 @@ type FindManyArg = {
   where: {
     organizationId?: string;
     categoryId?: string | { in: string[] };
+    AND?: Array<{ categoryId: string | { in: string[] } }>;
     recordType?: string;
     date?: { gte?: Date; lte?: Date };
   };
@@ -106,6 +107,23 @@ describe('GET /api/performance-records — 조회', () => {
 
       const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
       expect(arg.where.categoryId).toEqual({ in: [] });
+    });
+
+    it('categoryId 쿼리가 있어도 담당 스코프를 덮어쓰지 않고 함께 적용한다', async () => {
+      vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+        { id: 'leaf-A', path: '/leaf-A', fiscalYear: 2026 },
+      ] as never);
+
+      await request(instructorApp)
+        .get('/api/performance-records')
+        .query({ categoryId: 'outside-leaf' });
+
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.where.categoryId).toBeUndefined();
+      expect(arg.where.AND).toEqual([
+        { categoryId: { in: ['leaf-A'] } },
+        { categoryId: 'outside-leaf' },
+      ]);
     });
   });
 

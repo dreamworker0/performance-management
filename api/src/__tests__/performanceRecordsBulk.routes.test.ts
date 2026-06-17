@@ -37,6 +37,8 @@ const leafExternal = {
   isLeaf: true,
   fiscalYear: 2026,
   assignedUserIds: [] as string[],
+  assignedTeamIds: [] as string[],
+  instructorUserIds: [] as string[],
   allowNonAssigneeInput: false,
 };
 
@@ -248,6 +250,48 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
         });
 
       expect(res.status).toBe(403);
+    });
+
+    it('강사 명단이 있으면 명단 외 instructor는 미지정 사업으로 보지 않는다 — 403', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafExternal,
+        instructorUserIds: ['other-instructor'],
+      } as never);
+      vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([{ clientId: 'c1' }] as never);
+      vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+      const res = await request(instructorApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'ATTENDANCE',
+          categoryId: leafExternal.id,
+          date: '2026-01-01',
+          entries: [{ clientId: 'c1' }],
+        });
+
+      expect(res.status).toBe(403);
+      expect(vi.mocked(prisma.performanceRecord.createMany)).not.toHaveBeenCalled();
+    });
+
+    it('강사 명단(instructorUserIds)에 포함된 강사는 일괄 입력 가능', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafExternal,
+        instructorUserIds: ['inst-uid'],
+      } as never);
+      vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([{ clientId: 'c1' }] as never);
+      vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+      const res = await request(instructorApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'ATTENDANCE',
+          categoryId: leafExternal.id,
+          date: '2026-01-01',
+          entries: [{ clientId: 'c1' }],
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ added: 1, requested: 1, skipped: 0 });
     });
   });
 });
