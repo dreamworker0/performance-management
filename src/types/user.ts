@@ -110,26 +110,45 @@ export function resolveMobilePermissions(
 }
 
 /**
+ * API가 admin/teamLeader/superAdmin 에게만 데이터를 허용하는 관리자 전용 페이지.
+ * employee/instructor/nutritionist 에게는 페이지 권한 템플릿·override 로 부여돼 있어도
+ * 접근을 막아야 한다. (프론트에서 열어줘도 GET /api/users 가 403을 주어 깨지던 문제 방지)
+ */
+export const FULL_ACCESS_ONLY_PAGES: readonly AdminPageKey[] = ['employees'];
+
+/**
  * 직책 권한 해석:
  *   user override → org template → system default
+ * 마지막에 관리자 전용 페이지(FULL_ACCESS_ONLY_PAGES)는 비관리자(teamLeader 제외)에게
+ * 강제로 'none' 처리해 프론트-API 권한을 일치시킨다.
  */
 export function resolveRolePermissions(
     role: UserRole,
     userOverride: AdminPagePermissions | null | undefined,
     orgTemplates: RolePermissionTemplates | null | undefined,
 ): AdminPagePermissions {
-    if (userOverride && Object.keys(userOverride).length > 0) return userOverride;
     if (role === 'superAdmin' || role === 'admin') {
-        // 슈퍼관리자·관리자는 항상 전체 권한
+        // 슈퍼관리자·관리자는 항상 전체 권한 (제한 없음)
         const all: AdminPagePermissions = {};
         for (const k of ADMIN_PAGE_KEYS) all[k] = 'write';
         return all;
     }
-    if (role === 'employee' || role === 'instructor' || role === 'teamLeader' || role === 'nutritionist') {
-        const tpl = orgTemplates?.[role];
-        if (tpl) return tpl;
+
+    let resolved: AdminPagePermissions;
+    if (userOverride && Object.keys(userOverride).length > 0) {
+        resolved = userOverride;
+    } else {
+        const tpl = orgTemplates?.[role as OverridableRole];
+        resolved = tpl ?? getSystemDefaultPermissions(role);
     }
-    return getSystemDefaultPermissions(role);
+
+    // teamLeader는 API가 허용하므로 제외, 그 외 비관리자 역할은 관리자 전용 페이지 차단.
+    if (role !== 'teamLeader') {
+        const clamped: AdminPagePermissions = { ...resolved };
+        for (const k of FULL_ACCESS_ONLY_PAGES) clamped[k] = 'none';
+        return clamped;
+    }
+    return resolved;
 }
 
 

@@ -267,7 +267,9 @@ export default function AdminLayout() {
                     <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="w-8 h-8 spinner" /></div>}>
                         <Routes>
                             <Route path="dashboard" element={<RecordsDashboard />} />
-                            <Route path="employees" element={<EmployeeManager />} />
+                            {/* 직원관리는 admin/팀장/슈퍼관리자 전용(API가 그 외 역할엔 403).
+                                권한이 없으면 직접 URL 접근 시에도 대시보드로 돌려보낸다. */}
+                            <Route path="employees" element={getPagePermission('employees') !== 'none' ? <EmployeeManager /> : <Navigate to="dashboard" replace />} />
                             <Route path="categories" element={<CategoryTreeManager />} />
                             <Route path="progress" element={<StatisticsDashboard />} />
                             <Route path="master" element={<MasterDataManager />} />

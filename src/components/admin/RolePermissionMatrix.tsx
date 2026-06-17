@@ -9,6 +9,7 @@ import {
 import {
   ADMIN_PAGE_KEYS,
   MOBILE_PAGE_KEYS,
+  FULL_ACCESS_ONLY_PAGES,
   getSystemDefaultPermissions,
   getDefaultMobilePermissions,
 } from '../../types/user';
@@ -197,6 +198,15 @@ export default function RolePermissionMatrix() {
                     {PAGE_LABELS[page]}
                   </td>
                   {ROLES.map((role) => {
+                    // 직원관리 등 관리자 전용 페이지는 팀장 외 역할에 부여해도 API가 막으므로
+                    // (GET /users 403) 토글 대신 잠금 표시한다.
+                    if (FULL_ACCESS_ONLY_PAGES.includes(page) && role !== 'teamLeader') {
+                      return (
+                        <td key={role} className="px-3 py-2 text-center">
+                          <span className="text-[11px] text-surface-400 dark:text-surface-500">관리자·팀장 전용</span>
+                        </td>
+                      );
+                    }
                     const current = adminTemplates[role]?.[page] ?? 'none';
                     return (
                       <td key={role} className="px-3 py-2 text-center">
