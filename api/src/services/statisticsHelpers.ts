@@ -8,6 +8,9 @@ export function parseCategoryIds(raw: string | string[] | undefined): string[] {
   return raw.split(',').map((v) => v.trim()).filter(Boolean);
 }
 
+// 연령대 집계 시 행 순서를 고정하는 라벨 순서(ageBandLabel 출력과 일치).
+export const AGE_BAND_ORDER = ['0대', '10대', '20대', '30대', '40대', '50대', '60대', '70대', '80대', '90대 이상', '미상'];
+
 // 기준일(refDate) 시점의 만 나이 → 연령대 라벨 ('20대', '90대 이상', '미상')
 export function ageBandLabel(birthDate: Date | null, refDate: Date): string {
   if (!birthDate) return '미상';
