@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories } from '../../lib/api/categories';
 import { getPerformanceRecords } from '../../lib/api/performance';
-import { downloadPerformanceExcel } from '../../lib/excelExport';
 import type { CategoryTreeItem } from '../../types/category';
 import { buildCategoryTree } from '../../types/category';
 import CategoryStatsTab from './statistics/CategoryStatsTab';
@@ -58,6 +57,9 @@ export default function StatisticsDashboard() {
         from: startDate,
         to: endDate,
       });
+      // 통계 탭(AgeStatsTab·CategoryStatsTab)과 동일하게 동적 import로 통일해
+      // excelExport(및 xlsx)를 별도 청크로 분리한다.
+      const { downloadPerformanceExcel } = await import('../../lib/excelExport');
       const success = await downloadPerformanceExcel(
         records,
         `실적내역_전체_${startDate}_${endDate}`,
