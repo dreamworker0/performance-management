@@ -54,6 +54,7 @@ type ScopedCategory = {
   isLeaf: boolean;
   assignedUserIds: string[];
   assignedTeamIds: string[];
+  instructorUserIds: string[];
   fiscalYear: number;
 };
 
@@ -69,12 +70,15 @@ function categoryRowError(
   if (!category.isLeaf) return `${rowNo}행: 실적은 사업 단위(leaf)에만 입력할 수 있습니다. (${category.name})`;
   if (ctx.role === 'instructor' || ctx.role === 'teamLeader') {
     const isPersonalAssignee = category.assignedUserIds.includes(ctx.uid);
-    const isUnassigned = category.assignedUserIds.length === 0 && category.assignedTeamIds.length === 0;
-    if (!isPersonalAssignee && !isUnassigned) {
-      const teamId = ctx.teamId ?? null;
-      if (!teamId || !category.assignedTeamIds.includes(teamId)) {
-        return `${rowNo}행: 담당 사업이 아닙니다. (${category.name})`;
-      }
+    const isInstructor = category.instructorUserIds.includes(ctx.uid);
+    const teamId = ctx.teamId ?? null;
+    const isTeamAssignee = teamId ? category.assignedTeamIds.includes(teamId) : false;
+    const isUnassigned =
+      category.assignedUserIds.length === 0 &&
+      category.assignedTeamIds.length === 0 &&
+      category.instructorUserIds.length === 0;
+    if (!isPersonalAssignee && !isInstructor && !isTeamAssignee && !isUnassigned) {
+      return `${rowNo}행: 담당 사업이 아닙니다. (${category.name})`;
     }
   }
   const fy = fiscalYearOf(new Date(date + 'T00:00:00Z'));
@@ -89,7 +93,15 @@ async function loadCategoryMap(organizationId: string, categoryIds: string[]) {
   const uniqueIds = Array.from(new Set(categoryIds));
   const categories = await prisma.category.findMany({
     where: { id: { in: uniqueIds }, organizationId },
-    select: { id: true, name: true, isLeaf: true, assignedUserIds: true, assignedTeamIds: true, fiscalYear: true },
+    select: {
+      id: true,
+      name: true,
+      isLeaf: true,
+      assignedUserIds: true,
+      assignedTeamIds: true,
+      instructorUserIds: true,
+      fiscalYear: true,
+    },
   });
   return new Map(categories.map((c) => [c.id, c]));
 }

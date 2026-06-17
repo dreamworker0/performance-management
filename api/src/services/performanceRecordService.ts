@@ -9,6 +9,48 @@ import {
   type BulkContext,
 } from './performanceBulkService.js';
 
+type CategoryAccessFields = {
+  assignedUserIds?: string[];
+  assignedTeamIds?: string[];
+  instructorUserIds?: string[];
+};
+
+function canAccessScopedCategory(
+  category: CategoryAccessFields,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+): boolean {
+  if (role !== 'instructor' && role !== 'teamLeader') return true;
+
+  const assignedUserIds = category.assignedUserIds ?? [];
+  const assignedTeamIds = category.assignedTeamIds ?? [];
+  const instructorUserIds = category.instructorUserIds ?? [];
+
+  const isPersonalAssignee = assignedUserIds.includes(uid);
+  const isInstructor = instructorUserIds.includes(uid);
+  const isTeamAssignee = teamId ? assignedTeamIds.includes(teamId) : false;
+  const isUnassigned =
+    assignedUserIds.length === 0 &&
+    assignedTeamIds.length === 0 &&
+    instructorUserIds.length === 0;
+
+  return isPersonalAssignee || isInstructor || isTeamAssignee || isUnassigned;
+}
+
+function buildScopedCategoryFilter(scope: Record<string, unknown>, categoryId?: string): Record<string, unknown> {
+  const filters: Record<string, unknown>[] = [];
+  if (scope.id) {
+    filters.push({ categoryId: scope.id as { in: string[] } });
+  }
+  if (categoryId) {
+    filters.push({ categoryId });
+  }
+  if (filters.length === 0) return {};
+  if (filters.length === 1) return filters[0]!;
+  return { AND: filters };
+}
+
 export async function assertValidCategory(
   organizationId: string,
   role: Role,
@@ -26,16 +68,8 @@ export async function assertValidCategory(
   if (!category.isLeaf) {
     throw Object.assign(new Error('실적은 사업 단위(leaf)에만 입력할 수 있습니다.'), { status: 400 });
   }
-  if (role === 'instructor' || role === 'teamLeader') {
-    if (category.assignedUserIds.includes(uid)) {
-      // ok
-    } else if (category.assignedUserIds.length === 0 && category.assignedTeamIds.length === 0) {
-      // 미지정
-    } else {
-      if (!teamId || !category.assignedTeamIds.includes(teamId)) {
-        throw Object.assign(new Error('담당 사업이 아닙니다.'), { status: 403 });
-      }
-    }
+  if (!canAccessScopedCategory(category, role, uid, teamId)) {
+    throw Object.assign(new Error('담당 사업이 아닙니다.'), { status: 403 });
   }
   if (dateStr) {
     const fy = fiscalYearOf(new Date(dateStr + 'T00:00:00Z'));
@@ -59,9 +93,7 @@ export async function getPerformanceRecordsList(
   const { categoryId, recordType, from, to, mode, limit, offset } = query;
 
   const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
-  const scopedCategoryFilter = scope.id
-    ? { categoryId: scope.id as { in: string[] } }
-    : {};
+  const scopedCategoryFilter = buildScopedCategoryFilter(scope, categoryId);
 
   const takeVal = limit ? Math.min(Number(limit), 1000) : 1000;
   const skipVal = offset ? Number(offset) : undefined;
@@ -70,7 +102,6 @@ export async function getPerformanceRecordsList(
     where: {
       organizationId,
       ...scopedCategoryFilter,
-      ...(categoryId && { categoryId }),
       ...(recordType && { recordType: recordType as never }),
       ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
     },
