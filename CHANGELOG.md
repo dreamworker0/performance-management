@@ -7,6 +7,30 @@
 
 ---
 
+## Phase 53 — 권한 경계 보강·서비스 모듈 분리·품질 정리 🛡️
+
+> 2026-06-17
+
+### Security
+- **강사 권한 경계 보강**: 실적 단건·일괄 입력 검증이 `instructorUserIds`를 반영하지 않아 강사 전용 사업 제한이 느슨했던 문제 수정. 조회 스코프도 `categoryId` 쿼리가 역할 담당 범위를 덮어쓰지 않도록 `AND` 결합. 단건/일괄(집계·개별·단체)/조회 권한 회귀 테스트 추가 (`performanceRecordService`·`performanceBulkService`)
+
+### Changed
+- **API 서비스 모듈 분리**: `clientService`(1000→365줄), `statisticsService`(766→14줄)를 도메인 단위 모듈로 분리하고 기존 파일은 배럴 re-export로 공개 import 경로 유지 (`clientShared`·`clientScope`·`clientBulkService`·`clientProfileService`, `statisticsPerformanceService`·`statisticsClientService`·`statisticsActivityService`)
+- **번들 경고 해소**: `excelExport`를 통계 대시보드에서도 동적 import로 통일해 `INEFFECTIVE_DYNAMIC_IMPORT` 경고 제거, 독립 청크 분리
+
+### Fixed
+- **저장공간·캐시 오류 안내 `alert()` → `toast`**: 비-React 모듈(`firebase.ts`)의 QuotaExceeded·캐시 복구 안내를 react-hot-toast 동적 import로 교체
+- **접근성 키보드 포커스 E2E flaky 안정화**: 첫 Tab이 body에 머무는 경우를 고려해 인터랙티브 요소 도달까지 재시도
+
+### Docs
+- **CLAUDE.md 스택 버전 정정**: Vite 7→8, TailwindCSS v3→v4, Node 24 Rollup 빌드 제약 완화(Vite 8 전환으로 해소)
+- 품질 개선 계획서 추가 (`docs/plans/2026-06-17-quality-improvement-plan.md`)
+
+### Chore
+- lint 대상에서 `coverage/` 제외, 불필요한 `eslint-disable` 제거 (경고 0건)
+
+---
+
 ## Phase 52 — 개인정보 암호화·시크릿 관리·배포 안정화 🔐
 
 > 2026-06-12
