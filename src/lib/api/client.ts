@@ -33,6 +33,9 @@ async function fetchWithToken<T>(
   }
 
   return fetch(`${API_BASE}${path}`, {
+    // 인증 API 응답(특히 /users/me)은 절대 브라우저 캐시에 저장·재생되면 안 된다.
+    // (미가입 시점의 404가 가입 후에도 캐시에서 재생돼 로그인이 막히던 버그 방지)
+    cache: 'no-store',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -148,6 +151,7 @@ export async function apiFetchBlob(
 
   const doFetch = (t: string) =>
     fetch(`${API_BASE}${path}`, {
+      cache: 'no-store',
       ...options,
       headers: {
         Authorization: `Bearer ${t}`,

@@ -96,6 +96,15 @@ app.use('/api', rateLimit({
   message: { error: '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.' },
 }));
 
+// ── API 응답 캐시 금지 ──────────────────────────────────────────
+// 인증된 API 응답(특히 /users/me)이 브라우저·CDN(Fastly)에 캐시되면,
+// 미가입 시점의 404가 가입 후에도 재생되어 로그인이 막히는 문제가 있었다.
+// 모든 /api 응답에 no-store를 강제해 어떤 캐시 계층도 보관하지 못하게 한다.
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
 // ── Health Check ─────────────────────────────────────────────────
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
