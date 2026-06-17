@@ -170,14 +170,31 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response, next
 
     const id = req.params.id as string;
     const target = await prisma.user.findUnique({ where: { id } });
-    if (!target || target.organizationId !== r.organizationId) {
+    if (!target) {
       res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return;
     }
+    // 기관 격리: 일반 admin은 같은 기관만. superAdmin은 교차 기관 허용.
+    if (r.role !== 'superAdmin' && target.organizationId !== r.organizationId) {
+      res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return;
+    }
+
+    // 클레임 orgId는 항상 대상 본인의 기관으로 설정한다.
+    // (superAdmin은 organizationId=null이므로 r.organizationId를 쓰면 클레임이 깨진다.)
+    const orgId = target.organizationId;
 
     const updated = await prisma.user.update({ where: { id }, data: { role } });
 
     // Firebase Custom Claims 동기화
-    await auth.setCustomUserClaims(id, { role, orgId: r.organizationId });
+    await auth.setCustomUserClaims(id, { role, orgId });
+
+    // Firestore users 문서도 동기화 — 슈퍼관리자 기관관리 화면·기관 승인 흐름은
+    // 아직 Firestore를 읽으므로, Postgres만 바꾸면 두 저장소의 역할이 어긋난다. (best-effort)
+    try {
+      const { getFirestore } = await import('firebase-admin/firestore');
+      await getFirestore().collection('users').doc(id).update({ role });
+    } catch (fsErr) {
+      console.error(`[users/:id/role] Firestore 역할 동기화 실패 - ${id}:`, fsErr);
+    }
 
     res.json(updated);
   } catch (err) { next(err); }
