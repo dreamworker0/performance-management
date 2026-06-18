@@ -70,6 +70,19 @@ export function getOrgMembers(): Promise<OrgMember[]> {
   return apiFetch('/users/members');
 }
 
+const ORG_MEMBER_ROLE_LABELS: Record<OrgMember['role'], string> = {
+  superAdmin: '슈퍼관리자',
+  admin: '관리자',
+  teamLeader: '팀장',
+  employee: '직원',
+  instructor: '강사',
+  nutritionist: '영양사',
+};
+
+export function orgMemberRoleLabel(role: OrgMember['role']): string {
+  return ORG_MEMBER_ROLE_LABELS[role] ?? '직원';
+}
+
 export function registerUser(data: { id: string; email: string; name: string; role: string; organizationId?: string }): Promise<ApiUser> {
   return apiFetch('/users', { method: 'POST', body: JSON.stringify(data) });
 }

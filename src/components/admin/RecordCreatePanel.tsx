@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getClients } from '../../lib/api/clients';
 import { getPartners } from '../../lib/api/partners';
-import { getUsers, type ApiUser } from '../../lib/api/users';
+import { getOrgMembers, type OrgMember } from '../../lib/api/users';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import type { Partner } from '../../types/partner';
@@ -32,29 +32,26 @@ export default function RecordCreatePanel({
   const [selectedClients, setSelectedClients] = useState<ClientListItem[]>([]);
   const [pickCategoryMode, setPickCategoryMode] = useState(false);
   const [selectedPartner, setSelectedPartner] = useState<Partner | null>(null);
-  const [selectedStaff, setSelectedStaff] = useState<ApiUser | null>(null);
+  const [selectedStaff, setSelectedStaff] = useState<OrgMember | null>(null);
 
   const [clientResults, setClientResults] = useState<ClientListItem[]>([]);
   const [searchingClients, setSearchingClients] = useState(false);
   const [partnerResults, setPartnerResults] = useState<Partner[]>([]);
   const [searchingPartners, setSearchingPartners] = useState(false);
 
-  const [allStaff, setAllStaff] = useState<ApiUser[]>([]);
+  // 직원 대상(STAFF) 실적의 대상자 검색. employee 권한도 접근 가능한
+  // 라이트 구성원 목록(/users/members)을 쓴다. 관리자 전용 /users는 403.
+  const [allStaff, setAllStaff] = useState<OrgMember[]>([]);
   useEffect(() => {
-    getUsers()
-      .then((rows) => setAllStaff(rows.filter((u) => u.organizationId && u.status === 'active')))
+    getOrgMembers()
+      .then((rows) => setAllStaff(rows))
       .catch(() => setAllStaff([]));
   }, []);
   const staffResults = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return [];
     return allStaff
-      .filter(
-        (u) =>
-          u.name.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q) ||
-          (u.phone ?? '').toLowerCase().includes(q),
-      )
+      .filter((u) => u.name.toLowerCase().includes(q))
       .slice(0, 20);
   }, [allStaff, search]);
 

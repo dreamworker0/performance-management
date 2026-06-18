@@ -1,4 +1,4 @@
-import type { ApiUser } from '../../lib/api/users';
+import { orgMemberRoleLabel, type OrgMember } from '../../lib/api/users';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
@@ -31,10 +31,10 @@ export function UnifiedSearchView({
   searchingClients: boolean;
   partnerResults: Partner[];
   searchingPartners: boolean;
-  staffResults: ApiUser[];
+  staffResults: OrgMember[];
   onPickCategory: (id: string) => void;
   onPickPartner: (p: Partner) => void;
-  onPickStaff: (u: ApiUser) => void;
+  onPickStaff: (u: OrgMember) => void;
   selectedClients: ClientListItem[];
   onAddClient: (c: ClientListItem) => void;
   onRemoveClient: (id: string) => void;
@@ -227,7 +227,7 @@ export function UnifiedSearchView({
                         {u.name}
                       </p>
                       <p className="text-xs text-surface-500 mt-0.5 truncate">
-                        {[u.email, u.phone].filter(Boolean).join(' · ') || '프로필 정보 없음'}
+                        {orgMemberRoleLabel(u.role)}
                       </p>
                     </div>
                   </div>
