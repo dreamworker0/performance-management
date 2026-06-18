@@ -24,7 +24,8 @@
 
 **환경 제약**
 - **Node 22 LTS 권장** (Functions·Cloud Run 런타임과 일치). `fnm use 22` 후 작업. 과거 Node 24에서 발생하던 Rollup 빌드 실패는 Vite 8 전환으로 해소됨(Node 24 빌드 가능).
-- API 환경변수: 민감값(`DATABASE_URL`, `KAKAO_REST_API_KEY`, `SENTRY_DSN_API`, `PII_ENCRYPTION_KEY`)은 Secret Manager 시크릿 참조, 비민감값(`FIREBASE_PROJECT_ID`, `CORS_ORIGINS`)은 평문 env-vars
+- API 환경변수: 민감값(`DATABASE_URL`, `KAKAO_REST_API_KEY`, `SENTRY_DSN_API`, `PII_ENCRYPTION_KEY`, `HOLIDAY_API_KEY`)은 Secret Manager 시크릿 참조, 비민감값(`FIREBASE_PROJECT_ID`, `CORS_ORIGINS`)은 평문 env-vars
+  - `HOLIDAY_API_KEY`는 `/api/holiday` 라우트가 사용. Functions·Cloud Run 양쪽에 모두 필요(공휴일 동기화 함수는 Functions, 폴백 라우트는 Cloud Run).
 - `PII_ENCRYPTION_KEY`: 이용자 연락처·주소 AES-256-GCM 암호화 키 (`api/src/lib/pii.ts`). **분실 시 암호문 복구 불가** — Secret Manager가 원본.
 - Functions 환경변수: `GEMINI_API_KEY`, `EMAILJS_*`, `HOLIDAY_API_KEY`, `ALIMTALK_PROXY_*`
 
