@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { createPerformanceRecord } from '../../lib/api/performance';
-import type { ApiUser } from '../../lib/api/users';
+import { orgMemberRoleLabel, type OrgMember } from '../../lib/api/users';
 import type { CategoryNode } from '../../types/category';
 import { Section, EditField } from './RecordEntryForms';
 
@@ -11,7 +11,7 @@ export function StaffCategoryPickView({
   categories,
   onPick,
 }: {
-  staff: ApiUser;
+  staff: OrgMember;
   categories: CategoryNode[];
   onPick: (id: string) => void;
 }) {
@@ -77,7 +77,7 @@ export function StaffSingleRecordPanel({
   category,
   onSaved,
 }: {
-  staff: ApiUser;
+  staff: OrgMember;
   category: CategoryNode;
   onSaved: (shouldClose?: boolean) => void;
 }) {
@@ -121,7 +121,7 @@ export function StaffSingleRecordPanel({
           <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 truncate">
             {staff.name}
           </p>
-          <p className="text-[11px] text-surface-500 mt-0.5 truncate">{staff.email}</p>
+          <p className="text-[11px] text-surface-500 mt-0.5 truncate">{orgMemberRoleLabel(staff.role)}</p>
         </div>
       </div>
 

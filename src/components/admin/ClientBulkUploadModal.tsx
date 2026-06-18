@@ -268,7 +268,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                       className="hidden"
                     />
                     <svg className="w-8 h-8 mx-auto text-surface-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5-5m-5-5v12" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
                     </svg>
                     <p className="text-sm font-medium text-surface-700 dark:text-surface-300">
                       {bulkUploading ? '미리보기 준비 중...' : '파일 첨부하기'}
