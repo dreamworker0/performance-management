@@ -1,7 +1,18 @@
 # [GUARD-2] 배포 전 검증 체크리스트
 
-> **미러 대상**: `.claude/hooks/` 배포 경고 hook  
+> **미러 대상**: `.claude/hooks/deploy-gate.mjs` (Claude Code에서는 차단 hook으로 강제)  
 > **적용 대상**: Antigravity 에이전트 자율 점검 (배포 명령 제안 전 필수 확인)
+
+---
+
+## 강제 방식 (Claude Code)
+
+Claude Code에서는 `deploy-gate.mjs` 훅이 `firebase deploy` / `gcloud run deploy` 직접 배포를 **차단(deny)**한다. 통과 조건은 둘 중 하나:
+
+1. **검증 마커** — `pre-deploy-check`가 전 항목 통과 시 `.claude/.deploy-verified` 마커를 기록(30분 유효). 마커가 신선하면 통과.
+2. **비상 우회** — 명령 앞에 `SKIP_DEPLOY_GATE=1`을 붙이면 게이트를 건너뛴다(비상 배포 전용, 권장하지 않음).
+
+> CI 경유 배포(`git push origin master`, `gh run rerun`)는 CI 파이프라인이 검증하므로 게이트 대상이 아니다. Antigravity는 이 훅의 보호를 받지 못하므로 아래 체크리스트를 **자율적으로** 수행한다.
 
 ---
 
