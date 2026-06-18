@@ -63,6 +63,9 @@ functions/.env
 *.pfx
 *.jks
 
+# 보안 감사(/cso) 리포트 — 시크릿 단서 포함 가능, 로컬 전용
+.security-reports/
+
 # Functions
 functions/node_modules/
 functions/lib/

@@ -123,6 +123,8 @@
 | 테스트 작성 | [.agent/skills/write-test/SKILL.md](.agent/skills/write-test/SKILL.md) |
 | 개인정보(연락처·주소) 필드 작업 | [.agent/rules/pii-encryption.md](.agent/rules/pii-encryption.md) — raw 쿼리·DB 검색 제약 필독 |
 | 배포 문제 진단 | [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) (자동배포), [.agent/skills/troubleshoot-deployment/SKILL.md](.agent/skills/troubleshoot-deployment/SKILL.md) |
+| 보안 감사 | [.claude/skills/cso/SKILL.md](.claude/skills/cso/SKILL.md) — `/cso`. organizationId 격리·PII 암호화·시크릿·Auth·Firestore 규칙·OWASP. 읽기 전용 (Claude Code 전용) |
+| 디자인 계획 리뷰 | [.claude/skills/plan-design-review/SKILL.md](.claude/skills/plan-design-review/SKILL.md) — `/plan-design-review`. 구현 전 UI/UX 설계 7차원 0-10 평가 (Claude Code 전용) |
 
 자동 발동되는 스킬:
 - **`pre-deploy-check`** — 배포 전 점검 루틴 (Claude Code 전용, `.claude/skills/`)
