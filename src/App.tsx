@@ -185,20 +185,7 @@ function AppContent() {
 
   // 테마 상태는 localStorage가 단일 출처(SoT). DB 동기화는 M6 사용자 설정 API와 함께 재도입 예정.
 
-  // 이메일 링크의 ?code= 파라미터를 localStorage에 저장
-  // (Google 로그인 리다이렉트 도메인 횡단 시 sessionStorage 증발 방지)
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    if (code) {
-      localStorage.setItem('pendingInviteCode', code.toUpperCase());
-      params.delete('code');
-      const newUrl = params.toString()
-        ? `${window.location.pathname}?${params}`
-        : window.location.pathname;
-      window.history.replaceState({}, '', newUrl);
-    }
-  }, []);
+  // 초대 링크의 ?code= 파라미터 보존은 main.tsx(라우팅 전 진입점)에서 처리한다.
 
   // 서비스 워커의 알림 클릭 postMessage 수신 → 네비게이션
   useEffect(() => {

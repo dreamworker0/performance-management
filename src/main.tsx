@@ -14,6 +14,22 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth, authReady } from './lib/firebaseAuth';
 import './index.css';
 
+// 초대 링크의 ?code= 파라미터를 라우팅 전 가장 이른 시점에 localStorage로 보존한다.
+// 비인증 사용자는 lightEntry로 분기되고, 로그인 화면으로 이동하는 순간 URL의 ?code=가
+// 사라지므로 여기서 먼저 저장해야 로그인 후 /invite 에서 자동으로 채울 수 있다.
+try {
+  const params = new URLSearchParams(window.location.search);
+  const inviteCode = params.get('code');
+  if (inviteCode) {
+    localStorage.setItem('pendingInviteCode', inviteCode.replace(/\s/g, '').toUpperCase().slice(0, 20));
+    params.delete('code');
+    const newUrl = params.toString()
+      ? `${window.location.pathname}?${params}`
+      : window.location.pathname;
+    window.history.replaceState({}, '', newUrl);
+  }
+} catch { /* URL 파싱 실패는 무시 */ }
+
 // 로딩 표시 (Auth 상태 확인 중)
 const root = document.getElementById('root')!;
 root.innerHTML = `
@@ -56,6 +72,11 @@ authReady.then(() => {
             renderFullApp();
         } else {
             // 비인증 사용자 → 경량 앱 로드
+            // 초대 코드를 가지고 첫 페이지로 진입한 경우, 마케팅 랜딩을 거치지 않고
+            // 곧장 로그인 화면으로 보내 가입 흐름을 매끄럽게 한다.
+            if (localStorage.getItem('pendingInviteCode') && window.location.pathname === '/') {
+                window.history.replaceState({}, '', '/login');
+            }
             const { renderLightApp } = await import('./lightEntry');
             renderLightApp();
         }
