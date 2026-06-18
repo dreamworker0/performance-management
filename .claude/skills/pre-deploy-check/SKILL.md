@@ -83,6 +83,18 @@ npm run health
 
 배포 *후* 점검 용도이지만, 직전 배포가 의심스럽거나 외부 API 의존성 변경이 있다면 사전 한 번 더.
 
+### 9. 배포 게이트 마커 기록 (전 항목 통과 시에만)
+
+위 1~8단계에서 **차단 항목이 하나도 없을 때만** 마커를 기록한다. 이 마커가 있어야 `deploy-gate` 훅이 `firebase deploy` / `gcloud run deploy`를 통과시킨다(마커 없으면 차단).
+
+```bash
+node -e "require('fs').writeFileSync('.claude/.deploy-verified', new Date().toISOString())"
+```
+
+- 마커 유효 기간은 **30분**. 점검 후 시간이 지나 배포하면 다시 점검·기록해야 한다.
+- 차단 항목이 하나라도 있으면 **마커를 만들지 말 것**. 게이트가 배포를 막아야 한다.
+- 마커는 `.gitignore` 대상(커밋되지 않음).
+
 ## 보고 형식
 
 각 단계 결과를 다음 형식으로 요약:

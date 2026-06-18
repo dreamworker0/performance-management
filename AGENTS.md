@@ -11,7 +11,7 @@
 
 | 도구 | 자동 로드 파일 | 비고 |
 |---|---|---|
-| Claude Code | `CLAUDE.md`, `AGENTS.md`, `.agent/**`, `.claude/**` | `.claude/hooks/`로 시크릿 차단·배포 경고·fetch() 직접 호출 감지 hook 활성화 |
+| Claude Code | `CLAUDE.md`, `AGENTS.md`, `.agent/**`, `.claude/**` | `.claude/hooks/`로 시크릿 차단(Write/Edit/Bash)·배포 게이트(미검증 시 차단)·fetch() 직접 호출 감지 hook 활성화 |
 | Antigravity | `AGENTS.md`(이 파일), `.agent/**` | Claude 전용 hook은 발동하지 않음. 동일 가드가 필요하면 Antigravity 자체 룰 시스템에 별도 설정 필요 |
 
 ## 응답 언어 & 커밋 스타일
