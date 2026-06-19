@@ -39,6 +39,9 @@ export function initSentry() {
             // 브라우저/PWA 관련 무해한 에러
             'AbortError',
             /Object Not Found Matching Id/,
+            // Firebase signInWithPopup이 팝업의 window.closed를 폴링할 때 Chromium이 찍는 COOP 경고
+            // (헤더를 same-origin-allow-popups로 설정해도 SDK 폴링 방식 탓에 남음, 앱 버그 아님)
+            /Cross-Origin-Opener-Policy policy would block the window\.closed call/,
             // iOS 인앱 브라우저 IndexedDB 연결 끊김 (환경 제한, 앱 버그 아님)
             /Connection to Indexed Database server lost/,
             // Facebook 인앱 브라우저 WebView 내부 에러 (앱 버그 아님)
