@@ -154,7 +154,7 @@ export default function ClientManager() {
         />
 
         {/* 우측: 상세 패널 */}
-        <aside className="lg:sticky lg:top-4 lg:self-start">
+        <aside className="lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
           <ClientDetailPanel
             selectedId={selectedId}
             setSelectedId={setSelectedId}

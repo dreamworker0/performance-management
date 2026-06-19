@@ -159,7 +159,7 @@ export default function AdminLayout() {
         })
     ).filter(item => item.to !== '/admin/payment' || isAdmin);
     return (
-        <div className="min-h-dvh bg-surface-50 dark:bg-surface-950 flex">
+        <div className="h-dvh overflow-hidden bg-surface-50 dark:bg-surface-950 flex">
             {/* 모바일 오버레이 */}
             {sidebarOpen && (
                 <div className="fixed inset-0 bg-black/30 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
