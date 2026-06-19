@@ -53,6 +53,36 @@ describe('GET /api/statistics/by-category', () => {
     expect(res.status).toBe(400);
   });
 
+  it('categoryIds 다중 지정 시 노드별 findFirst 루프 없이 배치 조회한다 (N+1 방지)', async () => {
+    vi.mocked(prisma.category.findMany)
+      // 1) 지정 노드 일괄 조회: leaf 1개 + branch 1개
+      .mockResolvedValueOnce([
+        { id: 'leaf1', path: '/A/leaf1', isLeaf: true, fiscalYear: 2026 },
+        { id: 'branchA', path: '/A', isLeaf: false, fiscalYear: 2026 },
+      ] as never)
+      // 2) leaf로 지정된 노드 (scope 통과분) 일괄 조회
+      .mockResolvedValueOnce([
+        { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: null, targetUniquePeople: null, targetTotalPeople: null },
+      ] as never)
+      // 3) branch 하위 leaf 일괄 조회
+      .mockResolvedValueOnce([
+        { id: 'leaf2', path: '/A/leaf2', name: 'leaf2', targetCount: null, targetUniquePeople: null, targetTotalPeople: null },
+      ] as never);
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await request(adminApp).get(
+      '/api/statistics/by-category?from=2026-01-01&to=2026-12-31&categoryIds=leaf1,branchA',
+    );
+
+    expect(res.status).toBe(200);
+    // N+1 제거: 노드마다 findFirst를 돌리지 않아야 한다
+    expect(prisma.category.findFirst).not.toHaveBeenCalled();
+    // 배치: 노드 조회 + leaf 조회 + branch 하위 조회 = 3회 고정 (지정 개수와 무관)
+    expect(vi.mocked(prisma.category.findMany)).toHaveBeenCalledTimes(3);
+    const ids = res.body.rows.map((r: { categoryId: string }) => r.categoryId).sort();
+    expect(ids).toEqual(['leaf1', 'leaf2']);
+  });
+
   it('5유형 집계 규칙을 적용하여 rows를 반환한다', async () => {
     vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
       { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: 10, targetUniquePeople: 5, targetTotalPeople: 100 },

@@ -22,33 +22,48 @@ export async function resolveLeafCategories(
 ): Promise<LeafCategory[]> {
   if (categoryIds.length > 0) {
     const resultMap = new Map<string, LeafCategory>();
-    for (const categoryId of categoryIds) {
-      const node = await prisma.category.findFirst({
-        where: { id: categoryId, organizationId },
-        select: { id: true, path: true, isLeaf: true, fiscalYear: true },
+    const leafSelect = {
+      id: true, path: true, name: true,
+      targetCount: true, targetUniquePeople: true, targetTotalPeople: true,
+    } as const;
+
+    // 지정된 노드를 한 번에 조회한다. (이전엔 id마다 순차 쿼리를 돌려 커넥션 풀을
+    // 오래 점유했고, 다중 선택 시 풀 고갈·타임아웃의 원인이 됐다.)
+    const nodes = await prisma.category.findMany({
+      where: { id: { in: categoryIds }, organizationId },
+      select: { id: true, path: true, isLeaf: true, fiscalYear: true },
+    });
+
+    const leafNodeIds = nodes.filter((n) => n.isLeaf).map((n) => n.id);
+    const branchNodes = nodes.filter((n) => !n.isLeaf);
+
+    // leaf로 지정된 노드: scope 통과분만 한 번에 조회.
+    if (leafNodeIds.length > 0) {
+      const leaves = await prisma.category.findMany({
+        where: { id: { in: leafNodeIds }, organizationId, ...scope },
+        select: leafSelect,
       });
-      if (!node) continue;
-      if (node.isLeaf) {
-        const leaf = await prisma.category.findFirst({
-          where: { id: node.id, organizationId, ...scope },
-          select: { id: true, path: true, name: true, targetCount: true, targetUniquePeople: true, targetTotalPeople: true },
-        });
-        if (leaf) resultMap.set(leaf.id, leaf);
-      } else {
-        const children = await prisma.category.findMany({
-          where: {
-            organizationId,
-            fiscalYear: node.fiscalYear,
-            isLeaf: true,
-            path: { startsWith: node.path + '/' },
-            ...scope,
-          },
-          select: { id: true, path: true, name: true, targetCount: true, targetUniquePeople: true, targetTotalPeople: true },
-          orderBy: { path: 'asc' },
-        });
-        for (const c of children) resultMap.set(c.id, c);
-      }
+      for (const l of leaves) resultMap.set(l.id, l);
     }
+
+    // branch 노드: 하위 leaf들을 회계연도·경로 OR 조건으로 한 번에 조회.
+    if (branchNodes.length > 0) {
+      const children = await prisma.category.findMany({
+        where: {
+          organizationId,
+          isLeaf: true,
+          ...scope,
+          OR: branchNodes.map((n) => ({
+            fiscalYear: n.fiscalYear,
+            path: { startsWith: n.path + '/' },
+          })),
+        },
+        select: leafSelect,
+        orderBy: { path: 'asc' },
+      });
+      for (const c of children) resultMap.set(c.id, c);
+    }
+
     return Array.from(resultMap.values()).sort((a, b) => a.path.localeCompare(b.path));
   }
 
