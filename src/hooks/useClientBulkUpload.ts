@@ -132,13 +132,6 @@ export function useClientBulkUpload(
         const adminDistrictName = String(r['행정동'] ?? '').trim();
         const incomeBracketName = String(r['소득구분'] ?? '').trim();
         const note = String(r['메모'] ?? '').trim();
-        const disabilityRaw = String(r['장애유형'] ?? '').trim();
-        const disabilityTypeNames = disabilityRaw
-          ? disabilityRaw
-              .split(/[,;/|]/)
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : [];
 
         const birthRaw = rRaw?.['생년월일'];
         const birthDate = parseBirthDate(birthRaw) ?? parseBirthDate(r['생년월일']);
@@ -165,7 +158,6 @@ export function useClientBulkUpload(
           address: address || null,
           adminDistrictName: adminDistrictName || null,
           incomeBracketName: incomeBracketName || null,
-          disabilityTypeNames,
           note: note || null,
           extraValues,
         });

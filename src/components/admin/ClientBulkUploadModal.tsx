@@ -41,7 +41,6 @@ async function downloadTemplate(
     '연락처',
     '주소',
     '소득구분',
-    '장애유형',
     '메모',
     ...extraFields.map((f) => f.label),
   ];
@@ -54,10 +53,9 @@ async function downloadTemplate(
         '010-0000-0000',
         '서울특별시 강남구 …',
         '',
-        '지체장애',
         '샘플 행 — 작성 후 삭제 가능',
       ]
-    : ['홍길동', '1950-03-15', '남', '010-0000-0000', '서울특별시 강남구 …', '', '지체장애', '샘플 행 — 작성 후 삭제 가능'];
+    : ['홍길동', '1950-03-15', '남', '010-0000-0000', '서울특별시 강남구 …', '', '샘플 행 — 작성 후 삭제 가능'];
   const sampleRow = [...idHeader.map(() => ''), ...baseSample, ...extraFields.map(extraSample)];
 
   let aoa: (string | undefined)[][];
@@ -73,7 +71,6 @@ async function downloadTemplate(
       c.profile?.phone ?? '',
       c.profile?.address ?? '',
       c.profile?.incomeBracket?.name ?? '',
-      c.disabilities.map((d) => d.disabilityType.name).join(', '),
       c.profile?.note ?? '',
       ...extraFields.map((f) => {
         const v = c.profile?.extraValues?.[f.key];
@@ -200,7 +197,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                           <th className="px-2 py-1.5 text-left font-medium">이름*</th>
                           <th className="px-2 py-1.5 text-left font-medium">생년월일</th>
                           <th className="px-2 py-1.5 text-left font-medium">성별</th>
-                          <th className="px-2 py-1.5 text-left font-medium">장애유형</th>
+                          <th className="px-2 py-1.5 text-left font-medium">소득구분</th>
                         </tr>
                       </thead>
                       <tbody className="text-surface-700 dark:text-surface-300">
@@ -208,13 +205,13 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                           <td className="px-2 py-1.5">홍길동</td>
                           <td className="px-2 py-1.5">1950-03-15</td>
                           <td className="px-2 py-1.5">남</td>
-                          <td className="px-2 py-1.5">지체장애, 시각장애</td>
+                          <td className="px-2 py-1.5">수급</td>
                         </tr>
                       </tbody>
                     </table>
                   </div>
                   <p className="text-xs text-surface-500">
-                    성별: <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">남</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">여</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">기타</code> · 장애유형은 쉼표로 구분 · 소득구분·장애유형은 마스터에 등록된 이름과 정확히 일치해야 매칭됩니다. 행정동은 주소를 입력하면 등록 후 개별 편집에서 보정합니다.
+                    성별: <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">남</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">여</code> / <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">기타</code> · 소득구분은 마스터에 등록된 이름과 정확히 일치해야 매칭됩니다. 행정동은 주소를 입력하면 등록 후 개별 편집에서 보정합니다.
                   </p>
                   {extraFields.length > 0 && (
                     <p className="text-xs text-surface-500">

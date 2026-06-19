@@ -80,19 +80,9 @@ async function main() {
   });
   console.log(`     사용자: ${daehoUser.email} (${daehoUser.role})`);
 
-  // 4) 마스터 데이터 시드 (장애유형·소득구분·단체유형)
+  // 4) 마스터 데이터 시드 (소득구분·단체유형)
   // ※ 행정동은 Kakao API가 주소 기반으로 자동 생성하므로 시드에서 제외.
   console.log(`[4/4] 마스터 데이터 시드...`);
-
-  const disabilities = ['지체장애', '시각장애', '청각장애', '발달장애', '뇌병변장애'];
-  for (const name of disabilities) {
-    await prisma.disabilityType.upsert({
-      where: { organizationId_name: { organizationId: org.id, name } },
-      update: {},
-      create: { organizationId: org.id, name },
-    });
-  }
-  console.log(`     장애유형 ${disabilities.length}건`);
 
   const incomes: Array<{ name: string; order: number }> = [
     { name: '수급', order: 0 },

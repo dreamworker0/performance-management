@@ -12,10 +12,10 @@ const NameWithOrderSchema = NameSchema.extend({ order: z.number().int().min(0).d
 
 // 4종 마스터를 같은 패턴으로 처리하기 위한 헬퍼.
 // IncomeBracket만 order 필드를 추가로 가진다.
-type MasterModel = 'adminDistrict' | 'disabilityType' | 'incomeBracket' | 'partnerType' | 'team';
+type MasterModel = 'adminDistrict' | 'incomeBracket' | 'partnerType' | 'team';
 
 
-// 5종 마스터 테이블이 같은 CRUD 패턴을 가져 model 변수로 동적 dispatch한다.
+// 4종 마스터 테이블이 같은 CRUD 패턴을 가져 model 변수로 동적 dispatch한다.
 // Prisma Client는 정적 키 인덱싱만 지원하므로 이 함수 안에서만 any를 허용한다.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function makeCrudRoutes(model: MasterModel, hasOrder = false) {
@@ -109,7 +109,6 @@ function makeCrudRoutes(model: MasterModel, hasOrder = false) {
 }
 
 router.use('/districts', makeCrudRoutes('adminDistrict'));
-router.use('/disability-types', makeCrudRoutes('disabilityType'));
 router.use('/income-brackets', makeCrudRoutes('incomeBracket', true));
 router.use('/partner-types', makeCrudRoutes('partnerType'));
 router.use('/teams', makeCrudRoutes('team'));
