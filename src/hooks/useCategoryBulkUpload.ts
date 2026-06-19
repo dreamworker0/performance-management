@@ -77,6 +77,11 @@ export function useCategoryBulkUpload(
 
         const row: BulkCategoryRow = { names: trimmed };
 
+        // 무료/유료: "유료"→true, "무료"→false, 그 외(빈칸 등)→설정 안 함(무관)
+        const paidRaw = String(r['무료/유료'] ?? '').trim();
+        if (paidRaw === '유료') row.isPaid = true;
+        else if (paidRaw === '무료') row.isPaid = false;
+
         const tc = parseIntCell(r['목표 회수']);
         if (tc !== undefined) row.targetCount = tc;
         const tu = parseIntCell(r['목표 실인원']);

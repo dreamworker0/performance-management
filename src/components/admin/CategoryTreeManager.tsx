@@ -313,6 +313,7 @@ export default function CategoryTreeManager() {
                                 {l}{i === 0 && '*'}
                               </th>
                             ))}
+                            <th className="px-2 py-1.5 text-left font-medium">무료/유료</th>
                             <th className="px-2 py-1.5 text-left font-medium">목표 회수</th>
                             <th className="px-2 py-1.5 text-left font-medium">목표 실인원</th>
                             <th className="px-2 py-1.5 text-left font-medium">목표 연인원</th>
@@ -323,6 +324,7 @@ export default function CategoryTreeManager() {
                             {['교육사업', '평생교육', '어학교실', '한글교실', '기초반'].slice(0, maxLevel).map((v, i) => (
                               <td key={i} className="px-2 py-1.5">{v}</td>
                             ))}
+                            <td className="px-2 py-1.5">무료</td>
                             <td className="px-2 py-1.5">50</td>
                             <td className="px-2 py-1.5">20</td>
                             <td className="px-2 py-1.5">600</td>
@@ -334,7 +336,10 @@ export default function CategoryTreeManager() {
                       목표 회수·실인원·연인원 열은 숫자만 입력하세요 (비워두면 미설정).
                     </p>
                     <p className="text-xs text-surface-500">
-                      대상·유료/무료·상태는 등록 후 사업 상세에서 개별 설정합니다.
+                      무료/유료 열에는 <strong>무료</strong> 또는 <strong>유료</strong>를 입력하세요 (비워두면 무관).
+                    </p>
+                    <p className="text-xs text-surface-500">
+                      대상·상태는 등록 후 사업 상세에서 개별 설정합니다.
                     </p>
                   </div>
                 </div>
