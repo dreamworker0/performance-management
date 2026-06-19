@@ -123,8 +123,6 @@ export async function downloadPerformanceExcel(
   }
 }
 
-export type GroupLevel = 'leaf' | 'team' | 'func' | 'biz' | 'mid';
-
 export interface GroupedRow {
   type: 'row';
   row: CategoryStatRow;
@@ -159,7 +157,8 @@ export type TableEntry = GroupedRow | SubtotalRow;
  */
 export async function downloadCategoryStatsExcel(
   entries: TableEntry[],
-  groupLevel: GroupLevel,
+  headerCols: string[],
+  isLeafLevel: boolean,
   filename = '사업분류별_실적집계표',
   { onError }: { onError?: (msg: string) => void } = {},
 ): Promise<boolean> {
@@ -171,14 +170,7 @@ export async function downloadCategoryStatsExcel(
   try {
     const XLSX = await import('xlsx');
 
-    const hierarchyColsCount =
-      groupLevel === 'team' ? 1 :
-      groupLevel === 'func' ? 2 :
-      groupLevel === 'biz' ? 3 :
-      groupLevel === 'mid' ? 4 : 5;
-
-    const cols = ['팀명', '기능', '사업명', '중분류', '세부사업명'];
-    const headerCols = cols.slice(0, hierarchyColsCount);
+    const hierarchyColsCount = headerCols.length;
 
     const excelRows: Array<Array<string | number | null | undefined>> = [];
 
@@ -232,7 +224,7 @@ export async function downloadCategoryStatsExcel(
 
         // 계층 분류 셀 채우기
         for (let i = 0; i < hierarchyColsCount; i++) {
-          if (groupLevel === 'leaf' && i === 4) {
+          if (isLeafLevel && i === hierarchyColsCount - 1) {
             rowData.push(r.name);
           } else {
             rowData.push(parts[i] || '-');
@@ -364,7 +356,8 @@ export type AgeTableEntry = AgeTableGroupedRow | AgeTableSubtotalRow;
  */
 export async function downloadAgeStatsExcel(
   entries: AgeTableEntry[],
-  groupLevel: GroupLevel,
+  headerCols: string[],
+  isLeafLevel: boolean,
   filename = '나이대별_실적집계표',
   { onError }: { onError?: (msg: string) => void } = {},
 ): Promise<boolean> {
@@ -376,14 +369,7 @@ export async function downloadAgeStatsExcel(
   try {
     const XLSX = await import('xlsx');
 
-    const hierarchyColsCount =
-      groupLevel === 'team' ? 1 :
-      groupLevel === 'func' ? 2 :
-      groupLevel === 'biz' ? 3 :
-      groupLevel === 'mid' ? 4 : 5;
-
-    const cols = ['팀명', '기능', '사업명', '중분류', '세부사업명'];
-    const headerCols = cols.slice(0, hierarchyColsCount);
+    const hierarchyColsCount = headerCols.length;
 
     const excelRows: Array<Array<string | number | null | undefined>> = [];
 
@@ -425,7 +411,7 @@ export async function downloadAgeStatsExcel(
 
         // 계층 분류 셀 채우기
         for (let i = 0; i < hierarchyColsCount; i++) {
-          if (groupLevel === 'leaf' && i === 4) {
+          if (isLeafLevel && i === hierarchyColsCount - 1) {
             rowData.push(r.categoryName);
           } else {
             rowData.push(parts[i] || '-');

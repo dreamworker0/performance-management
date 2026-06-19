@@ -6,60 +6,60 @@ import type { CategoryTreeItem } from '../../../types/category';
 import { getCategoryStats, type CategoryStatRow } from '../../../lib/api/statistics';
 import { useAuth } from '../../../hooks/useAuth';
 
-type GroupLevel = 'leaf' | 'team' | 'func' | 'biz' | 'mid';
-
 interface Props {
   tree: CategoryTreeItem[];
   startDate: string;
   endDate: string;
   expanded: Set<string>;
   onToggle: (id: string) => void;
+  /** 회계연도 분류 단계명 (집계 기준·열 머리글에 사용) */
+  levelLabels: string[];
 }
 
-function getGroupKeyByLevel(path: string, level: GroupLevel): string {
+// 집계 기준 = path를 앞에서 depth개 단계로 묶는다. 가장 깊은 단계(isLeafLevel)는 leaf별(그룹핑 없음).
+function getGroupKey(path: string, depth: number, isLeafLevel: boolean): string {
+  if (isLeafLevel) return path;
   const parts = path.split('/').filter(Boolean);
   if (parts.length === 0) return '기타';
-
-  switch (level) {
-    case 'team':
-      return parts[0] || '기타';
-    case 'func':
-      return parts.slice(0, 2).join(' > ') || '기타';
-    case 'biz':
-      return parts.slice(0, 3).join(' > ') || '기타';
-    case 'mid':
-      return parts.slice(0, 4).join(' > ') || '기타';
-    default:
-      return path;
-  }
+  return parts.slice(0, depth).join(' > ') || '기타';
 }
 
-export default function CategoryStatsTab({ tree, startDate, endDate, expanded, onToggle }: Props) {
+export default function CategoryStatsTab({ tree, startDate, endDate, expanded, onToggle, levelLabels }: Props) {
   const { user } = useAuth();
+  const maxLevel = Math.max(1, levelLabels.length);
   const [rows, setRows] = useState<CategoryStatRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [onlyMine, setOnlyMine] = useState(false);
-  const [groupLevel, setGroupLevel] = useState<GroupLevel>('leaf');
+  // 집계 깊이(1..maxLevel). 기본은 가장 깊은 단계(=leaf별).
+  const [groupDepth, setGroupDepth] = useState<number>(maxLevel);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [exporting, setExporting] = useState(false);
+
+  // 정책 단계 수가 바뀌면(연도 변경 등) 깊이를 [1, maxLevel]로 보정.
+  useEffect(() => {
+    setGroupDepth((d) => Math.min(Math.max(1, d), maxLevel));
+  }, [maxLevel]);
+
+  const isLeafLevel = groupDepth >= maxLevel;
+  const headerCols = useMemo(
+    () => Array.from({ length: groupDepth }, (_, i) => levelLabels[i] ?? `${i + 1}단계`),
+    [levelLabels, groupDepth],
+  );
 
   async function handleExportStatsExcel() {
     setExporting(true);
     try {
       const { downloadCategoryStatsExcel } = await import('../../../lib/excelExport');
-      const showGroups = groupLevel === 'leaf' && checkedIds.size > 1;
+      const showGroups = isLeafLevel && checkedIds.size > 1;
       const entries = buildGroupedEntries(processedRows, showGroups);
 
-      const levelLabel =
-        groupLevel === 'team' ? '팀별' :
-        groupLevel === 'func' ? '기능별' :
-        groupLevel === 'biz' ? '사업명별' :
-        groupLevel === 'mid' ? '중분류별' : '세부사업별';
+      const levelLabel = `${levelLabels[groupDepth - 1] ?? `${groupDepth}단계`}별`;
 
       const success = await downloadCategoryStatsExcel(
         entries,
-        groupLevel,
+        headerCols,
+        isLeafLevel,
         `사업분류별_실적집계표_${levelLabel}_${startDate}_${endDate}`,
         { onError: (msg) => toast.error(msg) }
       );
@@ -138,13 +138,13 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
     setOnlyMine(false);
   };
 
-  // groupLevel에 따른 로우 가공(데이터 그룹화 및 합산)
+  // groupDepth에 따른 로우 가공(데이터 그룹화 및 합산)
   const processedRows = useMemo(() => {
-    if (groupLevel === 'leaf') return rows;
+    if (isLeafLevel) return rows;
 
     const groups = new Map<string, CategoryStatRow[]>();
     for (const r of rows) {
-      const key = getGroupKeyByLevel(r.path, groupLevel);
+      const key = getGroupKey(r.path, groupDepth, isLeafLevel);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(r);
     }
@@ -188,7 +188,7 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
       });
     }
     return result;
-  }, [rows, groupLevel]);
+  }, [rows, groupDepth, isLeafLevel]);
 
   return (
     <div className="flex flex-1 overflow-hidden">
@@ -283,11 +283,15 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
               📊 집계 기준:
             </span>
             <div className="flex bg-gray-200/60 dark:bg-gray-950 p-0.5 rounded-xl border border-gray-300/40 dark:border-gray-850">
-              <GroupLevelButton active={groupLevel === 'team'} onClick={() => setGroupLevel('team')}>팀별</GroupLevelButton>
-              <GroupLevelButton active={groupLevel === 'func'} onClick={() => setGroupLevel('func')}>기능별</GroupLevelButton>
-              <GroupLevelButton active={groupLevel === 'biz'} onClick={() => setGroupLevel('biz')}>사업명별</GroupLevelButton>
-              <GroupLevelButton active={groupLevel === 'mid'} onClick={() => setGroupLevel('mid')}>중분류별</GroupLevelButton>
-              <GroupLevelButton active={groupLevel === 'leaf'} onClick={() => setGroupLevel('leaf')}>세부사업별</GroupLevelButton>
+              {levelLabels.map((label, i) => (
+                <GroupLevelButton
+                  key={i}
+                  active={groupDepth === i + 1}
+                  onClick={() => setGroupDepth(i + 1)}
+                >
+                  {label}별
+                </GroupLevelButton>
+              ))}
             </div>
 
             <button
@@ -317,8 +321,10 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
           ) : (
             <GroupedCategoryStatsTable
               rows={processedRows}
-              showGroups={groupLevel === 'leaf' && checkedIds.size > 1}
-              groupLevel={groupLevel}
+              showGroups={isLeafLevel && checkedIds.size > 1}
+              hierarchyColsCount={groupDepth}
+              isLeafLevel={isLeafLevel}
+              headerCols={headerCols}
             />
           )}
         </div>
@@ -419,23 +425,8 @@ function buildGroupedEntries(rows: CategoryStatRow[], showGroups: boolean): Tabl
   return entries;
 }
 
-function GroupedCategoryStatsTable({ rows, showGroups, groupLevel }: { rows: CategoryStatRow[]; showGroups: boolean; groupLevel: GroupLevel }) {
+function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLeafLevel, headerCols }: { rows: CategoryStatRow[]; showGroups: boolean; hierarchyColsCount: number; isLeafLevel: boolean; headerCols: string[] }) {
   const entries = useMemo(() => buildGroupedEntries(rows, showGroups), [rows, showGroups]);
-
-  const hierarchyColsCount = useMemo(() => {
-    switch (groupLevel) {
-      case 'team': return 1;
-      case 'func': return 2;
-      case 'biz': return 3;
-      case 'mid': return 4;
-      default: return 5;
-    }
-  }, [groupLevel]);
-
-  const headerCols = useMemo(() => {
-    const cols = ['팀명', '기능', '사업명', '중분류', '세부사업명'];
-    return cols.slice(0, hierarchyColsCount);
-  }, [hierarchyColsCount]);
 
   return (
     <div className="overflow-x-auto">
@@ -511,7 +502,7 @@ function GroupedCategoryStatsTable({ rows, showGroups, groupLevel }: { rows: Cat
             const renderCells: string[] = [];
 
             for (let i = 0; i < hierarchyColsCount; i++) {
-              if (groupLevel === 'leaf' && i === 4) {
+              if (isLeafLevel && i === hierarchyColsCount - 1) {
                 renderCells.push(r.name);
               } else {
                 renderCells.push(parts[i] || '-');
