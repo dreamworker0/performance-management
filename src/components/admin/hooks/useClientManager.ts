@@ -7,8 +7,6 @@ import {
   reactivateClient,
   deleteClient,
   updateClientProfile,
-  addClientDisability,
-  removeClientDisability,
   type PaginatedClientsResult,
 } from '../../../lib/api/clients';
 import { ApiError } from '../../../lib/api';
@@ -19,7 +17,7 @@ import type {
 } from '../../../types/client';
 import { getMasterItems } from '../../../lib/api/master';
 import { lookupAdminDistrict } from '../../../lib/api/addressLookup';
-import type { IncomeBracket, DisabilityType } from '../../../types/master';
+import type { IncomeBracket } from '../../../types/master';
 import { useConfirm } from '../../../hooks/useConfirm';
 
 export type EditMode = 'none' | 'edit';
@@ -58,13 +56,11 @@ export function useClientManager() {
   const [editMode, setEditMode] = useState<EditMode>('none');
   const [form, setForm] = useState<ProfileUpdateInput>({});
   const [savingProfile, setSavingProfile] = useState(false);
-  const [pendingDisability, setPendingDisability] = useState('');
   const [lookingUpDistrict, setLookingUpDistrict] = useState(false);
   // self-heal에서 Kakao 503(키 문제)이 떴는지 — 세션당 한 번만 안내해서 토스트 도배 방지
   const districtConfigWarnedRef = useRef(false);
 
   const [incomes, setIncomes] = useState<IncomeBracket[]>([]);
-  const [disabilityTypes, setDisabilityTypes] = useState<DisabilityType[]>([]);
   const [mastersLoaded, setMastersLoaded] = useState(false);
 
   async function load(pageToLoad = currentPage) {
@@ -142,12 +138,8 @@ export function useClientManager() {
   async function ensureMastersLoaded() {
     if (mastersLoaded) return;
     try {
-      const [i, dt] = await Promise.all([
-        getMasterItems<IncomeBracket>('income-brackets'),
-        getMasterItems<DisabilityType>('disability-types'),
-      ]);
+      const i = await getMasterItems<IncomeBracket>('income-brackets');
       setIncomes(i);
-      setDisabilityTypes(dt);
       setMastersLoaded(true);
     } catch {
       toast.error('마스터 데이터를 불러오지 못했습니다.');
@@ -182,14 +174,12 @@ export function useClientManager() {
   async function enterEdit() {
     if (!detail) return;
     setForm(profileToForm(detail));
-    setPendingDisability('');
     await ensureMastersLoaded();
     setEditMode('edit');
   }
 
   function cancelEdit() {
     if (detail) setForm(profileToForm(detail));
-    setPendingDisability('');
     setEditMode('none');
   }
 
@@ -208,27 +198,6 @@ export function useClientManager() {
     }
   }
 
-  async function handleAddDisability() {
-    if (!detail || !pendingDisability) return;
-    try {
-      await addClientDisability(detail.id, pendingDisability);
-      setPendingDisability('');
-      await loadDetail(detail.id);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '장애유형 추가에 실패했습니다.');
-    }
-  }
-
-  async function handleRemoveDisability(typeId: string) {
-    if (!detail) return;
-    try {
-      await removeClientDisability(detail.id, typeId);
-      await loadDetail(detail.id);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '장애유형 제거에 실패했습니다.');
-    }
-  }
-
   useEffect(() => {
     load(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -236,7 +205,6 @@ export function useClientManager() {
 
   useEffect(() => {
     setEditMode('none');
-    setPendingDisability('');
     if (selectedId) loadDetail(selectedId);
     else setDetail(null);
     // loadDetail은 컴포넌트 내부 안정 함수 — selectedId 변경 시에만 재호출.
@@ -278,12 +246,12 @@ export function useClientManager() {
   }
 
   // 이용자 영구 삭제 — 실적·상담 기록이 1건이라도 있으면 서버가 409로 거부한다.
-  // 부속 데이터(프로필·장애·상태이력·사업명단)는 onDelete:Cascade로 자동 정리됨.
+  // 부속 데이터(프로필·상태이력·사업명단)는 onDelete:Cascade로 자동 정리됨.
   async function handleDelete() {
     if (!detail) return;
     const ok = await confirm({
       title: '이용자 삭제',
-      message: `${detail.name} 이용자를 완전히 삭제합니다.\n\n실적·상담 기록이 1건이라도 있으면 삭제할 수 없습니다.\n프로필·장애유형·상태 변경 이력·사업 명단은 함께 제거됩니다.\n\n이 작업은 되돌릴 수 없습니다.`,
+      message: `${detail.name} 이용자를 완전히 삭제합니다.\n\n실적·상담 기록이 1건이라도 있으면 삭제할 수 없습니다.\n프로필·상태 변경 이력·사업 명단은 함께 제거됩니다.\n\n이 작업은 되돌릴 수 없습니다.`,
       confirmText: '삭제',
       cancelText: '취소',
       confirmColor: 'danger',
@@ -324,19 +292,14 @@ export function useClientManager() {
     form,
     setForm,
     savingProfile,
-    pendingDisability,
-    setPendingDisability,
     enterEdit,
     cancelEdit,
     handleProfileSave,
-    handleAddDisability,
-    handleRemoveDisability,
     // 행정동 조회
     lookingUpDistrict,
     handleLookupDistrict,
     // 마스터
     incomes,
-    disabilityTypes,
     ensureMastersLoaded,
     // 도메인 액션
     reactivate,

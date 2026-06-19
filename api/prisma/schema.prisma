@@ -26,7 +26,6 @@ model Organization {
   clientStatusChanges           ClientStatusChange[]
   clients                       Client[]
   counselingRecords             CounselingRecord[]
-  disabilityTypes               DisabilityType[]
   incomeBrackets                IncomeBracket[]
   partnerOrganizations          PartnerOrganization[]
   partnerTypes                  PartnerType[]
@@ -107,18 +106,6 @@ model AdminDistrict {
   @@unique([organizationId, name])
   @@index([organizationId])
   @@map("admin_districts")
-}
-
-model DisabilityType {
-  id             String             @id @default(cuid())
-  organizationId String
-  name           String             @db.VarChar(50)
-  clients        ClientDisability[]
-  organization   Organization       @relation(fields: [organizationId], references: [id])
-
-  @@unique([organizationId, name])
-  @@index([organizationId])
-  @@map("disability_types")
 }
 
 model IncomeBracket {
@@ -210,7 +197,6 @@ model Client {
   closureReason      String?              @db.VarChar(200)
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
-  disabilities       ClientDisability[]
   profile            ClientProfile?
   statusChanges      ClientStatusChange[]
   organization       Organization         @relation(fields: [organizationId], references: [id])
@@ -250,7 +236,6 @@ model ClientProfile {
   address         String?
   adminDistrictId String?
   incomeBracketId String?
-  hasDisability   Boolean        @default(false)
   note            String?        @db.VarChar(500)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -262,18 +247,6 @@ model ClientProfile {
   @@index([adminDistrictId])
   @@index([incomeBracketId])
   @@map("client_profiles")
-}
-
-model ClientDisability {
-  clientId         String
-  disabilityTypeId String
-  createdAt        DateTime       @default(now())
-  client           Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  disabilityType   DisabilityType @relation(fields: [disabilityTypeId], references: [id])
-
-  @@id([clientId, disabilityTypeId])
-  @@index([disabilityTypeId])
-  @@map("client_disabilities")
 }
 
 model CounselingRecord {

@@ -39,7 +39,7 @@ export function getClient(id: string): Promise<ClientDetail> {
   return apiFetch(`/clients/${id}`);
 }
 
-// 일괄 등록 "현재 데이터 포함" 다운로드용 — 목록 API에 없는 전체 프로필(주소·장애·메모·커스텀 필드)까지 포함.
+// 일괄 등록 "현재 데이터 포함" 다운로드용 — 목록 API에 없는 전체 프로필(주소·메모·커스텀 필드)까지 포함.
 export interface ClientExportItem {
   id: string;
   clientNumber: string;
@@ -55,7 +55,6 @@ export interface ClientExportItem {
     adminDistrict: { id: string; name: string } | null;
     incomeBracket: { id: string; name: string } | null;
   } | null;
-  disabilities: { disabilityType: { id: string; name: string } }[];
 }
 
 export function getClientsForExport(params: { status?: 'active' | 'closed' } = {}): Promise<ClientExportItem[]> {
@@ -110,17 +109,6 @@ export function updateClientProfile(id: string, data: ProfileUpdateInput): Promi
   return apiFetch(`/clients/${id}/profile`, { method: 'PATCH', body: JSON.stringify(data) });
 }
 
-export function addClientDisability(id: string, disabilityTypeId: string): Promise<{ ok: true }> {
-  return apiFetch(`/clients/${id}/disabilities`, {
-    method: 'POST',
-    body: JSON.stringify({ disabilityTypeId }),
-  });
-}
-
-export function removeClientDisability(id: string, disabilityTypeId: string): Promise<void> {
-  return apiFetch(`/clients/${id}/disabilities/${disabilityTypeId}`, { method: 'DELETE' });
-}
-
 // 일괄 등록 — 엑셀 파싱 결과를 행 단위로 전송
 export type BulkRowAction = 'create' | 'skip' | 'updateExisting';
 
@@ -135,7 +123,6 @@ export interface BulkClientRow {
   address?: string | null;
   adminDistrictName?: string | null;
   incomeBracketName?: string | null;
-  disabilityTypeNames?: string[];
   note?: string | null;
   // 기관 커스텀 필드 값(key→값). 서버에서 정의와 대조해 정규화·저장.
   extraValues?: Record<string, string | number | null> | null;

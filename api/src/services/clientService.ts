@@ -16,7 +16,7 @@ export type {
   BulkPreviewResult,
   BulkUpsertResult,
 } from './clientBulkService.js';
-export { upsertClientProfile, addClientDisability, removeClientDisability } from './clientProfileService.js';
+export { upsertClientProfile } from './clientProfileService.js';
 export type { ClientProfileInput } from './clientProfileService.js';
 
 export async function getClientsList(
@@ -126,9 +126,6 @@ export async function exportClients(
           incomeBracket: { select: { id: true, name: true } },
         },
       },
-      disabilities: {
-        select: { disabilityType: { select: { id: true, name: true } } },
-      },
     },
     orderBy: [{ status: 'asc' as const }, { name: 'asc' as const }],
     take: 10000,
@@ -150,9 +147,6 @@ export async function getClientDetail(
           adminDistrict: { select: { id: true, name: true } },
           incomeBracket: { select: { id: true, name: true } },
         },
-      },
-      disabilities: {
-        include: { disabilityType: { select: { id: true, name: true } } },
       },
       statusChanges: {
         orderBy: { createdAt: 'desc' },

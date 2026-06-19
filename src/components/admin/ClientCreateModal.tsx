@@ -8,10 +8,9 @@ import {
   createClient,
   checkDuplicateClient,
   updateClientProfile,
-  addClientDisability,
 } from '../../lib/api/clients';
 import type { Gender, ProfileUpdateInput, ClientExtraFieldDef } from '../../types/client';
-import type { IncomeBracket, DisabilityType } from '../../types/master';
+import type { IncomeBracket } from '../../types/master';
 import { lookupAdminDistrict } from '../../lib/api/addressLookup';
 import { useConfirm } from '../../hooks/useConfirm';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
@@ -24,7 +23,6 @@ interface ClientCreateModalProps {
   policy: 'AUTO' | 'MANUAL' | 'HYBRID' | 'HIDDEN';
   /** 마스터 데이터 */
   incomes: IncomeBracket[];
-  disabilityTypes: DisabilityType[];
   /** 기관별 이용자 추가 필드 정의 */
   extraFields: ClientExtraFieldDef[];
 }
@@ -35,7 +33,6 @@ export default function ClientCreateModal({
   onCreated,
   policy,
   incomes,
-  disabilityTypes,
   extraFields,
 }: ClientCreateModalProps) {
   const { confirm } = useConfirm();
@@ -46,7 +43,6 @@ export default function ClientCreateModal({
   const [newName, setNewName] = useState('');
   const [newClientNumber, setNewClientNumber] = useState('');
   const [newProfile, setNewProfile] = useState<ProfileUpdateInput>({});
-  const [newDisabilities, setNewDisabilities] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [newLookingUpDistrict, setNewLookingUpDistrict] = useState(false);
 
@@ -54,7 +50,6 @@ export default function ClientCreateModal({
     setNewName('');
     setNewClientNumber('');
     setNewProfile({});
-    setNewDisabilities([]);
   }
 
   async function handleLookupDistrictForNew(silent = false) {
@@ -141,15 +136,6 @@ export default function ClientCreateModal({
           await updateClientProfile(created.id, profilePayload);
         } catch (err) {
           toast.error(err instanceof Error ? err.message : '프로필 저장에 실패했습니다.');
-        }
-      }
-
-      // 장애유형 등록
-      for (const typeId of newDisabilities) {
-        try {
-          await addClientDisability(created.id, typeId);
-        } catch (err) {
-          toast.error(err instanceof Error ? err.message : '장애유형 등록에 실패했습니다.');
         }
       }
 
@@ -308,37 +294,6 @@ export default function ClientCreateModal({
                       <option key={i.id} value={i.id}>{i.name}</option>
                     ))}
                   </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">장애유형</label>
-                  {disabilityTypes.length === 0 ? (
-                    <p className="text-xs text-surface-400 py-1">마스터에 등록된 장애유형이 없습니다.</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {disabilityTypes.map((t) => {
-                        const selected = newDisabilities.includes(t.id);
-                        return (
-                          <button
-                            type="button"
-                            key={t.id}
-                            onClick={() =>
-                              setNewDisabilities((prev) =>
-                                selected ? prev.filter((id) => id !== t.id) : [...prev, t.id],
-                              )
-                            }
-                            className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-                              selected
-                                ? 'bg-primary-600 border-primary-600 text-white'
-                                : 'bg-white dark:bg-surface-800 border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-300 hover:border-primary-400'
-                            }`}
-                          >
-                            {t.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
 
                 <div className="sm:col-span-2">

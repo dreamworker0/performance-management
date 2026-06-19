@@ -6,13 +6,11 @@ import {
   updateClientProfile,
   closeClient,
   reactivateClient,
-  addClientDisability,
-  removeClientDisability,
 } from '../../lib/api/clients';
 import { getMasterItems } from '../../lib/api/master';
 import type { ClientDetail, Gender, ProfileUpdateInput } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
-import type { AdminDistrict, IncomeBracket, DisabilityType } from '../../types/master';
+import type { AdminDistrict, IncomeBracket } from '../../types/master';
 import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { useConfirm } from '../../hooks/useConfirm';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
@@ -29,11 +27,9 @@ export default function ClientDetailPage() {
   const [loading, setLoading] = useState(true);
   const [districts, setDistricts] = useState<AdminDistrict[]>([]);
   const [incomes, setIncomes] = useState<IncomeBracket[]>([]);
-  const [disabilityTypes, setDisabilityTypes] = useState<DisabilityType[]>([]);
   const [editing, setEditing] = useState(false);
 
   const [form, setForm] = useState<ProfileUpdateInput>({});
-  const [pendingDisability, setPendingDisability] = useState('');
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [closureReason, setClosureReason] = useState('');
 
@@ -41,16 +37,14 @@ export default function ClientDetailPage() {
     if (!id) return;
     setLoading(true);
     try {
-      const [c, d, i, dt] = await Promise.all([
+      const [c, d, i] = await Promise.all([
         getClient(id),
         getMasterItems<AdminDistrict>('districts'),
         getMasterItems<IncomeBracket>('income-brackets'),
-        getMasterItems<DisabilityType>('disability-types'),
       ]);
       setClient(c);
       setDistricts(d);
       setIncomes(i);
-      setDisabilityTypes(dt);
       // 폼 초기값
       setForm({
         gender: c.profile?.gender ?? null,
@@ -82,28 +76,6 @@ export default function ClientDetailPage() {
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
-    }
-  }
-
-  async function handleAddDisability() {
-    if (!id || !pendingDisability) return;
-    try {
-      await addClientDisability(id, pendingDisability);
-      toast.success('장애유형이 추가되었습니다.');
-      setPendingDisability('');
-      await load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '추가에 실패했습니다.');
-    }
-  }
-
-  async function handleRemoveDisability(typeId: string) {
-    if (!id) return;
-    try {
-      await removeClientDisability(id, typeId);
-      await load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '제거에 실패했습니다.');
     }
   }
 
@@ -146,8 +118,6 @@ export default function ClientDetailPage() {
   }
 
   const age = computeAge(client.profile?.birthDate);
-  const registeredDisabilityIds = new Set(client.disabilities.map((d) => d.disabilityTypeId));
-  const availableDisabilities = disabilityTypes.filter((t) => !registeredDisabilityIds.has(t.id));
 
   return (
     <div className="p-4 space-y-4 max-w-3xl">
@@ -339,52 +309,6 @@ export default function ClientDetailPage() {
             </button>
           </div>
         )}
-
-        {/* 다중 장애 칩 */}
-        <div className="pt-4 border-t border-surface-200 dark:border-surface-700">
-          <p className="text-xs font-medium text-surface-600 dark:text-surface-400 mb-2">장애유형</p>
-          <div className="flex flex-wrap gap-1.5 items-center">
-            {client.disabilities.length === 0 && (
-              <span className="text-sm text-surface-500">등록된 장애유형 없음</span>
-            )}
-            {client.disabilities.map((d) => (
-              <span
-                key={d.disabilityTypeId}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 text-xs rounded-full"
-              >
-                {d.disabilityType.name}
-                <button
-                  onClick={() => handleRemoveDisability(d.disabilityTypeId)}
-                  className="hover:bg-primary-200 dark:hover:bg-primary-800/50 rounded-full w-4 h-4 flex items-center justify-center"
-                  title="제거"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-          {availableDisabilities.length > 0 && (
-            <div className="flex gap-2 mt-2">
-              <select
-                value={pendingDisability}
-                onChange={(e) => setPendingDisability(e.target.value)}
-                className="flex-1 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm"
-              >
-                <option value="">장애유형 선택...</option>
-                {availableDisabilities.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-              </select>
-              <button
-                onClick={handleAddDisability}
-                disabled={!pendingDisability}
-                className="px-3 py-1 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-xs font-medium rounded"
-              >
-                추가
-              </button>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* 종결 및 재활성화 이력 타임라인 */}

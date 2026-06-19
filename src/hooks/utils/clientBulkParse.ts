@@ -70,7 +70,7 @@ export function parseBirthDate(v: unknown): string | null {
 }
 
 // 엑셀 내부 중복 그룹에서 대표 행의 빈 필드를 다른 행 값으로 채운다.
-// 장애유형은 합집합. 빈 값 정의: null/undefined/''.
+// 빈 값 정의: null/undefined/''.
 export function mergeRowsForGroup(
   repIndex: number,
   memberIndexes: number[],
@@ -103,12 +103,6 @@ export function mergeRowsForGroup(
       }
     }
   }
-  const disabilitySet = new Set<string>(merged.disabilityTypeNames ?? []);
-  for (const i of otherIndexes) {
-    for (const d of rows[i]?.disabilityTypeNames ?? []) disabilitySet.add(d);
-  }
-  merged.disabilityTypeNames = Array.from(disabilitySet);
-
   // 기관 커스텀 필드: 대표 행 값 우선, 비어있는 key는 다른 행 값으로 채움.
   const mergedExtra: Record<string, string | number | null> = { ...(merged.extraValues ?? {}) };
   for (const i of otherIndexes) {

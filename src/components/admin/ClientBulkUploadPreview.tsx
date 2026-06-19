@@ -112,7 +112,6 @@ export function BulkPreviewView({
     if (row.adminDistrictName) extras.push(`동: ${row.adminDistrictName}`);
     if (row.incomeBracketName) extras.push(`소득: ${row.incomeBracketName}`);
     if (row.address) extras.push(`주소: ${row.address}`);
-    if (row.disabilityTypeNames && row.disabilityTypeNames.length > 0) extras.push(`장애: ${row.disabilityTypeNames.join(', ')}`);
     if (row.note) extras.push(`메모: ${row.note}`);
     return extras.join(' · ');
   }

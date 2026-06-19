@@ -18,8 +18,6 @@ vi.mock('../lib/prisma.js', () => ({
     programEnrollment: { findMany: vi.fn(), findFirst: vi.fn() },
     counselingRecord: { count: vi.fn() },
     clientProfile: { upsert: vi.fn(), updateMany: vi.fn() },
-    disabilityType: { findUnique: vi.fn() },
-    clientDisability: { create: vi.fn(), delete: vi.fn(), count: vi.fn() },
     clientStatusChange: { create: vi.fn() },
     adminDistrict: { findFirst: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),

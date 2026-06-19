@@ -37,17 +37,12 @@ export default function ClientManager() {
     form,
     setForm,
     savingProfile,
-    pendingDisability,
-    setPendingDisability,
     enterEdit,
     cancelEdit,
     handleProfileSave,
-    handleAddDisability,
-    handleRemoveDisability,
     lookingUpDistrict,
     handleLookupDistrict,
     incomes,
-    disabilityTypes,
     ensureMastersLoaded,
     reactivate,
     handleCloseConfirm,
@@ -175,11 +170,6 @@ export default function ClientManager() {
             enterEdit={enterEdit}
             cancelEdit={cancelEdit}
             handleProfileSave={handleProfileSave}
-            pendingDisability={pendingDisability}
-            setPendingDisability={setPendingDisability}
-            handleAddDisability={handleAddDisability}
-            handleRemoveDisability={handleRemoveDisability}
-            disabilityTypes={disabilityTypes}
             incomes={incomes}
             lookingUpDistrict={lookingUpDistrict}
             handleLookupDistrict={handleLookupDistrict}
@@ -195,7 +185,6 @@ export default function ClientManager() {
         onCreated={(id) => { setShowCreate(false); void load(1); setSelectedId(id); }}
         policy={policy}
         incomes={incomes}
-        disabilityTypes={disabilityTypes}
         extraFields={organization?.clientExtraFieldsDef ?? []}
       />
 

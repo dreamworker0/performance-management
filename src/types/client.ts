@@ -1,4 +1,4 @@
-import type { AdminDistrict, IncomeBracket, DisabilityType } from './master';
+import type { AdminDistrict, IncomeBracket } from './master';
 
 export type Gender = 'male' | 'female' | 'other';
 export const GENDER_LABEL: Record<Gender, string> = {
@@ -37,7 +37,6 @@ export interface ClientProfile {
   address: string | null;
   adminDistrictId: string | null;
   incomeBracketId: string | null;
-  hasDisability: boolean;
   note: string | null;
   // 기관별 커스텀 필드 값. key는 Organization.clientExtraFieldsDef의 key와 동일.
   extraValues: Record<string, string | number> | null;
@@ -57,12 +56,6 @@ export interface ClientExtraFieldDef {
   analyze?: boolean; // 통계에 분포로 표시 (select/number/date 만 허용)
   bucketSize?: number; // number 전용 구간 폭(예: 10 → 0~9,10~19). 없거나 0이면 값 그대로
   dateGranularity?: 'year' | 'month'; // date 전용 묶음 단위. 기본 'year'
-}
-
-export interface ClientDisabilityEntry {
-  clientId: string;
-  disabilityTypeId: string;
-  disabilityType: Pick<DisabilityType, 'id' | 'name'>;
 }
 
 export type ClientStatusAction = 'close' | 'reactivate';
@@ -85,7 +78,6 @@ export interface ClientDetail {
   createdAt: string;
   updatedAt: string;
   profile: ClientProfile | null;
-  disabilities: ClientDisabilityEntry[];
   statusChanges: ClientStatusChange[];
 }
 
@@ -103,7 +95,6 @@ export interface ProfileUpdateInput {
   // 행정동 이름 직접 지정 (서버가 마스터에서 찾거나 자동 생성). adminDistrictId보다 우선.
   adminDistrictName?: string | null;
   incomeBracketId?: string | null;
-  hasDisability?: boolean;
   note?: string | null;
   // null로 보내면 전체 비움. 빈 객체도 동일하게 처리(서버에서 정규화 후 비면 null 저장).
   extraValues?: Record<string, string | number | null> | null;

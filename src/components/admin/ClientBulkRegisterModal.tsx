@@ -272,7 +272,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
             <p>
               2. 아래 표의 입력칸(이름 부분 등)을 클릭한 뒤 <strong>Ctrl + V</strong>를 누르면 일괄 입력됩니다.
             </p>
-            <p>3. 이름이 입력된 행만 저장됩니다. 소득구분은 마스터에 등록된 이름과 일치해야 합니다 (행정동·장애유형은 등록 후 개별 편집으로).</p>
+            <p>3. 이름이 입력된 행만 저장됩니다. 소득구분은 마스터에 등록된 이름과 일치해야 합니다 (행정동은 등록 후 개별 편집으로).</p>
           </div>
         </div>
 

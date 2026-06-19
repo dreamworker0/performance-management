@@ -19,7 +19,7 @@ type TabKey = MasterKind | 'client-number-policy' | 'client-extra-fields' | 'cat
 
 // 행정동(districts)은 Kakao 로컬 API로 자동 추론 → 마스터 UI에서 제외.
 // 내부 데이터는 보존되며 자동 추가 흐름에서 계속 사용됨.
-const MASTER_TABS: MasterKind[] = ['disability-types', 'income-brackets', 'partner-types', 'teams'];
+const MASTER_TABS: MasterKind[] = ['income-brackets', 'partner-types', 'teams'];
 const TABS: TabKey[] = [...MASTER_TABS, 'client-number-policy', 'client-extra-fields', 'category-level-policy', 'role-permissions'];
 
 const TAB_LABEL: Record<TabKey, string> = {
@@ -31,7 +31,7 @@ const TAB_LABEL: Record<TabKey, string> = {
 };
 
 export default function MasterDataManager() {
-  const [tab, setTab] = useState<TabKey>('disability-types');
+  const [tab, setTab] = useState<TabKey>('income-brackets');
 
   return (
     <div className="p-4 space-y-4">
@@ -246,7 +246,6 @@ function MasterPanel({ kind }: { kind: MasterKind }) {
 function exampleFor(kind: MasterKind): string {
   switch (kind) {
     case 'districts': return '동래1동';
-    case 'disability-types': return '지체장애';
     case 'income-brackets': return '수급';
     case 'partner-types': return '교회/종교단체';
     case 'teams': return '기획팀';

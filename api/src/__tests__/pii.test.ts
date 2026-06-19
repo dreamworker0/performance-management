@@ -121,10 +121,10 @@ describe('Prisma 쓰기 변환 — encryptProfileWriteData / encryptNestedProfil
   });
 
   it('null 값과 PII 필드가 없는 데이터는 그대로 둔다', () => {
-    const data: Record<string, unknown> = { phone: null, hasDisability: true };
+    const data: Record<string, unknown> = { phone: null, note: '메모' };
     encryptProfileWriteData(data);
     expect(data.phone).toBeNull();
-    expect(data.hasDisability).toBe(true);
+    expect(data.note).toBe('메모');
     expect(() => encryptProfileWriteData(undefined)).not.toThrow();
   });
 

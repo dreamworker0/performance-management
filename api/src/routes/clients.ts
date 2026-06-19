@@ -15,9 +15,7 @@ import {
   deleteClientSingle,
   closeClient,
   reactivateClient,
-  upsertClientProfile,
-  addClientDisability,
-  removeClientDisability
+  upsertClientProfile
 } from '../services/clientService.js';
 
 const router = Router();
@@ -49,7 +47,6 @@ const ProfileSchema = z.object({
   // adminDistrictName이 제공되면 adminDistrictId보다 우선한다.
   adminDistrictName: z.string().trim().max(40).nullable().optional(),
   incomeBracketId: z.string().nullable().optional(),
-  hasDisability: z.boolean().optional(),
   note: z.string().trim().max(500).nullable().optional(),
   // 기관별 커스텀 필드 값. 정의(Organization.clientExtraFieldsDef)와 대조해 정규화.
   // null/빈 객체로 보내면 전체 비움.
@@ -70,7 +67,6 @@ const BulkRowSchema = z.object({
   address: z.string().trim().max(200).nullable().optional(),
   adminDistrictName: z.string().trim().max(50).nullable().optional(),
   incomeBracketName: z.string().trim().max(50).nullable().optional(),
-  disabilityTypeNames: z.array(z.string().trim().max(50)).optional(),
   note: z.string().trim().max(500).nullable().optional(),
   extraValues: z.record(z.union([z.string(), z.number(), z.null()])).nullable().optional(),
   action: z.enum(['create', 'skip', 'updateExisting']).optional(),
@@ -136,7 +132,7 @@ router.get('/export', async (req: Request, res: Response, next: NextFunction) =>
   } catch (err) { next(err); }
 });
 
-// ── 이용자 상세 (프로필 + 장애유형 포함) ────────────────────────
+// ── 이용자 상세 (프로필 포함) ────────────────────────
 router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
@@ -303,52 +299,6 @@ router.patch('/:id/profile', async (req: Request, res: Response, next: NextFunct
       data
     );
     res.json(profile);
-  } catch (err) { next(err); }
-});
-
-// ── 장애유형 추가 ────────────────────────────────────────────────
-router.post('/:id/disabilities', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const r = req as AuthenticatedRequest;
-    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
-
-    const { disabilityTypeId } = z.object({ disabilityTypeId: z.string() }).parse(req.body);
-
-    await addClientDisability(
-      r.organizationId,
-      req.params.id as string,
-      r.role,
-      r.uid,
-      r.teamId,
-      disabilityTypeId
-    );
-
-    res.status(201).json({ ok: true });
-  } catch (err: unknown) {
-    if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
-      res.status(409).json({ error: '이미 등록된 장애유형입니다.' });
-      return;
-    }
-    next(err);
-  }
-});
-
-// ── 장애유형 제거 ────────────────────────────────────────────────
-router.delete('/:id/disabilities/:typeId', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const r = req as AuthenticatedRequest;
-    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
-
-    await removeClientDisability(
-      r.organizationId,
-      req.params.id as string,
-      r.role,
-      r.uid,
-      r.teamId,
-      req.params.typeId as string
-    );
-
-    res.status(204).end();
   } catch (err) { next(err); }
 });
 

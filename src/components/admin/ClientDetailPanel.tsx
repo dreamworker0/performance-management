@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction, ReactNode } from 'react';
 import type { Gender, ClientDetail, ProfileUpdateInput, ClientExtraFieldDef } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
-import type { IncomeBracket, DisabilityType } from '../../types/master';
+import type { IncomeBracket } from '../../types/master';
 import { Section, InfoRow, EditField, StatusHistory } from './ClientDetailHelpers';
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import type { EditMode } from './hooks/useClientManager';
@@ -23,12 +23,6 @@ interface ClientDetailPanelProps {
   enterEdit: () => void;
   cancelEdit: () => void;
   handleProfileSave: () => void;
-  // 장애유형
-  pendingDisability: string;
-  setPendingDisability: (id: string) => void;
-  handleAddDisability: () => void;
-  handleRemoveDisability: (id: string) => void;
-  disabilityTypes: DisabilityType[];
   incomes: IncomeBracket[];
   // 행정동 조회
   lookingUpDistrict: boolean;
@@ -53,11 +47,6 @@ export default function ClientDetailPanel({
   enterEdit,
   cancelEdit,
   handleProfileSave,
-  pendingDisability,
-  setPendingDisability,
-  handleAddDisability,
-  handleRemoveDisability,
-  disabilityTypes,
   incomes,
   lookingUpDistrict,
   handleLookupDistrict,
@@ -172,56 +161,6 @@ export default function ClientDetailPanel({
                   className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
                 />
               </EditField>
-              <div className="col-span-2">
-                <p className="text-xs text-surface-500 mb-1">장애유형</p>
-                <div className="flex flex-wrap gap-1 mb-2">
-                  {detail.disabilities.length === 0 ? (
-                    <span className="text-xs text-surface-400">등록된 장애유형 없음</span>
-                  ) : (
-                    detail.disabilities.map((d) => (
-                      <span
-                        key={d.disabilityTypeId}
-                        className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300"
-                      >
-                        {d.disabilityType.name}
-                        <button
-                          onClick={() => handleRemoveDisability(d.disabilityTypeId)}
-                          className="hover:bg-primary-200 dark:hover:bg-primary-800/50 rounded-full w-4 h-4 flex items-center justify-center"
-                          title="제거"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))
-                  )}
-                </div>
-                {(() => {
-                  const registered = new Set(detail.disabilities.map((d) => d.disabilityTypeId));
-                  const available = disabilityTypes.filter((t) => !registered.has(t.id));
-                  if (available.length === 0) return null;
-                  return (
-                    <div className="flex gap-2">
-                      <select
-                        value={pendingDisability}
-                        onChange={(e) => setPendingDisability(e.target.value)}
-                        className="flex-1 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-                      >
-                        <option value="">장애유형 선택...</option>
-                        {available.map((t) => (
-                          <option key={t.id} value={t.id}>{t.name}</option>
-                        ))}
-                      </select>
-                      <button
-                        onClick={handleAddDisability}
-                        disabled={!pendingDisability}
-                        className="px-3 py-1 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-xs font-medium rounded"
-                      >
-                        추가
-                      </button>
-                    </div>
-                  );
-                })()}
-              </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
@@ -229,23 +168,6 @@ export default function ClientDetailPanel({
               <InfoRow label="성별" value={detail.profile?.gender ? GENDER_LABEL[detail.profile.gender] : '-'} />
               <InfoRow label="만 나이" value={computeAge(detail.profile?.birthDate) ?? '-'} />
               <InfoRow label="연락처" value={detail.profile?.phone ?? '-'} />
-              <div className="col-span-2">
-                <p className="text-xs text-surface-500 mb-0.5">장애유형</p>
-                <div className="flex flex-wrap gap-1">
-                  {detail.disabilities.length === 0 ? (
-                    <span className="text-sm text-surface-400">-</span>
-                  ) : (
-                    detail.disabilities.map((d) => (
-                      <span
-                        key={d.disabilityTypeId}
-                        className="text-xs px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300"
-                      >
-                        {d.disabilityType.name}
-                      </span>
-                    ))
-                  )}
-                </div>
-              </div>
             </div>
           )}
         </Section>

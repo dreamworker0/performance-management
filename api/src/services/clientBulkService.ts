@@ -25,7 +25,6 @@ export interface ClientBulkRow {
   address?: string | null;
   adminDistrictName?: string | null;
   incomeBracketName?: string | null;
-  disabilityTypeNames?: string[];
   note?: string | null;
   // 기관 커스텀 필드 값. 정의와 대조해 정규화 후 저장.
   extraValues?: Record<string, string | number | null> | null;
@@ -229,17 +228,15 @@ export async function bulkUpsertClients(
   rows: ClientBulkRow[],
 ): Promise<BulkUpsertResult> {
   // 마스터 데이터 + 기관 정책 미리 로드
-  const [org, districts, incomes, disabilityTypes] = await Promise.all([
+  const [org, districts, incomes] = await Promise.all([
     prisma.organization.findUnique({ where: { id: organizationId }, select: { clientNumberPolicy: true, clientExtraFieldsDef: true } }),
     prisma.adminDistrict.findMany({ where: { organizationId } }),
     prisma.incomeBracket.findMany({ where: { organizationId } }),
-    prisma.disabilityType.findMany({ where: { organizationId } }),
   ]);
   const policy = org?.clientNumberPolicy ?? 'AUTO';
   const extraDefs = (org?.clientExtraFieldsDef as ClientExtraFieldDef[] | null | undefined) ?? null;
   const districtByName = new Map(districts.map((d) => [d.name, d.id]));
   const incomeByName = new Map(incomes.map((i) => [i.name, i.id]));
-  const disabilityByName = new Map(disabilityTypes.map((t) => [t.name, t.id]));
 
   // 행정동 자동 조회 캐시 — 같은 주소가 여러 행에 있을 때 한 번만 Kakao 호출.
   // 인증 오류가 한 번 나면 이후 호출은 건너뛰어 시간·로그 낭비 방지.
@@ -304,11 +301,6 @@ export async function bulkUpsertClients(
         adminDistrictId = await resolveDistrictFromAddress(row.address);
       }
       const incomeBracketId = row.incomeBracketName ? incomeByName.get(row.incomeBracketName) ?? null : null;
-      const disabilityTypeIds: string[] = [];
-      for (const n of row.disabilityTypeNames ?? []) {
-        const id = disabilityByName.get(n);
-        if (id) disabilityTypeIds.push(id);
-      }
       const normalizedExtra = normalizeExtraValues(row.extraValues, extraDefs);
 
       if (action === 'updateExisting') {
@@ -336,7 +328,6 @@ export async function bulkUpsertClients(
         if (row.note) profileUpdate.note = row.note;
         if (adminDistrictId) profileUpdate.adminDistrictId = adminDistrictId;
         if (incomeBracketId) profileUpdate.incomeBracketId = incomeBracketId;
-        if (disabilityTypeIds.length > 0) profileUpdate.hasDisability = true;
         if (normalizedExtra) profileUpdate.extraValues = normalizedExtra;
 
         await prisma.clientProfile.upsert({
@@ -344,18 +335,6 @@ export async function bulkUpsertClients(
           update: profileUpdate,
           create: { clientId: target.id, ...profileUpdate },
         });
-
-        // 장애유형은 추가만 함 (기존 보존). 이미 있는 건 P2002로 잡아 무시.
-        for (const typeId of disabilityTypeIds) {
-          try {
-            await prisma.clientDisability.create({
-              data: { clientId: target.id, disabilityTypeId: typeId },
-            });
-          } catch (err: unknown) {
-            if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') continue;
-            throw err;
-          }
-        }
 
         success.push({ row: rowNo, id: target.id, clientNumber: target.clientNumber, name: target.name, action: 'updateExisting' });
         continue;
@@ -389,16 +368,10 @@ export async function bulkUpsertClients(
               address: row.address ?? null,
               adminDistrictId,
               incomeBracketId,
-              hasDisability: disabilityTypeIds.length > 0,
               note: row.note ?? null,
               ...(normalizedExtra ? { extraValues: normalizedExtra } : {}),
             },
           },
-          ...(disabilityTypeIds.length > 0 && {
-            disabilities: {
-              create: disabilityTypeIds.map((typeId) => ({ disabilityTypeId: typeId })),
-            },
-          }),
         },
       });
       success.push({ row: rowNo, id: created.id, clientNumber: created.clientNumber, name: created.name, action: 'create' });
