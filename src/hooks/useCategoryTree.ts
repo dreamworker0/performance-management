@@ -158,12 +158,16 @@ export function useCategoryTree(): UseCategoryTreeResult {
   const handleDownloadTemplate = useCallback((withExistingData: boolean) => {
     const header = [
       ...levelLabels,
+      '무료/유료',
       '목표 회수',
       '목표 실인원',
       '목표 연인원',
     ];
+    // isPaid: true=유료, false=무료, null=무관(빈칸)
+    const isPaidToLabel = (v: boolean | null | undefined): string =>
+      v === true ? '유료' : v === false ? '무료' : '';
     const sampleNames = ['교육사업', '평생교육', '어학교실', '한글교실', '기초반'].slice(0, maxLevel);
-    const sampleRow = [...sampleNames, 50, 20, 600];
+    const sampleRow = [...sampleNames, '무료', 50, 20, 600];
 
     let aoa: (string | number | undefined)[][];
     let fileNameSuffix: string;
@@ -175,6 +179,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
         const nameCells = levelLabels.map((_, i) => parts[i] ?? '');
         return [
           ...nameCells,
+          isPaidToLabel(n.isPaid),
           n.targetCount ?? '',
           n.targetUniquePeople ?? '',
           n.targetTotalPeople ?? '',
