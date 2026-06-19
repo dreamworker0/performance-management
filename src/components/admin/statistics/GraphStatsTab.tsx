@@ -11,7 +11,6 @@ import {
 import { useAuth } from '../../../hooks/useAuth';
 
 type SubTab = 'performance' | 'member';
-type GroupLevel = 'team' | 'func' | 'biz' | 'mid' | 'leaf';
 
 interface Props {
   tree: CategoryTreeItem[];
@@ -19,6 +18,8 @@ interface Props {
   endDate: string;
   expanded: Set<string>;
   onToggle: (id: string) => void;
+  /** 회계연도 분류 단계명 (집계 기준에 사용) */
+  levelLabels: string[];
 }
 
 const C = {
@@ -36,16 +37,12 @@ const GENDER_SEGS = [
   { key: 'unknown', label: '없음', color: C.unknown },
 ] as const;
 
-function getGroupKeyByLevel(path: string, level: GroupLevel): string {
+// 집계 기준 = path를 앞에서 depth개 단계로 묶는다. 가장 깊은 단계(isLeafLevel)는 leaf 이름으로 표시.
+function getGroupKey(path: string, depth: number, isLeafLevel: boolean): string {
   const parts = path.split('/').filter(Boolean);
   if (parts.length === 0) return '기타';
-  switch (level) {
-    case 'team': return parts[0] || '기타';
-    case 'func': return parts.slice(0, 2).join(' > ') || '기타';
-    case 'biz': return parts.slice(0, 3).join(' > ') || '기타';
-    case 'mid': return parts.slice(0, 4).join(' > ') || '기타';
-    default: return parts[parts.length - 1] || path;
-  }
+  if (isLeafLevel) return parts[parts.length - 1] || path;
+  return parts.slice(0, depth).join(' > ') || '기타';
 }
 
 // ── 공통 프레젠테이션 컴포넌트 ────────────────────────────────────
@@ -220,7 +217,7 @@ function ExtraFieldCards({ extra }: { extra: ExtraFieldStat[] }) {
 
 // ── 메인 ─────────────────────────────────────────────────────────
 
-export default function GraphStatsTab({ tree, startDate, endDate, expanded, onToggle }: Props) {
+export default function GraphStatsTab({ tree, startDate, endDate, expanded, onToggle, levelLabels }: Props) {
   const [subTab, setSubTab] = useState<SubTab>('performance');
 
   return (
@@ -233,7 +230,7 @@ export default function GraphStatsTab({ tree, startDate, endDate, expanded, onTo
       </div>
 
       {subTab === 'performance'
-        ? <PerformanceGraphs tree={tree} startDate={startDate} endDate={endDate} expanded={expanded} onToggle={onToggle} />
+        ? <PerformanceGraphs tree={tree} startDate={startDate} endDate={endDate} expanded={expanded} onToggle={onToggle} levelLabels={levelLabels} />
         : <MemberGraphs />}
     </div>
   );
@@ -273,14 +270,23 @@ function GroupLevelButton({ active, onClick, children }: { active: boolean; onCl
 
 // ── 실적 통계 ─────────────────────────────────────────────────────
 
-function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle }: Props) {
+function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, levelLabels }: Props) {
   const { user } = useAuth();
+  const maxLevel = Math.max(1, levelLabels.length);
   const [data, setData] = useState<PerformanceOverview | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [onlyMine, setOnlyMine] = useState(false);
-  const [groupLevel, setGroupLevel] = useState<GroupLevel>('biz');
+  // 집계 깊이(1..maxLevel). 기본은 3단계(또는 그보다 얕으면 최하위).
+  const [groupDepth, setGroupDepth] = useState<number>(Math.min(3, maxLevel));
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+
+  // 정책 단계 수가 바뀌면 깊이를 [1, maxLevel]로 보정.
+  useEffect(() => {
+    setGroupDepth((d) => Math.min(Math.max(1, d), maxLevel));
+  }, [maxLevel]);
+
+  const isLeafLevel = groupDepth >= maxLevel;
 
   const myLeafIds = useMemo(() => {
     if (!user?.uid) return new Set<string>();
@@ -352,7 +358,7 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle }: Pro
     if (!data) return [];
     const map = new Map<string, { name: string; total: number; unique: number }>();
     for (const c of data.byCategory) {
-      const key = getGroupKeyByLevel(c.path, groupLevel);
+      const key = getGroupKey(c.path, groupDepth, isLeafLevel);
       const short = key.split(' > ').pop() || key;
       const e = map.get(key) ?? { name: short, total: 0, unique: 0 };
       e.total += c.total;
@@ -360,7 +366,7 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle }: Pro
       map.set(key, e);
     }
     return [...map.values()].sort((a, b) => b.total - a.total);
-  }, [data, groupLevel]);
+  }, [data, groupDepth, isLeafLevel]);
 
   const grandTotal = useMemo(() => categoryRows.reduce((s, r) => s + r.total, 0), [categoryRows]);
   const grandUnique = useMemo(() => categoryRows.reduce((s, r) => s + r.unique, 0), [categoryRows]);
@@ -415,11 +421,15 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle }: Pro
           )}
           <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">📊 사업 분류 기준:</span>
           <div className="flex bg-surface-100 dark:bg-surface-950 p-0.5 rounded-xl border border-surface-200 dark:border-surface-800">
-            <GroupLevelButton active={groupLevel === 'team'} onClick={() => setGroupLevel('team')}>팀별</GroupLevelButton>
-            <GroupLevelButton active={groupLevel === 'func'} onClick={() => setGroupLevel('func')}>기능별</GroupLevelButton>
-            <GroupLevelButton active={groupLevel === 'biz'} onClick={() => setGroupLevel('biz')}>사업명별</GroupLevelButton>
-            <GroupLevelButton active={groupLevel === 'mid'} onClick={() => setGroupLevel('mid')}>중분류별</GroupLevelButton>
-            <GroupLevelButton active={groupLevel === 'leaf'} onClick={() => setGroupLevel('leaf')}>세부사업별</GroupLevelButton>
+            {levelLabels.map((label, i) => (
+              <GroupLevelButton
+                key={i}
+                active={groupDepth === i + 1}
+                onClick={() => setGroupDepth(i + 1)}
+              >
+                {label}별
+              </GroupLevelButton>
+            ))}
           </div>
         </div>
 

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { getCategories } from '../../lib/api/categories';
+import { getCategories, getCategoryYearPolicy } from '../../lib/api/categories';
 import { getPerformanceRecords } from '../../lib/api/performance';
 import type { CategoryTreeItem } from '../../types/category';
-import { buildCategoryTree } from '../../types/category';
+import { buildCategoryTree, DEFAULT_LEVEL_LABELS } from '../../types/category';
 import CategoryStatsTab from './statistics/CategoryStatsTab';
 import ClientStatsTab from './statistics/ClientStatsTab';
 import AgeStatsTab from './statistics/AgeStatsTab';
@@ -27,6 +27,8 @@ export default function StatisticsDashboard() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  // 집계 기준·열 머리글에 쓰는 단계명. 회계연도(시작일 연도) 정책을 따른다.
+  const [levelLabels, setLevelLabels] = useState<string[]>([...DEFAULT_LEVEL_LABELS]);
 
   useEffect(() => {
     (async () => {
@@ -40,6 +42,22 @@ export default function StatisticsDashboard() {
       }
     })();
   }, []);
+
+  // 회계연도 = 시작일 연도 (서버 getStatisticsByCategory의 from.getUTCFullYear()와 일치)
+  const fiscalYear = Number(startDate.slice(0, 4));
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const policy = await getCategoryYearPolicy(fiscalYear);
+        if (cancelled) return;
+        setLevelLabels(policy?.levelLabels?.length ? policy.levelLabels : [...DEFAULT_LEVEL_LABELS]);
+      } catch {
+        if (!cancelled) setLevelLabels([...DEFAULT_LEVEL_LABELS]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [fiscalYear]);
 
   function toggleExpand(id: string) {
     setExpanded((prev) => {
@@ -138,6 +156,7 @@ export default function StatisticsDashboard() {
           endDate={endDate}
           expanded={expanded}
           onToggle={toggleExpand}
+          levelLabels={levelLabels}
         />
       )}
       {activeTab === 'client' && (
@@ -150,6 +169,7 @@ export default function StatisticsDashboard() {
           endDate={endDate}
           expanded={expanded}
           onToggle={toggleExpand}
+          levelLabels={levelLabels}
         />
       )}
       {activeTab === 'graph' && (
@@ -159,6 +179,7 @@ export default function StatisticsDashboard() {
           endDate={endDate}
           expanded={expanded}
           onToggle={toggleExpand}
+          levelLabels={levelLabels}
         />
       )}
     </div>

@@ -7,61 +7,61 @@ import { getAgeStats, type AgeStatRow } from '../../../lib/api/statistics';
 import { useAuth } from '../../../hooks/useAuth';
 import type { AgeTableEntry, AgeTableGroupedRow } from '../../../lib/excelExport';
 
-type GroupLevel = 'leaf' | 'team' | 'func' | 'biz' | 'mid';
-
 interface Props {
   tree: CategoryTreeItem[];
   startDate: string;
   endDate: string;
   expanded: Set<string>;
   onToggle: (id: string) => void;
+  /** 회계연도 분류 단계명 (집계 기준·열 머리글에 사용) */
+  levelLabels: string[];
 }
 
-function getGroupKeyByLevel(path: string, level: GroupLevel): string {
+// 집계 기준 = path를 앞에서 depth개 단계로 묶는다. 가장 깊은 단계(isLeafLevel)는 leaf별(그룹핑 없음).
+function getGroupKey(path: string, depth: number, isLeafLevel: boolean): string {
+  if (isLeafLevel) return path;
   const parts = path.split('/').filter(Boolean);
   if (parts.length === 0) return '기타';
-
-  switch (level) {
-    case 'team':
-      return parts[0] || '기타';
-    case 'func':
-      return parts.slice(0, 2).join(' > ') || '기타';
-    case 'biz':
-      return parts.slice(0, 3).join(' > ') || '기타';
-    case 'mid':
-      return parts.slice(0, 4).join(' > ') || '기타';
-    default:
-      return path;
-  }
+  return parts.slice(0, depth).join(' > ') || '기타';
 }
 
-export default function AgeStatsTab({ tree, startDate, endDate, expanded, onToggle }: Props) {
+export default function AgeStatsTab({ tree, startDate, endDate, expanded, onToggle, levelLabels }: Props) {
   const { user } = useAuth();
+  const maxLevel = Math.max(1, levelLabels.length);
   const [rows, setRows] = useState<AgeStatRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [onlyMine, setOnlyMine] = useState(false);
-  const [groupLevel, setGroupLevel] = useState<GroupLevel>('leaf');
+  // 집계 깊이(1..maxLevel). 기본은 가장 깊은 단계(=leaf별).
+  const [groupDepth, setGroupDepth] = useState<number>(maxLevel);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [exporting, setExporting] = useState(false);
+
+  // 정책 단계 수가 바뀌면 깊이를 [1, maxLevel]로 보정.
+  useEffect(() => {
+    setGroupDepth((d) => Math.min(Math.max(1, d), maxLevel));
+  }, [maxLevel]);
+
+  const isLeafLevel = groupDepth >= maxLevel;
+  const headerCols = useMemo(
+    () => Array.from({ length: groupDepth }, (_, i) => levelLabels[i] ?? `${i + 1}단계`),
+    [levelLabels, groupDepth],
+  );
 
   // 엑셀 집계표 다운로드 핸들러
   async function handleExportStatsExcel() {
     setExporting(true);
     try {
       const { downloadAgeStatsExcel } = await import('../../../lib/excelExport');
-      const showGroups = groupLevel === 'leaf' && checkedIds.size > 1;
-      const entries = buildAgeGroupedEntries(processedRows, showGroups, groupLevel);
+      const showGroups = isLeafLevel && checkedIds.size > 1;
+      const entries = buildAgeGroupedEntries(processedRows, showGroups, groupDepth, isLeafLevel);
 
-      const levelLabel =
-        groupLevel === 'team' ? '팀별' :
-        groupLevel === 'func' ? '기능별' :
-        groupLevel === 'biz' ? '사업명별' :
-        groupLevel === 'mid' ? '중분류별' : '세부사업별';
+      const levelLabel = `${levelLabels[groupDepth - 1] ?? `${groupDepth}단계`}별`;
 
       const success = await downloadAgeStatsExcel(
         entries,
-        groupLevel,
+        headerCols,
+        isLeafLevel,
         `나이대별_실적집계표_${levelLabel}_${startDate}_${endDate}`,
         { onError: (msg) => toast.error(msg) }
       );
@@ -139,10 +139,10 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     setOnlyMine(false);
   };
 
-  // groupLevel에 따른 로우 가공(데이터 그룹화 및 합산)
+  // groupDepth에 따른 로우 가공(데이터 그룹화 및 합산)
   const processedRows = useMemo(() => {
     const typedRows = rows as Array<AgeStatRow & { name: string; path: string }>;
-    if (groupLevel === 'leaf') {
+    if (isLeafLevel) {
       return typedRows.map((r) => ({
         ...r,
         categoryName: r.name,
@@ -154,7 +154,7 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     const BAND_ORDER = ['0대', '10대', '20대', '30대', '40대', '50대', '60대', '70대', '80대', '90대 이상', '미상'];
 
     for (const r of typedRows) {
-      const gKey = getGroupKeyByLevel(r.path, groupLevel);
+      const gKey = getGroupKey(r.path, groupDepth, isLeafLevel);
       const compositeKey = `${gKey}#${r.ageBand}`;
 
       if (!groups.has(compositeKey)) {
@@ -195,7 +195,7 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     const seenGKeys = new Set<string>();
     const gKeys: string[] = [];
     for (const r of typedRows) {
-      const gKey = getGroupKeyByLevel(r.path, groupLevel);
+      const gKey = getGroupKey(r.path, groupDepth, isLeafLevel);
       if (!seenGKeys.has(gKey)) {
         seenGKeys.add(gKey);
         gKeys.push(gKey);
@@ -213,10 +213,10 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     }
 
     return result;
-  }, [rows, groupLevel]);
+  }, [rows, groupDepth, isLeafLevel]);
 
-  const showGroups = useMemo(() => groupLevel === 'leaf' && checkedIds.size > 1, [groupLevel, checkedIds]);
-  const tableEntries = useMemo(() => buildAgeGroupedEntries(processedRows, showGroups, groupLevel), [processedRows, showGroups, groupLevel]);
+  const showGroups = useMemo(() => isLeafLevel && checkedIds.size > 1, [isLeafLevel, checkedIds]);
+  const tableEntries = useMemo(() => buildAgeGroupedEntries(processedRows, showGroups, groupDepth, isLeafLevel), [processedRows, showGroups, groupDepth, isLeafLevel]);
 
   return (
     <div className="flex flex-1 overflow-hidden">
@@ -311,11 +311,15 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
               📊 집계 기준:
             </span>
             <div className="flex bg-gray-200/60 dark:bg-gray-950 p-0.5 rounded-xl border border-gray-300/40 dark:border-gray-850">
-              <GroupLevelButton active={groupLevel === 'team'} onClick={() => setGroupLevel('team')}>팀별</GroupLevelButton>
-              <GroupLevelButton active={groupLevel === 'func'} onClick={() => setGroupLevel('func')}>기능별</GroupLevelButton>
-              <GroupLevelButton active={groupLevel === 'biz'} onClick={() => setGroupLevel('biz')}>사업명별</GroupLevelButton>
-              <GroupLevelButton active={groupLevel === 'mid'} onClick={() => setGroupLevel('mid')}>중분류별</GroupLevelButton>
-              <GroupLevelButton active={groupLevel === 'leaf'} onClick={() => setGroupLevel('leaf')}>세부사업별</GroupLevelButton>
+              {levelLabels.map((label, i) => (
+                <GroupLevelButton
+                  key={i}
+                  active={groupDepth === i + 1}
+                  onClick={() => setGroupDepth(i + 1)}
+                >
+                  {label}별
+                </GroupLevelButton>
+              ))}
             </div>
 
             <button
@@ -344,7 +348,9 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
           ) : (
             <GroupedAgeStatsTable
               entries={tableEntries}
-              groupLevel={groupLevel}
+              hierarchyColsCount={groupDepth}
+              isLeafLevel={isLeafLevel}
+              headerCols={headerCols}
             />
           )}
         </div>
@@ -372,7 +378,8 @@ function GroupLevelButton({ active, onClick, children }: { active: boolean; onCl
 function buildAgeGroupedEntries(
   rows: Array<AgeStatRow & { categoryName: string; categoryPath: string }>,
   showGroups: boolean,
-  groupLevel: GroupLevel
+  groupDepth: number,
+  isLeafLevel: boolean,
 ): AgeTableEntry[] {
   if (!showGroups) {
     return rows.map((r) => ({ type: 'row' as const, row: r }));
@@ -380,7 +387,7 @@ function buildAgeGroupedEntries(
 
   const groups = new Map<string, Array<AgeStatRow & { categoryName: string; categoryPath: string }>>();
   for (const r of rows) {
-    const gKey = getGroupKeyByLevel(r.categoryPath, groupLevel);
+    const gKey = getGroupKey(r.categoryPath, groupDepth, isLeafLevel);
     if (!groups.has(gKey)) groups.set(gKey, []);
     groups.get(gKey)!.push(r);
   }
@@ -408,22 +415,7 @@ function buildAgeGroupedEntries(
   return entries;
 }
 
-function GroupedAgeStatsTable({ entries, groupLevel }: { entries: AgeTableEntry[]; groupLevel: GroupLevel }) {
-  const hierarchyColsCount = useMemo(() => {
-    switch (groupLevel) {
-      case 'team': return 1;
-      case 'func': return 2;
-      case 'biz': return 3;
-      case 'mid': return 4;
-      default: return 5;
-    }
-  }, [groupLevel]);
-
-  const headerCols = useMemo(() => {
-    const cols = ['팀명', '기능', '사업명', '중분류', '세부사업명'];
-    return cols.slice(0, hierarchyColsCount);
-  }, [hierarchyColsCount]);
-
+function GroupedAgeStatsTable({ entries, hierarchyColsCount, isLeafLevel, headerCols }: { entries: AgeTableEntry[]; hierarchyColsCount: number; isLeafLevel: boolean; headerCols: string[] }) {
   const grandTotals = useMemo(() => {
     const rowsOnly = entries.filter((e) => e.type === 'row') as AgeTableGroupedRow[];
     return rowsOnly.reduce(
@@ -494,7 +486,7 @@ function GroupedAgeStatsTable({ entries, groupLevel }: { entries: AgeTableEntry[
             const renderCells: string[] = [];
 
             for (let i = 0; i < hierarchyColsCount; i++) {
-              if (groupLevel === 'leaf' && i === 4) {
+              if (isLeafLevel && i === hierarchyColsCount - 1) {
                 renderCells.push(r.categoryName);
               } else {
                 renderCells.push(parts[i] || '-');
