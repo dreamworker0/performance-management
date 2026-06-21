@@ -96,6 +96,10 @@ scratch/
 .gemini/
 .claude/.deploy-verified
 
+# 멀티에이전트(Sentinel 등) 작업 스크래치 — 소스 아님, 커밋 금지
+.agents/
+evaluation_report.md
+
 # Firebase Auth export — 실제 사용자 데이터 포함, 절대 커밋 금지
 users.json
 *.dump
