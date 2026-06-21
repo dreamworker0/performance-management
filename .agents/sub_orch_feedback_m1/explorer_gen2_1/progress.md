@@ -1,4 +1,0 @@
-- **[2026-06-10T07:55:00Z]** Created `BRIEFING.md`.
-- **[2026-06-10T07:56:00Z]** Discovered `api/prisma/schema.prisma` and `scripts/migrate-feedback.ts`.
-- **[2026-06-10T07:56:00Z]** Inspected files. Identified target fields to remove in `schema.prisma`. Identified missing valid logic in `migrate-feedback.ts` for dates and FK constraint handling.
-- **[2026-06-10T07:56:00Z]** Wrote proposed fix strategy in `handoff.md`. Ready to report to the orchestrator.
