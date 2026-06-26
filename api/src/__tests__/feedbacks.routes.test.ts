@@ -93,6 +93,30 @@ describe('POST /api/feedbacks', () => {
     }));
   });
 
+  it('imageUrls에 허용되지 않은 호스트(SSRF 시도)가 있으면 400', async () => {
+    const res = await request(userApp).post('/api/feedbacks').send({
+      message: '내부망 스캔 시도',
+      imageUrls: ['http://169.254.169.254/latest/meta-data/'],
+    });
+    expect(res.status).toBe(400);
+    expect(vi.mocked(prisma.feedback.create)).not.toHaveBeenCalled();
+  });
+
+  it('imageUrls가 Firebase Storage 도메인이면 정상 생성', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      name: '사용자',
+      email: 'user@test.com',
+      organization: { name: '테스트기관' },
+    } as never);
+    vi.mocked(prisma.feedback.create).mockResolvedValueOnce({ id: 'fb-img', content: '이미지' } as never);
+
+    const res = await request(userApp).post('/api/feedbacks').send({
+      message: '이미지',
+      imageUrls: ['https://firebasestorage.googleapis.com/v0/b/test/o/x.png?alt=media'],
+    });
+    expect(res.status).toBe(201);
+  });
+
   it('organizationId가 없는 사용자(소속 대기/거절)도 피드백을 생성할 수 있다', async () => {
     const noOrgApp = makeApp({ role: 'employee', uid: 'no-org-uid', organizationId: null });
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ 
