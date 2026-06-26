@@ -12,12 +12,32 @@ import { sendPushToUser, createInAppNotification } from '../lib/notification.js'
 
 const router = Router();
 
+// 첨부 이미지 fetch 허용 호스트 — SSRF 방지.
+// 피드백 이미지는 Firebase Storage에 업로드되므로 그 도메인만 서버가 가져온다.
+// (사용자가 내부 메타데이터 엔드포인트·사설망 URL을 넣어 서버 측 요청을 유발하는 것을 차단)
+function isAllowedImageUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    return (
+      host === 'firebasestorage.googleapis.com' ||
+      host === 'storage.googleapis.com' ||
+      host.endsWith('.firebasestorage.app')
+    );
+  } catch {
+    return false;
+  }
+}
+
 // ── 1. Zod 스키마 ────────────────────────────────────────────────
 const CreateSchema = z.object({
   category: z.string().trim().max(50).optional(),
   title: z.string().trim().max(200).optional(),
   message: z.string().trim().min(1, '메시지는 필수입니다.'), // 클라이언트에서는 message로 전달
-  imageUrls: z.array(z.string().url()).optional(),
+  imageUrls: z
+    .array(z.string().url().refine(isAllowedImageUrl, '허용되지 않은 이미지 주소입니다.'))
+    .optional(),
 });
 
 const UpdateSchema = z.object({
@@ -93,6 +113,11 @@ ${pastExamples}
     const parts: GeminiPart[] = [{ text: prompt }];
 
     for (const url of imageUrls as string[]) {
+        // fetch 직전 호스트 재검증 — 입력 검증을 우회해 저장된 과거 데이터에도 SSRF 방지 적용
+        if (!isAllowedImageUrl(url)) {
+            console.warn('[generateAndSaveDraft] 허용되지 않은 이미지 호스트 — 건너뜀:', url);
+            continue;
+        }
         try {
             const resUrl = await fetch(url);
             if (resUrl.ok) {

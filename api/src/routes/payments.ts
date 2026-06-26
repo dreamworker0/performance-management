@@ -1,9 +1,18 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
+import { requireAdmin } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 
 const router = Router();
+
+// 토스페이먼츠 결제 승인 요청 본문 — 양의 정수 금액·비어있지 않은 키
+const ConfirmSchema = z.object({
+  paymentKey: z.string().min(1).max(200),
+  orderId: z.string().min(1).max(200),
+  amount: z.number().int().positive(),
+});
 
 // ── POST /payments/confirm ──────────────────────────────────────────
 // 토스페이먼츠 결제 승인 API 호출 후 DB 저장
@@ -15,16 +24,12 @@ router.post('/confirm', async (req: Request, res: Response, next: NextFunction) 
       return;
     }
 
-    const { paymentKey, orderId, amount } = req.body as {
-      paymentKey?: string;
-      orderId?: string;
-      amount?: number;
-    };
-
-    if (!paymentKey || !orderId || typeof amount !== 'number') {
-      res.status(400).json({ success: false, error: '필수 파라미터가 누락되었습니다.' });
+    const parsed = ConfirmSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: '필수 파라미터가 누락되었거나 형식이 올바르지 않습니다.' });
       return;
     }
+    const { paymentKey, orderId, amount } = parsed.data;
 
     const secretKey = process.env.TOSS_SECRET_KEY;
     if (!secretKey) {
@@ -96,8 +101,8 @@ router.post('/confirm', async (req: Request, res: Response, next: NextFunction) 
 });
 
 // ── GET /payments ───────────────────────────────────────────────────
-// 조직 기준 결제 내역 조회
-router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+// 조직 기준 결제 내역 조회 (관리자 전용 — 결제 내역은 기관 재무정보)
+router.get('/', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) {
@@ -105,8 +110,19 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       return;
     }
 
+    // 과다 노출 방지 — 결제 내역 화면이 쓰는 필드만 반환.
+    // paymentKey(토스 결제 토큰)·uid(결제자 식별)는 화면에서 쓰지 않으므로 제외.
     const payments = await prisma.payment.findMany({
       where: { organizationId: r.organizationId },
+      select: {
+        id: true,
+        orderId: true,
+        totalAmount: true,
+        method: true,
+        status: true,
+        approvedAt: true,
+        createdAt: true,
+      },
       orderBy: { createdAt: 'desc' },
     });
     res.json(payments);
