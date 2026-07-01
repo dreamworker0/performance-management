@@ -5,6 +5,10 @@ on:
     branches: [master]
   workflow_dispatch:
 
+# 최소 권한 — live 배포는 저장소 쓰기 권한이 불필요.
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -50,7 +54,8 @@ jobs:
         run: npm run audit
 
       - name: Deploy Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
+        # 공급망 하드닝 — 가변 태그 대신 커밋 SHA 고정 (v0.11.0)
+        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

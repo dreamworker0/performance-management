@@ -104,12 +104,11 @@ service cloud.firestore {
     // === 알림 ===
     match /notifications/{notificationId} {
       allow read: if resource.data.targetUid == request.auth.uid || isSuperAdmin();
-      // 같은 기관 멤버에게만 알림 생성 가능 (Cloud Functions는 admin SDK로 Rules 우회)
-      allow create: if isSuperAdmin()
-                    || (isSignedIn()
-                        && request.resource.data.keys().hasAll(['targetUid'])
-                        && request.resource.data.targetUid is string
-                        && request.resource.data.organizationId == userOrgId());
+      // 클라이언트 직접 생성은 superAdmin만(가입 승인·거절 알림). 일반 사용자·서버 알림은
+      // Cloud Functions/Cloud Run이 admin SDK로 생성(Rules 우회)한다.
+      // 과거 규칙은 organizationId만 검증하고 targetUid의 소속을 확인하지 않아
+      // 타 기관 uid로 알림을 주입할 수 있었다(교차기관 피싱) — 비-superAdmin 경로 제거로 차단.
+      allow create: if isSuperAdmin();
       allow update: if resource.data.targetUid == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'updatedAt']);
       allow delete: if resource.data.targetUid == request.auth.uid || isSuperAdmin();
