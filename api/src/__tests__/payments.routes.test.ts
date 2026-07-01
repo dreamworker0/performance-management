@@ -72,6 +72,14 @@ describe('POST /api/payments/confirm — 입력 검증', () => {
       .send({ paymentKey: 'pk', orderId: 'oid', amount: 0 });
     expect(res.status).toBe(400);
   });
+
+  it('일반 직원(employee)은 403 — 결제 승인은 관리자 전용', async () => {
+    const res = await request(employeeApp)
+      .post('/api/payments/confirm')
+      .send({ paymentKey: 'pk', orderId: 'oid', amount: 1000 });
+    expect(res.status).toBe(403);
+    expect(vi.mocked(prisma.payment.create)).not.toHaveBeenCalled();
+  });
 });
 
 describe('GET /api/payments — 조직 격리', () => {

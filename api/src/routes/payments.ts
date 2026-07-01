@@ -15,8 +15,8 @@ const ConfirmSchema = z.object({
 });
 
 // ── POST /payments/confirm ──────────────────────────────────────────
-// 토스페이먼츠 결제 승인 API 호출 후 DB 저장
-router.post('/confirm', async (req: Request, res: Response, next: NextFunction) => {
+// 토스페이먼츠 결제 승인 API 호출 후 DB 저장 (관리자 전용 — 기관 이용료 결제)
+router.post('/confirm', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) {
