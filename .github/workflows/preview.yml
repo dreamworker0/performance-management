@@ -51,7 +51,9 @@ jobs:
         id: preview
         run: |
           set +e
-          out="$(npx firebase-tools hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json 2>&1)"
+          # --json 결과(stdout)만 out에 담는다. stderr(진행 로그)를 섞으면 JSON 파싱이 깨진다.
+          # 실패 시에도 --json은 에러를 stdout(JSON)으로 내보내므로 echo로 확인 가능.
+          out="$(npx firebase-tools hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json)"
           code=$?
           echo "$out"
           if [ "$code" -ne 0 ]; then
