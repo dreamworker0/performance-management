@@ -93,19 +93,18 @@ export async function authenticate(
       }
       // 감사 로그 — 슈퍼관리자가 타 기관 데이터를 어떤 역할로 조회/변경했는지 추적.
       // Cloud Logging에서 jsonPayload.event=sa_test_mode 로 필터링 가능.
-      if (req.method !== 'GET') {
-        console.log(JSON.stringify({
-          event: 'sa_test_mode',
-          uid: user.id,
-          email: decoded.email ?? null,
-          assumedRole: saTestRole,
-          organizationId: r.organizationId,
-          method: req.method,
-          path: req.originalUrl,
-          ip: req.ip ?? null,
-          ts: new Date().toISOString(),
-        }));
-      }
+      // GET(조회)도 타 기관 이용자 PII 열람 경로이므로 전 메서드를 기록한다.
+      console.log(JSON.stringify({
+        event: 'sa_test_mode',
+        uid: user.id,
+        email: decoded.email ?? null,
+        assumedRole: saTestRole,
+        organizationId: r.organizationId,
+        method: req.method,
+        path: req.originalUrl,
+        ip: req.ip ?? null,
+        ts: new Date().toISOString(),
+      }));
     }
 
     next();

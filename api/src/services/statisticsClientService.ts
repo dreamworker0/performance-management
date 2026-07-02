@@ -1,4 +1,6 @@
 import { prisma } from '../lib/prisma.js';
+import type { Role } from '../middleware/auth.js';
+import { isClientInTeamScope } from './clientScope.js';
 import {
   ageBandLabel,
   loadAnalyzeFields,
@@ -10,10 +12,20 @@ import {
 
 export async function getStatisticsByClient(
   organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
   clientId: string,
   from: Date,
   to: Date,
 ) {
+  // 역할 스코프: instructor·teamLeader는 담당(팀) 사업에 연결된 이용자만 조회 가능.
+  // 이용자 상세는 연락처·주소를 복호화하므로, PII를 읽기 전에 권한을 먼저 검증한다.
+  // admin 이상은 isClientInTeamScope가 true를 반환해 전체 허용.
+  if (!(await isClientInTeamScope(organizationId, role, uid, teamId, clientId))) {
+    throw Object.assign(new Error('담당 이용자가 아닙니다.'), { status: 403 });
+  }
+
   const client = await prisma.client.findFirst({
     where: { id: clientId, organizationId },
     select: {
