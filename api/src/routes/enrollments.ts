@@ -19,7 +19,12 @@ async function assertCategoryAccess(
   r: AuthenticatedRequest,
   categoryId: string,
 ): Promise<void> {
-  const category = await prisma.category.findUnique({ where: { id: categoryId } });
+  if (!r.organizationId) {
+    throw { status: 403, message: '기관 정보가 없습니다.' };
+  }
+  const category = await prisma.category.findFirst({
+    where: { id: categoryId, organizationId: r.organizationId },
+  });
   if (!category || category.organizationId !== r.organizationId) {
     throw { status: 404, message: '사업을 찾을 수 없습니다.' };
   }
@@ -62,7 +67,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     }
 
     const enrollments = await prisma.programEnrollment.findMany({
-      where: { categoryId },
+      where: { categoryId, organizationId: r.organizationId },
       include: {
         client: {
           select: {
@@ -132,7 +137,9 @@ router.delete('/:id', async (req: Request, res: Response, next: NextFunction) =>
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const id = req.params.id as string;
-    const existing = await prisma.programEnrollment.findUnique({ where: { id } });
+    const existing = await prisma.programEnrollment.findFirst({
+      where: { id, organizationId: r.organizationId },
+    });
     if (!existing || existing.organizationId !== r.organizationId) {
       res.status(404).json({ error: '명단을 찾을 수 없습니다.' });
       return;
