@@ -6,7 +6,8 @@ import request from 'supertest';
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     performanceRecord: { findMany: vi.fn() },
-    category: { findFirst: vi.fn() },
+    category: { findFirst: vi.fn(), findMany: vi.fn() },
+    user: { findUnique: vi.fn() },
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
@@ -16,11 +17,11 @@ import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import type { Role } from '../middleware/auth.js';
 
-function makeApp(opts: { role: Role; uid: string; organizationId: string | null }) {
+function makeApp(opts: { role: Role; uid: string; organizationId: string | null; teamId?: string | null }) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    Object.assign(req, opts);
+    Object.assign(req, { ...opts, teamId: opts.teamId ?? null });
     next();
   });
   app.use('/api/exports', router);
@@ -33,6 +34,8 @@ const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org
 beforeEach(() => {
   vi.mocked(prisma.performanceRecord.findMany).mockReset().mockResolvedValue([] as never);
   vi.mocked(prisma.category.findFirst).mockReset();
+  vi.mocked(prisma.category.findMany).mockReset().mockResolvedValue([] as never);
+  vi.mocked(prisma.user.findUnique).mockReset().mockResolvedValue({ teamId: null } as never);
 });
 
 describe('GET /api/exports/performance.csv — 입력 검증', () => {
@@ -72,5 +75,44 @@ describe('GET /api/exports/performance.csv — 입력 검증', () => {
       .get('/api/exports/performance.csv')
       .query({ from: '2026-01-01', to: '2026-12-31' });
     expect(res.status).toBe(200);
+  });
+});
+
+describe('GET /api/exports/performance.csv — 역할 스코프(기관 내 권한 경계)', () => {
+  it('instructor 내보내기는 담당 사업(categoryId)으로 스코프된다', async () => {
+    // scopeCategoriesForRole 내부: 담당 leaf 조회(category.findMany) + teamId 조회(user.findUnique)
+    vi.mocked(prisma.category.findMany).mockResolvedValue([
+      { id: 'c1', path: '/svc1', fiscalYear: 2026 },
+    ] as never);
+
+    const app = makeApp({ role: 'instructor', uid: 'inst1', organizationId: 'org1', teamId: null });
+    const res = await request(app).get('/api/exports/performance.csv');
+    expect(res.status).toBe(200);
+
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as {
+      where: { organizationId: string; categoryId?: { in: string[] } };
+    };
+    // 스코프 미적용 시 categoryId 필터가 없어 담당 밖 전체 기관 실적이 유출된다 → 회귀 방지
+    expect(arg.where.categoryId).toEqual({ in: ['c1'] });
+  });
+
+  it('담당 사업이 하나도 없는 instructor는 빈 스코프(어떤 실적도 안 나감)', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValue([] as never);
+    const app = makeApp({ role: 'instructor', uid: 'inst2', organizationId: 'org1', teamId: null });
+    const res = await request(app).get('/api/exports/performance.csv');
+    expect(res.status).toBe(200);
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as {
+      where: { categoryId?: { in: string[] } };
+    };
+    expect(arg.where.categoryId).toEqual({ in: [] });
+  });
+
+  it('admin은 스코프 없이 전체 실적을 내보낸다', async () => {
+    const res = await request(adminApp).get('/api/exports/performance.csv');
+    expect(res.status).toBe(200);
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as {
+      where: { categoryId?: unknown };
+    };
+    expect(arg.where.categoryId).toBeUndefined();
   });
 });

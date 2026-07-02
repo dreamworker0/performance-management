@@ -6,7 +6,8 @@ vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     client: { findFirst: vi.fn(), findMany: vi.fn() },
-    performanceRecord: { findMany: vi.fn() },
+    performanceRecord: { findMany: vi.fn(), findFirst: vi.fn() },
+    programEnrollment: { findFirst: vi.fn() },
     organization: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
   },
@@ -38,6 +39,9 @@ beforeEach(() => {
   vi.mocked(prisma.client.findFirst).mockReset();
   vi.mocked(prisma.client.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
+  vi.mocked(prisma.performanceRecord.findFirst).mockReset();
+  vi.mocked(prisma.programEnrollment.findFirst).mockReset();
+  vi.mocked(prisma.user.findUnique).mockReset();
   vi.mocked(prisma.organization.findUnique).mockReset();
 });
 
@@ -153,6 +157,40 @@ describe('GET /api/statistics/by-client/:clientId', () => {
     expect(res.body.byCategory).toHaveLength(2);
     expect(res.body.byCategory[0]).toEqual({ categoryId: 'cat1', name: '집단슈퍼비전', path: '/A/B/cat1', sessions: 2 });
     expect(res.body.timeline).toHaveLength(3);
+  });
+
+  it('instructor가 팀 스코프 밖 이용자 조회 시 403 (PII 복호화 전에 차단)', async () => {
+    // scopeCategoriesForRole: 담당 leaf 존재
+    vi.mocked(prisma.category.findMany).mockResolvedValue([
+      { id: 'cat1', path: '/svc1', fiscalYear: 2026 },
+    ] as never);
+    // isClientInTeamScope: 해당 이용자는 담당 사업에 실적·명단 없음 → 스코프 밖
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValue(null as never);
+    vi.mocked(prisma.programEnrollment.findFirst).mockResolvedValue(null as never);
+
+    const app = makeApp({ role: 'instructor', uid: 'inst1', organizationId: 'org1', teamId: null });
+    const res = await request(app).get('/api/statistics/by-client/cX?from=2026-01-01&to=2026-12-31');
+    expect(res.status).toBe(403);
+    // 권한 검증이 이용자 상세 조회(연락처·주소 복호화)보다 먼저여야 한다
+    expect(vi.mocked(prisma.client.findFirst)).not.toHaveBeenCalled();
+  });
+
+  it('instructor가 담당 사업에 연결된 이용자 조회는 200', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValue([
+      { id: 'cat1', path: '/svc1', fiscalYear: 2026 },
+    ] as never);
+    // isClientInTeamScope: 담당 사업에 실적 있음 → 스코프 안
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValue({ id: 'r1' } as never);
+    vi.mocked(prisma.programEnrollment.findFirst).mockResolvedValue(null as never);
+    vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
+      id: 'c1', clientNumber: 'K', name: '홍길동', status: 'active', profile: null,
+    } as never);
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+
+    const app = makeApp({ role: 'instructor', uid: 'inst1', organizationId: 'org1', teamId: null });
+    const res = await request(app).get('/api/statistics/by-client/c1?from=2026-01-01&to=2026-12-31');
+    expect(res.status).toBe(200);
+    expect(res.body.client.name).toBe('홍길동');
   });
 });
 

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
-import { type AuthenticatedRequest } from '../middleware/auth.js';
+import { scopeCategoriesForRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
 
 const router = Router();
@@ -42,6 +42,14 @@ router.get('/performance.csv', async (req: Request, res: Response, next: NextFun
     const where: Prisma.PerformanceRecordWhereInput = {
       organizationId: r.organizationId,
     };
+
+    // 역할 스코프: instructor·teamLeader는 담당 사업(leaf)의 실적만 내보낼 수 있다.
+    // 목록 조회(getPerformanceRecordsList)와 동일한 규칙을 적용해 CSV로 담당 밖
+    // 이용자 실명·이용자번호가 유출되는 것을 막는다. admin 이상은 scope가 비어 전체 허용.
+    const scope = await scopeCategoriesForRole(r.organizationId, r.role, r.uid, undefined, r.teamId);
+    if (scope.id) {
+      where.categoryId = scope.id as Prisma.StringFilter;
+    }
 
     if (from || to) {
       where.date = {};
