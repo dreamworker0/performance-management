@@ -8,6 +8,8 @@ description: Cloud Functions, 프론트엔드 빌드 및 배포 시 발생하는
 ## 1. 목적
 로컬 머신이나 CI/CD 환경에서 Firebase 배포 시 자주 발생하는 패턴을 파악하고, 에이전트가 이를 빠르고 정확하게 진단·해결하도록 돕습니다.
 
+> 관련: 배포 1차 경로(master push 자동배포)의 모니터링·실패 진단·롤백은 [push-deploy.md](../../workflows/push-deploy.md), 배포 *전* 일괄 검증은 `pre-deploy-check` 스킬. 이 문서는 그 과정에서 터지는 **개별 에러 패턴**의 해결책 모음이다.
+
 ## 2. 대표적인 에러 패턴 및 해결책
 
 ### 2.1 ERESOLVE unable to resolve dependency tree
@@ -22,12 +24,12 @@ description: Cloud Functions, 프론트엔드 빌드 및 배포 시 발생하는
   ```
 - 임시 방편으로 `--legacy-peer-deps`를 쓸 수 있지만 권장하지 않음.
 
-### 2.2 Rollup Stack Overflow / Build Memory Issue
-**증상**: 프론트엔드 `npm run build` 중 스택 오버플로우나 메모리 부족으로 크래시 발생.
-**원인**: Node 24 등 최신 버전과 Vite/Rollup 플러그인 간 호환성 문제.
-**해결책**:
-- **반드시 Node 22 LTS 환경**으로 전환 후 빌드한다.
-- 로컬 환경: `fnm use 22` 실행 후 빌드 재시도.
+### 2.2 Rollup Stack Overflow / Build Memory Issue (과거 이슈 — Vite 8에서 해소)
+**증상**: 프론트엔드 `npm run build` 중 스택 오버플로우나 메모리 부족으로 크래시.
+**원인**: Vite 7 + Node 24 조합에서 보고됐던 Rollup 호환성 문제. **Vite 8 전환으로 해소됐다** — 현재는 Node 24에서도 빌드된다.
+**해결책 (만약 재발 시)**:
+- Node 버전을 런타임과 같은 22로 맞춰본다: `fnm use 22` 후 재빌드.
+- `node_modules`·`dist` 삭제 후 `npm ci`로 재설치.
 
 ### 2.3 Cloud Functions 배포 시 "Could not find source" 오류
 **증상**: Functions 배포 시 타겟 모듈을 찾을 수 없거나 구문 오류가 발생했다고 나옴.
@@ -44,6 +46,6 @@ description: Cloud Functions, 프론트엔드 빌드 및 배포 시 발생하는
 - `vite.config.ts`의 test 섹션에서 `env` 변수를 명시적으로 로드하거나 Mock 설정(`vi.mock`)을 통해 Firebase 초기화 부분을 모의(Mock) 객체로 우회한다.
 
 ## 3. 롤백 전략 (긴급 복구 시)
-앱 배포 직후 치명적인 오류(예: App Check 적용 후 대량 인증 실패)가 발생하면, 즉각적인 문제 분석보다 **원복(Rollback)**이 우선입니다.
+앱 배포 직후 치명적인 오류(예: 인증·보안 규칙 변경 후 대량 로그인 실패, 5xx 급증)가 발생하면, 즉각적인 문제 분석보다 **원복(Rollback)**이 우선입니다.
 - **프론트엔드 롤백**: `firebase hosting:rollback` 명령 실행
 - **수동 원복 후 배포**: 문제가 발생한 커밋 이전으로 `git revert`를 수행한 후, `/deploy` 워크플로우를 재실행합니다.

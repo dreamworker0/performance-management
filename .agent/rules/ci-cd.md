@@ -43,7 +43,7 @@ triggers:
 
 ### 2.1 Node.js 버전 고정
 - **모든 환경(로컬, CI)에서 Node.js 22를 고정 사용한다.**
-- Node 24 이상 버전에서는 Rollup 메모리 초과/스택 오버플로우 등의 빌드 에러가 보고되었으므로 절대 사용하지 않는다.
+- 런타임(Functions·Cloud Run)이 Node 22이므로 로컬·CI도 22를 기본으로 맞춘다. Node 24도 빌드는 가능하다 — 과거 Rollup 빌드 실패는 Vite 8 전환으로 해소됐다.
 - 로컬 스크립트 실행 시 `fnm use 22` 명령어를 항상 동반한다.
 
 ### 2.2 Cloud Functions 빌드

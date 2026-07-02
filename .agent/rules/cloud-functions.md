@@ -78,8 +78,8 @@ const db = getFirestore();
 
 ### 3.4 데이터 무결성 및 동시성 제어 활용
 
-- **트랜잭션(Transaction) 필수 적용**: `createReservationSafe` 등 데이터 정합성이 중요하거나, 동시에 여러 접근이 일어나 중복/충돌 오류(Race Condition)가 발생할 가능성이 있는 데이터 기능(예: 중복 예약 방지, 차량 누적 거리 계산 등)은 반드시 `db.runTransaction` 내부에서 락(Lock)을 획득하고 업데이트 해야 한다.
-- **예외 처리와 Lock**: Transaction 실패나 무한 재시도 시의 회피를 대비하여, 트랜잭션 구문 내부에서 최신 문서를 읽고 조건(잔여 수량, 기 예약 여부 등)을 검증하는 로직을 반드시 포함한다.
+- **트랜잭션(Transaction) 필수 적용**: `joinOrganization`, `trackFirstEmployee`, `rateLimit`처럼 데이터 정합성이 중요하거나, 동시에 여러 접근이 일어나 중복/충돌 오류(Race Condition)가 발생할 가능성이 있는 기능(예: 동시 가입 시 중복 처리 방지, "첫 직원" 플래그 선점, 요청 횟수 카운트 등)은 반드시 `db.runTransaction` 내부에서 최신 문서를 읽고 업데이트해야 한다.
+- **예외 처리와 재시도 대비**: Transaction 실패나 재시도 시의 충돌을 대비하여, 트랜잭션 구문 내부에서 최신 문서를 읽고 조건(이미 가입된 사용자 여부, 현재 요청 카운트 등)을 검증하는 로직을 반드시 포함한다.
 
 ---
 
@@ -154,7 +154,7 @@ await sendReminderAlimtalk(phoneNumber, inviteCode);
 
 ```bash
 # functions/.env
-ALIMTALK_PROXY_URL=https://example.cafe24.com/send_alimtalk_vehicle_drive_log_proxy.php
+ALIMTALK_PROXY_URL=https://example.cafe24.com/send_alimtalk_proxy.php
 ALIMTALK_PROXY_TOKEN=your-api-token
 ```
 

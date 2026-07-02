@@ -13,7 +13,7 @@
 | Claude Code 슬래시 명령 | `.claude/commands/<이름>.md` — 해당 `.agent/workflows/` 파일을 가리키는 5줄 포인터만 작성 (사본 금지) |
 | Claude Code 작업 맥락 | `CLAUDE.md`의 "자주 하는 작업" 표에 `.agent/skills/` 링크 추가 |
 | 강제 가드 (차단·경고) | `.claude/hooks/*.mjs` + `.claude/settings.json` — Antigravity 쪽은 같은 내용을 `rules/`의 GUARD 문서로 미러 |
-| Claude Code 전용 자동발동 | `.claude/skills/` (현재 pre-deploy-check, sentry-noise-filter 2개뿐 — 도구 종속적인 것만) |
+| Claude Code 전용 자동발동 | `.claude/skills/` (현재 pre-deploy-check, sentry-noise-filter, cso, plan-design-review — Claude Code 전용·도구 종속적인 것만) |
 
 양쪽에 같은 내용의 사본을 만들지 않는다. 사본이 불가피하면 한쪽에 "원본은 X" 표기를 남긴다.
 

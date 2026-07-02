@@ -19,7 +19,7 @@ description: 실적관리 프로그램 디자인 시스템 규칙. 새 컴포넌
 | `accent-*` | 성공, 긍정적 상태, 승인 | Green 계열 (`#16a34a` 기준) |
 | `surface-*` | 배경, 텍스트, 보더, 비활성 상태 | Slate 계열 (`#f8fafc` ~ `#0f172a`) |
 | `red-*` | 위험, 삭제, 에러 | Tailwind red (허용 예외) |
-| `amber-*` | 경고, 운행 중 상태 | Tailwind amber (허용 예외) |
+| `amber-*` | 경고, 진행 중 상태 | Tailwind amber (허용 예외) |
 
 ### 주요 사용 패턴
 - **배경**: `bg-surface-50` (앱 전체), `bg-white` (카드, 사이드바)
@@ -74,7 +74,7 @@ description: 실적관리 프로그램 디자인 시스템 규칙. 새 컴포넌
 ```
 glass-card     — 기본 카드: 흰 배경 + 블러 + 그림자 + rounded-2xl
 glass-card p-5 — 일반 콘텐츠 카드 (padding 5)
-glass-card p-4 — 콤팩트 카드 (예약 폼 등)
+glass-card p-4 — 콤팩트 카드 (실적 입력 폼 등)
 ```
 - **빈 상태 (Empty State)**: `glass-card p-8 text-center` + 아이콘(text-3xl~4xl) + 설명 텍스트
 - **리스트 아이템**: `glass-card p-4 hover:shadow-glass-lg transition-all`
@@ -147,7 +147,7 @@ badge-neutral  — 중립 (회색)
 ### 4.3 그리드
 - **통계 카드**: `grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4`
 - **달력 + 사이드 패널**: `grid grid-cols-1 lg:grid-cols-3 gap-6` (달력 2칸, 패널 1칸)
-- **차량 선택**: `grid grid-cols-3 gap-1.5`
+- **사업 선택**: `grid grid-cols-3 gap-1.5`
 - **시간 입력 2칸**: `grid grid-cols-2 gap-2`
 
 ---
@@ -231,7 +231,7 @@ badge-neutral  — 중립 (회색)
 
 ## 9. 차트 스타일 (Recharts)
 
-> `recharts` 라이브러리를 사용할 때의 디자인 규칙이다. `AnalyticsDashboard`, `TrendCharts`, `CostOptimization`, `MonthlyReport` 등에서 공통 적용한다.
+> `recharts` 라이브러리를 사용할 때의 디자인 규칙이다. `admin/statistics/GraphStatsTab`, `superAdmin/operations/charts` 등에서 공통 적용한다.
 
 ### 9.1 차트 색상
 
@@ -239,9 +239,9 @@ badge-neutral  — 중립 (회색)
 
 ```js
 const CHART_COLORS = {
-    primary: '#2563eb',    // primary-600 — 주 데이터, 운행 건수 등
-    accent: '#16a34a',     // accent-600 — 긍정 지표, 효율 등
-    amber: '#d97706',      // amber-600 — 경고, 비용 등
+    primary: '#2563eb',    // primary-600 — 주 데이터, 실적 건수 등
+    accent: '#16a34a',     // accent-600 — 긍정 지표, 달성률 등
+    amber: '#d97706',      // amber-600 — 경고, 주의 지표 등
     red: '#dc2626',        // red-600 — 위험, 이상치 등
     purple: '#9333ea',     // purple-600 — 보조 데이터
     surface: '#94a3b8',    // surface-400 — 비활성, 그리드 라인
