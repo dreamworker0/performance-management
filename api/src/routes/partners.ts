@@ -53,8 +53,8 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const id = req.params.id as string;
-    const partner = await prisma.partnerOrganization.findUnique({
-      where: { id },
+    const partner = await prisma.partnerOrganization.findFirst({
+      where: { id, organizationId: r.organizationId },
       include: { partnerType: { select: { id: true, name: true } } },
     });
     if (!partner || partner.organizationId !== r.organizationId) {
@@ -74,7 +74,9 @@ router.post('/', requireAdmin, async (req: Request, res: Response, next: NextFun
     const data = PartnerCreateSchema.parse(req.body);
 
     // 같은 기관의 partnerType인지 검증
-    const type = await prisma.partnerType.findUnique({ where: { id: data.partnerTypeId } });
+    const type = await prisma.partnerType.findFirst({
+      where: { id: data.partnerTypeId, organizationId: r.organizationId },
+    });
     if (!type || type.organizationId !== r.organizationId) {
       res.status(404).json({ error: '단체유형을 찾을 수 없습니다.' });
       return;
@@ -101,7 +103,9 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const id = req.params.id as string;
-    const existing = await prisma.partnerOrganization.findUnique({ where: { id } });
+    const existing = await prisma.partnerOrganization.findFirst({
+      where: { id, organizationId: r.organizationId },
+    });
     if (!existing || existing.organizationId !== r.organizationId) {
       res.status(404).json({ error: '단체를 찾을 수 없습니다.' });
       return;
@@ -110,7 +114,9 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
     const data = PartnerUpdateSchema.parse(req.body);
 
     if (data.partnerTypeId) {
-      const type = await prisma.partnerType.findUnique({ where: { id: data.partnerTypeId } });
+      const type = await prisma.partnerType.findFirst({
+        where: { id: data.partnerTypeId, organizationId: r.organizationId },
+      });
       if (!type || type.organizationId !== r.organizationId) {
         res.status(404).json({ error: '단체유형을 찾을 수 없습니다.' });
         return;
@@ -139,7 +145,9 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response, next: Ne
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const id = req.params.id as string;
-    const existing = await prisma.partnerOrganization.findUnique({ where: { id } });
+    const existing = await prisma.partnerOrganization.findFirst({
+      where: { id, organizationId: r.organizationId },
+    });
     if (!existing || existing.organizationId !== r.organizationId) {
       res.status(404).json({ error: '단체를 찾을 수 없습니다.' });
       return;

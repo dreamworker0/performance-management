@@ -1,10 +1,19 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { type AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
 
 const router = Router();
+
+// 내보내기 쿼리 검증 — 날짜는 YYYY-MM-DD(statistics 라우트와 동일 패턴), 잘못된 날짜는 400으로 차단
+const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const ExportQuerySchema = z.object({
+  from: DateStr.optional(),
+  to: DateStr.optional(),
+  categoryId: z.string().min(1).optional(),
+});
 
 // CSV 특수 기호 이스케이프 헬퍼
 function escapeCSV(val: unknown): string {
@@ -22,9 +31,12 @@ router.get('/performance.csv', async (req: Request, res: Response, next: NextFun
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const from = req.query.from as string | undefined;
-    const to = req.query.to as string | undefined;
-    const categoryId = req.query.categoryId as string | undefined;
+    const parsed = ExportQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ error: '날짜 형식(YYYY-MM-DD) 또는 파라미터가 올바르지 않습니다.' });
+      return;
+    }
+    const { from, to, categoryId } = parsed.data;
 
     // 날짜 및 카테고리 필터링 조건 구축
     const where: Prisma.PerformanceRecordWhereInput = {
@@ -39,7 +51,9 @@ router.get('/performance.csv', async (req: Request, res: Response, next: NextFun
 
     if (categoryId) {
       // 카테고리가 지정된 경우 하위 노드까지 다 가져올 수 있도록 descendant 조회
-      const selectedCategory = await prisma.category.findUnique({ where: { id: categoryId } });
+      const selectedCategory = await prisma.category.findFirst({
+        where: { id: categoryId, organizationId: r.organizationId },
+      });
       if (selectedCategory) {
         where.category = {
           path: { startsWith: selectedCategory.path },

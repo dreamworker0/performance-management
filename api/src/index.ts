@@ -54,6 +54,10 @@ import swaggerJSDoc from 'swagger-jsdoc';
 import swaggerUi from 'swagger-ui-express';
 import { errorHandler } from './middleware/errorHandler.js';
 import apiRouter from './routes/index.js';
+import { assertPiiKeyConfigured } from './lib/pii.js';
+
+// 운영에서 PII 암호화 키가 없거나 잘못되면 부팅 중단(fail-closed) — 개인정보 평문 저장 방지.
+assertPiiKeyConfigured();
 
 const app = express();
 const PORT = process.env.PORT ?? 8080;

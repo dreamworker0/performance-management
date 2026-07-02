@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { getPartners, createPartner, updatePartner, deletePartner } from '../lib/api/partners';
 import { getMasterItems } from '../lib/api/master';
@@ -28,18 +28,14 @@ export function usePartnerManager() {
 
   const detail = partners.find((p) => p.id === selectedId);
 
-  async function load() {
+  async function loadPartners() {
     setLoading(true);
     try {
-      const [p, t] = await Promise.all([
-        getPartners({
-          isActive: activeFilter === 'all' ? undefined : activeFilter === 'active',
-          search: search.trim() || undefined,
-        }),
-        getMasterItems<PartnerType>('partner-types'),
-      ]);
+      const p = await getPartners({
+        isActive: activeFilter === 'all' ? undefined : activeFilter === 'active',
+        search: search.trim() || undefined,
+      });
       setPartners(p);
-      setTypes(t);
     } catch {
       toast.error('단체 목록을 불러오지 못했습니다.');
     } finally {
@@ -47,8 +43,40 @@ export function usePartnerManager() {
     }
   }
 
+  const hasLoadedMaster = useRef(false);
+  async function loadMasterData() {
+    if (hasLoadedMaster.current) return;
+    try {
+      const t = await getMasterItems<PartnerType>('partner-types');
+      setTypes(t);
+      hasLoadedMaster.current = true;
+    } catch {
+      toast.error('단체 유형 데이터를 불러오지 못했습니다.');
+    }
+  }
+
+  async function load() {
+    setLoading(true);
+    try {
+      await Promise.all([
+        loadMasterData(),
+        loadPartners()
+      ]);
+    } catch {
+      // 에러 처리는 개별 함수 내부에서 진행함
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // 마운트 시엔 마스터 데이터만 로드한다. 목록(loadPartners)은 아래 activeFilter
+  // 이펙트가 마운트 시점에도 실행하므로, 여기서 load()를 호출하면 getPartners가 중복 호출된다.
   useEffect(() => {
-    load();
+    loadMasterData();
+  }, []);
+
+  useEffect(() => {
+    loadPartners();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFilter]);
 
