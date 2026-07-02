@@ -50,8 +50,14 @@ jobs:
         if: github.actor != 'dependabot[bot]'
         id: preview
         run: |
-          out="$(npx firebase-tools hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json)"
+          set +e
+          out="$(npx firebase-tools hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json 2>&1)"
+          code=$?
           echo "$out"
+          if [ "$code" -ne 0 ]; then
+            echo "::error::hosting:channel:deploy 실패 (exit $code)"
+            exit "$code"
+          fi
           url="$(printf '%s' "$out" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);const first=Object.values(j.result||{})[0]||{};console.log(first.url||'')}catch(e){console.log('')}})")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
