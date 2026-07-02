@@ -47,7 +47,11 @@ import { sendDiscordAlert } from "./discord";
  * Sentry에 에러를 전송한다.
  * DSN이 설정되지 않거나 테스트 환경이면 아무것도 하지 않는다.
  */
-export function captureError(error: unknown, context: Record<string, unknown> = {}): void {
+export function captureError(
+    error: unknown,
+    context: Record<string, unknown> = {},
+    opts: { discord?: boolean } = {},
+): void {
     const sentry = getSentry();
     if (!sentry) return;
     
@@ -63,6 +67,9 @@ export function captureError(error: unknown, context: Record<string, unknown> = 
             extra: context,
         });
     }
+
+    // 전용 Discord 경보를 직접 보내는 호출부는 discord:false로 중복을 막는다.
+    if (opts.discord === false) return;
 
     // 디스코드 웹훅 알림 병행 발송 (Fire-and-forget)
     sendDiscordAlert({
