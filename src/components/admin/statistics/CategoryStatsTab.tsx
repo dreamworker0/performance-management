@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CategoryTreeView } from './shared/CategoryTreeView';
-import { collectLeaves, collectAllLeaves } from './shared/categoryTreeUtils';
+import { getGroupKey } from './shared/categoryTreeUtils';
+import { useCategorySelection } from './shared/useCategorySelection';
 import type { CategoryTreeItem } from '../../../types/category';
 import { getCategoryStats, type CategoryStatRow } from '../../../lib/api/statistics';
 import { useAuth } from '../../../hooks/useAuth';
@@ -16,36 +17,17 @@ interface Props {
   levelLabels: string[];
 }
 
-// 집계 기준 = path를 앞에서 depth개 단계로 묶는다. 가장 깊은 단계(isLeafLevel)는 leaf별(그룹핑 없음).
-function getGroupKey(path: string, depth: number, isLeafLevel: boolean): string {
-  if (isLeafLevel) return path;
-  const parts = path.split('/').filter(Boolean);
-  if (parts.length === 0) return '기타';
-  return parts.slice(0, depth).join(' > ') || '기타';
-}
-
 export default function CategoryStatsTab({ tree, startDate, endDate, expanded, onToggle, levelLabels }: Props) {
   const { user } = useAuth();
-  const maxLevel = Math.max(1, levelLabels.length);
+  const {
+    checkedIds, onlyMine, setOnlyMine, groupDepth, setGroupDepth,
+    isLeafLevel, headerCols, myLeafIds, checkedIdsKey,
+    handleCheck, handleCheckSubtree, handleClearAll, handleSelectAll,
+  } = useCategorySelection({ tree, levelLabels, userId: user?.uid });
   const [rows, setRows] = useState<CategoryStatRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
-  const [onlyMine, setOnlyMine] = useState(false);
-  // 집계 깊이(1..maxLevel). 기본은 가장 깊은 단계(=leaf별).
-  const [groupDepth, setGroupDepth] = useState<number>(maxLevel);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [exporting, setExporting] = useState(false);
-
-  // 정책 단계 수가 바뀌면(연도 변경 등) 깊이를 [1, maxLevel]로 보정.
-  useEffect(() => {
-    setGroupDepth((d) => Math.min(Math.max(1, d), maxLevel));
-  }, [maxLevel]);
-
-  const isLeafLevel = groupDepth >= maxLevel;
-  const headerCols = useMemo(
-    () => Array.from({ length: groupDepth }, (_, i) => levelLabels[i] ?? `${i + 1}단계`),
-    [levelLabels, groupDepth],
-  );
 
   async function handleExportStatsExcel() {
     setExporting(true);
@@ -71,25 +53,7 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
     }
   }
 
-  // 내 담당 사업 leaf IDs 계산
-  const myLeafIds = useMemo(() => {
-    if (!user?.uid) return new Set<string>();
-    const all = collectAllLeaves(tree);
-    return new Set(all.filter((n) => n.assignedUserIds.includes(user.uid)).map((n) => n.id));
-  }, [tree, user?.uid]);
-
-  // "내 담당 사업만" 토글 핸들러
-  useEffect(() => {
-    if (onlyMine) {
-      setCheckedIds(new Set(myLeafIds));
-    } else {
-      setCheckedIds(new Set());
-    }
-  }, [onlyMine, myLeafIds]);
-
-  // 체크 상태 변경 시 API 호출
-  const checkedIdsKey = useMemo(() => [...checkedIds].sort().join(','), [checkedIds]);
-
+  // 선택 변경 시 통계 API 호출
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -101,42 +65,6 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate, endDate, checkedIdsKey]);
-
-  // 체크박스 핸들러
-  const handleCheck = (id: string, checked: boolean) => {
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-    // 수동 체크 시 토글 해제
-    if (onlyMine) setOnlyMine(false);
-  };
-
-  const handleCheckSubtree = (node: CategoryTreeItem, checked: boolean) => {
-    const leaves = collectLeaves(node);
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      for (const l of leaves) {
-        if (checked) next.add(l.id);
-        else next.delete(l.id);
-      }
-      return next;
-    });
-    if (onlyMine) setOnlyMine(false);
-  };
-
-  const handleClearAll = () => {
-    setCheckedIds(new Set());
-    setOnlyMine(false);
-  };
-
-  const handleSelectAll = () => {
-    const all = collectAllLeaves(tree);
-    setCheckedIds(new Set(all.map((n) => n.id)));
-    setOnlyMine(false);
-  };
 
   // groupDepth에 따른 로우 가공(데이터 그룹화 및 합산)
   const processedRows = useMemo(() => {
