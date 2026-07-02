@@ -4,7 +4,7 @@ description: Firebase Pub/Sub 기반의 정기 스케줄러(Cron Job) 함수를 
 ---
 # Firebase Pub/Sub 스케줄러 잡 추가 가이드 (add-scheduler-job)
 
-새로운 정기 작업(예: 주간/월간 리포트, 미활동 알림 등)을 추가할 때 참고하는 스킬 가이드입니다.
+새로운 정기 작업(예: 주간/월간 리포트, 미활동 알림 등)을 추가할 때 참고하는 스킬 가이드입니다. 스케줄러도 Cloud Function의 한 종류이므로, 공통 규칙(env·인덱스 등록·Sentry·트리거 무한루프 방지)은 [add-cloud-function](../add-cloud-function/SKILL.md)을 함께 본다. 이 문서는 `onSchedule` 크론 잡에 특화된 부분만 다룬다.
 
 ## 1. 파일 생성 위치
 스케줄러 함수는 `functions/src/` 내에 목적에 맞는 디렉토리 혹은 별도 파일로 생성합니다.

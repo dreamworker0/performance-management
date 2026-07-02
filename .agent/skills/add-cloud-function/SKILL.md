@@ -7,53 +7,52 @@ description: functions/src/ 디렉터리에 새 Cloud Function을 추가하고 i
 
 ## functions/src/ 디렉터리 구조
 
+Cloud Functions는 **사이드이펙트 전용**(가입·승인 흐름, Auth Claims 동기화, OCR, 이메일·알림톡·FCM, 배치)이다. 비즈니스 CRUD·신규 도메인 데이터는 여기서 다루지 않고 Cloud Run API로 보낸다 ([add-api-route 스킬](../add-api-route/SKILL.md), [CLAUDE.md](../../../CLAUDE.md) 참고).
+
+아래는 `functions/src/index.ts`에 실제로 export된 함수들이다 (진입점 확인 필수).
+
 ```
 functions/
 ├── src/
 │   ├── index.ts                     ← 엔트리 (모든 함수를 re-export)
 │   ├── helpers.ts                   ← 공통 유틸 (구조화 로깅, 에러 래퍼)
-│   │
-│   ├── ocrDashboard.ts              ← onCall (계기판 OCR)
-│   ├── ocrDocument.ts               ← 헬퍼 (고유번호증 OCR, autoVerifyDocument에서 호출)
-│   ├── autoVerifyDocument.ts        ← Firestore 트리거 (기관 신청 AI 자동 검증)
-│   ├── createReservationSafe.ts     ← onCall (서버사이드 중복 검증 예약 생성)
-│   ├── sendAdminNotice.ts           ← onCall (관리자 공지 발송)
-│   ├── sendAlimtalk.ts              ← 헬퍼 (카카오 알림톡 발송 — 승인/리마인드)
-│   ├── sendManualApprovalAlimtalk.ts← onCall (수동 승인 알림톡 발송)
-│   ├── sendNotification.ts          ← 헬퍼 (FCM 푸시 알림)
-│   ├── notifyNewApplication.ts      ← Firestore 트리거 (신규 신청 시 슈퍼관리자 푸시)
-│   │
-│   ├── calendarSync.ts              ← 헬퍼 (Google Calendar 정방향 동기화)
-│   ├── calendarSchedule.ts          ← 스케줄 (Google Calendar 역동기화, 10분 주기)
-│   ├── reservationTriggers.ts       ← Firestore 트리거 (예약 생성/수정/삭제)
-│   ├── reservationReminder.ts       ← 스케줄 로직 (예약 알림, index.ts에서 onSchedule 래핑)
-│   │
-│   ├── holidayProxy.ts              ← HTTP 프록시 함수
-│   ├── syncHolidays.ts              ← 스케줄 (공휴일 동기화)
-│   ├── warmupOcr.ts                 ← 스케줄 로직 (콜드 스타트 방지)
-│   │
-│   ├── backupFirestore.ts           ← 스케줄 (Firestore 백업)
-│   ├── autoPurgeOrgs.ts             ← 스케줄 (삭제 기관 자동 퍼지)
-│   ├── archiveDriveLogs.ts          ← 스케줄 (운행기록 아카이빙)
-│   ├── cleanupDuplicateLogs.ts      ← HTTP (중복 운행기록 정리)
-│   │
-│   ├── disableUser.ts               ← onCall (사용자 비활성화)
-│   ├── restoreUser.ts               ← onCall (사용자 복원)
-│   ├── setCustomClaims.ts           ← Firestore 트리거 (Custom Claims 자동 동기화)
-│   ├── joinOrganization.ts          ← onCall (기관 가입 서버사이드 검증)
-│   ├── rateLimit.ts                 ← 헬퍼 (Cloud Functions 레이트 리밋)
-│   ├── constants.ts                 ← 헬퍼 (Remote Config 레이트 리밋 상수)
-│   ├── createAuthenticatedProxy.ts  ← 헬퍼 (인증 프록시 팩토리)
 │   ├── sentry.ts                    ← 헬퍼 (Sentry 초기화)
-│   ├── cleanupCertificateImages.ts  ← 스케줄 (인증서 이미지 정리)
-│   ├── trackFirstEmployee.ts       ← Firestore 트리거 (첫 직원 가입 추적)
-│   ├── backfillOrgCoords.ts        ← HTTP (기관 좌표 백필)
-│   ├── sendApprovalEmail.ts        ← 헬퍼 (승인 이메일 발송)
+│   │
+│   ├── ocrDocument.ts               ← onCall (고유번호증 OCR)
+│   ├── autoVerifyDocument.ts        ← Firestore 트리거 (기관 신청 AI 자동 검증)
+│   │
+│   ├── joinOrganization.ts          ← onCall (초대코드로 기관 가입, 서버사이드 검증)
+│   ├── submitOrgApplication.ts      ← 기관 신청 API (익명 로그인 대체용)
+│   ├── setCustomClaims.ts           ← Firestore 트리거 (users 변경 → Auth Custom Claims 동기화)
+│   ├── trackFirstEmployee.ts        ← Firestore 트리거 (첫 직원 등록 추적)
+│   ├── notifyRoleChange.ts          ← 권한 변경 탐지 보안 알림
+│   ├── disableUser.ts               ← onCall (사용자 비활성화 = Auth 비활성화 + Firestore 삭제)
+│   ├── restoreUser.ts               ← onCall (계정 복원)
+│   ├── onUserDelete.ts              ← 트리거 (회원 탈퇴 시 개인정보 익명화)
+│   │
+│   ├── notifyNewApplication.ts      ← 기관 신청 이메일 알림
+│   ├── sendApprovalEmail.ts         ← 기관 승인 이메일 발송
+│   ├── sendRejectionEmail.ts        ← 기관 거절 이메일 발송
+│   ├── sendManualApprovalAlimtalk.ts← onCall (수동 승인 시 알림톡 발송)
+│   ├── sendAdminNotice.ts           ← onCall (관리자 공지 발송)
+│   ├── sendBulkReminder.ts          ← 미활성 기관 일괄 알림톡 발송
+│   │
+│   ├── holidayProxy.ts              ← HTTP 프록시 (공휴일 조회)
+│   ├── syncHolidays.ts              ← 스케줄 (공휴일 동기화, 매일 오전 6시)
+│   ├── backupFirestore.ts           ← 스케줄 (Firestore 백업)
+│   ├── dailyNightlyBatch.ts         ← 스케줄 (야간 배치: 자동 퍼지/아카이빙/클린업)
+│   ├── sendInactiveOrgAlimtalkScheduled.ts ← 스케줄 (미활성 기관 알림톡, 주 1회)
+│   ├── discordScheduler.ts          ← 스케줄 (디스코드 정기 리포트/미활성 알림)
+│   │
+│   ├── askAI.ts                     ← onCall (FAQ 기반 Gemini 답변)
+│   ├── apiHealthCheck.ts            ← 슈퍼관리자 API 헬스 체크
 │   │
 │   └── __tests__/                   ← Cloud Functions 테스트
 ├── package.json                     ← Node 22, firebase-functions v6, TypeScript
 └── tsconfig.json
 ```
+
+> 정기 스케줄러(Cron/Pub-Sub) 잡을 새로 추가한다면 [add-scheduler-job 스킬](../add-scheduler-job/SKILL.md)에 전용 절차가 있다.
 
 ## 함수 유형별 템플릿
 
@@ -211,9 +210,13 @@ const apiKey = process.env.MY_API_KEY;
 ## 배포 및 검증
 
 ```bash
-# Functions만 배포 (/deploy-functions 워크플로우 사용)
+# Functions만 배포 — 절차·검증은 워크플로 참고
 firebase deploy --only functions
 
-# 로그 확인 (/logs 워크플로우 사용)
+# 로그 확인
 firebase functions:log --limit 50
 ```
+
+- 배포 절차: [workflows/deploy-functions.md](../../workflows/deploy-functions.md) (Functions 단독), [workflows/deploy.md](../../workflows/deploy.md) (통합 배포)
+- master push 자동 배포·모니터링·롤백: [workflows/push-deploy.md](../../workflows/push-deploy.md)
+- 로그 조회·트러블슈팅: [workflows/logs.md](../../workflows/logs.md)

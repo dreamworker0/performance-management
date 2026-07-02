@@ -38,12 +38,16 @@ fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use
 npm run prepare
 ```
 
-## 4. 로컬 빌드 검증
+## 4. 로컬 검증
 > [!IMPORTANT]
-> 설치가 정상적인지 확인하기 위해 Type Check 및 린트 검사를 1회 수행합니다.
+> 설치가 정상적인지 확인하기 위해 타입 체크와 린트를 1회 수행합니다.
 ```bash
 // turbo
-npm run x:run-all-checks
+npm run type-check
+```
+```bash
+// turbo
+npm run lint
 ```
 
 ---

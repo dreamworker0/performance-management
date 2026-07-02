@@ -111,7 +111,7 @@ Functions에서 노이즈 필터가 필요한 경우 두 가지 패턴:
 - iOS Safari: Pending promise was never set, IndexedDB lost
 - Facebook 인앱 브라우저: Java object is gone, webkit.messageHandlers
 - vite-plugin-pwa: newestWorker is null, Cannot update a null
-- 비즈니스: "동일한 운행 기록이 이미 존재합니다" 등
+- 비즈니스: "동일한 실적이 이미 존재합니다" 등 (앱 코드에서 toast로 정상 처리되는 중복/검증 에러)
 
 같은 카테고리의 유사 패턴이면 기존 항목 옆에 묶어서 추가.
 

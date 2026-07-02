@@ -42,7 +42,7 @@ npm run deploy (내부적으로 위 명령 포함 시)
 ### Step 1 — Node.js 22 확인
 ```bash
 fnm use 22 && node --version
-# 출력이 v22.x.x 이어야 함. Node 24는 Rollup 빌드 실패.
+# 22 권장(런타임 일치). Node 24도 빌드 가능 — 과거 Rollup 실패는 Vite 8이 해소.
 ```
 
 ### Step 2 — 타입 체크

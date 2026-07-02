@@ -6,7 +6,7 @@ description: 프론트엔드(Hosting)만 Firebase에 배포
 
 // turbo-all
 
-> ⚠️ **반드시 Node 22 LTS를 사용해야 합니다.** Node 24에서는 Rollup 스택 오버플로우가 발생합니다.
+> 💡 **Node 22 LTS 권장** (Functions·Cloud Run 런타임과 일치). Node 24도 빌드 가능하다 — 과거 Rollup 스택 오버플로우는 Vite 8 전환으로 해소됐다.
 
 1. Activate fnm + Switch to Node 22 LTS:
 ```
