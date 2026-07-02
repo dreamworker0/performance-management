@@ -41,10 +41,12 @@ export function useCategorySelection({ tree, levelLabels, userId }: Params) {
     return new Set(all.filter((n) => n.assignedUserIds.includes(userId)).map((n) => n.id));
   }, [tree, userId]);
 
-  // "내 담당 사업만" 토글
+  // "내 담당 사업만" 토글: 켜져 있을 때만 내 담당 leaf로 채운다.
+  // else로 비우지 않는 이유 — 항목 수동 해제(handleCheck)가 onlyMine을 false로 바꾸는데,
+  // 그때 이 effect가 재실행돼 선택 전체가 초기화되던 버그가 있었다.
+  // onlyMine을 끌 때의 선택 초기화는 handleClearAll/handleSelectAll이 명시적으로 담당한다.
   useEffect(() => {
     if (onlyMine) setCheckedIds(new Set(myLeafIds));
-    else setCheckedIds(new Set());
   }, [onlyMine, myLeafIds]);
 
   // API 호출 트리거용 안정 키 (Set 참조 변화 대신 내용 기반)
