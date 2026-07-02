@@ -1,0 +1,181 @@
+import { useMemo, useState } from 'react';
+import type { ChangeEvent } from 'react';
+import toast from 'react-hot-toast';
+import {
+  createBulkAggregate,
+  createBulkIndividual,
+  createBulkPartner,
+  type BulkAggregateRow,
+  type BulkIndividualRow,
+  type BulkPartnerRow,
+} from '../lib/api/performance';
+import type { CategoryNode } from '../types/category';
+import { parseRow, type UploadType, type ParsedRow } from './utils/recordBulkParse';
+
+interface Params {
+  categories: CategoryNode[];
+  onClose: () => void;
+  onCompleted?: (added: number) => void;
+}
+
+/**
+ * 실적 일괄 업로드(엑셀) 데이터 파이프라인 훅.
+ * useClientBulkUpload·useCategoryBulkUpload와 같은 결의 "업로드 상태 + 파싱 + 제출" 로직.
+ * 파싱·검증 순수 로직은 utils/recordBulkParse(단위 테스트 보유)에 있고,
+ * 이 훅은 상태 관리와 API 제출 오케스트레이션만 담당한다.
+ * 표 렌더링과 템플릿 다운로드 UI는 RecordBulkUploadModal이 맡는다.
+ */
+export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params) {
+  const [uploadType, setUploadType] = useState<UploadType>('INDIVIDUAL');
+  const [rows, setRows] = useState<ParsedRow[]>([]);
+  const [fileName, setFileName] = useState('');
+  const [parsing, setParsing] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const leaves = useMemo(
+    () => categories.filter((c) => c.isLeaf && c.isActive),
+    [categories],
+  );
+
+  // 세부사업명(leaf name) → categoryId. 같은 (org, fiscalYear) 안에서 leaf name은 unique.
+  // 같은 이름이 여러 회계연도에 걸쳐 있다면 첫 매칭만 사용.
+  const nameToCategoryId = useMemo(() => {
+    const map = new Map<string, string>();
+    leaves.forEach((c) => {
+      const key = c.name.trim();
+      if (!map.has(key)) map.set(key, c.id);
+    });
+    return map;
+  }, [leaves]);
+
+  function reset() {
+    setRows([]);
+    setFileName('');
+  }
+
+  function close() {
+    if (saving) return;
+    reset();
+    onClose();
+  }
+
+  function switchType(t: UploadType) {
+    if (saving || parsing) return;
+    if (t === uploadType) return;
+    setUploadType(t);
+    reset();
+  }
+
+  async function handleFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // 같은 파일 재선택 허용
+    if (!file) return;
+    setParsing(true);
+    setFileName(file.name);
+    try {
+      const buf = await file.arrayBuffer();
+      const XLSX = await import('xlsx');
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0] ?? ''];
+      if (!ws) throw new Error('시트를 찾을 수 없습니다.');
+      const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '', raw: false });
+
+      const parsed: ParsedRow[] = [];
+      json.forEach((row, idx) => {
+        const rawName = String(row['세부사업명'] ?? '').trim();
+        if (!rawName) return; // 완전 빈 행은 건너뜀
+        parsed.push(parseRow(uploadType, idx + 2, row, nameToCategoryId));
+      });
+
+      if (parsed.length === 0) {
+        toast.error('읽을 수 있는 행이 없습니다. 템플릿을 확인하세요.');
+        setRows([]);
+        setFileName('');
+      } else {
+        setRows(parsed);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '엑셀을 읽지 못했습니다.';
+      toast.error(msg);
+      setRows([]);
+      setFileName('');
+    } finally {
+      setParsing(false);
+    }
+  }
+
+  const errorCount = rows.filter((r) => r.error).length;
+  const validCount = rows.length - errorCount;
+
+  async function submit() {
+    if (rows.length === 0 || errorCount > 0) return;
+    setSaving(true);
+    try {
+      let added = 0;
+      if (uploadType === 'AGGREGATE') {
+        const payload: BulkAggregateRow[] = rows.map((r) => ({
+          categoryId: r.categoryId as string,
+          date: r.date,
+          session: r.session,
+          freeMaleCount: r.freeMale ?? 0,
+          freeFemaleCount: r.freeFemale ?? 0,
+          paidMaleCount: r.paidMale ?? 0,
+          paidFemaleCount: r.paidFemale ?? 0,
+          note: r.note || null,
+        }));
+        const res = await createBulkAggregate(payload);
+        added = res.added;
+      } else if (uploadType === 'INDIVIDUAL') {
+        const payload: BulkIndividualRow[] = rows.map((r) => ({
+          categoryId: r.categoryId as string,
+          date: r.date,
+          session: r.session,
+          clientNumber: r.clientNumber,
+          clientName: r.clientName,
+          clientBirthDate: r.clientBirthDate,
+          isPaid: r.isPaid ?? null,
+          note: r.note || null,
+        }));
+        const res = await createBulkIndividual(payload);
+        added = res.added;
+      } else {
+        const payload: BulkPartnerRow[] = rows.map((r) => ({
+          categoryId: r.categoryId as string,
+          date: r.date,
+          session: r.session,
+          partnerName: r.partnerName as string,
+          headCount: r.headCount as number,
+          isPaid: r.isPaid ?? null,
+          note: r.note || null,
+        }));
+        const res = await createBulkPartner(payload);
+        added = res.added;
+      }
+      toast.success(`${added}건 등록되었습니다.`);
+      onCompleted?.(added);
+      reset();
+      onClose();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '등록에 실패했습니다.';
+      toast.error(msg);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return {
+    uploadType,
+    rows,
+    fileName,
+    parsing,
+    saving,
+    leaves,
+    errorCount,
+    validCount,
+    reset,
+    close,
+    switchType,
+    handleFile,
+    submit,
+  };
+}
