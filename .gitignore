@@ -88,6 +88,10 @@ coverage-output*.txt
 deploy.log
 logs.txt
 npm-audit-report.txt
+out.txt
+eslint_out.json
+test_audit.txt
+*_refactor.js
 
 # Scratch / 일회성 작업 디렉터리
 scratch/
