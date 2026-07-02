@@ -1,0 +1,141 @@
+import { describe, it, expect } from 'vitest';
+import {
+  normalizeDate,
+  toInt,
+  normalizePaid,
+  parseRow,
+} from '../../hooks/utils/recordBulkParse';
+
+const CAT = new Map<string, string>([
+  ['방화2동사례관리-점검', 'cat-1'],
+  ['한글교실', 'cat-2'],
+]);
+
+describe('normalizeDate', () => {
+  it('YYYY-MM-DD는 그대로 통과', () => {
+    expect(normalizeDate('2026-07-02')).toBe('2026-07-02');
+  });
+  it('점/슬래시 구분자와 한 자리 월·일을 0-패딩', () => {
+    expect(normalizeDate('2026.7.2')).toBe('2026-07-02');
+    expect(normalizeDate('2026/12/9')).toBe('2026-12-09');
+  });
+  it('8자리 숫자를 대시로 변환', () => {
+    expect(normalizeDate('20260702')).toBe('2026-07-02');
+  });
+  it('공란은 빈 문자열', () => {
+    expect(normalizeDate('   ')).toBe('');
+  });
+  it('알 수 없는 형식은 원본 유지(검증은 parseRow가 담당)', () => {
+    expect(normalizeDate('2026년 7월')).toBe('2026년 7월');
+  });
+});
+
+describe('toInt', () => {
+  it('공란·null은 fallback', () => {
+    expect(toInt('')).toBe(0);
+    expect(toInt(null)).toBe(0);
+    expect(toInt('', 1)).toBe(1);
+  });
+  it('콤마를 제거하고 정수로', () => {
+    expect(toInt('1,234')).toBe(1234);
+  });
+  it('음수는 0으로 클램프, 소수는 버림', () => {
+    expect(toInt('-5')).toBe(0);
+    expect(toInt('3.9')).toBe(3);
+  });
+  it('비수치는 fallback', () => {
+    expect(toInt('abc', 7)).toBe(7);
+  });
+});
+
+describe('normalizePaid', () => {
+  it('유료 계열은 true', () => {
+    expect(normalizePaid('유료')).toBe(true);
+    expect(normalizePaid('O')).toBe(true);
+    expect(normalizePaid('YES')).toBe(true);
+  });
+  it('무료 계열은 false', () => {
+    expect(normalizePaid('무료')).toBe(false);
+    expect(normalizePaid('x')).toBe(false);
+    expect(normalizePaid('0')).toBe(false);
+  });
+  it('공란·미상은 null(무관)', () => {
+    expect(normalizePaid('')).toBeNull();
+    expect(normalizePaid(undefined)).toBeNull();
+    expect(normalizePaid('아무거나')).toBeNull();
+  });
+});
+
+describe('parseRow — 공통 검증', () => {
+  it('세부사업명이 비면 오류', () => {
+    const row = parseRow('INDIVIDUAL', 2, { 세부사업명: '', 날짜: '2026-07-02' }, CAT);
+    expect(row.error).toMatch(/세부사업명/);
+  });
+  it('매칭되지 않는 세부사업명은 오류', () => {
+    const row = parseRow('INDIVIDUAL', 2, { 세부사업명: '없는사업', 날짜: '2026-07-02', 이름: '홍길동' }, CAT);
+    expect(row.categoryId).toBeNull();
+    expect(row.error).toMatch(/찾을 수 없습니다/);
+  });
+  it('날짜 형식이 틀리면 오류', () => {
+    const row = parseRow('INDIVIDUAL', 2, { 세부사업명: '한글교실', 날짜: 'bad', 이름: '홍길동' }, CAT);
+    expect(row.error).toMatch(/날짜 형식/);
+  });
+});
+
+describe('parseRow — INDIVIDUAL', () => {
+  it('이용자번호·이름이 모두 없으면 오류', () => {
+    const row = parseRow('INDIVIDUAL', 3, { 세부사업명: '한글교실', 날짜: '2026-07-02' }, CAT);
+    expect(row.error).toMatch(/이용자번호 또는 이름/);
+  });
+  it('이름만 있어도 정상, 유료여부·생년월일 정규화', () => {
+    const row = parseRow('INDIVIDUAL', 3, {
+      세부사업명: '한글교실', 날짜: '2026.7.2', 회차: '2', 이름: '홍길동', 생년월일: '19500315', 유료여부: '유료', 메모: 'x',
+    }, CAT);
+    expect(row.error).toBeNull();
+    expect(row.categoryId).toBe('cat-2');
+    expect(row.date).toBe('2026-07-02');
+    expect(row.session).toBe(2);
+    expect(row.clientName).toBe('홍길동');
+    expect(row.clientBirthDate).toBe('1950-03-15');
+    expect(row.isPaid).toBe(true);
+  });
+});
+
+describe('parseRow — AGGREGATE', () => {
+  it('4칸 합계 0이고 메모도 없으면 오류', () => {
+    const row = parseRow('AGGREGATE', 4, { 세부사업명: '한글교실', 날짜: '2026-07-02' }, CAT);
+    expect(row.error).toMatch(/인원.*또는 메모/);
+  });
+  it('인원이 있으면 정상 파싱', () => {
+    const row = parseRow('AGGREGATE', 4, {
+      세부사업명: '한글교실', 날짜: '2026-07-02', 무료남: '5', 무료여: '3', 유료남: '0', 유료여: '0',
+    }, CAT);
+    expect(row.error).toBeNull();
+    expect(row.freeMale).toBe(5);
+    expect(row.freeFemale).toBe(3);
+  });
+  it('합계 0이라도 메모만 있으면 정상', () => {
+    const row = parseRow('AGGREGATE', 4, { 세부사업명: '한글교실', 날짜: '2026-07-02', 메모: '캠페인' }, CAT);
+    expect(row.error).toBeNull();
+  });
+});
+
+describe('parseRow — PARTNER', () => {
+  it('단체명이 없으면 오류', () => {
+    const row = parseRow('PARTNER', 5, { 세부사업명: '한글교실', 날짜: '2026-07-02', 참여인원: '10' }, CAT);
+    expect(row.error).toMatch(/단체명/);
+  });
+  it('참여인원이 1 미만이면 오류', () => {
+    const row = parseRow('PARTNER', 5, { 세부사업명: '한글교실', 날짜: '2026-07-02', 단체명: '나눔의집', 참여인원: '0' }, CAT);
+    expect(row.error).toMatch(/참여인원/);
+  });
+  it('단체명·인원이 있으면 정상', () => {
+    const row = parseRow('PARTNER', 5, {
+      세부사업명: '한글교실', 날짜: '2026-07-02', 단체명: '나눔의집', 참여인원: '10', 유료여부: '무료',
+    }, CAT);
+    expect(row.error).toBeNull();
+    expect(row.partnerName).toBe('나눔의집');
+    expect(row.headCount).toBe(10);
+    expect(row.isPaid).toBe(false);
+  });
+});
