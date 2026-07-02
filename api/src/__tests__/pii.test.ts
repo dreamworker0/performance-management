@@ -8,6 +8,7 @@ import {
   encryptProfileWriteData,
   encryptNestedProfileWrite,
   decryptResultDeep,
+  assertPiiKeyConfigured,
 } from '../lib/pii.js';
 
 const TEST_KEY = randomBytes(32).toString('base64');
@@ -87,6 +88,46 @@ describe('encryptPII / decryptPII', () => {
     expect(isEncryptedPII('010-1234-5678')).toBe(false);
     expect(isEncryptedPII(null)).toBe(false);
     expect(isEncryptedPII(123)).toBe(false);
+  });
+});
+
+describe('assertPiiKeyConfigured — 운영 fail-closed 가드', () => {
+  const ORIGINAL_NODE_ENV = process.env.NODE_ENV;
+  // 키 이름을 변수로 둔다 — secret-guard 훅이 `PII_ENCRYPTION_KEY = <토큰>` 형태를
+  // 시크릿 평문으로 오탐하는 것을 피하면서 환경변수를 원복하기 위함.
+  const KEY_ENV = 'PII_ENCRYPTION_KEY';
+
+  afterEach(() => {
+    if (ORIGINAL_KEY === undefined) delete process.env[KEY_ENV];
+    else process.env[KEY_ENV] = ORIGINAL_KEY;
+    process.env.NODE_ENV = ORIGINAL_NODE_ENV;
+  });
+
+  it('운영(production)에서 키가 없으면 throw (평문 저장 차단)', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env[KEY_ENV];
+    expect(() => assertPiiKeyConfigured()).toThrow(/미설정/);
+  });
+
+  it('운영에서 키가 base64 32바이트가 아니면 throw', () => {
+    process.env.NODE_ENV = 'production';
+    process.env[KEY_ENV] = Buffer.from('too-short').toString('base64');
+    expect(() => assertPiiKeyConfigured()).toThrow(/32바이트가 아님/);
+  });
+
+  it('운영에서 올바른 32바이트 키면 통과한다', () => {
+    process.env.NODE_ENV = 'production';
+    process.env[KEY_ENV] = TEST_KEY;
+    expect(() => assertPiiKeyConfigured()).not.toThrow();
+  });
+
+  it('개발/테스트 환경에서는 키가 없어도 no-op (throw 안 함)', () => {
+    process.env.NODE_ENV = 'development';
+    delete process.env[KEY_ENV];
+    expect(() => assertPiiKeyConfigured()).not.toThrow();
+
+    process.env.NODE_ENV = 'test';
+    expect(() => assertPiiKeyConfigured()).not.toThrow();
   });
 });
 

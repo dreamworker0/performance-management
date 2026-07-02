@@ -60,7 +60,9 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 
     // clientId가 있으면 같은 기관 소속인지 검증
     if (data.clientId) {
-      const client = await prisma.client.findUnique({ where: { id: data.clientId } });
+      const client = await prisma.client.findFirst({
+        where: { id: data.clientId, organizationId: orgId },
+      });
       if (!client || client.organizationId !== orgId) {
         res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
         return;
@@ -83,8 +85,12 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
-    const existing = await prisma.counselingRecord.findUnique({ where: { id: req.params.id as string } });
-    if (!existing || existing.organizationId !== r.organizationId) {
+    const orgId = r.organizationId;
+    if (!orgId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const existing = await prisma.counselingRecord.findFirst({
+      where: { id: req.params.id as string, organizationId: orgId },
+    });
+    if (!existing || existing.organizationId !== orgId) {
       res.status(404).json({ error: '실적을 찾을 수 없습니다.' }); return;
     }
     if (!canEditRecord({ createdById: existing.userId }, r)) {
@@ -104,8 +110,12 @@ router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => 
 router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
-    const existing = await prisma.counselingRecord.findUnique({ where: { id: req.params.id as string } });
-    if (!existing || existing.organizationId !== r.organizationId) {
+    const orgId = r.organizationId;
+    if (!orgId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const existing = await prisma.counselingRecord.findFirst({
+      where: { id: req.params.id as string, organizationId: orgId },
+    });
+    if (!existing || existing.organizationId !== orgId) {
       res.status(404).json({ error: '실적을 찾을 수 없습니다.' }); return;
     }
     if (!canEditRecord({ createdById: existing.userId }, r)) {
