@@ -38,6 +38,25 @@ function getKey(): Buffer | null {
   return key;
 }
 
+// 운영 환경에서 PII 암호화 키가 올바르게 설정됐는지 검증한다.
+// production에서 키가 없거나 base64 32바이트가 아니면 throw — 개인정보가 조용히 평문으로
+// 저장되는 fail-open을 막고, 잘못된 배포가 평문으로 뜨는 대신 부팅 단계에서 즉시 실패시킨다(fail-closed).
+// 개발·테스트는 no-op — getKey()의 기존 no-op 경고 동작을 유지해 로컬 편의·단위 테스트와 호환.
+export function assertPiiKeyConfigured(): void {
+  if (process.env.NODE_ENV !== 'production') return;
+  const raw = process.env.PII_ENCRYPTION_KEY;
+  if (!raw) {
+    throw new Error(
+      '[PII] PII_ENCRYPTION_KEY 미설정 — 운영 환경에서 개인정보 평문 저장을 막기 위해 부팅을 중단합니다.',
+    );
+  }
+  if (Buffer.from(raw, 'base64').length !== 32) {
+    throw new Error(
+      '[PII] PII_ENCRYPTION_KEY가 base64 인코딩 32바이트가 아님 — 부팅을 중단합니다.',
+    );
+  }
+}
+
 export function isEncryptedPII(value: unknown): value is string {
   return typeof value === 'string' && value.startsWith(PREFIX);
 }
