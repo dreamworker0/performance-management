@@ -42,7 +42,7 @@ P0 → P1 → P2는 즉시 순차 진행. P3부터는 P4~P8과 부분 병행 가
 |---|---|---|
 | 추적 잔재 해제 | `git rm --cached out.txt test_audit.txt walkthrough.md eslint_out.json scratch/refactor.js`. `tailwind_v4_refactor.js`도 일회성 스크립트면 함께 처리(내용 확인 후 `scripts/` 이동 또는 제거). | `git ls-files`에 잔재 없음, gitignore와 추적 상태 일치 |
 | `users.json` 제거 | 실명·이메일 포함 Firebase Auth export. 커밋 이력에는 없음(확인 완료). 워킹트리에서 삭제하거나 프로젝트 밖으로 이동. | 워킹트리에 PII 파일 없음 |
-| api 의존성 취약점 | `cd api && npm audit fix` — `@opentelemetry/core` 전이 취약점 27건(moderate). `--force` 필요 시 Sentry/Prisma 계측 동작을 로컬에서 확인 후 적용. | `npm audit --omit=dev` 0건 또는 잔여 사유 문서화 |
+| api 의존성 취약점 | `cd api && npm audit fix` — `@opentelemetry/core`·uuid 전이 취약점 27건(moderate). **확인 결과 전량 `firebase-admin`(13) 트리 소속으로, 비강제 fix로는 해결 불가**. `--force`는 firebase-admin 13→14 + @sentry/node 10 메이저 브레이킹을 유발. Auth 토큰 검증 핵심 의존성이라 hygiene 커밋에 섞지 않고 **별도 PR로 분리**(에뮬레이터 실토큰 통합 테스트 동반, P3와 연계). | 결정 문서화 완료. 별도 upgrade PR을 백로그로 이관 |
 | walkthrough.md 등 보존 여부 | 내용이 유효하면 `docs/`로 이동, 아니면 삭제. | 루트에 산출물성 파일 없음 |
 
 커밋 예: `chore: 추적 잔재 파일 정리 및 api 의존성 취약점 해소`
