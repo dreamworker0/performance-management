@@ -18,10 +18,10 @@ description: Firebase 배포 직전에 type-check, lint, test, 번들 크기, �
 ### 1. Node 버전 확인
 
 ```bash
-node --version  # v22.x 여야 함. v24는 Rollup 빌드 실패
+node --version  # 22 권장(Functions·Cloud Run 런타임 일치). 24도 빌드 가능 — Vite 8이 과거 Rollup 실패 해소
 ```
 
-22가 아니면 사용자에게 `fnm use 22` 실행 요청 후 중단.
+런타임(Functions·Cloud Run)이 22이므로 22를 권장한다. 24로 빌드해도 무방하지만, 런타임 불일치가 의심되면 `fnm use 22`로 맞춘 뒤 재확인.
 
 ### 2. 정적 검사 (병렬 실행 가능)
 
@@ -78,10 +78,11 @@ git diff master -- src/ | grep -oE 'VITE_[A-Z_]+'
 ### 8. Cloud Functions 헬스 체크 (선택)
 
 ```bash
-npm run health
+curl -s https://performance-management-api-909413375963.asia-northeast3.run.app/health
+# 기대: {"status":"ok"}. Functions 로그는 `firebase functions:log`
 ```
 
-배포 *후* 점검 용도이지만, 직전 배포가 의심스럽거나 외부 API 의존성 변경이 있다면 사전 한 번 더.
+배포 *후* 점검 용도이지만, 직전 배포가 의심스럽거나 외부 API 의존성 변경이 있다면 사전 한 번 더. (전체 절차는 `.agent/workflows/health.md`)
 
 ### 9. 배포 게이트 마커 기록 (전 항목 통과 시에만)
 

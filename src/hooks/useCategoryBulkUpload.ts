@@ -4,7 +4,7 @@
 
 import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import * as XLSX from 'xlsx';
+// xlsx는 사용 시점에 동적 import한다(초기 번들에서 제외 — excelExport.ts 패턴).
 import {
   bulkCreateCategories,
   type BulkCategoryRow,
@@ -60,6 +60,7 @@ export function useCategoryBulkUpload(
     setBulkResult(null);
     try {
       const buf = await file.arrayBuffer();
+      const XLSX = await import('xlsx');
       const wb = XLSX.read(buf, { type: 'array', cellDates: true });
       const ws = wb.Sheets[wb.SheetNames[0] ?? ''];
       if (!ws) throw new Error('시트를 찾을 수 없습니다.');

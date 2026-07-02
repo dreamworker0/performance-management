@@ -1,42 +1,59 @@
 ---
 name: dashboard-ui-pattern
-description: 대시보드 및 통계 차트 컴포넌트 추가 시 준수해야 할 UI 레이아웃, 컬러 통일성 및 필터 컨트롤 패턴
+description: 실적 통계 대시보드·차트 컴포넌트를 추가/수정할 때 지켜야 할 레이아웃 구조, 데이터 패칭 경계, 필터 컨트롤, 다크모드 통일 패턴. 차트 색상·인코딩 선택은 dataviz 스킬로 위임.
 ---
 
-# Dashboard & Chart UI Pattern Guide
+# 실적 통계 대시보드 & 차트 UI 패턴
 
-차량운행일지 대시보드 영역의 일관된 사용자 경험(UX)과 심미성을 높이기 위한 UI 디자인/개발 가이드입니다. 통계, 차트, 데이터 시각화 컴포넌트를 추가하거나 수정할 때 반드시 이 패턴을 따르십시오.
+실적 통계 대시보드의 일관된 UX·심미성을 위한 레이아웃/구성 가이드다. 통계·차트·데이터 시각화 컴포넌트를 추가하거나 수정할 때 이 패턴을 따른다.
+차트는 [recharts](../../../package.json)(`^3.9.0`)를 쓰고, 데이터는 [src/lib/api/statistics.ts](../../../src/lib/api/statistics.ts) 함수로 가져온다.
 
-## 1. 컴포넌트 구조 분류
-대시보드 페이지 구성은 다음 3개의 핵심 계층으로 모듈화되어야 합니다.
-- **`DashboardPage.tsx`**: 전체 레이아웃 (Overview, Analysis, Experience 등 Tab 구조 관리) 파사드
-- **`ReportCharts.tsx` 등 위젯 컨테이너**: 특정 목적의 차트 그룹화 및 데이터 패칭 제어
-- **`[Name]Chart.tsx`**: 순수 표시용(프리젠테이셔널) 차트 컴포넌트 (Recharts 래퍼)
+> **색상 팔레트·인코딩(색 대응·연속/발산 스케일·범례·축)** 결정은 내장 **`dataviz` 스킬**을 먼저 읽고 따른다.
+> 이 스킬은 **이 프로젝트의 대시보드 레이아웃·구성·데이터 경계**를 다룬다 (겹치지 않음).
 
-## 2. 디자인 일관성 (컬러와 툴팁)
-### 차량 컬러 연동
-*   사용자 차량의 고유 색상이 지정되어 있다면, 차트 범례와 막대(또는 선)에 해당 색상을 매핑하십시오. (`vehicle-color` 스킬 문서 참조)
-*   지정 색상이 없다면, CSS/Tailwind에 정의된 브랜드 기본 팔레트(`primary`, `secondary`)를 사용합니다.
+## 1. 컴포넌트 구조 분류 (실제 구조)
+실적 통계는 3계층으로 모듈화한다. 실제 예시: [src/components/admin/StatisticsDashboard.tsx](../../../src/components/admin/StatisticsDashboard.tsx) + [src/components/admin/statistics/](../../../src/components/admin/statistics).
+- **파사드(`StatisticsDashboard.tsx`)**: 기간(startDate/endDate)·탭(사업분류별/이용자별/나이대별/그래프) 관리, 사업 트리 로딩, 엑셀 내보내기.
+- **탭 컨테이너(`CategoryStatsTab`·`ClientStatsTab`·`AgeStatsTab`·`GraphStatsTab`)**: 목적별 데이터 패칭·필터 상태·로딩/빈 상태 제어.
+- **프리젠테이셔널 위젯**: 순수 표시 컴포넌트. `GraphStatsTab.tsx`의 `Card`, `StatCard`, `DonutWithLegend`, `GenderBarList`, `ProgressList`가 대표 예. recharts 래퍼(`PieChart/Pie/Cell/ResponsiveContainer/Tooltip`)는 이 계층에 둔다.
+
+> 다른 영역 대시보드도 같은 구조를 따른다: 직원용 [TodayDashboard.tsx](../../../src/components/employee/TodayDashboard.tsx), 슈퍼관리자 [OperationsDashboard.tsx](../../../src/components/superAdmin/OperationsDashboard.tsx)(+ [operations/charts.tsx](../../../src/components/superAdmin/operations/charts.tsx)).
+
+## 2. 디자인 일관성 (색상과 툴팁)
+### 색상
+- 색상 팔레트·인코딩 원칙은 **`dataviz` 스킬**을 따른다.
+- 이 프로젝트의 관용: `GraphStatsTab.tsx` 상단의 `C` 객체(`male`/`female`/`unknown`/`paid`/`free` + 12색 `palette` 배열)를 재사용해 화면 간 색을 통일한다. 성별·유료무료처럼 의미가 고정된 축은 **항상 같은 색**을 매핑한다(여=핑크, 남=파랑 등).
+- 위젯 배경·테두리는 Tailwind 테마 토큰(`glass-card`, `surface-*`, `primary-*`)을 쓰고 하드코딩 색을 피한다.
 
 ### Recharts 툴팁 포맷
-*   차트에서 특정 막대/선을 호버할 때 나타나는 Tooltip에는 **모든 관련 Metric이 표시되도록** 구성하세요.
-*   단위(예: km, 회, 원) 포맷터(Formatter)를 반드시 지정합니다.
+- 호버 시 관련 Metric이 모두 보이도록 구성한다. 커스텀 툴팁 컴포넌트로 다크모드 대비를 직접 제어한다(실적 도메인 단위는 **명 / 회 / %**).
 
 ```tsx
-<Tooltip 
-  formatter={(value: number, name: string) => {
-    if (name === 'distance') return [`${value.toLocaleString()} km`, '주행거리'];
-    if (name === 'count') return [`${value} 회`, '운행횟수'];
-    if (name === 'charge') return [`${value.toLocaleString()} 원`, '하이패스 결제액'];
-    return [value, name];
-  }}
-/>
+// GraphStatsTab.tsx의 DonutTooltip 패턴 — 실적 도메인 단위(명)
+function DonutTooltip({ active, payload }: {
+  active?: boolean;
+  payload?: Array<{ name?: string; value?: number }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0];
+  return (
+    <div className="rounded-xl border border-surface-200 dark:border-surface-700 bg-white/95 dark:bg-surface-800/95 px-3 py-2 shadow-lg text-xs">
+      <span className="text-surface-700 dark:text-surface-200">
+        {p.name}: <b>{(p.value ?? 0).toLocaleString()}명</b>
+      </span>
+    </div>
+  );
+}
 ```
+- 인원=`명`, 세션·횟수=`회`, 비율=`%`. `value.toLocaleString()`으로 천단위 구분.
 
-## 3. 필터 및 컨트롤러 위치
-*   **기간 필터 / 부서 필터**: 대시보드의 위젯(카드) 상단 우측 영역에 버튼 트리거 또는 드롭다운으로 배치합니다.
-*   **데이터 필터링**: 필터 로직은 프리젠테이셔널 차트 컨테이너가 아니라, 데이터를 Fetch하거나 Caching하는 상위 단위 컨트롤러(`stats` 커스텀 훅 등)에서 처리합니다.
+## 3. 필터 및 데이터 경계
+- **기간 필터**: 파사드(`StatisticsDashboard`)에서 관리해 모든 탭이 공유한다.
+- **사업(카테고리) 필터**: 좌측 사이드바 트리 체크박스(`CategoryTreeView`)로 leaf를 선택, 상단에 집계 단계(groupDepth) 버튼을 둔다. "내 담당 사업만" 같은 스코프 토글은 사이드바 상단.
+- **데이터 필터링·패칭은 탭 컨테이너에서** 한다 (프리젠테이셔널 위젯이 아님). 예: `GraphStatsTab`의 `PerformanceGraphs`가 선택된 `categoryIds`·기간으로 `getPerformanceOverview(...)`를 호출하고, 위젯에는 계산된 데이터만 내려준다.
+- 패칭에는 `cancelled` 플래그로 경합을 막고, `loading`/빈 상태("해당 기간·사업에 실적이 없습니다.")를 반드시 처리한다.
 
-## 4. 성능 최적화 (Premium 경험)
-*   부드러운 애니메이션: Recharts의 애니메이션 기능을 끄지 마십시오. (단, 렌더링 부하가 큰 경우 최우선으로 개선)
-*   Glassmorphism/다크모드: 위젯의 배경은 테마 시스템을 따르며, 다크 모드 시 글씨색과 대비(Contrast) 문제가 없는지 확인해야 합니다.
+## 4. 다크모드 & 성능
+- **다크모드 필수 대비**: 위젯 배경은 테마 시스템(`surface-*`, `dark:` 변형)을 따르고, 라이트/다크 양쪽에서 글씨색 대비를 확인한다. 커스텀 툴팁·범례 색도 다크에서 검증.
+- **애니메이션**: recharts 기본 애니메이션을 유지한다. 단 렌더 부하가 큰 대형 차트에서 병목이면 그때 조정한다.
+- 무거운 내보내기(xlsx 등)는 동적 import로 별도 청크 분리(파사드 `handleExportExcel` 참고).

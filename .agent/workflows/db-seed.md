@@ -11,8 +11,8 @@ UI를 검증하거나 E2E 테스트 오프라인/엣지 케이스 시나리오�
 > 이 스크립트는 **반드시 로컬 Emulator 환경**(`FIRESTORE_EMULATOR_HOST`)을 타겟으로 실행해야 합니다. 실제 프로덕션 DB에 실행되지 않도록 주의하세요!
 
 ## 1. 전제 조건
-- Firebase Local Emulator가 이미 실행 중이어야 합니다 (`npm run dev:firebase` 등).
-- Node 환경 스크립트를 사용하여 DB를 초기화하거나 데이터를 푸시합니다.
+- **신규 도메인(실적·이용자·사업·단체·출석부·상담)은 Neon PostgreSQL**이다. 이 데이터 시드는 `cd api && npm run db:seed`(`api/src/lib/seed.ts`)로 넣는다.
+- **아래 Firestore Emulator 시드는 레거시 도메인 전용**(기관 신청·승인, 사용자, 공휴일 캐시 등). Firebase Local Emulator가 실행 중이어야 한다 (`npx firebase emulators:start`).
 
 ## 2. 시드 스크립트 생성 (최초 1회)
 만약 주입용 스크립트 파일명(`scripts/seed-db.js` 또는 `ts`)이 없다면, 에이전트가 다음과 같은 형태의 스크립트를 프로젝트 `scripts` 하위에 작성하도록 유도합니다.
@@ -26,9 +26,9 @@ const db = admin.firestore();
 
 async function seed() {
   const users = ["test1@example.com", "test2@example.com"];
-  // 1. 사용자 셋업
-  // 2. 차량 정보 컬렉션 추가
-  // 3. 운행 일지 50건 주입 로직...
+  // 1. 기관·사용자 셋업 (organizations, users)
+  // 2. 공휴일·캐시 등 레거시 Firestore 컬렉션 주입
+  //    (실적·이용자 등 신규 도메인은 api/ 의 db:seed 로 별도 주입)
   console.log("Seeding complete.");
 }
 seed();

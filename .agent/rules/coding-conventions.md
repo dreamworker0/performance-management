@@ -262,11 +262,11 @@ showToast('저장되었습니다', 'success');
 - **React 19**: 함수 컴포넌트 + Hooks만 사용 (클래스 컴포넌트 금지)
 - **TypeScript**: `any` 타입 사용 엄격히 금지. `unknown` + 타입 가드 사용
 - **TailwindCSS v4**: `@theme` 등 v4 문법 사용 권장
-- **라우팅**: React Router v6 (`Routes`, `Route`, `NavLink`, `useNavigate`, `useLocation`)
+- **라우팅**: React Router v7 (`Routes`, `Route`, `NavLink`, `useNavigate`, `useLocation`)
 - **Firebase**: v9+ Modular SDK (`import { ... } from 'firebase/firestore'`)
 - **상태 관리**: Zustand (전역 UI 상태), `useState`/`useEffect` (로컬·서버 데이터)
-- **빌드**: Vite 7 (HMR, ESM)
-- **Node.js**: v22 LTS 필수 (Node 24는 Rollup 빌드 실패)
+- **빌드**: Vite 8 (HMR, ESM)
+- **Node.js**: v22 LTS 권장 (Functions·Cloud Run 런타임 일치). Node 24도 빌드 가능 — 과거 Rollup 빌드 실패는 Vite 8 전환으로 해소
 
 ---
 

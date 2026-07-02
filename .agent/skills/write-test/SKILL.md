@@ -125,18 +125,18 @@ vi.mock('../../hooks/useToast', () => ({
 Hook 내부의 `useEffect`가 호출하는 비동기 함수가 mock되지 않으면, Promise가 영원히 미결(pending) 상태로 남는다.
 
 ```ts
-// ❌ BAD — getVehicleEndKmBefore가 mock에 없음 → Promise 미결 → 타임아웃
-vi.mock('../../lib/firestore', () => ({
-    getVehicles: vi.fn(),
-    getLastVehicleEndKm: vi.fn(),
-    // getVehicleEndKmBefore 누락!
+// ❌ BAD — getAttendanceMatrix가 mock에 없음 → Promise 미결 → 타임아웃
+vi.mock('../../lib/api/performance', () => ({
+    getPerformanceRecords: vi.fn(),
+    getEnrollments: vi.fn(),
+    // getAttendanceMatrix 누락!
 }));
 
 // ✅ GOOD — useEffect가 호출할 수 있는 모든 함수를 mock
-vi.mock('../../lib/firestore', () => ({
-    getVehicles: vi.fn(),
-    getLastVehicleEndKm: vi.fn(),
-    getVehicleEndKmBefore: vi.fn().mockResolvedValue(null),
+vi.mock('../../lib/api/performance', () => ({
+    getPerformanceRecords: vi.fn(),
+    getEnrollments: vi.fn(),
+    getAttendanceMatrix: vi.fn().mockResolvedValue(null),
 }));
 ```
 
@@ -212,7 +212,7 @@ import { test, expect } from '@playwright/test';
 test('랜딩 페이지가 정상 로드된다', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('h1')).toBeVisible();
-    await expect(page).toHaveTitle(/차량운행일지/);
+    await expect(page).toHaveTitle(/실적관리/);
 });
 ```
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import * as XLSX from 'xlsx';
+// xlsx는 사용 시점에 동적 import한다(초기 번들에서 제외 — excelExport.ts 패턴).
 import {
   getCategories,
   createCategory,
@@ -155,7 +155,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
     return list;
   }, [selectedNode, nodeIdByPath, flatNodes]);
 
-  const handleDownloadTemplate = useCallback((withExistingData: boolean) => {
+  const handleDownloadTemplate = useCallback(async (withExistingData: boolean) => {
     const header = [
       ...levelLabels,
       '무료/유료',
@@ -192,6 +192,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
       fileNameSuffix = '빈틀';
     }
 
+    const XLSX = await import('xlsx');
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = header.map(() => ({ wch: 14 }));
     const wb = XLSX.utils.book_new();
