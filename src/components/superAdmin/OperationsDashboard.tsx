@@ -8,16 +8,25 @@
  * - platform 집계 API가 실패하면(예: superAdmin 테스트 모드) 해당 섹션만 비고
  *   Firestore 섹션은 정상 렌더된다.
  */
-import { useMemo, type ReactNode } from 'react';
+import { Suspense, useMemo, type ReactNode } from 'react';
 import {
     BuildingIcon, UsersLargeGroupIcon, UserIcon, ClipboardCheckIcon,
     ChartBarIcon, DocumentTextIcon, ChatIcon, RefreshIcon,
 } from '../icons';
 import { useOperationsData } from './operations/useOperationsData';
-import {
-    Section, StatCard, AreaTrend, DonutWithLegend, ProgressList,
-} from './operations/charts';
+import { Section, StatCard, ProgressList } from './operations/charts';
 import { PALETTE } from './operations/constants';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
+
+// recharts를 쓰는 차트만 별도 청크로 분리해 지연 로딩한다(운영 대시보드 셸을 먼저 렌더).
+const AreaTrend = lazyWithRetry(() => import('./operations/rechartsCharts').then((m) => ({ default: m.AreaTrend })));
+const DonutWithLegend = lazyWithRetry(() => import('./operations/rechartsCharts').then((m) => ({ default: m.DonutWithLegend })));
+
+const CHART_FALLBACK = (
+    <div className="flex items-center justify-center h-[200px] text-sm text-surface-400 dark:text-surface-500">
+        차트 불러오는 중…
+    </div>
+);
 
 const RECORD_TYPE_LABELS: Record<string, string> = {
     INDIVIDUAL: '개별',
@@ -136,12 +145,12 @@ export default function OperationsDashboard() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <Section title="월별 실적 추이" subtitle="최근 12개월 · 전체 기관" className="lg:col-span-2">
                     {platform
-                        ? <AreaTrend data={recordTrend} unit="건" />
+                        ? <Suspense fallback={CHART_FALLBACK}><AreaTrend data={recordTrend} unit="건" /></Suspense>
                         : <NoData />}
                 </Section>
                 <Section title="실적 유형 분포" subtitle="5유형 건수">
                     {platform
-                        ? <DonutWithLegend data={recordTypeDonut} unit="건" />
+                        ? <Suspense fallback={CHART_FALLBACK}><DonutWithLegend data={recordTypeDonut} unit="건" /></Suspense>
                         : <NoData />}
                 </Section>
             </div>
@@ -150,7 +159,7 @@ export default function OperationsDashboard() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <Section title="이용자 성별 분포" subtitle="전체 기관 이용자">
                     {platform
-                        ? <DonutWithLegend data={genderDonut} unit="명" />
+                        ? <Suspense fallback={CHART_FALLBACK}><DonutWithLegend data={genderDonut} unit="명" /></Suspense>
                         : <NoData />}
                 </Section>
                 <Section title="기관 규모 분포" subtitle="가입자 수 구간별 기관 수">
@@ -176,10 +185,10 @@ export default function OperationsDashboard() {
             {/* 기관 신청 현황 (Firestore) */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <Section title="월별 신규 승인 기관" subtitle="최근 6개월" className="lg:col-span-2">
-                    <AreaTrend data={newOrgTrend} color="#22c55e" unit="곳" />
+                    <Suspense fallback={CHART_FALLBACK}><AreaTrend data={newOrgTrend} color="#22c55e" unit="곳" /></Suspense>
                 </Section>
                 <Section title="기관 신청 상태">
-                    <DonutWithLegend data={statusDonut} unit="곳" />
+                    <Suspense fallback={CHART_FALLBACK}><DonutWithLegend data={statusDonut} unit="곳" /></Suspense>
                 </Section>
             </div>
 
