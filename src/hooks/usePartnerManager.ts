@@ -69,9 +69,10 @@ export function usePartnerManager() {
     }
   }
 
+  // 마운트 시엔 마스터 데이터만 로드한다. 목록(loadPartners)은 아래 activeFilter
+  // 이펙트가 마운트 시점에도 실행하므로, 여기서 load()를 호출하면 getPartners가 중복 호출된다.
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    loadMasterData();
   }, []);
 
   useEffect(() => {
