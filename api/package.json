@@ -4,9 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "sync-faq": "node scripts/sync-faq.mjs",
+    "predev": "node scripts/sync-faq.mjs",
     "dev": "tsx watch src/index.ts",
+    "prebuild": "node scripts/sync-faq.mjs",
     "build": "tsc",
     "start": "node dist/index.js",
+    "pretest": "node scripts/sync-faq.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
