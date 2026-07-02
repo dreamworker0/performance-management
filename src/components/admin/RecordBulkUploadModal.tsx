@@ -9,50 +9,15 @@
  * UI는 이용자 일괄 업로드와 동일한 3단계 (템플릿 다운로드 → 정보 추가 → 파일 업로드).
  * 유형별로 컬럼 구성과 템플릿 파일이 다르다.
  */
-import { useMemo, useState } from 'react';
-import toast from 'react-hot-toast';
-import * as XLSX from 'xlsx';
-import {
-  createBulkAggregate,
-  createBulkIndividual,
-  createBulkPartner,
-  type BulkAggregateRow,
-  type BulkIndividualRow,
-  type BulkPartnerRow,
-} from '../../lib/api/performance';
 import type { CategoryNode } from '../../types/category';
-
-type UploadType = 'INDIVIDUAL' | 'AGGREGATE' | 'PARTNER';
+import { type UploadType } from '../../hooks/utils/recordBulkParse';
+import { useRecordBulkUpload } from '../../hooks/useRecordBulkUpload';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   categories: CategoryNode[];
   onCompleted?: (added: number) => void;
-}
-
-interface ParsedRow {
-  rowIndex: number;
-  rawPath: string;
-  categoryId: string | null;
-  date: string;
-  session: number;
-  // INDIVIDUAL
-  clientNumber?: string;
-  clientName?: string;
-  clientBirthDate?: string;
-  isPaid?: boolean | null;
-  // AGGREGATE
-  freeMale?: number;
-  freeFemale?: number;
-  paidMale?: number;
-  paidFemale?: number;
-  // PARTNER
-  partnerName?: string;
-  headCount?: number;
-  // 공통
-  note: string;
-  error: string | null;
 }
 
 const TYPE_META: Record<UploadType, { label: string; sub: string; headers: string[]; sample: (sampleLeafName: string, today: string) => Array<string | number>; }> = {
@@ -80,229 +45,36 @@ function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function normalizeDate(raw: string): string {
-  const v = raw.trim();
-  if (!v) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-  const m = v.match(/^(\d{4})[./](\d{1,2})[./](\d{1,2})$/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-  if (/^\d{8}$/.test(v)) return `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
-  return v;
-}
-
-function toInt(raw: unknown, fallback = 0): number {
-  if (raw === '' || raw == null) return fallback;
-  const n = Number(String(raw).trim().replace(/,/g, ''));
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(0, Math.floor(n));
-}
-
-// "유료"/"무료"/"O"/"X"/공란 등을 boolean|null로 정규화
-function normalizePaid(raw: unknown): boolean | null {
-  const v = String(raw ?? '').trim().toLowerCase();
-  if (!v) return null;
-  if (['유료', 'paid', 'true', 'o', 'y', 'yes', '1'].includes(v)) return true;
-  if (['무료', 'free', 'false', 'x', 'n', 'no', '0'].includes(v)) return false;
-  return null;
-}
-
 export default function RecordBulkUploadModal({ open, onClose, categories, onCompleted }: Props) {
-  const [uploadType, setUploadType] = useState<UploadType>('INDIVIDUAL');
-  const [rows, setRows] = useState<ParsedRow[]>([]);
-  const [fileName, setFileName] = useState('');
-  const [parsing, setParsing] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const {
+    uploadType,
+    rows,
+    fileName,
+    parsing,
+    saving,
+    leaves,
+    errorCount,
+    validCount,
+    reset,
+    close,
+    switchType,
+    handleFile,
+    submit,
+  } = useRecordBulkUpload({ categories, onClose, onCompleted });
 
-  const leaves = useMemo(
-    () => categories.filter((c) => c.isLeaf && c.isActive),
-    [categories],
-  );
-
-  // 세부사업명(leaf name) → categoryId. 같은 (org, fiscalYear) 안에서 leaf name은 unique.
-  // 만일 templates 컬럼 데이터 중 같은 이름이 여러 회계연도에 걸쳐 있다면 첫 매칭만 사용.
-  const nameToCategoryId = useMemo(() => {
-    const map = new Map<string, string>();
-    leaves.forEach((c) => {
-      const key = c.name.trim();
-      if (!map.has(key)) map.set(key, c.id);
-    });
-    return map;
-  }, [leaves]);
-
-  function reset() {
-    setRows([]);
-    setFileName('');
-  }
-
-  function close() {
-    if (saving) return;
-    reset();
-    onClose();
-  }
-
-  function switchType(t: UploadType) {
-    if (saving || parsing) return;
-    if (t === uploadType) return;
-    setUploadType(t);
-    reset();
-  }
-
-  function downloadTemplate() {
+  async function downloadTemplate() {
     const meta = TYPE_META[uploadType];
     const sample = leaves[0]?.name ?? '세부사업명-예시';
     const data: Array<Array<string | number>> = [
       meta.headers,
       meta.sample(sample, todayStr()),
     ];
+    const XLSX = await import('xlsx');
     const ws = XLSX.utils.aoa_to_sheet(data);
     ws['!cols'] = meta.headers.map((h) => ({ wch: Math.max(10, h.length * 2) }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '실적');
     XLSX.writeFile(wb, `실적_${meta.label}_일괄업로드_${todayStr()}.xlsx`);
-  }
-
-  function parseRow(type: UploadType, rowIndex: number, r: Record<string, unknown>): ParsedRow {
-    const rawName = String(r['세부사업명'] ?? '').trim();
-    const date = normalizeDate(String(r['날짜'] ?? ''));
-    const session = Math.max(1, toInt(r['회차'], 1));
-    const note = String(r['메모'] ?? '').trim();
-    const categoryId = nameToCategoryId.get(rawName) ?? null;
-
-    const base: ParsedRow = {
-      rowIndex,
-      rawPath: rawName,
-      categoryId,
-      date,
-      session,
-      note,
-      error: null,
-    };
-
-    if (!rawName) { base.error = '세부사업명이 비어 있습니다.'; return base; }
-    if (!categoryId) { base.error = `세부사업명을 찾을 수 없습니다: "${rawName}"`; return base; }
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { base.error = '날짜 형식이 올바르지 않습니다 (YYYY-MM-DD).'; return base; }
-
-    if (type === 'INDIVIDUAL') {
-      base.clientNumber = String(r['이용자번호'] ?? '').trim() || undefined;
-      base.clientName = String(r['이름'] ?? '').trim() || undefined;
-      base.clientBirthDate = normalizeDate(String(r['생년월일'] ?? '')) || undefined;
-      base.isPaid = normalizePaid(r['유료여부']);
-      if (!base.clientNumber && !base.clientName) {
-        base.error = '이용자번호 또는 이름 중 하나는 필요합니다.';
-      }
-    } else if (type === 'AGGREGATE') {
-      base.freeMale = toInt(r['무료남']);
-      base.freeFemale = toInt(r['무료여']);
-      base.paidMale = toInt(r['유료남']);
-      base.paidFemale = toInt(r['유료여']);
-      const sum = base.freeMale + base.freeFemale + base.paidMale + base.paidFemale;
-      if (sum === 0 && !note) {
-        base.error = '인원(4칸) 또는 메모는 최소 하나 필요합니다.';
-      }
-    } else if (type === 'PARTNER') {
-      base.partnerName = String(r['단체명'] ?? '').trim() || undefined;
-      base.headCount = toInt(r['참여인원']);
-      base.isPaid = normalizePaid(r['유료여부']);
-      if (!base.partnerName) base.error = '단체명이 비어 있습니다.';
-      else if (!base.headCount || base.headCount < 1) base.error = '참여인원은 1명 이상이어야 합니다.';
-    }
-    return base;
-  }
-
-  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // 같은 파일 재선택 허용
-    if (!file) return;
-    setParsing(true);
-    setFileName(file.name);
-    try {
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
-      const ws = wb.Sheets[wb.SheetNames[0] ?? ''];
-      if (!ws) throw new Error('시트를 찾을 수 없습니다.');
-      const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '', raw: false });
-
-      const parsed: ParsedRow[] = [];
-      json.forEach((row, idx) => {
-        const rawName = String(row['세부사업명'] ?? '').trim();
-        if (!rawName) return; // 완전 빈 행은 건너뜀
-        parsed.push(parseRow(uploadType, idx + 2, row));
-      });
-
-      if (parsed.length === 0) {
-        toast.error('읽을 수 있는 행이 없습니다. 템플릿을 확인하세요.');
-        setRows([]);
-        setFileName('');
-      } else {
-        setRows(parsed);
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '엑셀을 읽지 못했습니다.';
-      toast.error(msg);
-      setRows([]);
-      setFileName('');
-    } finally {
-      setParsing(false);
-    }
-  }
-
-  const errorCount = rows.filter((r) => r.error).length;
-  const validCount = rows.length - errorCount;
-
-  async function submit() {
-    if (rows.length === 0 || errorCount > 0) return;
-    setSaving(true);
-    try {
-      let added = 0;
-      if (uploadType === 'AGGREGATE') {
-        const payload: BulkAggregateRow[] = rows.map((r) => ({
-          categoryId: r.categoryId as string,
-          date: r.date,
-          session: r.session,
-          freeMaleCount: r.freeMale ?? 0,
-          freeFemaleCount: r.freeFemale ?? 0,
-          paidMaleCount: r.paidMale ?? 0,
-          paidFemaleCount: r.paidFemale ?? 0,
-          note: r.note || null,
-        }));
-        const res = await createBulkAggregate(payload);
-        added = res.added;
-      } else if (uploadType === 'INDIVIDUAL') {
-        const payload: BulkIndividualRow[] = rows.map((r) => ({
-          categoryId: r.categoryId as string,
-          date: r.date,
-          session: r.session,
-          clientNumber: r.clientNumber,
-          clientName: r.clientName,
-          clientBirthDate: r.clientBirthDate,
-          isPaid: r.isPaid ?? null,
-          note: r.note || null,
-        }));
-        const res = await createBulkIndividual(payload);
-        added = res.added;
-      } else {
-        const payload: BulkPartnerRow[] = rows.map((r) => ({
-          categoryId: r.categoryId as string,
-          date: r.date,
-          session: r.session,
-          partnerName: r.partnerName as string,
-          headCount: r.headCount as number,
-          isPaid: r.isPaid ?? null,
-          note: r.note || null,
-        }));
-        const res = await createBulkPartner(payload);
-        added = res.added;
-      }
-      toast.success(`${added}건 등록되었습니다.`);
-      onCompleted?.(added);
-      reset();
-      onClose();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '등록에 실패했습니다.';
-      toast.error(msg);
-    } finally {
-      setSaving(false);
-    }
   }
 
   if (!open) return null;

@@ -17,9 +17,16 @@ description: Cloud Run API(performance-management-api) 배포, 환경변수 등�
 
 ## 1. 소스 배포 (가장 자주 쓰는 경로)
 
-`api/` 폴더에서 직접 빌드·배포. Cloud Build가 Buildpacks로 컨테이너를 만든다.
+> ⚠️ **먼저 로컬에서 `dist`를 빌드해야 한다.** `api/Dockerfile`은 `COPY dist ./dist`로 **로컬에 미리 빌드된 `dist/`만 복사**한다(컨테이너 안에서 tsc를 돌리지 않는다 — Buildpacks가 아니라 Dockerfile 빌드다). 선빌드를 건너뛰면 **이전 컴파일본이 그대로 배포되는 stale 배포 버그**가 난다.
 
 ```
+# 1) dist 재빌드 (필수) — 루트에서
+npm run api:build          # = api 디렉토리 tsc 빌드 (또는 `cd api && npm run build`)
+
+# 2) 반영 확인 (선택) — 변경 키워드가 dist에 들어갔는지
+grep -c "<변경키워드>" api/dist/index.js
+
+# 3) 배포 — 루트에서 (dist를 담은 api/Dockerfile로 빌드)
 gcloud run deploy performance-management-api --source ./api --region asia-northeast3 --project performance-management-e52ed
 ```
 

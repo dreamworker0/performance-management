@@ -1,15 +1,26 @@
 ---
-description: Cloud Functions 헬스 체크 실행
+description: 배포된 백엔드(Cloud Run API·Cloud Functions)의 생존 여부 헬스 체크
 ---
 
 // turbo-all
 
-> 💡 **Health Check 목적 및 경로**
-> Cloud Functions의 상태를 모니터링하기 위해 `ping` 및 `heartbeat` 엔드포인트를 호출합니다.
-> 관련 로그는 GCP Console 또는 대시보드에서 API Health Check 현황으로 확인할 수 있습니다.
+> 💡 배포 후 백엔드 3표면 중 **Cloud Run API**와 **Cloud Functions**의 생존 여부를 확인한다.
+> (Firestore는 규칙·에뮬레이터로 검증하므로 여기 대상이 아니다.)
 
-1. Run Cloud Functions health check:
+## 1. Cloud Run API 헬스 체크
+
 ```
-fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 22; npm run health
+curl -s https://performance-management-api-909413375963.asia-northeast3.run.app/health
 ```
-Working directory: `.`
+
+기대 응답: `{"status":"ok"}`. 502/503이면 [cloud-run-deploy.md](cloud-run-deploy.md) §7 트러블슈팅 참고.
+
+## 2. Cloud Functions 상태·로그
+
+```
+gcloud functions list --project performance-management-e52ed --regions asia-northeast3
+firebase functions:log --only apiHealthCheck
+```
+
+- 스케줄/배치 함수(`syncHolidaysScheduled`, `dailyNightlyBatch`, `backupFirestore` 등)는 최근 실행 로그로 성공 여부 확인.
+- Functions 로그 상세는 [logs.md](logs.md) 워크플로 참고.

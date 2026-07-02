@@ -48,7 +48,9 @@ curl -s https://performance-management-e52ed.web.app/ -o /dev/null -w "%{http_co
 
 ### --- [STEP 2: 수동 배포 (비상 경로 — CI 불능 시에만)] ---
 
-> ⚠️ **반드시 Node 22 LTS를 사용해야 합니다.** Node 24에서는 Rollup 스택 오버플로우가 발생합니다.
+> 💡 **Node 22 LTS 권장** (Functions·Cloud Run 런타임과 일치). Node 24도 빌드 가능하다 — 과거 Rollup 스택 오버플로우는 Vite 8 전환으로 해소됐다.
+>
+> 💡 **특정 표면만** 수동 배포하려면 원자 워크플로를 쓴다: Hosting=[deploy-hosting.md](deploy-hosting.md), Rules=[deploy-rules.md](deploy-rules.md), Functions=[deploy-functions.md](deploy-functions.md). 아래 STEP 2는 이들을 한 번에 수행하는 통합 폴백이다.
 
 6. Activate fnm + Switch to Node 22 LTS:
 ```
