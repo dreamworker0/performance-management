@@ -11,7 +11,7 @@
  */
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import * as XLSX from 'xlsx';
+// xlsx는 사용 시점에 동적 import한다(초기 번들에서 제외 — excelExport.ts 패턴).
 import {
   createBulkAggregate,
   createBulkIndividual,
@@ -147,13 +147,14 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
     reset();
   }
 
-  function downloadTemplate() {
+  async function downloadTemplate() {
     const meta = TYPE_META[uploadType];
     const sample = leaves[0]?.name ?? '세부사업명-예시';
     const data: Array<Array<string | number>> = [
       meta.headers,
       meta.sample(sample, todayStr()),
     ];
+    const XLSX = await import('xlsx');
     const ws = XLSX.utils.aoa_to_sheet(data);
     ws['!cols'] = meta.headers.map((h) => ({ wch: Math.max(10, h.length * 2) }));
     const wb = XLSX.utils.book_new();
@@ -217,6 +218,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
     setFileName(file.name);
     try {
       const buf = await file.arrayBuffer();
+      const XLSX = await import('xlsx');
       const wb = XLSX.read(buf, { type: 'array', cellDates: true });
       const ws = wb.Sheets[wb.SheetNames[0] ?? ''];
       if (!ws) throw new Error('시트를 찾을 수 없습니다.');
