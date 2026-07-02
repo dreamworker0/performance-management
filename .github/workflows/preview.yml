@@ -43,18 +43,43 @@ jobs:
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$cred"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$cred" >> "$GITHUB_ENV"
 
-      # PR별 미리보기 채널 배포. hosting:channel:deploy는 idempotent(채널이 있으면 갱신)라
-      # 재실행 시 "channel already exists"(409)로 실패하던 기존 액션 플레이크가 사라진다.
+      # PR별 미리보기 채널 배포. hosting:channel:deploy는 기존 채널을 갱신하지만,
+      # firebase-tools의 채널 생성 경합/내부 재시도로 첫 호출이 간헐적으로 409("already exists")를
+      # 낼 때가 있다(#34·#35·#36에서 관찰). 게다가 그 첫 호출이 릴리스는 배포한 채 exit 1을 내면
+      # 단순 재시도는 "current active version"(400)으로 또 실패한다. 그래서 (a) 첫 시도 실패 시 1회
+      # 재시도하고 (b) '이미 현재 빌드가 활성'인 벤라인 오류는 성공으로 처리해, 수동 재실행 없이 통과시킨다.
       # 채널 ID는 PR 번호 기반(pr<번호>)으로 짧고 안정적 — 브랜치명 기반 truncation 충돌 회피.
       - name: Deploy to Preview Channel
         if: github.actor != 'dependabot[bot]'
         id: preview
         run: |
           set +e
-          # --json 결과(stdout)만 out에 담는다. stderr(진행 로그)를 섞으면 JSON 파싱이 깨진다.
+          # --json 결과(stdout)만 담는다. stderr(진행 로그)를 섞으면 JSON 파싱이 깨진다.
           # 실패 시에도 --json은 에러를 stdout(JSON)으로 내보내므로 echo로 확인 가능.
-          out="$(npx firebase-tools hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json)"
+          deploy() {
+            npx firebase-tools hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json
+          }
+          out="$(deploy)"
           code=$?
+          # firebase-tools가 채널 생성 경합으로 첫 호출에 409를 내며 비정상 종료할 때가 있는데,
+          # 그 경우에도 릴리스는 배포된다. 실패 시 벤라인(정상 결과) 케이스를 구분한다:
+          #  - "current active version"(400): 우리 빌드가 이미 이 채널의 활성 버전 → 성공 처리
+          #  - 그 외: 5초 후 1회 재시도. 재시도가 'current active version'이면 첫 시도에 배포 완료된 것 → 성공
+          if [ "$code" -ne 0 ]; then
+            if printf '%s' "$out" | grep -q "current active version"; then
+              echo "::notice::현재 빌드가 이미 채널의 활성 버전 — 성공 처리"
+              code=0
+            else
+              echo "::warning::미리보기 채널 배포 첫 시도 실패(exit $code) — 5초 후 1회 재시도"
+              sleep 5
+              out="$(deploy)"
+              code=$?
+              if [ "$code" -ne 0 ] && printf '%s' "$out" | grep -q "current active version"; then
+                echo "::notice::재시도 결과 현재 빌드가 이미 활성 — 성공 처리"
+                code=0
+              fi
+            fi
+          fi
           echo "$out"
           if [ "$code" -ne 0 ]; then
             echo "::error::hosting:channel:deploy 실패 (exit $code)"
