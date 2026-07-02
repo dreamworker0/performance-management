@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+// xlsx는 사용 시점에 동적 import한다(초기 번들에서 제외 — excelExport.ts 패턴).
 import type { useClientBulkUpload } from '../../hooks/useClientBulkUpload';
 import { getClientsForExport } from '../../lib/api/clients';
 import type { ClientExtraFieldDef } from '../../types/client';
@@ -84,6 +84,7 @@ async function downloadTemplate(
     fileNameSuffix = '빈틀';
   }
 
+  const XLSX = await import('xlsx');
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = header.map(() => ({ wch: 14 }));
   const wb = XLSX.utils.book_new();
