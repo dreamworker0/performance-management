@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories, getCategoryYearPolicy } from '../../lib/api/categories';
 import { getPerformanceRecords } from '../../lib/api/performance';
@@ -7,7 +7,10 @@ import { buildCategoryTree, DEFAULT_LEVEL_LABELS } from '../../types/category';
 import CategoryStatsTab from './statistics/CategoryStatsTab';
 import ClientStatsTab from './statistics/ClientStatsTab';
 import AgeStatsTab from './statistics/AgeStatsTab';
-import GraphStatsTab from './statistics/GraphStatsTab';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
+
+// 그래프 탭만 recharts(≈374KB)를 끌어온다. 그래프 탭을 열 때만 로드되도록 지연 import.
+const GraphStatsTab = lazyWithRetry(() => import('./statistics/GraphStatsTab'));
 
 type TabKey = 'category' | 'client' | 'age' | 'graph';
 
@@ -173,14 +176,16 @@ export default function StatisticsDashboard() {
         />
       )}
       {activeTab === 'graph' && (
-        <GraphStatsTab
-          tree={tree}
-          startDate={startDate}
-          endDate={endDate}
-          expanded={expanded}
-          onToggle={toggleExpand}
-          levelLabels={levelLabels}
-        />
+        <Suspense fallback={<div className="py-12 text-center text-sm text-surface-500 dark:text-surface-400">그래프를 불러오는 중…</div>}>
+          <GraphStatsTab
+            tree={tree}
+            startDate={startDate}
+            endDate={endDate}
+            expanded={expanded}
+            onToggle={toggleExpand}
+            levelLabels={levelLabels}
+          />
+        </Suspense>
       )}
     </div>
   );
