@@ -5,7 +5,8 @@
  * 이 파일을 re-export하여 그대로 사용합니다.
  * 단, Cloud Run API는 Docker 빌드 컨텍스트가 api/ 폴더로 한정되어 이 파일을
  * 참조할 수 없으므로 api/src/lib/faqData.ts 에 사본을 둡니다.
- * → FAQ 수정 시 반드시 두 파일(이 파일 + api 사본)을 함께 갱신하세요.
+ * → api 사본은 api의 prebuild/predev(scripts/sync-faq.mjs)에서 이 파일로부터
+ *   자동 복사되므로, FAQ 수정은 이 파일(정본)만 편집하면 됩니다.
  *
  * 주의: 이 폴더에 컴파일 산출물(faqData.js 등)을 커밋하지 마세요.
  * Vite가 .js를 .ts보다 먼저 해석해 낡은 데이터가 번들에 포함됩니다.
