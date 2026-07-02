@@ -20,16 +20,23 @@ export function lazyWithRetry<
     importFn: () => Promise<{ default: T }>,
 ): LazyExoticComponent<T> {
     return lazy<T>(() =>
-        importFn().catch((err) => {
-            const retried = sessionStorage.getItem('chunk-reload-retried');
-            if (!retried) {
-                sessionStorage.setItem('chunk-reload-retried', '1');
-                window.location.reload();
-                // reload 될 때까지 resolve되지 않도록 pending Promise 반환
-                return new Promise<{ default: T }>(() => { });
-            }
-            // 두 번째도 실패하면 에러를 그대로 throw (ErrorBoundary가 잡음)
-            throw err;
-        })
+        importFn()
+            .then((mod) => {
+                // 로드 성공 시 플래그를 정리한다. 그래야 같은 탭 세션에서
+                // 이후 다른 배포가 나 청크가 다시 어긋나도 새로고침 재시도가 동작한다.
+                sessionStorage.removeItem('chunk-reload-retried');
+                return mod;
+            })
+            .catch((err) => {
+                const retried = sessionStorage.getItem('chunk-reload-retried');
+                if (!retried) {
+                    sessionStorage.setItem('chunk-reload-retried', '1');
+                    window.location.reload();
+                    // reload 될 때까지 resolve되지 않도록 pending Promise 반환
+                    return new Promise<{ default: T }>(() => { });
+                }
+                // 두 번째도 실패하면 에러를 그대로 throw (ErrorBoundary가 잡음)
+                throw err;
+            })
     );
 }
