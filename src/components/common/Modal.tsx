@@ -1,0 +1,149 @@
+/**
+ * Modal — 접근성 공용 모달 프리미티브
+ *
+ * ConfirmModal 수준의 접근성(포커스 트랩·role="dialog"·aria-modal·Escape·백드롭 클릭·
+ * 포커스 복원·body 스크롤 잠금)을 한 곳에 캡슐화한다. 개별 모달은 헤더(title)만 넘기고
+ * 본문/푸터는 children으로 채운다. 스크롤 가능한 본문이 필요하면 children 쪽에서
+ * flex-col + overflow-y-auto 구조를 구성한다(dialog가 max-h-[90vh] flex-col 제공).
+ */
+import { useEffect, useId, useRef, useCallback, type ReactNode } from 'react';
+
+interface ModalProps {
+    open: boolean;
+    onClose: () => void;
+    /** 헤더 제목. 지정하면 헤더(제목+닫기 버튼)를 렌더하고 aria-labelledby로 연결한다. */
+    title?: ReactNode;
+    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+    /** 백드롭 클릭으로 닫기 (기본 true) */
+    closeOnBackdrop?: boolean;
+    /** Escape로 닫기 (기본 true) */
+    closeOnEscape?: boolean;
+    /** 닫기 동작 비활성 (예: 저장 중). 백드롭·Escape·닫기(X) 모두 막는다. */
+    disableClose?: boolean;
+    /** 커스텀 aria-labelledby id (기본 자동 생성) */
+    labelledById?: string;
+    children: ReactNode;
+    /** dialog 컨테이너 추가 클래스 */
+    className?: string;
+}
+
+const SIZE: Record<NonNullable<ModalProps['size']>, string> = {
+    sm: 'max-w-sm',
+    md: 'max-w-md',
+    lg: 'max-w-lg',
+    xl: 'max-w-2xl',
+    '2xl': 'max-w-4xl',
+};
+
+export default function Modal({
+    open,
+    onClose,
+    title,
+    size = 'xl',
+    closeOnBackdrop = true,
+    closeOnEscape = true,
+    disableClose = false,
+    labelledById,
+    children,
+    className,
+}: ModalProps) {
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const prevFocusRef = useRef<HTMLElement | null>(null);
+    const autoId = useId();
+    const titleId = labelledById ?? autoId;
+
+    const requestClose = useCallback(() => {
+        if (!disableClose) onClose();
+    }, [disableClose, onClose]);
+
+    // 포커스 트랩: Tab이 모달 내부에서만 순환
+    const handleTrapFocus = useCallback((e: KeyboardEvent) => {
+        if (e.key !== 'Tab' || !dialogRef.current) return;
+        const nodes = dialogRef.current.querySelectorAll<HTMLElement>(
+            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        const focusable = Array.from(nodes).filter(
+            (el) => !el.hasAttribute('disabled') && el.offsetParent !== null,
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!open) return;
+        // 열기 직전 포커스를 저장했다가 닫을 때 복원
+        prevFocusRef.current = document.activeElement as HTMLElement | null;
+
+        const focusTimer = setTimeout(() => {
+            const el = dialogRef.current?.querySelector<HTMLElement>(
+                'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])',
+            );
+            el?.focus();
+        }, 50);
+
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && closeOnEscape) {
+                requestClose();
+                return;
+            }
+            handleTrapFocus(e);
+        };
+        window.addEventListener('keydown', onKeyDown);
+
+        // 배경 스크롤 잠금
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+
+        return () => {
+            clearTimeout(focusTimer);
+            window.removeEventListener('keydown', onKeyDown);
+            document.body.style.overflow = prevOverflow;
+            prevFocusRef.current?.focus?.();
+        };
+    }, [open, closeOnEscape, requestClose, handleTrapFocus]);
+
+    if (!open) return null;
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+            role="presentation"
+            onClick={() => { if (closeOnBackdrop) requestClose(); }}
+        >
+            <div
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={title ? titleId : undefined}
+                className={`bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full ${SIZE[size]} max-h-[90vh] overflow-hidden flex flex-col animate-scale-in ${className ?? ''}`}
+                onClick={(e) => e.stopPropagation()}
+            >
+                {title && (
+                    <div className="flex items-center justify-between px-5 py-3 border-b border-surface-200 dark:border-surface-700 shrink-0">
+                        <h2 id={titleId} className="text-base font-semibold text-surface-900 dark:text-surface-100">
+                            {title}
+                        </h2>
+                        <button
+                            type="button"
+                            onClick={requestClose}
+                            disabled={disableClose}
+                            aria-label="닫기"
+                            className="text-surface-400 hover:text-surface-600 dark:hover:text-surface-200 disabled:opacity-50 text-xl leading-none"
+                        >
+                            ×
+                        </button>
+                    </div>
+                )}
+                {children}
+            </div>
+        </div>
+    );
+}

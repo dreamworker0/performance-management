@@ -14,6 +14,7 @@ import type { IncomeBracket } from '../../types/master';
 import { lookupAdminDistrict } from '../../lib/api/addressLookup';
 import { useConfirm } from '../../hooks/useConfirm';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
+import Modal from '../common/Modal';
 
 interface ClientCreateModalProps {
   open: boolean;
@@ -149,32 +150,16 @@ export default function ClientCreateModal({
     }
   }
 
-  if (!open) return null;
+  const handleClose = () => { resetForm(); onClose(); };
 
   return (
-    <div
-      className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-      onClick={() => { if (!creating) { resetForm(); onClose(); } }}
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title="신규 이용자 등록"
+      size="xl"
+      disableClose={creating}
     >
-      <div
-        className="bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 py-3 border-b border-surface-200 dark:border-surface-700">
-          <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100">
-            신규 이용자 등록
-          </h2>
-          <button
-            type="button"
-            onClick={() => { if (!creating) { resetForm(); onClose(); } }}
-            disabled={creating}
-            className="text-surface-400 hover:text-surface-600 dark:hover:text-surface-200 disabled:opacity-50"
-            aria-label="닫기"
-          >
-            ×
-          </button>
-        </div>
-
         <form onSubmit={handleCreate} className="flex flex-col overflow-hidden">
           <div className="overflow-y-auto p-5 space-y-5">
             {/* 기본 정보 */}
@@ -386,7 +371,7 @@ export default function ClientCreateModal({
           <div className="flex gap-2 justify-end px-5 py-3 border-t border-surface-200 dark:border-surface-700">
             <button
               type="button"
-              onClick={() => { if (!creating) { resetForm(); onClose(); } }}
+              onClick={() => { if (!creating) handleClose(); }}
               disabled={creating}
               className="px-4 py-2 bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600 disabled:opacity-50 text-sm font-medium rounded"
             >
@@ -401,7 +386,6 @@ export default function ClientCreateModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 }
