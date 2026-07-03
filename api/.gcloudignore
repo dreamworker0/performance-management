@@ -1,0 +1,21 @@
+# Cloud Build 업로드 컨텍스트에서 제외할 항목.
+# Dockerfile은 package*.json · prisma/ · dist/ 만 사용하므로(컨테이너 안에서 npm ci로
+# 의존성을 새로 설치) node_modules 등 대용량·불필요 파일을 업로드하지 않는다.
+# 이 파일이 없으면 api/node_modules 전체가 업로드되어 배포가 수 분~수십 분 지연된다.
+
+node_modules/
+src/
+coverage/
+__tests__/
+
+# 로컬 환경/시크릿 — 이미지에 절대 들어가면 안 됨
+.env
+.env.*
+*.pem
+*.key
+firebase-service-account.json
+
+# 잡파일
+*.log
+.DS_Store
+.vitest/
