@@ -19,9 +19,9 @@ describe("resolveBackupBucket", () => {
         expect(resolveBackupBucket("proj", "proj.firebasestorage.app")).toBe("proj.firebasestorage.app");
     });
 
-    it("override가 없으면 레거시 기본 버킷명으로 폴백한다", () => {
-        expect(resolveBackupBucket("proj")).toBe("proj.appspot.com");
-        expect(resolveBackupBucket("proj", "")).toBe("proj.appspot.com");
+    it("override가 없으면 신규 기본 버킷명으로 폴백한다", () => {
+        expect(resolveBackupBucket("proj")).toBe("proj.firebasestorage.app");
+        expect(resolveBackupBucket("proj", "")).toBe("proj.firebasestorage.app");
     });
 });
 

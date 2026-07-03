@@ -13,22 +13,25 @@ import { captureError } from "./sentry";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const firestoreAdmin = require("@google-cloud/firestore");
 
-// 백업 버킷명. 신규 프로젝트 기본 버킷은 `<project>.firebasestorage.app`,
-// 레거시는 `<project>.appspot.com`이라 프로젝트마다 다르다. 실제 버킷명을 여기에
-// 설정하면 그대로 쓰고, 미설정 시 레거시 기본값으로 폴백한다.
-const backupBucketParam = defineString("BACKUP_BUCKET", { default: "" });
+// 백업 버킷명. 이 프로젝트의 실제 기본 버킷은 `<project>.firebasestorage.app`이다
+// (레거시 `<project>.appspot.com` 버킷은 존재하지 않음). 기본값을 실제 버킷으로 두어
+// 비대화식 `firebase deploy`에서 값 누락으로 실패하지 않도록 한다. 다른 버킷을 쓰려면
+// BACKUP_BUCKET env로 override한다.
+const backupBucketParam = defineString("BACKUP_BUCKET", {
+    default: "performance-management-e52ed.firebasestorage.app",
+});
 
 /**
  * 백업 대상 GCS 버킷명을 결정한다.
  * - override(BACKUP_BUCKET)가 있으면 gs:// 접두사·경로를 제거하고 버킷명만 사용.
- * - 없으면 레거시 기본 버킷명(`<project>.appspot.com`)으로 폴백.
+ * - 없으면 신규 기본 버킷명(`<project>.firebasestorage.app`)으로 폴백.
  */
 export function resolveBackupBucket(projectId: string | undefined, override?: string): string {
     const bucket = (override ?? "").trim();
     if (bucket) {
         return bucket.replace(/^gs:\/\//, "").split("/")[0]!;
     }
-    return `${projectId}.appspot.com`;
+    return `${projectId}.firebasestorage.app`;
 }
 
 interface FirestoreAdminClientLike {
