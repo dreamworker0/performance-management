@@ -30,11 +30,13 @@ export default defineConfig({
             provider: 'v8',
             reporter: ['text', 'text-summary', 'json', 'lcov'],
             thresholds: {
-                // Phase 2 테스트 추가 후 단계적 상향 예정 (현재 실측: lines 5.3%, stmts 5.0%)
-                lines: 5,
-                statements: 5,
-                functions: 3,
-                branches: 2
+                // 래칫(ratchet) 기준선 — 현재 실측(2026-07: lines 10.71 / stmts 10.31 /
+                // funcs 7.1 / branches 6.23)보다 약간 낮게 잡아 커버리지 "하락"을 CI에서 차단한다.
+                // 테스트를 추가할 때마다 이 값을 실측치까지 끌어올려 단계적으로 상향한다(목표 40~50%).
+                lines: 10,
+                statements: 10,
+                functions: 6,
+                branches: 5
             },
             include: ['src/**/*.{ts,tsx}'],
             exclude: [
