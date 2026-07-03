@@ -7,6 +7,34 @@
 
 ---
 
+## Phase 55 — 전면 개선 리메디에이션 (P0~P8) 🛡️
+
+> 2026-07-03
+
+30년차 시니어 관점의 전영역 코드 리뷰(종합 7.9/10)에서 도출된 결함을 단계별(P0~P8)로 해소. 계획서: [docs/plans/2026-07-03-full-remediation-plan.md](docs/plans/2026-07-03-full-remediation-plan.md)
+
+### Security
+- **실적 내보내기·이용자 통계 역할 스코프 적용**: `GET /api/exports`(실적 CSV)와 `GET /api/statistics/by-client/:clientId`가 기관(organizationId) 경계는 지키되 기관 **내부** 역할 경계를 적용하지 않아, 강사/팀장이 담당 밖 이용자의 실명·연락처·주소에 접근할 수 있던 문제 수정. 목록 API와 동일한 `scopeCategoriesForRole`/팀 스코프 검증 재사용 (`api/src/routes/exports.ts`, `api/src/services/statisticsClientService.ts`)
+- **Firestore 규칙 강화**: orgAdmin의 사용자 문서 update에서 `organizationId`·`role`·`status` 변경을 `affectedKeys()`로 봉쇄. 멀티테넌트 격리·역할 게이트를 검증하는 규칙 유닛 테스트(`@firebase/rules-unit-testing`) 23건 신규 추가 (`firestore.rules`, `firestore-tests/`)
+- **이메일 HTML 이스케이프**: 피드백 답변 메일의 사용자 입력 보간부 이스케이프로 저장형 HTML 주입 차단 (`api/src/routes/feedbacks.ts`)
+- **superAdmin 체험 모드 감사 로그 확대**: `x-sa-test-role` 조회(GET) 경로도 감사 로그에 기록 (`api/src/middleware/auth.ts`)
+
+### Fixed
+- **Firestore 백업 실패 경보**: `backupFirestore`가 export 실패를 조용히 삼키던 문제를 Sentry/Discord 경보 + 에러 재전파로 수정하고, 백업 버킷명을 검증 (`functions/src/backupFirestore.ts`)
+
+### Added
+- **서버 상태 관리에 TanStack Query 도입**: `QueryClientProvider` 기반 마련 후 `useMyOrganization`을 파일럿 전환(4개 화면이 단일 queryKey로 기관 조회 공유). 나머지 매니저 훅은 점진 이관 (`src/lib/queryClient.ts`, `src/hooks/useMyOrganization.ts`)
+- **접근성 공용 Modal 프리미티브**: 포커스 트랩·`role="dialog"`·`aria-modal`·Escape·포커스 복원·스크롤 잠금을 캡슐화한 `<Modal>` 신규. ClientCreateModal·PartnerCreateModal 이관 (`src/components/common/Modal.tsx`)
+- **라우트 단위 ErrorBoundary**: 페이지 크래시가 전체 화면을 대체하지 않도록 라우트별 격리
+- **CI 안전망 강화**: functions 테스트(90건) CI 편입, 커버리지 수집·게이트 실질화, Cloud Run API 배포 워크플로 신설, Docker 비루트 실행·`concurrency` 그룹 추가 (`.github/workflows/`)
+
+### Changed
+- **저장소 위생 정리**: 추적되던 산출물 잔재(`out.txt`·`test_audit.txt`·`eslint_out.json`·`scratch/`·`tailwind_v4_refactor.js`) 추적 해제, `.gitignore` 정합화
+- **운영 문서 갱신**: `OPERATIONS.md`·`ROLLBACK.md`의 함수명 드리프트 수정 및 Cloud Run 롤백 절차 추가
+- **에뮬레이터 테스트 개선**: 가입 로직을 추출해 테스트의 구현 복제 제거
+
+---
+
 ## Phase 54 — 사용 설명서 현행화·초대 흐름 보강·공휴일 API 복구 📖
 
 > 2026-06-18
