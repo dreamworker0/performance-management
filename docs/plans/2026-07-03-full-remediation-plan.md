@@ -187,6 +187,48 @@ P0 → P1 → P2는 즉시 순차 진행. P3부터는 P4~P8과 부분 병행 가
 - 작업 큐(Cloud Tasks) 도입 — P8의 fire-and-forget 관측 강화로 우선 대응.
 - E2E 오프라인 PWA 시나리오 2건 — P3d 완료 후 후속.
 
+## 4-1. 실행 현황 (2026-07-03 세션)
+
+로컬 스택 브랜치로 순차 구현·검증. push·PR·배포는 사용자 판단(로컬 브랜치만).
+
+| 단계 | 상태 | 브랜치 | 검증 |
+|---|---|---|---|
+| 계획서 | ✅ | `docs/full-remediation-plan` | — |
+| P0 위생 | ✅ | `chore/remediation-p0-hygiene` | 추적 잔재 0 확인 |
+| P1 역할 경계 | ✅ | `fix/remediation-p1-role-scope` | 재현 테스트 5건 → api 285 통과 |
+| P2 백업 경보 | ✅ | `fix/remediation-p2-backup-alert` | functions 90 통과 |
+| P3a/b CI·커버리지 | ✅ | `chore/remediation-p3-test-safety` | 프론트/ api 커버리지 게이트 통과 |
+| P3c 규칙 테스트 | ✅ | (P3 브랜치) | 에뮬레이터 규칙 23건 통과 |
+| P3e 에뮬 복제 제거 | ✅ | `refactor/…p3e…`(P3 스택) | 에뮬 5 + 단위 90 통과 |
+| P6 배포 파이프라인 | ✅ | `chore/remediation-p6-deploy-pipeline` | 워크플로 YAML 파싱·문서 검증 |
+| P8 백엔드 하드닝 | ✅ | `fix/remediation-p8-backend-hardening` | api 296 + 규칙 23 통과 |
+| P7 라우트 ErrorBoundary | ✅(부분) | `refactor/remediation-p7-route-error-boundary` | type-check·build 통과 |
+| **P3d E2E 핵심 여정** | ⏸ 보류 | — | 인프라 필요(아래) |
+| **P4 TanStack Query** | ⏸ 미착수 | — | 대규모 점진 전환 |
+| **P5 soft delete** | ⏸ 미착수 | — | 라이브 DB 마이그레이션 필요 |
+| **P7 나머지** | ⏸ 미착수 | — | 공용 Modal·가상화·DTO 매퍼 |
+
+### 남은 작업 핸드오프
+
+**P3d (E2E 핵심 여정)** — 자율 실행 불가(외부 인프라). 필요한 준비:
+1. Neon `e2e` 브랜치 생성 → 접속 문자열 확보.
+2. GitHub Secrets: `E2E_DATABASE_URL`, 테스트용 `PII_ENCRYPTION_KEY`.
+3. `scripts/seed-e2e.ts`(기관1·admin/instructor·카테고리·이용자·명단) 작성 후 CI에서 Auth 에뮬레이터 + 시드로 `core-workflows.spec.ts` fixme 4건 해제.
+   준비되면 이 부분은 반나절 내 활성화 가능(설계는 계획 P3d 참조).
+
+**P5 (soft delete + CHECK)** — 스키마·마이그레이션·쿼리 필터가 모든 조회 경로를 빠짐없이
+덮어야 하고(누락 시 삭제 레코드 노출), `prisma migrate`가 라이브/섀도 DB를 요구한다.
+자율 세션에서 실DB 검증이 불가하여 미착수. 착수 시: 전 서비스의 findMany/findFirst에
+`deletedAt: null` 강제 헬퍼를 먼저 만들고, 마이그레이션은 P6의 `deploy-api.yml`
+`run_migration` 게이트로 적용.
+
+**P4 (TanStack Query)** — `@tanstack/react-query` 도입 후 매니저 훅 점진 전환.
+파일럿(직원 관리) → 이용자 → 카테고리 → 실적 순. `apiFetch` 래퍼는 queryFn으로 유지.
+전환 완료 도메인부터 `client.ts`의 미소비 `api-cache-updated` dispatch 제거.
+
+**P7 나머지** — 공용 `<Modal>` 프리미티브(ConfirmModal 수준 접근성) 후 모달 순차 적용,
+`RecordBulkRegisterModal` 파싱 로직 lib 추출, 임계 규모 리스트 가상화, DTO zod 매퍼.
+
 ## 5. 진행 관리
 
 - 각 단계 완료 시 이 문서의 해당 표에 체크 표시 대신 CHANGELOG.md에 기록한다.
