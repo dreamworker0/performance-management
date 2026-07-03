@@ -1,0 +1,89 @@
+name: Deploy API — Cloud Run
+
+# Cloud Run API(performance-management-api, asia-northeast3) 배포.
+# 메인 deploy.yml(Hosting·Functions·Rules)와 분리한 이유:
+#  - Prisma 마이그레이션(migrate deploy) 선행이 필요하고,
+#  - 프론트 전용 push마다 컨테이너를 재빌드할 이유가 없다.
+#
+# 수동 트리거(workflow_dispatch)만 지원한다. 자동 트리거로 바꾸려면 아래 push 블록의
+# 주석을 해제하되, 파괴적 마이그레이션이 있는 배포는 반드시 수동 검토를 거칠 것.
+#
+# 필요한 저장소 시크릿:
+#  - GCP_SA_KEY         : Cloud Run 배포 권한을 가진 서비스 계정 JSON 키
+#  - API_DATABASE_URL   : 마이그레이션 적용 대상 운영 DB 접속 문자열(Neon)
+on:
+  workflow_dispatch:
+    inputs:
+      run_migration:
+        description: "Prisma migrate deploy 선행 실행 (스키마 변경이 있을 때만 체크)"
+        type: boolean
+        default: false
+  # push:
+  #   branches: [master]
+  #   paths: ["api/**"]
+
+permissions:
+  contents: read
+
+# API 배포 런 직렬화(리비전 경합 방지).
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: "Asia/Seoul"
+    defaults:
+      run:
+        working-directory: api
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prisma generate
+        run: npx prisma generate
+
+      # 배포 게이트 — 테스트·커버리지 통과해야 배포로 진행.
+      - name: API unit tests (게이트)
+        run: npx vitest run --coverage
+
+      # 마이그레이션 게이트 — 스키마 변경 배포 시에만 실행.
+      # migrate deploy는 이미 적용된 마이그레이션은 건너뛰므로 반복 실행에 안전.
+      - name: Prisma migrate deploy
+        if: ${{ inputs.run_migration }}
+        env:
+          DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
+        run: npx prisma migrate deploy
+
+      # Dockerfile이 로컬 dist를 COPY하므로 소스 배포 전에 반드시 빌드.
+      - name: Build
+        run: npm run build
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy performance-management-api \
+            --source . \
+            --region asia-northeast3 \
+            --project performance-management-e52ed \
+            --quiet

@@ -72,7 +72,7 @@
 npm run health
 
 # 또는 Firebase CLI로 직접 확인
-firebase functions:log --only ocrDashboard,autoVerifyDocument
+firebase functions:log --only ocrDocument,autoVerifyDocument
 ```
 
 **자주 발생하는 에러:**
@@ -81,7 +81,7 @@ firebase functions:log --only ocrDashboard,autoVerifyDocument
 |------|------|------|
 | `Gemini API quota exceeded` | AI API 일일 한도 초과 | Google Cloud Console → API 할당량 확인/증가 |
 | `messaging/registration-token-not-registered` | FCM 토큰 만료 | 자동 삭제됨 (조치 불필요) |
-| `EMAILJS: 401 Unauthorized` | EmailJS 키 만료 | `functions/.env`에서 키 갱신 후 `firebase deploy --only functions` |
+| Gmail SMTP 인증 실패(535/534) | `GMAIL_APP_PASSWORD`(앱 비밀번호) 만료·변경 | Google 계정 → 앱 비밀번호 재발급 → `functions/.env`의 `GMAIL_USER`/`GMAIL_APP_PASSWORD` 갱신 후 `firebase deploy --only functions` |
 
 ### 3.2 외부 API 장애 시
 
@@ -115,11 +115,13 @@ firebase functions:log --only ocrDashboard,autoVerifyDocument
 # Cloud Storage → 버킷 → backups/firestore/ 폴더
 ```
 
-### 4.2 데이터 아카이빙
+### 4.2 야간 정리 배치
 
-- `archiveDriveLogs` 함수가 매일 04:30 KST 실행
-- 3년 이상 된 운행 기록 → Cloud Storage로 이동 후 Firestore에서 삭제
-- 아카이빙된 데이터 위치: Cloud Storage → `archives/driveLogs/`
+- `dailyNightlyBatch` 함수가 매일 04:30 KST(UTC 19:30) 실행
+- 두 가지 작업을 서브작업별 try/catch로 격리 실행:
+  1. **purgeOrgs** — soft-delete 유예기간이 지난 기관 문서 영구 삭제
+  2. **cleanupCertificateImages** — 승인 후 30일 경과한 기관 인증서 이미지 스토리지 삭제
+- 아카이브 정책: [docs/ARCHIVE_POLICY.md](docs/ARCHIVE_POLICY.md)
 
 ### 4.3 데이터 복구 (수동)
 
@@ -174,7 +176,7 @@ gsutil cp backup_*.dump gs://performance-management-e52ed.appspot.com/backups/pg
 | 키 | 갱신 주기 | 갱신 방법 |
 |----|----------|----------|
 | `GEMINI_API_KEY` | API 키 변경 시 | `functions/.env` 수정 → `firebase deploy --only functions` |
-| `EMAILJS_*` | 키 만료 시 | EmailJS 대시보드에서 재발급 → `.env` 수정 |
+| `GMAIL_USER` / `GMAIL_APP_PASSWORD` | 앱 비밀번호 만료·변경 시 | Google 계정 → 앱 비밀번호 재발급 → `functions/.env` 수정 → `firebase deploy --only functions` |
 | `VITE_SENTRY_DSN` | 프로젝트 변경 시 | Sentry 대시보드 → `.env` 수정 → 빌드+배포 |
 | `SENTRY_DSN_API` | Cloud Run API용 — 프로젝트 변경 시 | Sentry → `performance-management-api` 프로젝트 → Cloud Run 콘솔 → 서비스 → 새 버전 수정 및 배포 → 변수 및 보안 비밀 |
 
