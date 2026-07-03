@@ -25,7 +25,8 @@ export default defineConfig({
         globals: true,
         setupFiles: ['./src/__tests__/setup.ts'],
         // api/는 자체 vitest 환경(자체 node_modules + Prisma client)에서 실행 — cd api && npx vitest run
-        exclude: ['**/node_modules/**', '**/e2e/**', '**/functions/**', '**/api/**'],
+        // firestore-tests/는 에뮬레이터 필요 — npm run test:rules로 별도 실행
+        exclude: ['**/node_modules/**', '**/e2e/**', '**/functions/**', '**/api/**', '**/firestore-tests/**'],
         coverage: {
             provider: 'v8',
             reporter: ['text', 'text-summary', 'json', 'lcov'],

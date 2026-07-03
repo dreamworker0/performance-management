@@ -93,6 +93,11 @@ jobs:
         working-directory: functions
         run: npm test
 
+      # Firestore 보안 규칙 유닛 테스트 — organizationId 격리·역할 게이트의 최후 방어선.
+      # firestore 에뮬레이터(Java 필요, ubuntu-latest 기본 제공)를 띄워 실행.
+      - name: Firestore rules tests
+        run: npm run test:rules
+
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
