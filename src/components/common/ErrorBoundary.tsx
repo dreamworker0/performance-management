@@ -3,6 +3,11 @@ import { captureError } from '../../lib/sentry';
 
 interface Props {
     children: ReactNode;
+    /** true면 콘텐츠 영역 안에 맞는 컴팩트 폴백(사이드바·헤더 유지). 기본은 전체 화면. */
+    inline?: boolean;
+    /** 값이 바뀌면 에러 상태를 초기화한다. 라우트 이동 시 location.pathname을 넘겨
+     *  한 페이지의 크래시가 다른 페이지로 이동해도 남지 않도록(부분 격리) 한다. */
+    resetKey?: string;
 }
 
 interface State {
@@ -38,6 +43,14 @@ export default class ErrorBoundary extends Component<Props, State> {
         captureError(error, { componentStack: errorInfo?.componentStack });
     }
 
+    componentDidUpdate(prevProps: Props) {
+        // 라우트 이동 등으로 resetKey가 바뀌면 에러를 해제해 새 화면이 정상 렌더되도록 한다.
+        // (subtree를 remount하지 않으므로 이미 로드된 청크의 Suspense 폴백 깜빡임이 없다)
+        if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+            this.setState({ hasError: false, error: null });
+        }
+    }
+
     handleReset = () => {
         this.setState({ hasError: false, error: null });
         window.location.reload();
@@ -45,15 +58,21 @@ export default class ErrorBoundary extends Component<Props, State> {
 
     render() {
         if (this.state.hasError) {
+            const { inline } = this.props;
+            const container = inline
+                ? 'flex items-center justify-center py-20 px-6'
+                : 'min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-surface-950 p-6';
             return (
-                <div className="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-surface-950 p-6">
+                <div className={container}>
                     <div className="text-center max-w-md">
                         <div className="text-6xl mb-4">😥</div>
                         <h2 className="text-xl font-bold text-gray-800 dark:text-surface-100 mb-2">
-                            문제가 발생했습니다
+                            {inline ? '이 화면을 불러오지 못했습니다' : '문제가 발생했습니다'}
                         </h2>
                         <p className="text-gray-500 dark:text-surface-400 mb-6 text-sm">
-                            일시적인 오류가 발생했습니다. 새로고침하면 해결될 수 있습니다.
+                            {inline
+                                ? '다른 메뉴로 이동하면 계속 사용할 수 있습니다. 문제가 반복되면 새로고침해 주세요.'
+                                : '일시적인 오류가 발생했습니다. 새로고침하면 해결될 수 있습니다.'}
                         </p>
                         <button
                             onClick={this.handleReset}

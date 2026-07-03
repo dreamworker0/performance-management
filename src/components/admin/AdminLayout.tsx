@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { SA_TEST_ROLE_KEY } from '../../App';
 import NotificationBell from '../common/NotificationBell';
+import ErrorBoundary from '../common/ErrorBoundary';
 import AdminNotice from './AdminNotice';
 import { useTheme } from '../../hooks/useTheme';
 import useBackButton from '../../hooks/useBackButton';
@@ -264,6 +265,9 @@ export default function AdminLayout() {
                 </header>
 
                 <div className="flex-1 p-4 lg:p-6 overflow-y-auto">
+                    {/* 라우트 단위 에러 격리 — 한 페이지 크래시가 전체 앱을 대체하지 않도록.
+                        resetKey로 다른 메뉴 이동 시 에러 자동 해제(사이드바·헤더 유지). */}
+                    <ErrorBoundary inline resetKey={location.pathname}>
                     <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="w-8 h-8 spinner" /></div>}>
                         <Routes>
                             <Route path="dashboard" element={<RecordsDashboard />} />
@@ -292,6 +296,7 @@ export default function AdminLayout() {
                             } />
                         </Routes>
                     </Suspense>
+                    </ErrorBoundary>
                 </div>
             </main>
         </div>
