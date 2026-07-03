@@ -12,7 +12,7 @@ vi.mock('../services/performanceBulkService.js', () => ({
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findUnique: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
-    performanceRecord: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    performanceRecord: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), delete: vi.fn() },
     programEnrollment: { findUnique: vi.fn(), findMany: vi.fn() },
   },
 }));
@@ -62,7 +62,7 @@ beforeEach(() => {
   vi.mocked(prisma.performanceRecord.create).mockReset();
   vi.mocked(prisma.performanceRecord.createMany).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
-  vi.mocked(prisma.performanceRecord.findUnique).mockReset();
+  vi.mocked(prisma.performanceRecord.findFirst).mockReset();
   vi.mocked(prisma.performanceRecord.update).mockReset();
   vi.mocked(prisma.performanceRecord.delete).mockReset();
   vi.mocked(prisma.programEnrollment.findUnique).mockReset();
@@ -538,13 +538,13 @@ describe('PATCH /api/performance-records/:id', () => {
   };
 
   it('존재하지 않는 실적이면 404', async () => {
-    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(null);
     const res = await request(adminApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
     expect(res.status).toBe(404);
   });
 
   it('다른 기관의 실적이면 404 (보안 격리)', async () => {
-    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce({
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce({
       ...existingRecord,
       organizationId: 'org2',
     } as never);
@@ -553,7 +553,7 @@ describe('PATCH /api/performance-records/:id', () => {
   });
 
   it('admin은 타인의 실적 수정 가능', async () => {
-    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(existingRecord as never);
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(existingRecord as never);
     vi.mocked(prisma.performanceRecord.update).mockResolvedValueOnce({ ...existingRecord, note: 'mod' } as never);
 
     const res = await request(adminApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
@@ -569,7 +569,7 @@ describe('PATCH /api/performance-records/:id', () => {
     } as never);
     
     // 2. 실적 조회
-    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(existingRecord as never);
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(existingRecord as never);
     vi.mocked(prisma.performanceRecord.update).mockResolvedValueOnce({ ...existingRecord, note: 'mod' } as never);
 
     const res = await request(instructorApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
@@ -582,7 +582,7 @@ describe('PATCH /api/performance-records/:id', () => {
       assignedUserIds: ['inst-uid'],
       instructorUserIds: [],
     } as never);
-    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce({
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce({
       ...existingRecord,
       createdById: 'other-uid',
     } as never);
@@ -602,16 +602,21 @@ describe('DELETE /api/performance-records/:id', () => {
   };
 
   it('존재하지 않는 실적이면 404', async () => {
-    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(null);
     const res = await request(adminApp).delete('/api/performance-records/rec1');
     expect(res.status).toBe(404);
   });
 
   it('정상 삭제 처리 (204)', async () => {
-    vi.mocked(prisma.performanceRecord.findUnique).mockResolvedValueOnce(existingRecord as never);
-    vi.mocked(prisma.performanceRecord.delete).mockResolvedValueOnce(existingRecord as never);
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(existingRecord as never);
+    // soft delete → delete가 아니라 update(deletedAt)를 호출한다
+    vi.mocked(prisma.performanceRecord.update).mockResolvedValueOnce({ ...existingRecord, deletedAt: new Date() } as never);
 
     const res = await request(adminApp).delete('/api/performance-records/rec1');
     expect(res.status).toBe(204);
+    expect(vi.mocked(prisma.performanceRecord.update)).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ deletedAt: expect.any(Date) }) }),
+    );
+    expect(vi.mocked(prisma.performanceRecord.delete)).not.toHaveBeenCalled();
   });
 });
