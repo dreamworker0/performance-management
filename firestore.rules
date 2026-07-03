@@ -63,9 +63,13 @@ service cloud.firestore {
                             )
                         ))
                     || isSuperAdmin()
-                    // orgAdmin은 소속 기관 사용자만 수정 가능하되, superAdmin 역할 부여 불가
+                    // orgAdmin은 소속 기관 사용자의 일반 필드만 수정 가능.
+                    // 권한 상승(role)·기관 이동(organizationId)·상태 변조(status/disabledAt)는
+                    // 차단한다. 역할 변경·비활성화는 API(PATCH /users/:id/role)·Functions가
+                    // admin SDK로 처리(규칙 우회)하므로 클라이언트 직접 변경 경로는 불필요.
                     || (isOrgAdmin(resource.data.organizationId)
-                        && request.resource.data.role != 'superAdmin');
+                        && !request.resource.data.diff(resource.data).affectedKeys()
+                             .hasAny(['organizationId', 'role', 'status', 'disabledAt']));
       allow delete: if isSuperAdmin();
     }
 
