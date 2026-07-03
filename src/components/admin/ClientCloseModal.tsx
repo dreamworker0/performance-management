@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import Modal from '../common/Modal';
 
 type Props = {
   open: boolean;
@@ -16,10 +17,7 @@ export default function ClientCloseModal({ open, onClose, onConfirm }: Props) {
     if (open) setReason('');
   }, [open]);
 
-  if (!open) return null;
-
   function close() {
-    if (submitting) return;
     setReason('');
     onClose();
   }
@@ -39,11 +37,8 @@ export default function ClientCloseModal({ open, onClose, onConfirm }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={close}>
-      <div className="bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-100 mb-4">
-          이용자 종결
-        </h2>
+    <Modal open={open} onClose={close} title="이용자 종결" size="md" disableClose={submitting}>
+      <div className="p-6">
         <p className="text-sm text-surface-600 dark:text-surface-400 mb-4">
           종결된 이용자는 새 출석부에 노출되지 않지만, 과거 실적은 그대로 보존됩니다.
         </p>
@@ -78,6 +73,6 @@ export default function ClientCloseModal({ open, onClose, onConfirm }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
