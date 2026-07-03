@@ -538,10 +538,12 @@ export async function updateCategoryNode(
         where: { id, organizationId },
         data: { name: data.name, path: newPath, ...cleanData },
       });
-      // 후손 path 일괄 갱신 — 같은 회계연도 안에서만
+      // 후손 path 일괄 갱신 — 같은 회계연도 안에서만.
+      // ⚠️ ${oldPath.length + 1}은 Prisma가 bigint로 바인딩하는데 Postgres엔
+      // substring(varchar, bigint) 오버로드가 없어 42883 오류가 난다 → ::int 캐스트 필수.
       await tx.$executeRaw`
         UPDATE categories
-        SET path = ${newPath} || SUBSTRING(path FROM ${oldPath.length + 1})
+        SET path = ${newPath} || SUBSTRING(path FROM ${oldPath.length + 1}::int)
         WHERE "organizationId" = ${organizationId}
           AND "fiscalYear" = ${existing.fiscalYear}
           AND path LIKE ${oldPath + '/%'}

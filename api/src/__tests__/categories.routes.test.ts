@@ -262,6 +262,13 @@ describe('PATCH /api/categories/:id — 팀장 메타 수정 권한', () => {
     expect(res.status).toBe(200);
     expect(res.body.name).toBe('새이름');
     expect(vi.mocked(prisma.$transaction)).toHaveBeenCalled();
+
+    // 후손 path 갱신 raw SQL은 substring 오프셋을 ::int로 캐스트해야 한다.
+    // (없으면 Prisma가 bigint로 바인딩 → Postgres 42883: substring(varchar,bigint) 없음)
+    const rawCall = vi.mocked(prisma.$executeRaw).mock.calls[0];
+    const sql = (rawCall?.[0] as unknown as string[]).join('?');
+    expect(sql).toContain('SUBSTRING(path FROM ');
+    expect(sql).toContain('::int');
   });
 });
 
