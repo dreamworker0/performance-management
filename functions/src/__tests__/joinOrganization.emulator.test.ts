@@ -3,6 +3,10 @@
  *
  * Firebase Auth + Firestore 에뮬레이터를 사용하여
  * 초대 코드 기반 기관 가입 로직을 실제 데이터로 검증한다.
+ *
+ * 예전에는 비즈니스 로직을 이 파일에 복제했으나, 프로덕션 코드와 갈라지는 것을 막기 위해
+ * 실제 구현(executeJoinOrganization)을 그대로 호출한다. 아래 래퍼는 에뮬레이터의
+ * db·auth를 주입하고 기본 signInProvider만 채워주는 얇은 어댑터다.
  */
 import {
     initializeTestApp,
@@ -11,6 +15,7 @@ import {
     getTestFirestore,
 } from "./emulator.setup";
 import { getAuth } from "firebase-admin/auth";
+import { executeJoinOrganization as executeJoinOrganizationCore } from "../joinOrganization";
 
 // 에뮬레이터 setup 먼저 실행 (모듈 로딩 전에 환경변수 설정 필요)
 initializeTestApp();
@@ -18,105 +23,17 @@ initializeTestApp();
 const db = getTestFirestore();
 const auth = getAuth();
 
-// joinOrganization 내부 로직을 직접 테스트하기 위해 핵심 로직을 함수로 추출
-// (onCall 래퍼 없이 비즈니스 로직만 테스트)
-async function executeJoinOrganization(params: {
+function executeJoinOrganization(params: {
     uid: string;
     email: string;
     displayName?: string;
     signInProvider?: string;
     code: string;
 }) {
-    const { uid, email, displayName = "", signInProvider = "google.com", code } = params;
-
-    // 1. 인증 확인
-    if (!uid) throw { code: "unauthenticated", message: "로그인이 필요합니다." };
-
-    // 익명 사용자 차단
-    if (signInProvider === "anonymous" || !email) {
-        throw { code: "failed-precondition", message: "Google 계정으로 로그인 후 다시 시도해주세요." };
-    }
-
-    // 2. 파라미터 검증
-    if (!code || code.length !== 6) {
-        throw { code: "invalid-argument", message: "6자리 초대 코드를 입력해주세요." };
-    }
-
-    const upperCode = code.toUpperCase();
-
-    // 3. 초대 코드로 기관 검색
-    const orgSnap = await db
-        .collection("organizations")
-        .where("inviteCode", "==", upperCode)
-        .where("status", "==", "approved")
-        .limit(1)
-        .get();
-
-    if (orgSnap.empty) {
-        throw { code: "not-found", message: "유효하지 않은 초대 코드입니다." };
-    }
-
-    const orgDoc = orgSnap.docs[0];
-    const orgId = orgDoc.id;
-    const orgData = orgDoc.data();
-
-    // 4. 이미 가입된 사용자인지 확인
-    const existingUser = await db.collection("users").doc(uid).get();
-    if (existingUser.exists && existingUser.data()?.organizationId) {
-        throw { code: "already-exists", message: "이미 기관에 소속되어 있습니다." };
-    }
-
-    // 5. 기존 멤버 목록에서 이메일 매칭
-    const membersSnap = await db
-        .collection("users")
-        .where("organizationId", "==", orgId)
-        .get();
-
-    // 6. preRegistered 서브컬렉션에서 이메일 매칭
-    let preRegName = "";
-    let preRegDocId = "";
-    const preRegSnap = await db
-        .collection("organizations")
-        .doc(orgId)
-        .collection("preRegistered")
-        .where("email", "==", email.toLowerCase())
-        .get();
-
-    if (!preRegSnap.empty) {
-        const preRegDoc = preRegSnap.docs[0];
-        preRegName = preRegDoc.data().name || "";
-        preRegDocId = preRegDoc.id;
-    }
-
-    // 7. admin 존재 여부 확인
-    const hasAdmin = membersSnap.docs.some((d) => d.data().role === "admin");
-    const role = hasAdmin ? "employee" : "admin";
-
-    // 8. 사용자 문서 생성
-    const finalName = preRegName || displayName || "";
-    await db.collection("users").doc(uid).set({
-        email,
-        name: finalName,
-        role,
-        organizationId: orgId,
-        phone: "",
-        createdAt: new Date(),
+    return executeJoinOrganizationCore(db, auth, {
+        signInProvider: "google.com",
+        ...params,
     });
-
-    // Claims 설정
-    await auth.setCustomUserClaims(uid, { role, orgId });
-
-    // 9. preRegistered 삭제
-    if (preRegDocId) {
-        await db
-            .collection("organizations")
-            .doc(orgId)
-            .collection("preRegistered")
-            .doc(preRegDocId)
-            .delete();
-    }
-
-    return { success: true, orgId, orgName: orgData.name || "", role };
 }
 
 describe("joinOrganization — 에뮬레이터 통합 테스트", () => {
