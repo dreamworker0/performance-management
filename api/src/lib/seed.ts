@@ -48,13 +48,13 @@ async function main() {
     const root = await prisma.category.upsert({
         where: { organizationId_fiscalYear_path: { organizationId: org.id, fiscalYear: FISCAL_YEAR, path: rootPath } },
         update: {},
-        create: { organizationId: org.id, parentId: null, level: 0, path: rootPath, name: '복지사업', isLeaf: false, fiscalYear: FISCAL_YEAR },
+        create: { organizationId: org.id, parentId: null, level: 0, path: rootPath, name: '복지사업', isLeaf: false, fiscalYear: FISCAL_YEAR, assignedTeamIds: [], assignedUserIds: [], sessionLabels: [] },
     });
     const leafPath = `${rootPath}/노인상담`;
     const leaf = await prisma.category.upsert({
         where: { organizationId_fiscalYear_path: { organizationId: org.id, fiscalYear: FISCAL_YEAR, path: leafPath } },
         update: {},
-        create: { organizationId: org.id, parentId: root.id, level: 1, path: leafPath, name: '노인상담', isLeaf: true, fiscalYear: FISCAL_YEAR },
+        create: { organizationId: org.id, parentId: root.id, level: 1, path: leafPath, name: '노인상담', isLeaf: true, fiscalYear: FISCAL_YEAR, assignedTeamIds: [], assignedUserIds: [], sessionLabels: [] },
     });
 
     // 4) 이용자 2명
