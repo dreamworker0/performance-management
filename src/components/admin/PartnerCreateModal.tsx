@@ -2,6 +2,7 @@ import React from 'react';
 import type { CreatePartnerInput } from '../../types/partner';
 import type { PartnerType } from '../../types/master';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
+import Modal from '../common/Modal';
 
 interface PartnerCreateModalProps {
   form: CreatePartnerInput;
@@ -13,18 +14,8 @@ interface PartnerCreateModalProps {
 
 export function PartnerCreateModal({ form, setForm, types, onSubmit, onClose }: PartnerCreateModalProps) {
   return (
-    <div
-      className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-md p-6 space-y-3"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-100">
-          신규 단체 등록
-        </h2>
-        <form onSubmit={onSubmit} className="space-y-3">
+    <Modal open onClose={onClose} title="신규 단체 등록" size="md">
+        <form onSubmit={onSubmit} className="p-6 space-y-3">
           <div>
             <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
               단체명 *
@@ -104,7 +95,6 @@ export function PartnerCreateModal({ form, setForm, types, onSubmit, onClose }: 
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 }
