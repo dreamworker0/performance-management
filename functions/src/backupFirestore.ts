@@ -6,20 +6,17 @@
  * 재시도(retryCount:1)와 Cloud Monitoring 경보가 걸리게 한다.
  */
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { defineString } from "firebase-functions/params";
 import { sendDiscordAlert } from "./discord";
 import { captureError } from "./sentry";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const firestoreAdmin = require("@google-cloud/firestore");
 
-// 백업 버킷명. 이 프로젝트의 실제 기본 버킷은 `<project>.firebasestorage.app`이다
-// (레거시 `<project>.appspot.com` 버킷은 존재하지 않음). 기본값을 실제 버킷으로 두어
-// 비대화식 `firebase deploy`에서 값 누락으로 실패하지 않도록 한다. 다른 버킷을 쓰려면
-// BACKUP_BUCKET env로 override한다.
-const backupBucketParam = defineString("BACKUP_BUCKET", {
-    default: "performance-management-e52ed.firebasestorage.app",
-});
+// 백업 버킷명은 런타임 env(BACKUP_BUCKET)로 override할 수 있고, 없으면 이 프로젝트의
+// 실제 기본 버킷 `<project>.firebasestorage.app`으로 폴백한다(레거시 .appspot.com 버킷은
+// 존재하지 않음). firebase params(defineString) 대신 평범한 process.env를 쓰는 이유:
+// defineString은 비대화식 `firebase deploy`에서 값이 없으면(기본값이 있어도) 배포를
+// 막는 경우가 있어, 배포 요건을 만들지 않는 순수 env 접근으로 둔다.
 
 /**
  * 백업 대상 GCS 버킷명을 결정한다.
@@ -53,7 +50,7 @@ export interface BackupDeps {
  */
 export async function runFirestoreBackup(deps: BackupDeps = {}): Promise<void> {
     const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
-    const bucketName = resolveBackupBucket(projectId, backupBucketParam.value());
+    const bucketName = resolveBackupBucket(projectId, process.env.BACKUP_BUCKET);
     const outputRoot = `gs://${bucketName}/backups/firestore`;
 
     const now = deps.now ? deps.now() : new Date();
