@@ -1,6 +1,14 @@
 import { PrismaClient } from '@prisma/client';
 import { encryptProfileWriteData, encryptNestedProfileWrite, decryptResultDeep } from './pii.js';
 
+// ── soft delete: 읽기 시 삭제된 레코드 자동 제외 ────────────────────────
+// 확장이 모든 쿼리에 적용되므로 "서비스마다 필터를 흩뿌리다 하나 빠뜨려 누출"되는 위험이 없다.
+// 복구·감사 등으로 삭제분을 조회하려면 where에 deletedAt를 명시하면(escape hatch) 유지된다.
+const SOFT_DELETE_MODELS = new Set(['PerformanceRecord']);
+const SOFT_DELETE_READ_OPS = new Set([
+  'findMany', 'findFirst', 'findFirstOrThrow', 'count', 'aggregate', 'groupBy',
+]);
+
 // ── ClientProfile 개인정보(연락처·주소) 투명 암·복호화 ──────────────
 // 쓰기: clientProfile 직접 쓰기 + client 경유 중첩 쓰기의 PII 필드를 암호화.
 // 읽기: 쿼리 결과 트리를 순회하며 enc:v1: 접두사 문자열만 복호화.
@@ -14,6 +22,16 @@ function createPrismaClient() {
     query: {
       $allModels: {
         async $allOperations({ model, operation, args, query }) {
+          // soft delete: 읽기 연산에 deletedAt: null 자동 주입(명시 시 존중)
+          if (model && SOFT_DELETE_MODELS.has(model) && SOFT_DELETE_READ_OPS.has(operation)) {
+            const a = args as Record<string, unknown>;
+            const where = (a.where ?? {}) as Record<string, unknown>;
+            if (where.deletedAt === undefined) {
+              where.deletedAt = null;
+              a.where = where;
+            }
+          }
+
           // 쓰기 경로 암호화
           if (model === 'ClientProfile') {
             const a = args as Record<string, unknown>;
