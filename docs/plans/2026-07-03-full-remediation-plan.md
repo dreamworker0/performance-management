@@ -202,11 +202,13 @@ P0 → P1 → P2는 즉시 순차 진행. P3부터는 P4~P8과 부분 병행 가
 | P3e 에뮬 복제 제거 | ✅ | `refactor/…p3e…`(P3 스택) | 에뮬 5 + 단위 90 통과 |
 | P6 배포 파이프라인 | ✅ | `chore/remediation-p6-deploy-pipeline` | 워크플로 YAML 파싱·문서 검증 |
 | P8 백엔드 하드닝 | ✅ | `fix/remediation-p8-backend-hardening` | api 296 + 규칙 23 통과 |
-| P7 라우트 ErrorBoundary | ✅(부분) | `refactor/remediation-p7-route-error-boundary` | type-check·build 통과 |
+| P7 라우트 ErrorBoundary | ✅ | `refactor/remediation-p7-route-error-boundary` | type-check·build 통과 |
+| P7 공용 Modal 프리미티브 | ✅(부분) | `refactor/remediation-p7-modal-primitive` | Modal 신규 + 모달 2종 이관, build 통과 |
+| P4 TanStack Query 파일럿 | ✅(파일럿) | (P7-modal 스택) | 도입 + useMyOrganization 전환, 192 테스트·build 통과 |
 | **P3d E2E 핵심 여정** | ⏸ 보류 | — | 인프라 필요(아래) |
-| **P4 TanStack Query** | ⏸ 미착수 | — | 대규모 점진 전환 |
+| **P4 나머지 도메인** | ⏳ 점진 | — | 직원·이용자·카테고리·실적 훅 이관(런타임 검증 동반) |
 | **P5 soft delete** | ⏸ 미착수 | — | 라이브 DB 마이그레이션 필요 |
-| **P7 나머지** | ⏸ 미착수 | — | 공용 Modal·가상화·DTO 매퍼 |
+| **P7 나머지 모달·가상화** | ⏳ 점진 | — | 남은 모달 Modal 이관·리스트 가상화·DTO 매퍼 |
 
 ### 남은 작업 핸드오프
 
@@ -222,12 +224,16 @@ P0 → P1 → P2는 즉시 순차 진행. P3부터는 P4~P8과 부분 병행 가
 `deletedAt: null` 강제 헬퍼를 먼저 만들고, 마이그레이션은 P6의 `deploy-api.yml`
 `run_migration` 게이트로 적용.
 
-**P4 (TanStack Query)** — `@tanstack/react-query` 도입 후 매니저 훅 점진 전환.
-파일럿(직원 관리) → 이용자 → 카테고리 → 실적 순. `apiFetch` 래퍼는 queryFn으로 유지.
-전환 완료 도메인부터 `client.ts`의 미소비 `api-cache-updated` dispatch 제거.
+**P4 나머지 도메인** — 기반(QueryClientProvider·queryClient)과 파일럿(useMyOrganization)은
+완료. 남은 매니저 훅을 useQuery/useMutation으로 점진 전환: 이용자 → 카테고리 → 직원(복잡,
+낙관적 업데이트 있음) → 실적 순. `apiFetch`는 queryFn으로 유지. 각 전환은 해당 화면을
+실제로 클릭해 런타임 검증(자동 테스트만으로 부족). 전환 완료 도메인부터 `client.ts`의
+미소비 `api-cache-updated` dispatch 제거, 최종적으로 수제 SWR 캐시 삭제.
 
-**P7 나머지** — 공용 `<Modal>` 프리미티브(ConfirmModal 수준 접근성) 후 모달 순차 적용,
-`RecordBulkRegisterModal` 파싱 로직 lib 추출, 임계 규모 리스트 가상화, DTO zod 매퍼.
+**P7 나머지** — 공용 `<Modal>`은 완료(ClientCreateModal·PartnerCreateModal 이관). 남은
+모달(RecordBulkRegisterModal·EmployeeManagerModals·Client/Category 일괄 등록 등)을 동일
+패턴으로 순차 이관, `RecordBulkRegisterModal` 파싱 로직 lib 추출, 임계 규모 리스트 가상화,
+DTO zod 매퍼.
 
 ## 5. 진행 관리
 
