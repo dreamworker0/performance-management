@@ -2,7 +2,7 @@
 jest.mock("../discord", () => ({ sendDiscordAlert: jest.fn().mockResolvedValue(undefined) }));
 jest.mock("../sentry", () => ({ captureError: jest.fn() }));
 
-import { runFirestoreBackup, resolveBackupBucket } from "../backupFirestore";
+import { runFirestoreBackup, runBackupWithAlerting, resolveBackupBucket } from "../backupFirestore";
 import { sendDiscordAlert } from "../discord";
 import { captureError } from "../sentry";
 
@@ -26,38 +26,72 @@ describe("resolveBackupBucket", () => {
 });
 
 describe("runFirestoreBackup", () => {
-    it("성공하면 경보를 보내지 않는다", async () => {
+    it("성공하면 export를 호출하고 경보를 보내지 않는다", async () => {
         const exportDocuments = jest.fn().mockResolvedValue([{ name: "op1" }]);
         const createClient = () => ({ databasePath: () => "db", exportDocuments });
 
         await runFirestoreBackup({ createClient, now: fixedNow });
 
         expect(exportDocuments).toHaveBeenCalledTimes(1);
-        // 같은 날 재실행·재시도 충돌 방지를 위해 날짜 아래 시각 하위 경로가 있어야 한다.
+        // 같은 날 재실행·재시도 충돌 방지를 위해 날짜 아래 시각(밀리초 포함) 하위 경로가 있어야 한다.
         const arg = exportDocuments.mock.calls[0][0] as { outputUriPrefix: string };
-        expect(arg.outputUriPrefix).toMatch(/\/backups\/firestore\/2026-07-03\/\d{2}-\d{2}-\d{2}$/);
+        expect(arg.outputUriPrefix).toMatch(/\/backups\/firestore\/2026-07-03\/[\d-]+$/);
+        expect(sendDiscordAlert).not.toHaveBeenCalled();
+    });
+
+    it("실패하면 예외를 던지되 경보는 보내지 않는다(경보는 오케스트레이터 담당)", async () => {
+        const createClient = () => ({
+            databasePath: () => "db",
+            exportDocuments: jest.fn().mockRejectedValue(new Error("boom")),
+        });
+
+        await expect(runFirestoreBackup({ createClient, now: fixedNow })).rejects.toThrow("boom");
         expect(sendDiscordAlert).not.toHaveBeenCalled();
         expect(captureError).not.toHaveBeenCalled();
     });
+});
 
-    it("실패하면 Sentry 캡처 + 전용 Discord 경보 후 에러를 재던진다", async () => {
+describe("runBackupWithAlerting", () => {
+    it("첫 시도 성공 시 재시도·경보 없음", async () => {
+        const exportDocuments = jest.fn().mockResolvedValue([{ name: "op1" }]);
+        const createClient = () => ({ databasePath: () => "db", exportDocuments });
+
+        await runBackupWithAlerting({ createClient, now: fixedNow });
+
+        expect(exportDocuments).toHaveBeenCalledTimes(1);
+        expect(sendDiscordAlert).not.toHaveBeenCalled();
+    });
+
+    it("첫 시도 실패 후 재시도 성공 시 경보를 보내지 않는다", async () => {
+        const exportDocuments = jest
+            .fn()
+            .mockRejectedValueOnce(new Error("transient"))
+            .mockResolvedValueOnce([{ name: "op2" }]);
+        const createClient = () => ({ databasePath: () => "db", exportDocuments });
+
+        await runBackupWithAlerting({ createClient, now: fixedNow });
+
+        expect(exportDocuments).toHaveBeenCalledTimes(2);
+        expect(sendDiscordAlert).not.toHaveBeenCalled();
+    });
+
+    it("모든 시도 실패 시 Sentry 캡처 + Discord 경보를 '1회만' 보내고 에러를 재던진다", async () => {
         const boom = new Error("export permission denied");
-        const createClient = () => ({
-            databasePath: () => "db",
-            exportDocuments: jest.fn().mockRejectedValue(boom),
-        });
+        const exportDocuments = jest.fn().mockRejectedValue(boom);
+        const createClient = () => ({ databasePath: () => "db", exportDocuments });
 
-        await expect(runFirestoreBackup({ createClient, now: fixedNow })).rejects.toThrow(
+        await expect(runBackupWithAlerting({ createClient, now: fixedNow })).rejects.toThrow(
             "export permission denied",
         );
 
-        // Sentry: piggyback Discord는 꺼서 중복 발송 방지
+        // 2회 시도했지만 경보는 최종 1회만
+        expect(exportDocuments).toHaveBeenCalledTimes(2);
+        expect(captureError).toHaveBeenCalledTimes(1);
         expect(captureError).toHaveBeenCalledWith(
             boom,
             expect.objectContaining({ fn: "backupFirestore" }),
             { discord: false },
         );
-        // 전용 Discord 경보 1회
         expect(sendDiscordAlert).toHaveBeenCalledTimes(1);
         const alertArg = (sendDiscordAlert as jest.Mock).mock.calls[0][0];
         expect(alertArg.title).toContain("백업 실패");
