@@ -76,16 +76,22 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Unit tests
-        run: npx vitest run
+      - name: Unit tests (with coverage gate)
+        run: npx vitest run --coverage
 
       # api/는 자체 의존성·Prisma client가 필요해 루트 vitest에서 제외되어 있음 (vitest.config.js)
-      - name: API unit tests
+      - name: API unit tests (with coverage gate)
         working-directory: api
         run: |
           npm ci
           npx prisma generate
-          npx vitest run
+          npx vitest run --coverage
+
+      # Cloud Functions 단위 테스트(Jest, 에뮬레이터 불필요분). 배포 전 함수 회귀 차단.
+      # 에뮬레이터 기반 테스트(*.emulator.test)는 npm test에서 제외되며 별도 실행이 필요.
+      - name: Functions unit tests
+        working-directory: functions
+        run: npm test
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
