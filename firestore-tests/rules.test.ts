@@ -113,9 +113,29 @@ describe('사용자 문서 — 읽기 격리 & 자가 권한상승 차단', () =
     await assertFails(updateDoc(ref, { role: 'superAdmin' }));
   });
 
+  it('orgAdmin은 소속 사용자의 role을 변경할 수 없다 (역할 변경은 API 경유)', async () => {
+    const ref = doc(db('admA', orgAAdmin), 'users/ua');
+    await assertFails(updateDoc(ref, { role: 'admin' }));
+  });
+
+  it('orgAdmin은 소속 사용자의 organizationId를 바꿀 수 없다 (기관 이동/이탈 차단)', async () => {
+    const ref = doc(db('admA', orgAAdmin), 'users/ua');
+    await assertFails(updateDoc(ref, { organizationId: 'orgB' }));
+  });
+
+  it('orgAdmin은 소속 사용자의 status를 변조할 수 없다 (비활성화는 Functions 경유)', async () => {
+    const ref = doc(db('admA', orgAAdmin), 'users/ua');
+    await assertFails(updateDoc(ref, { status: 'disabled' }));
+  });
+
+  it('orgAdmin은 소속 사용자의 일반 필드(name)는 수정할 수 있다', async () => {
+    const ref = doc(db('admA', orgAAdmin), 'users/ua');
+    await assertSucceeds(updateDoc(ref, { name: '수정된이름' }));
+  });
+
   it('타 기관 admin은 남의 기관 사용자를 수정할 수 없다', async () => {
     const ref = doc(db('admB', { role: 'admin', orgId: 'orgB' }), 'users/ua');
-    await assertFails(updateDoc(ref, { role: 'admin' }));
+    await assertFails(updateDoc(ref, { name: '해킹' }));
   });
 });
 
