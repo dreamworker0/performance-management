@@ -5,53 +5,69 @@
  * 보안 규칙에 막히므로, Admin SDK로 서버사이드에서 처리한다.
  */
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { checkRateLimitByUid } from "./rateLimit";
 import { RATE_LIMITS } from "./constants";
 
-const db = getFirestore();
+export interface JoinOrganizationParams {
+    uid: string;
+    email?: string | null;
+    displayName?: string;
+    signInProvider?: string;
+    code?: string;
+}
 
-export const joinOrganization = onCall(
-    {
-        region: "asia-northeast3",
-        enforceAppCheck: false,
-        cors: true,
-    },
-    async (request) => {
-        // 1. 인증 확인
-        if (!request.auth) {
-            throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
-        }
+export interface JoinOrganizationResult {
+    success: true;
+    orgId: string;
+    orgName: string;
+    role: string;
+}
 
-        const uid = request.auth.uid;
-        const email = request.auth.token.email;
+/** setCustomUserClaims만 필요로 하는 최소 Auth 인터페이스(테스트 주입 용이) */
+interface AuthClaimsSetter {
+    setCustomUserClaims(uid: string, claims: object): Promise<void>;
+}
 
-        // Rate Limiting: 사용자당 시간당 5회 (브루트포스 방지)
-        await checkRateLimitByUid("joinOrganization", uid, RATE_LIMITS.joinOrganization.max, RATE_LIMITS.joinOrganization.windowSec);
-        const displayName = request.auth.token.name || "";
-        const signInProvider =
-            request.auth.token.firebase?.sign_in_provider || "";
+/**
+ * 초대 코드 기반 기관 가입의 핵심 비즈니스 로직.
+ * onCall 래퍼(인증·rate limit)와 분리해 에뮬레이터 통합 테스트가 실제 구현을
+ * 그대로 검증할 수 있도록 한다. 검증 실패 시 HttpsError를 throw한다.
+ */
+export async function executeJoinOrganization(
+    database: Firestore,
+    authClient: AuthClaimsSetter,
+    params: JoinOrganizationParams,
+): Promise<JoinOrganizationResult> {
+    const { uid, email, displayName = "", signInProvider = "" } = params;
 
-        // 익명 사용자 차단
-        if (signInProvider === "anonymous" || !email) {
-            throw new HttpsError(
-                "failed-precondition",
-                "Google 계정으로 로그인 후 다시 시도해주세요."
-            );
-        }
+    // 1. 인증 확인
+    if (!uid) {
+        throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+    }
 
-        // 2. 파라미터 검증
-        const { code } = request.data as { code?: string };
-        if (!code || code.length < 5 || code.length > 20) {
-            throw new HttpsError(
-                "invalid-argument",
-                "5~20자리의 초대 코드를 입력해주세요."
-            );
-        }
+    // 익명 사용자 차단
+    if (signInProvider === "anonymous" || !email) {
+        throw new HttpsError(
+            "failed-precondition",
+            "Google 계정으로 로그인 후 다시 시도해주세요."
+        );
+    }
 
-        const upperCode = code.toUpperCase();
+    // 2. 파라미터 검증
+    const { code } = params;
+    if (!code || code.length < 5 || code.length > 20) {
+        throw new HttpsError(
+            "invalid-argument",
+            "5~20자리의 초대 코드를 입력해주세요."
+        );
+    }
 
-        try {
+    const upperCode = code.toUpperCase();
+    // 아래 본문은 기존 db.* 호출을 그대로 유지하기 위해 주입받은 database를 db로 alias.
+    const db = database;
+
+    try {
             // 3. 초대 코드로 기관 검색
             const orgSnap = await db
                 .collection("organizations")
@@ -154,8 +170,7 @@ export const joinOrganization = onCall(
 
             // Claims를 즉시 설정 (onDocumentWritten 트리거 대기 없이)
             // → 클라이언트의 getIdToken(true)에서 최신 Claims를 받을 수 있도록
-            const { getAuth } = await import("firebase-admin/auth");
-            await getAuth().setCustomUserClaims(uid, { role, orgId });
+            await authClient.setCustomUserClaims(uid, { role, orgId });
 
             // 9. 매칭된 preRegistered 문서 삭제
             if (preRegDocId) {
@@ -191,5 +206,40 @@ export const joinOrganization = onCall(
                 "기관 가입 처리에 실패했습니다. 다시 시도해주세요."
             );
         }
+}
+
+export const joinOrganization = onCall(
+    {
+        region: "asia-northeast3",
+        enforceAppCheck: false,
+        cors: true,
+    },
+    async (request) => {
+        // 1. 인증 확인 (핸들러 레벨 — rate limit에 uid 필요)
+        if (!request.auth) {
+            throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+        }
+
+        const uid = request.auth.uid;
+
+        // Rate Limiting: 사용자당 시간당 5회 (브루트포스 방지)
+        await checkRateLimitByUid(
+            "joinOrganization",
+            uid,
+            RATE_LIMITS.joinOrganization.max,
+            RATE_LIMITS.joinOrganization.windowSec,
+        );
+
+        const { getAuth } = await import("firebase-admin/auth");
+        const { code } = (request.data ?? {}) as { code?: string };
+
+        // 앱 초기화 이후 시점(핸들러 호출 시)에 지연 획득 — 모듈 import를 사이드이펙트 없이 유지
+        return executeJoinOrganization(getFirestore(), getAuth(), {
+            uid,
+            email: request.auth.token.email,
+            displayName: request.auth.token.name || "",
+            signInProvider: request.auth.token.firebase?.sign_in_provider || "",
+            code,
+        });
     }
 );
