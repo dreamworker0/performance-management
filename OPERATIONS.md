@@ -11,7 +11,7 @@
 | 항목 | 확인 방법 | 정상 기준 |
 |------|----------|----------|
 | Functions 에러 | `npm run health` 또는 Firebase Console → Functions → 로그 | ERROR 0건 |
-| Firestore 백업 | Cloud Storage → `backups/firestore/YYYY-MM-DD/` | 오늘 날짜 폴더 존재 |
+| Firestore 백업 | Cloud Storage → `backups/firestore/YYYY-MM-DD/HH-MM-SS/` (날짜 폴더 아래 실행 시각별) | 오늘 날짜 폴더 존재 |
 | Sentry 에러 | [Sentry 대시보드](https://sentry.io) | 새 이슈 없음 |
 
 ### 주간 확인
@@ -107,7 +107,7 @@ firebase functions:log --only ocrDocument,autoVerifyDocument
 ### 4.1 백업 확인
 
 - **자동 백업**: `backupFirestore` 함수가 매일 03:00 KST 실행
-- **저장 위치**: Cloud Storage → `backups/firestore/YYYY-MM-DD/`
+- **저장 위치**: Cloud Storage → `backups/firestore/YYYY-MM-DD/HH-MM-SS/` (날짜 폴더 아래 실행 시각별)
 - **포함 컬렉션**: organizations, users, categories, clients, performance_records, notifications
 
 ```bash

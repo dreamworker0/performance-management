@@ -53,9 +53,13 @@ export async function runFirestoreBackup(deps: BackupDeps = {}): Promise<void> {
     const bucketName = resolveBackupBucket(projectId, process.env.BACKUP_BUCKET);
     const outputRoot = `gs://${bucketName}/backups/firestore`;
 
-    const now = deps.now ? deps.now() : new Date();
-    const dateStr = now.toISOString().split("T")[0];
-    const outputUri = `${outputRoot}/${dateStr}`;
+    // 경로를 날짜만으로 두면 같은 날 재실행·retryCount 재시도가 동일 경로에 충돌해
+    // "Path already exists"(INVALID_ARGUMENT)로 실패한다. 날짜 폴더 아래 시각 하위 경로로
+    // 실행마다 고유하게 만든다(복구는 해당 날짜 폴더에서 최신 시각 폴더를 고른다).
+    const iso = (deps.now ? deps.now() : new Date()).toISOString();
+    const dateStr = iso.split("T")[0]; // 2026-07-03
+    const timeStr = iso.split("T")[1].slice(0, 8).replace(/:/g, "-"); // 09-36-32
+    const outputUri = `${outputRoot}/${dateStr}/${timeStr}`;
 
     try {
         const client = deps.createClient

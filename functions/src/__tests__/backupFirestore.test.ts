@@ -33,6 +33,9 @@ describe("runFirestoreBackup", () => {
         await runFirestoreBackup({ createClient, now: fixedNow });
 
         expect(exportDocuments).toHaveBeenCalledTimes(1);
+        // 같은 날 재실행·재시도 충돌 방지를 위해 날짜 아래 시각 하위 경로가 있어야 한다.
+        const arg = exportDocuments.mock.calls[0][0] as { outputUriPrefix: string };
+        expect(arg.outputUriPrefix).toMatch(/\/backups\/firestore\/2026-07-03\/\d{2}-\d{2}-\d{2}$/);
         expect(sendDiscordAlert).not.toHaveBeenCalled();
         expect(captureError).not.toHaveBeenCalled();
     });
