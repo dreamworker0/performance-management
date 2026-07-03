@@ -67,6 +67,7 @@ export default defineConfig({
           if (id.includes('/firebase/messaging') || id.includes('/@firebase/messaging')) return 'firebase-messaging';
           if (id.includes('/firebase/analytics') || id.includes('/@firebase/analytics')) return 'firebase-analytics';
           if (id.includes('/react-router') || id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) return 'react-vendor';
+          if (id.includes('/@tanstack/')) return 'react-query';
           if (id.includes('/xlsx/')) return 'xlsx';
           if (id.includes('/@sentry')) return 'sentry';
           if (id.includes('/date-fns/')) return 'date-fns';
