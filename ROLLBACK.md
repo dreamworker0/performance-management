@@ -6,13 +6,14 @@
 
 ## 장애 시 롤백 순서
 
-> **Rules → Functions → Hosting** 순서로 롤백한다.
+> **Rules → Functions → Cloud Run API → Hosting** 순서로 롤백한다.
 > 데이터 접근 규칙이 가장 먼저 안전해야 하고, 프론트엔드는 마지막에 복구한다.
 
 ```
 1. Firestore/Storage Rules 롤백  (데이터 보호 최우선)
 2. Cloud Functions 롤백           (서버 로직 복구)
-3. Hosting 롤백                   (프론트엔드 복구)
+3. Cloud Run API 롤백             (도메인 API 복구 — 리비전 트래픽 전환)
+4. Hosting 롤백                   (프론트엔드 복구)
 ```
 
 ---
@@ -59,8 +60,37 @@ git checkout master                     # 원래 브랜치로 복귀
 ### 특정 함수만 롤백
 ```bash
 # 특정 함수만 재배포
-firebase deploy --only functions:ocrDashboard,functions:joinOrganization
+firebase deploy --only functions:ocrDocument,functions:joinOrganization
 ```
+
+---
+
+## 2-1. Cloud Run API 롤백 (performance-management-api, asia-northeast3)
+
+Cloud Run은 배포마다 불변 리비전을 남기므로, 롤백 = 이전 정상 리비전으로 트래픽 100% 전환이다(재빌드 불필요, 가장 빠름).
+
+### 방법 A: 이전 리비전으로 트래픽 전환 (추천)
+```bash
+# 리비전 목록 확인 (최신순)
+gcloud run revisions list --service performance-management-api \
+  --region asia-northeast3 --project performance-management-e52ed
+
+# 직전 정상 리비전으로 트래픽 100% 전환
+gcloud run services update-traffic performance-management-api \
+  --region asia-northeast3 --project performance-management-e52ed \
+  --to-revisions <REVISION_NAME>=100
+```
+
+### 방법 B: GCP Console
+1. Cloud Console → Cloud Run → `performance-management-api`
+2. **수정 및 롤백** → 리비전 목록에서 이전 정상 리비전 선택 → 트래픽 100%
+
+### ⚠️ 마이그레이션 주의 (중요)
+- 리비전 롤백은 **애플리케이션 코드**만 되돌린다. **DB 스키마는 되돌아가지 않는다.**
+- 이번 배포에 파괴적 마이그레이션(컬럼/테이블 삭제 등)이 포함됐다면, 코드만 롤백해도
+  구버전 코드가 이미 바뀐 스키마와 불일치해 오류가 날 수 있다.
+- **원칙: 파괴적 마이그레이션은 롤백(down)하지 말고 롤포워드(수정 마이그레이션 추가)로 해결**한다.
+  스키마 복구가 불가피하면 Neon PITR/백업으로 복구를 검토한다([OPERATIONS.md](OPERATIONS.md) 4.3).
 
 ---
 

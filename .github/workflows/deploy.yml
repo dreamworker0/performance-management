@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# 연속 push 시 배포 런이 겹치지 않도록 직렬화. 진행 중 배포는 취소하지 않는다
+# (배포 중단이 부분 배포 상태를 남기는 것을 방지).
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
