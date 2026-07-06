@@ -158,6 +158,29 @@ export async function createUserHandler(
     res.status(201).json(user);
   } catch (err) { next(err); }
 }
+
+// ── 기관 탈퇴 ("다른 기관으로 가입") ──────────────────────────────
+// 차단(disabled/resigned) 사용자도 눌러 다른 기관에 재가입할 수 있어야 하므로
+// authenticate 앞에 verifyToken으로 등록한다(routes/index.ts). 본인(req.uid)의
+// organizationId·teamId를 비우고, 이전 기관에서의 차단 상태를 active로 되돌린다
+// (org를 떠나므로 그 기관 기준 차단은 무의미 → 초대 코드로 새 기관 가입 가능).
+// 생성했던 실적 등 데이터는 이전 기관에 그대로 보존(사용자 삭제 아님).
+export async function leaveOrgHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const r = req as Request & { uid: string };
+    const existing = await prisma.user.findUnique({ where: { id: r.uid }, select: { id: true } });
+    if (!existing) { res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return; }
+    await prisma.user.update({
+      where: { id: r.uid },
+      data: { organizationId: null, teamId: null, status: 'active' },
+    });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+}
 router.post('/', createUserHandler);
 
 // ── 역할 변경 (관리자) ───────────────────────────────────────────

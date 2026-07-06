@@ -53,6 +53,12 @@ export function getMe(): Promise<ApiUser> {
   return apiFetch('/users/me');
 }
 
+// 기관 탈퇴 — 소속 기관·팀을 비우고 차단 상태를 해제해 다른 기관에 재가입할 수 있게 한다.
+// (차단된 사용자도 호출 가능하도록 서버에서 authenticate 앞 verifyToken 라우트로 처리)
+export function leaveOrg(): Promise<{ ok: boolean }> {
+  return apiFetch('/users/leave-org', { method: 'PATCH' });
+}
+
 export function getUsers(organizationId?: string): Promise<ApiUser[]> {
   const q = organizationId ? `?organizationId=${organizationId}` : '';
   return apiFetch(`/users${q}`);
