@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories } from '../../lib/api/categories';
 import { getEnrollments, getPerformanceRecords, createBulkRecords, deletePerformanceRecord } from '../../lib/api/performance';
+import { useOfflineQueue } from '../../hooks/useOfflineQueue';
+import { useOfflineQueueStore } from '../../store/useOfflineQueueStore';
 import type { CategoryNode } from '../../types/category';
 import type { Enrollment, PerformanceRecord } from '../../types/performance';
 import { GENDER_LABEL, computeAge } from '../../types/client';
@@ -34,6 +36,10 @@ export default function InstructorAttendancePage() {
   const [categoryId, setCategoryId] = useState('');
   const [date, setDate] = useState(toDateStr(new Date()));
   const [catLoading, setCatLoading] = useState(true);
+  // 오프라인 임시 보관 큐 — 신호가 끊겨도 출석 체크가 유실되지 않도록 한다
+  const { isOnline, queue, syncing, syncAll } = useOfflineQueue();
+  // 동기화 완료 후 패널 강제 재조회용 (key에 포함)
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     setCatLoading(true);
@@ -72,6 +78,44 @@ export default function InstructorAttendancePage() {
 
   return (
     <div className="space-y-4">
+      {/* 오프라인 상태 경고 배너 */}
+      {!isOnline && (
+        <div className="p-3.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-xs flex items-center justify-between shadow-sm animate-pulse">
+          <div className="flex items-center gap-2">
+            <span className="text-sm">⚠️</span>
+            <span>오프라인 상태입니다. 출석 체크는 기기에 임시 보관됩니다.</span>
+          </div>
+          {queue.length > 0 && (
+            <span className="text-[10px] px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 font-bold">
+              임시보관: {queue.length}건
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* 온라인 복구 시 동기화 추천 배너 */}
+      {isOnline && queue.length > 0 && (
+        <div className="p-3.5 bg-primary-50 dark:bg-primary-950/20 border border-primary-200 dark:border-primary-900/50 rounded-2xl text-primary-800 dark:text-primary-300 text-xs flex items-center justify-between shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="text-sm">💾</span>
+            <span>보관된 오프라인 실적 <strong>{queue.length}건</strong>을 전송할 수 있습니다.</span>
+          </div>
+          <button
+            onClick={() => {
+              toast.promise(syncAll(), {
+                loading: '실적 동기화 중...',
+                success: '동기화 처리가 완료되었습니다.',
+                error: '일부 실적 동기화 중 오류가 발생했습니다.',
+              }).then(() => setReloadKey((k) => k + 1));
+            }}
+            disabled={syncing}
+            className="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-[10px] font-bold rounded-xl shadow active:scale-95 transition-all min-h-[32px]"
+          >
+            {syncing ? '동기화 중...' : '지금 전송'}
+          </button>
+        </div>
+      )}
+
       {/* 수업 선택 */}
       <div className="space-y-1">
         <p className="text-xs font-medium text-surface-500 dark:text-surface-400">수업 선택</p>
@@ -99,10 +143,12 @@ export default function InstructorAttendancePage() {
       {/* 출석 체크 패널 */}
       {categoryId && (
         <AttendanceCheckPanel
-          key={`${categoryId}-${date}`}
+          key={`${categoryId}-${date}-${reloadKey}`}
           categoryId={categoryId}
+          categoryName={categories.find((c) => c.id === categoryId)?.name ?? ''}
           date={date}
           readOnly={!isToday(date)}
+          isOnline={isOnline}
         />
       )}
     </div>
@@ -160,7 +206,13 @@ function DateNavigator({ date, onDateChange }: { date: string; onDateChange: (d:
 }
 
 // ── 출석 체크 패널 ────────────────────────────────────────────────
-function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: string; date: string; readOnly: boolean }) {
+function AttendanceCheckPanel({ categoryId, categoryName, date, readOnly, isOnline }: {
+  categoryId: string;
+  categoryName: string;
+  date: string;
+  readOnly: boolean;
+  isOnline: boolean;
+}) {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [existingRecords, setExistingRecords] = useState<PerformanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -170,6 +222,19 @@ function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: stri
   // 초기값은 기존 기록에서 채움
   const [checked, setChecked] = useState<Map<string, string | null>>(new Map());
   const [dirty, setDirty] = useState(false);
+
+  // 동기화 대기(오프라인 임시 보관) 출석 — 이 수업·날짜의 드래프트: clientId → draftId
+  const queue = useOfflineQueueStore((s) => s.queue);
+  const removeFromQueue = useOfflineQueueStore((s) => s.removeFromQueue);
+  const queuedByClient = useMemo(() => {
+    const m = new Map<string, string>();
+    queue.forEach((d) => {
+      if (d.recordType === 'ATTENDANCE' && d.categoryId === categoryId && d.date === date && d.clientId) {
+        m.set(d.clientId, d.id);
+      }
+    });
+    return m;
+  }, [queue, categoryId, date]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -203,6 +268,21 @@ function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: stri
   );
 
   function toggle(clientId: string) {
+    // 동기화 대기 중인 출석: 아직 서버로 안 갔으므로 큐에서만 제거하면 취소 완료
+    const draftId = queuedByClient.get(clientId);
+    if (draftId) {
+      removeFromQueue(draftId);
+      toast.success('임시 보관된 출석을 취소했습니다.');
+      return;
+    }
+
+    // 서버에 이미 저장된 출석의 취소는 온라인에서만 가능 (오프라인 삭제 큐잉 미지원 — v1 정책)
+    const current = checked.get(clientId);
+    if (!isOnline && current !== null && current !== 'pending' && current !== undefined) {
+      toast.error('오프라인에서는 저장된 출석을 취소할 수 없습니다. 연결 후 다시 시도해주세요.');
+      return;
+    }
+
     setChecked((prev) => {
       const next = new Map(prev);
       if (next.get(clientId) !== null) {
@@ -219,24 +299,47 @@ function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: stri
 
   async function handleSave() {
     if (!dirty) return;
+    const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+
+    // 추가할 항목: 현재 체크O, 기존 기록 없고 동기화 대기 중도 아닌 것 (중복 큐잉 방지)
+    const toAdd = enrollments
+      .filter((e) =>
+        checked.get(e.clientId) !== null &&
+        !initialCheckedIds.has(e.clientId) &&
+        !queuedByClient.has(e.clientId))
+      .map((e) => ({ clientId: e.clientId, clientName: e.client.name }));
+
+    // 삭제할 항목: 현재 체크X, 기존 기록 있던 것
+    const toDelete = existingRecords.filter((r) => r.clientId && checked.get(r.clientId) === null);
+
+    // 오프라인에서는 삭제(취소)를 저장할 수 없다 — 혼합 저장은 예측이 어려우므로 안내 후 중단
+    if (offline && toDelete.length > 0) {
+      toast.error('오프라인 상태에서는 출석 취소를 저장할 수 없습니다. 취소한 인원을 다시 체크하거나, 연결 후 저장해주세요.');
+      return;
+    }
+
     setSaving(true);
     try {
-      // 추가할 항목: 현재 체크O, 기존 기록 없던 것
-      const toAdd = enrollments
-        .filter((e) => checked.get(e.clientId) !== null && !initialCheckedIds.has(e.clientId))
-        .map((e) => ({ clientId: e.clientId }));
-
-      // 삭제할 항목: 현재 체크X, 기존 기록 있던 것
-      const toDelete = existingRecords.filter((r) => r.clientId && checked.get(r.clientId) === null);
-
       const tasks: Promise<unknown>[] = [];
 
       if (toAdd.length > 0) {
-        tasks.push(createBulkRecords({ recordType: 'ATTENDANCE', categoryId, date, entries: toAdd }));
+        tasks.push(createBulkRecords({ recordType: 'ATTENDANCE', categoryId, categoryName, date, entries: toAdd }));
       }
       toDelete.forEach((r) => tasks.push(deletePerformanceRecord(r.id)));
 
       await Promise.all(tasks);
+
+      if (offline) {
+        // 오프라인: 큐에 임시 보관됨(안내 토스트는 API 인터셉트가 표시). 서버 재조회가 불가하므로
+        // 방금 보관된 인원의 checked를 비워 큐 오버레이('대기' 배지)가 표시를 이어받게 한다.
+        setChecked((prev) => {
+          const next = new Map(prev);
+          toAdd.forEach((a) => next.set(a.clientId, null));
+          return next;
+        });
+        setDirty(false);
+        return;
+      }
 
       const added = toAdd.length;
       const deleted = toDelete.length;
@@ -253,7 +356,9 @@ function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: stri
     }
   }
 
-  const checkedCount = [...checked.values()].filter((v) => v !== null).length;
+  // 화면 표시는 체크맵 + 동기화 대기 오버레이의 합집합
+  const overlayCount = [...queuedByClient.keys()].filter((id) => (checked.get(id) ?? null) === null).length;
+  const checkedCount = [...checked.values()].filter((v) => v !== null).length + overlayCount;
   const totalCount = enrollments.length;
 
   if (loading) {
@@ -318,7 +423,9 @@ function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: stri
       <div className="bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-700 rounded-xl overflow-hidden">
         <ul className="divide-y divide-surface-100 dark:divide-surface-800">
           {enrollments.map((e) => {
-            const isChecked = checked.get(e.clientId) !== null;
+            // 동기화 대기: 오프라인에서 보관됐고 아직 서버 기록이 없는 인원
+            const isQueued = queuedByClient.has(e.clientId) && (checked.get(e.clientId) ?? null) === null;
+            const isChecked = (checked.get(e.clientId) ?? null) !== null || isQueued;
             const gender = e.client.profile?.gender
               ? GENDER_LABEL[e.client.profile.gender as keyof typeof GENDER_LABEL]
               : null;
@@ -361,13 +468,15 @@ function AttendanceCheckPanel({ categoryId, date, readOnly }: { categoryId: stri
                     </p>
                   </div>
 
-                  {/* 출석 배지 */}
+                  {/* 출석 배지 — '대기'는 오프라인 임시 보관 상태(동기화 전) */}
                   <div className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
-                    isChecked
+                    isQueued
+                      ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
+                      : isChecked
                       ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300'
                       : 'bg-surface-100 dark:bg-surface-800 text-surface-400'
                   }`}>
-                    {isChecked ? '출석' : '미출석'}
+                    {isQueued ? '대기' : isChecked ? '출석' : '미출석'}
                   </div>
                 </button>
               </li>
