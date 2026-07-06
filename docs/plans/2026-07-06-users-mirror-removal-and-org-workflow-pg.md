@@ -153,6 +153,16 @@ PWA 캐시 무효화가 빠르므로 위험 낮음. 실패 시 새로고침 유�
 
 ## Phase B — organizations 신청 워크플로 PG 이관 (`refactor/org-workflow-to-pg`)
 
+> **구현 결정 (2026-07-06, 착수 시)**: 정본 = PG, Firestore org 문서는 **서버 유지 미러**
+> (users Phase 57과 동일 패턴). 모든 org 쓰기는 API 단일 창구가 PG 갱신 + FS 미러를
+> 함께 처리한다. 이렇게 하면 notifyNewApplication(신규 신청·승인·거절 알림 트리거),
+> sendManualApprovalAlimtalk, 배치 스케줄러(dailyNightlyBatch·알림톡·Discord)가
+> **무수정으로 계속 동작**한다 — Cloud Scheduler 신설·EmailJS/Discord/알림톡 시크릿의
+> Cloud Run 이전이 전부 불필요해진다. 예외: autoVerifyDocument(OCR 자동심사)는 결과를
+> FS에만 쓰는 트리거라 PG를 어긋나게 하므로 폐기하고 신청 API에 인라인 이식한다
+> (GEMINI_API_KEY를 Cloud Run 시크릿으로 추가). FS 미러의 완전 제거(스케줄러들의
+> PG 이관)는 후속 단계로 미룬다.
+
 ### B-0. 스키마 (마이그레이션 1건)
 
 Organization에 추가: `status`(enum pending/approved/rejected/deleted, default approved — 기존

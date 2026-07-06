@@ -11,18 +11,13 @@ function isOrgMember(orgId) {
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // 기관 고유번호증 사본 업로드
-    // 신청자는 아직 Custom Claims가 없으므로 Firestore fallback 유지
+    // 기관 고유번호증 사본
+    // 신청 서류 업로드는 서버(POST /api/organizations/applications, Admin SDK)가 수행한다
+    // (2026-07-06 워크플로 PG 이관) — 클라이언트 쓰기·신청자 Firestore fallback 제거.
+    // 열람은 슈퍼관리자(심사 화면)와 소속 기관 멤버만.
     match /organizations/{orgId}/{allPaths=**} {
-      allow read: if isOrgMember(orgId)
-                  || isSuperAdmin()
-                  || (request.auth != null
-                      && firestore.get(/databases/(default)/documents/organizations/$(orgId)).data.applicantUid == request.auth.uid);
-      allow write: if request.auth != null
-                   && request.resource.size < 5 * 1024 * 1024
-                   && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf')
-                   && (isOrgMember(orgId)
-                       || firestore.get(/databases/(default)/documents/organizations/$(orgId)).data.applicantUid == request.auth.uid);
+      allow read: if isOrgMember(orgId) || isSuperAdmin();
+      allow write: if false;
     }
 
     // 급식 운영일지 식단사진 업로드 (조직 멤버만)

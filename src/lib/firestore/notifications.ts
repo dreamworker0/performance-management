@@ -3,26 +3,15 @@
  */
 import {
     doc, updateDoc,
-    collection, query, where, getDocs, addDoc, deleteDoc,
-    orderBy, limit, serverTimestamp, onSnapshot,
+    collection, query, where, getDocs, deleteDoc,
+    orderBy, limit, onSnapshot,
     type DocumentData,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { captureError } from '../sentry';
 
-// 알림 생성
-export const createNotification = async (data: Record<string, unknown>) => {
-    try {
-        return await addDoc(collection(db, 'notifications'), {
-            ...data,
-            read: false,
-            createdAt: serverTimestamp(),
-        });
-    } catch (error) {
-        captureError(error as Error, { context: 'createNotification', data });
-        throw error;
-    }
-};
+// (2026-07-06) createNotification 제거 — 알림 생성은 서버(Cloud Run·Functions)만 한다.
+// 클라이언트는 조회·읽음 처리·삭제만 수행한다.
 
 // 알림 목록 조회
 export const getNotifications = async (uid: string, limitCount = 20) => {
