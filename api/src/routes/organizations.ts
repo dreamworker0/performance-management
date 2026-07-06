@@ -1,14 +1,20 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
 import { prisma } from '../lib/prisma.js';
 import { requireAdmin, requireSuperAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
+import {
+  mirrorOrgUpdate, mirrorOrgDelete, assignUniqueInviteCode, generateInviteCode,
+} from '../services/organizationService.js';
+import { removeUserFromOrg } from '../services/userService.js';
 import type { Request, Response, NextFunction } from 'express';
 
 const router = Router();
 
 const OrgSchema = z.object({
   name: z.string().min(1).max(100),
-  code: z.string().min(2).max(20).regex(/^[A-Z0-9]+$/),
+  // code 미지정 시 서버가 유일값을 자동 생성한다 (수동/일괄 등록 편의)
+  code: z.string().min(2).max(20).regex(/^[A-Z0-9-]+$/).optional(),
   address: z.string().max(200).optional(),
   phone: z.string().max(20).optional(),
 });
@@ -75,9 +81,12 @@ const OrgUpdateSchema = z.object({
 });
 
 // ── 전체 기관 목록 (슈퍼관리자) ─────────────────────────────────
+// status(pending/approved/rejected/deleted) 포함 — 프론트에서 탭 필터.
+// 영구 삭제(purgedAt)된 행은 제외한다.
 router.get('/', requireSuperAdmin, async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const orgs = await prisma.organization.findMany({
+      where: { purgedAt: null },
       orderBy: { createdAt: 'desc' },
       include: { _count: { select: { users: true } } },
     });
@@ -85,12 +94,350 @@ router.get('/', requireSuperAdmin, async (_req: Request, res: Response, next: Ne
   } catch (err) { next(err); }
 });
 
-// ── 기관 등록 (슈퍼관리자) ──────────────────────────────────────
+// ── 기관 등록 (슈퍼관리자 수동/일괄 등록) ────────────────────────
+// 승인 상태로 생성하고 초대 코드를 즉시 발급한다. Firestore 미러도 함께 생성
+// (배치·알림톡 스케줄러 호환 — organizationService 참고).
 router.post('/', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = OrgSchema.parse(req.body);
-    const org = await prisma.organization.create({ data });
-    res.status(201).json(org);
+    const data = OrgSchema.extend({
+      uniqueNumber: z.string().max(20).optional(),
+      adminEmail: z.string().max(255).optional(),
+      representativeName: z.string().max(50).optional(),
+      applicantUid: z.string().optional(),
+      applicantEmail: z.string().max(255).optional(),
+    }).parse(req.body);
+
+    // code 미지정 시 유일값 자동 생성 (충돌 시 재시도)
+    let org = null;
+    for (let attempt = 0; attempt < 5 && !org; attempt++) {
+      const code = data.code ?? `ORG-${generateInviteCode()}`;
+      try {
+        org = await prisma.organization.create({
+          data: { ...data, code, status: 'approved', approvedAt: new Date() },
+        });
+      } catch (err) {
+        if ((err as { code?: string }).code === 'P2002' && !data.code) continue;
+        throw err;
+      }
+    }
+    if (!org) { res.status(500).json({ error: '기관 코드 생성에 실패했습니다.' }); return; }
+
+    const inviteCode = await assignUniqueInviteCode(org.id);
+    await mirrorOrgUpdate(org.id, {
+      name: org.name,
+      address: org.address ?? null,
+      phone: org.phone ?? null,
+      uniqueNumber: data.uniqueNumber ?? null,
+      adminEmail: data.adminEmail ?? null,
+      representativeName: data.representativeName ?? null,
+      status: 'approved',
+      inviteCode,
+      approvedAt: org.approvedAt,
+      createdAt: org.createdAt,
+    });
+    res.status(201).json({ ...org, inviteCode });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════════════════════════
+// 기관 신청·승인 워크플로 (Firestore → PG 이관, 2026-07-06)
+// 정본 = PG. 모든 쓰기는 여기서 PG 갱신 + Firestore 미러를 함께 처리한다.
+// 승인·거절 시 신청자 이메일·알림톡 발송은 기존대로 프론트(OrgApplicationList)가
+// onCall 함수(sendApprovalEmail·sendManualApprovalAlimtalk 등)를 호출한다 —
+// 알림톡 함수는 FS 미러를 읽으므로 그대로 동작한다.
+// ══════════════════════════════════════════════════════════════════
+
+// ── 신청 목록 (슈퍼관리자) ───────────────────────────────────────
+router.get('/applications', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const status = req.query.status === 'rejected' ? 'rejected' : 'pending';
+    const apps = await prisma.organization.findMany({
+      where: { status, purgedAt: null },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    res.json(apps);
+  } catch (err) { next(err); }
+});
+
+// ── 기관 신청 접수 (verifyToken 경로 — PG 미등록 신청자가 호출) ──
+// routes/index.ts에서 authenticate 앞에 마운트된다. 서류는 서버가 Storage에 업로드
+// (클라이언트 Storage 직접 쓰기 제거 → storage.rules의 applicantUid fallback 불필요).
+// FS 미러 생성이 notifyNewApplication 트리거(관리자 이메일·Discord)를 발화시킨다.
+// AI 자동심사(구 autoVerifyDocument)는 폐기 — 전건 수동 심사로 전환하고,
+// 슈퍼관리자 화면의 AI 재분석(ocrDocument onCall)으로 보조한다.
+const ApplicationSchema = z.object({
+  orgName: z.string().trim().min(1).max(100),
+  applicantName: z.string().trim().min(1).max(50),
+  applicantEmail: z.string().trim().email().max(255),
+  applicantPhone: z.string().trim().min(1).max(20),
+  message: z.string().trim().max(1000).optional(),
+  imageBase64: z.string().min(100),
+  imageMimeType: z.enum(['image/jpeg', 'image/png', 'application/pdf']),
+});
+
+export async function createApplicationHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const r = req as Request & { uid: string };
+    const payload = ApplicationSchema.parse(req.body);
+    const email = payload.applicantEmail.toLowerCase();
+
+    // 동일 이메일로 pending/approved 기관이 있으면 중복 신청 차단 (rejected는 재신청 허용)
+    const existing = await prisma.organization.findFirst({
+      where: { applicantEmail: email, status: { in: ['pending', 'approved'] }, purgedAt: null },
+      select: { id: true },
+    });
+    if (existing) {
+      res.status(409).json({ error: '이미 신청한 기관이 있습니다. 이메일로 발송된 초대 코드를 확인하거나, 문의해주세요.' });
+      return;
+    }
+
+    // 이미지 디코딩·용량 검증
+    const base64Data = payload.imageBase64.replace(/^data:([A-Za-z-+/]+);base64,/, '');
+    let fileBuffer: Buffer;
+    try {
+      fileBuffer = Buffer.from(base64Data, 'base64');
+    } catch {
+      res.status(400).json({ error: '잘못된 이미지 형식입니다.' });
+      return;
+    }
+    if (fileBuffer.byteLength > 5 * 1024 * 1024) {
+      res.status(400).json({ error: '파일 크기는 5MB를 초과할 수 없습니다.' });
+      return;
+    }
+
+    // PG 신청 행 생성 (code는 임시 유일값 — 승인 시 초대 코드가 별도 발급됨)
+    const org = await prisma.organization.create({
+      data: {
+        name: payload.orgName,
+        code: `APP-${randomUUID().slice(0, 12).toUpperCase()}`,
+        status: 'pending',
+        applicantUid: r.uid,
+        applicantEmail: email,
+        applicantName: payload.applicantName,
+        applicantPhone: payload.applicantPhone,
+        message: payload.message ?? '',
+        aiVerified: false,
+      },
+    });
+
+    // 증빙서류 Storage 업로드 (실패 시 신청 행 롤백)
+    let uniqueNumberImageUrl: string;
+    try {
+      const { getStorage } = await import('firebase-admin/storage');
+      const bucketName =
+        process.env.FIREBASE_STORAGE_BUCKET
+        ?? `${process.env.FIREBASE_PROJECT_ID}.firebasestorage.app`;
+      const bucket = getStorage().bucket(bucketName);
+      const ext = payload.imageMimeType === 'application/pdf' ? 'pdf' : 'jpg';
+      const filePath = `organizations/${org.id}/uniqueNumberImage.${ext}`;
+      const token = randomUUID();
+      await bucket.file(filePath).save(fileBuffer, {
+        metadata: {
+          contentType: payload.imageMimeType,
+          metadata: { firebaseStorageDownloadTokens: token },
+        },
+      });
+      uniqueNumberImageUrl =
+        `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(filePath)}?alt=media&token=${token}`;
+    } catch (uploadErr) {
+      console.error('[applications] 서류 업로드 실패 — 신청 롤백:', uploadErr);
+      await prisma.organization.delete({ where: { id: org.id } }).catch(() => {});
+      res.status(500).json({ error: '신청을 처리하는 중에 시스템 오류가 발생했습니다.' });
+      return;
+    }
+
+    await prisma.organization.update({ where: { id: org.id }, data: { uniqueNumberImageUrl } });
+
+    // FS 미러 생성 → notifyNewApplication 트리거(관리자 알림) 발화
+    await mirrorOrgUpdate(org.id, {
+      name: org.name,
+      applicantUid: r.uid,
+      applicantEmail: email,
+      applicantName: payload.applicantName,
+      applicantPhone: payload.applicantPhone,
+      message: payload.message ?? '',
+      status: 'pending',
+      aiVerified: false,
+      uniqueNumberImageUrl,
+      createdAt: org.createdAt,
+      updatedAt: new Date(),
+    });
+
+    console.log(`[applications] 신청 완료: orgId=${org.id}, email=${email}`);
+    res.status(201).json({ success: true, orgId: org.id, uniqueNumberImageUrl });
+  } catch (err) { next(err); }
+}
+
+// ── 내 신청 상태 (verifyToken 경로 — /pending 화면) ──────────────
+export async function myApplicationHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const r = req as Request & { uid: string };
+    const app = await prisma.organization.findFirst({
+      where: { applicantUid: r.uid, purgedAt: null },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, name: true, status: true, rejectReason: true,
+        createdAt: true, approvedAt: true, rejectedAt: true,
+      },
+    });
+    if (!app) { res.status(404).json({ error: '신청 내역이 없습니다.' }); return; }
+    res.json(app);
+  } catch (err) { next(err); }
+}
+
+// ── 승인 (슈퍼관리자) ────────────────────────────────────────────
+router.patch('/:id/approve', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.params.id as string;
+    const target = await prisma.organization.findFirst({ where: { id: orgId, purgedAt: null } });
+    if (!target) { res.status(404).json({ error: '기관을 찾을 수 없습니다.' }); return; }
+
+    const approvedAt = new Date();
+    const inviteCode = await assignUniqueInviteCode(orgId, {
+      status: 'approved', approvedAt, rejectedAt: null, rejectReason: null,
+    });
+    await mirrorOrgUpdate(orgId, {
+      status: 'approved', approvedAt, inviteCode, rejectedAt: null, rejectReason: null,
+    });
+
+    const org = await prisma.organization.findUnique({ where: { id: orgId } });
+    res.json(org);
+  } catch (err) { next(err); }
+});
+
+// ── 거절 (슈퍼관리자) ────────────────────────────────────────────
+router.patch('/:id/reject', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.params.id as string;
+    const { reason } = z.object({ reason: z.string().trim().min(1).max(1000) }).parse(req.body);
+
+    const rejectedAt = new Date();
+    const org = await prisma.organization.update({
+      where: { id: orgId },
+      data: { status: 'rejected', rejectedAt, rejectReason: reason },
+    });
+    await mirrorOrgUpdate(orgId, { status: 'rejected', rejectedAt, rejectReason: reason });
+    res.json(org);
+  } catch (err) { next(err); }
+});
+
+// ── 거절 취소 → 대기 복귀 (슈퍼관리자) ───────────────────────────
+router.patch('/:id/restore-application', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.params.id as string;
+    const org = await prisma.organization.update({
+      where: { id: orgId },
+      data: { status: 'pending', rejectedAt: null, rejectReason: null },
+    });
+    await mirrorOrgUpdate(orgId, { status: 'pending', rejectedAt: null, rejectReason: null });
+    res.json(org);
+  } catch (err) { next(err); }
+});
+
+// ── AI 재분석 결과 저장 (슈퍼관리자 — OCR은 프론트가 ocrDocument onCall로 수행) ──
+router.patch('/:id/ai-verify', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.params.id as string;
+    const data = z.object({
+      aiVerified: z.boolean(),
+      aiVerifyDetail: z.record(z.string(), z.unknown()).optional(),
+      uniqueNumber: z.string().max(20).optional(),
+      address: z.string().max(200).optional(),
+    }).parse(req.body);
+
+    const org = await prisma.organization.update({
+      where: { id: orgId },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      data: data as any,
+    });
+    await mirrorOrgUpdate(orgId, data);
+    res.json(org);
+  } catch (err) { next(err); }
+});
+
+// ── 삭제 (soft, 30일 내 복구 가능 — 슈퍼관리자) ──────────────────
+// 소속 직원의 API 접근은 authenticate가 기관 status로 차단한다(무소속 취급).
+router.delete('/:id/permanent', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.params.id as string;
+    const members = await prisma.user.findMany({
+      where: { organizationId: orgId },
+      select: { id: true },
+    });
+    for (const m of members) {
+      await removeUserFromOrg(m.id);
+    }
+    // PG 행은 FK 무결성(실적·이용자 등) 때문에 지우지 않고 purgedAt으로 목록에서 제외
+    await prisma.organization.update({
+      where: { id: orgId },
+      data: { status: 'deleted', deletedAt: new Date(), purgedAt: new Date(), inviteCode: null },
+    });
+    await mirrorOrgDelete(orgId);
+    res.json({ ok: true, removedMembers: members.length });
+  } catch (err) { next(err); }
+});
+
+router.delete('/:id', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.params.id as string;
+    const deletedAt = new Date();
+    const org = await prisma.organization.update({
+      where: { id: orgId },
+      data: { status: 'deleted', deletedAt },
+    });
+    await mirrorOrgUpdate(orgId, { status: 'deleted', deletedAt });
+    res.json(org);
+  } catch (err) { next(err); }
+});
+
+// ── 삭제 기관 복구 (슈퍼관리자) ──────────────────────────────────
+router.post('/:id/restore', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.params.id as string;
+    const org = await prisma.organization.update({
+      where: { id: orgId },
+      data: { status: 'approved', deletedAt: null },
+    });
+    await mirrorOrgUpdate(orgId, { status: 'approved', deletedAt: null });
+    res.json(org);
+  } catch (err) { next(err); }
+});
+
+// ── 초대 코드 재발급 (자기 기관 admin 또는 슈퍼관리자) ───────────
+router.post('/:id/invite-code', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    const orgId = req.params.id as string;
+    const allowed = r.role === 'superAdmin' || (r.role === 'admin' && r.organizationId === orgId);
+    if (!allowed) { res.status(403).json({ error: '권한이 없습니다.' }); return; }
+
+    const inviteCode = await assignUniqueInviteCode(orgId);
+    await mirrorOrgUpdate(orgId, { inviteCode });
+    res.json({ inviteCode });
+  } catch (err) { next(err); }
+});
+
+// ── 지도 좌표 수정 (슈퍼관리자) ──────────────────────────────────
+router.patch('/:id/coordinates', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.params.id as string;
+    const { lat, lng } = z.object({
+      lat: z.number().min(33).max(43),   // 한반도 위경도 범위
+      lng: z.number().min(124).max(132),
+    }).parse(req.body);
+
+    const org = await prisma.organization.update({ where: { id: orgId }, data: { lat, lng } });
+    await mirrorOrgUpdate(orgId, { lat, lng });
+    res.json(org);
   } catch (err) { next(err); }
 });
 

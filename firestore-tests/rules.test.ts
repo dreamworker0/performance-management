@@ -110,6 +110,31 @@ describe('사용자 문서 — 전면 차단 (정본은 PostgreSQL, users 미러
   });
 });
 
+describe('기관 문서 — 전면 차단 (정본은 PostgreSQL, 서버 미러만 잔존)', () => {
+  beforeEach(async () => {
+    await seed('organizations/orgA', { name: '기관A', status: 'approved' });
+  });
+
+  it('소속 멤버도 기관 문서를 직접 읽을 수 없다 (조회는 REST 경유)', async () => {
+    await assertFails(getDoc(doc(db('ua', orgAMember), 'organizations/orgA')));
+  });
+
+  it('orgAdmin의 기관 문서 수정도 거부된다 (수정은 REST 경유)', async () => {
+    await assertFails(updateDoc(doc(db('admA', orgAAdmin), 'organizations/orgA'), { name: '변경' }));
+  });
+
+  it('신청자 명의의 기관 문서 생성이 거부된다 (신청은 POST /api/organizations/applications)', async () => {
+    const ref = doc(db('applicant', {}), 'organizations/newOrg');
+    await assertFails(setDoc(ref, { name: '새기관', applicantUid: 'applicant' }));
+  });
+
+  it('서브컬렉션(커스텀 휴일)은 부모 차단과 무관하게 동작한다', async () => {
+    const ref = doc(db('admA', orgAAdmin), 'organizations/orgA/customHolidays/h1');
+    await assertSucceeds(setDoc(ref, { date: '2026-08-15', name: '광복절' }));
+    await assertSucceeds(getDoc(doc(db('ua', orgAMember), 'organizations/orgA/customHolidays/h1')));
+  });
+});
+
 describe('알림 — 교차기관 피싱 차단', () => {
   it('일반 사용자는 알림을 생성할 수 없다', async () => {
     const ref = doc(db('ua', orgAMember), 'notifications/n1');

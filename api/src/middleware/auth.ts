@@ -72,7 +72,10 @@ export async function authenticate(
     const decoded = await auth.verifyIdToken(token);
     const user = await prisma.user.findUnique({
       where: { id: decoded.uid },
-      select: { id: true, role: true, organizationId: true, status: true, teamId: true },
+      select: {
+        id: true, role: true, organizationId: true, status: true, teamId: true,
+        organization: { select: { status: true } },
+      },
     });
 
     if (!user) {
@@ -91,7 +94,10 @@ export async function authenticate(
     const r = req as AuthenticatedRequest;
     r.uid = user.id;
     r.role = user.role as Role;
-    r.organizationId = user.organizationId;
+    // 삭제(soft delete)된 기관 소속은 무소속으로 취급한다 — 기관 데이터 접근을 차단하고
+    // 초대 코드 재가입을 유도. 30일 내 기관이 복구되면 접근도 함께 복귀한다.
+    // (과거 Firestore에선 org 삭제 시 users 문서를 지워 차단하던 동작의 PG 대응)
+    r.organizationId = user.organization?.status === 'deleted' ? null : user.organizationId;
     r.teamId = user.teamId;
 
     // 슈퍼관리자 체험 모드(테스트 모드) 지원

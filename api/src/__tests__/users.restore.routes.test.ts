@@ -5,7 +5,7 @@ import request from 'supertest';
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     user: { findUnique: vi.fn(), upsert: vi.fn() },
-    organization: { findUnique: vi.fn(), upsert: vi.fn() },
+    organization: { findFirst: vi.fn(), findUnique: vi.fn(), upsert: vi.fn() },
   },
 }));
 
@@ -47,14 +47,13 @@ const superAdmin = { uid: 'sa1', role: 'superAdmin' as Role, organizationId: nul
 beforeEach(() => {
   vi.mocked(prisma.user.findUnique).mockReset();
   vi.mocked(prisma.user.upsert).mockReset();
-  vi.mocked(prisma.organization.findUnique).mockReset();
+  vi.mocked(prisma.organization.findFirst).mockReset();
   getUserByEmail.mockReset();
   updateAuthUser.mockReset();
   setCustomUserClaims.mockReset();
   orgDocGet.mockReset();
-  // 기본: 승인된 기관 + PG 행 존재
-  orgDocGet.mockResolvedValue({ exists: true, data: () => ({ status: 'approved', name: '복지관' }) });
-  vi.mocked(prisma.organization.findUnique).mockResolvedValue({ id: 'org1' } as never);
+  // 기본: 승인된 기관이 PG에 존재 (기관 정본 = PG)
+  vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org1' } as never);
   setCustomUserClaims.mockResolvedValue(undefined);
 });
 
@@ -91,8 +90,8 @@ describe('POST /api/users/restore — 비활성 계정 복원 (Functions restore
   });
 
   it('승인되지 않은 기관이면 404', async () => {
-    orgDocGet.mockReset();
-    orgDocGet.mockResolvedValueOnce({ exists: true, data: () => ({ status: 'pending' }) });
+    vi.mocked(prisma.organization.findFirst).mockReset();
+    vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce(null);
 
     const res = await request(makeApp(superAdmin))
       .post('/api/users/restore')

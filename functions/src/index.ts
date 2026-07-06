@@ -16,9 +16,9 @@ initializeApp();
 // Sentry 에러 모니터링 초기화 (initializeApp 이후에 로드)
 import "./sentry";
 
-// OCR Functions
+// OCR Functions (autoVerifyDocument는 2026-07-06 org 워크플로 PG 이관으로 폐기 —
+// 자동심사 대신 전건 수동 심사 + 슈퍼관리자 화면의 AI 재분석(ocrDocument)로 보조)
 export { ocrDocument } from "./ocrDocument";
-export { autoVerifyDocument } from "./autoVerifyDocument";
 
 // Holiday Proxy
 export { holidayProxy } from "./holidayProxy";
@@ -66,5 +66,6 @@ export { sendInactiveOrgAlimtalkScheduled } from "./sendInactiveOrgAlimtalkSched
 // 디스코드 정기 리포트 및 미활성 알림 스케줄러
 export { scheduledDiscordBriefing } from "./discordScheduler";
 
-// 익명 로그인 대체용 기관 신청 API
-export { submitOrgApplication } from "./submitOrgApplication";
+// (2026-07-06) submitOrgApplication은 POST /api/organizations/applications로 이관.
+// Firestore organizations 문서는 API가 유지하는 미러 — notifyNewApplication·알림톡·
+// 배치 스케줄러는 미러를 읽으므로 계속 동작한다.

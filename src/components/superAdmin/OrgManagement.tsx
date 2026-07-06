@@ -4,9 +4,11 @@
  * 멤버 데이터는 기관 카드를 펼칠 때 레이지 로딩
  */
 import { useState, useEffect, useCallback } from 'react';
-import { getApprovedOrganizations, deleteOrganization, getDeletedOrganizations, restoreOrganization, permanentDeleteOrganization } from '../../lib/firestore';
 import { updateUserRole, getUsers, removeUserFromOrg, restoreUserAccount } from '../../lib/api/users';
-import { getOrgMemberCountMap, updateOrganizationById } from '../../lib/api/organizations';
+import {
+    getOrganizations, deleteOrganization, restoreOrganization, permanentDeleteOrganization,
+    updateOrganizationById,
+} from '../../lib/api/organizations';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
 import OrgCard from './OrgCard';
@@ -43,22 +45,15 @@ export default function OrgManagement() {
         // 내부 함수로 재시도 — useCallback 변수의 자기 참조(선언 전 접근) 회피
         const attempt = async (retryCount: number): Promise<void> => {
             try {
-                const [orgs, deleted] = await Promise.all([
-                    getApprovedOrganizations(),
-                    getDeletedOrganizations().catch((err: unknown) => {
-                        console.warn('삭제된 기관 목록 로드 실패 (인덱스 빌드 중일 수 있음):', err);
-                        return [];
-                    })
-                ]);
+                // 기관 정본은 PG — 한 번의 조회로 상태·멤버 수를 함께 받는다 (2026-07-06 이관)
+                const all = await getOrganizations();
+                const orgs = all.filter(o => (o.status ?? 'approved') === 'approved');
+                const deleted = all.filter(o => o.status === 'deleted');
+                const counts: Record<string, number> = {};
+                for (const o of all) counts[o.id] = o._count?.users ?? 0;
 
-                // 멤버 수는 PG(User 정본) 기준 — PG에 없는 기관(가입자 0명)은 0으로 간주
-                const counts = await getOrgMemberCountMap().catch((err: unknown) => {
-                    console.warn('멤버 수 조회 실패:', err);
-                    return {};
-                });
-
-                setOrganizations(orgs as Organization[]);
-                setDeletedOrgs(deleted as Organization[]);
+                setOrganizations(orgs as unknown as Organization[]);
+                setDeletedOrgs(deleted as unknown as Organization[]);
                 setMemberCountMap(counts);
             } catch (err) {
                 // 일시적 연결 실패 시 자동 재시도 (최대 2회, 지수 백오프)

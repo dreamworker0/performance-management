@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { authenticate, verifyToken, requireSuperAdmin } from '../middleware/auth.js';
 import { orgGuard } from '../middleware/orgGuard.js';
 import counselingRouter from './counseling.js';
-import organizationsRouter from './organizations.js';
+import organizationsRouter, { createApplicationHandler, myApplicationHandler } from './organizations.js';
 import usersRouter, { createUserHandler, leaveOrgHandler, joinOrgHandler } from './users.js';
 import masterRouter from './master.js';
 import clientsRouter from './clients.js';
@@ -43,6 +43,19 @@ const joinLimiter = rateLimit({
   message: { error: '가입 시도가 너무 많습니다. 1시간 후 다시 시도해주세요.' },
 });
 router.post('/users/join', verifyToken, joinLimiter, joinOrgHandler);
+
+// 기관 신청 — PG 미등록 사용자(신청자)가 호출하므로 verifyToken 경로.
+// 스팸 방지로 uid당 시간당 3회 제한.
+const applicationLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  max: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req as unknown as { uid: string }).uid,
+  message: { error: '신청 시도가 너무 많습니다. 1시간 후 다시 시도해주세요.' },
+});
+router.post('/organizations/applications', verifyToken, applicationLimiter, createApplicationHandler);
+router.get('/organizations/applications/mine', verifyToken, myApplicationHandler);
 
 // 기관 탈퇴도 토큰만 검증한다. authenticate는 disabled/resigned 사용자를 403으로 막는데,
 // "다른 기관으로 가입"은 바로 그 차단된 사용자가 눌러야 하므로 authenticate 앞에 둔다.

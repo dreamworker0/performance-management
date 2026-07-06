@@ -16,20 +16,27 @@ vi.mock('../../hooks/useConfirm', () => ({
     useConfirm: () => ({ confirm: vi.fn().mockResolvedValue(true) }),
 }));
 
+// 기관 정보는 REST(PG 정본), 공휴일 서브컬렉션만 Firestore (2026-07-06 이관)
 vi.mock('../../lib/firestore', () => ({
-    getOrganization: vi.fn().mockResolvedValue({
+    getCustomHolidays: vi.fn().mockResolvedValue([]),
+    addCustomHoliday: vi.fn().mockResolvedValue('holiday-1'),
+    deleteCustomHoliday: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../../lib/api/organizations', () => ({
+    getMyOrganization: vi.fn().mockResolvedValue({
+        id: 'org-1',
         name: '테스트 기관',
         adminEmail: 'admin@test.com',
         address: '서울',
         phone: '010-0000-0000',
         approvalLine: [{ title: '담당' }, { title: '팀장' }],
         inviteCode: 'ABC123',
+        code: 'ABC123',
+        createdAt: '2026-01-01T00:00:00.000Z',
     }),
-    updateOrganization: vi.fn().mockResolvedValue(undefined),
+    updateMyOrganization: vi.fn().mockResolvedValue(undefined),
     regenerateInviteCode: vi.fn().mockResolvedValue('NEW_CODE'),
-    getCustomHolidays: vi.fn().mockResolvedValue([]),
-    addCustomHoliday: vi.fn().mockResolvedValue('holiday-1'),
-    deleteCustomHoliday: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../lib/holidayApi', () => ({
