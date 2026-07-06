@@ -10,6 +10,7 @@ import { GoogleGenAI } from '@google/genai';
 import { buildFaqPromptText } from '../lib/faqData.js';
 import { sendPushToUser, createInAppNotification } from '../lib/notification.js';
 import { escapeHtml } from '../lib/escapeHtml.js';
+import { sendDiscordAlert } from '../lib/discord.js';
 
 const router = Router();
 
@@ -208,6 +209,20 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 
     // 백그라운드에서 AI 답변 초안 생성
     generateAndSaveDraft(feedback.id).catch(e => console.error('[generateAndSaveDraft] 에러:', e));
+
+    // 관리자 디스코드로 새 의견 접수 알림 (fire-and-forget — 실패해도 제출 흐름에 영향 없음)
+    const preview = body.message.length > 500 ? body.message.slice(0, 500) + '…' : body.message;
+    sendDiscordAlert({
+      title: '💬 새 의견이 접수되었습니다',
+      description: preview,
+      color: 3447003,
+      fields: [
+        { name: '작성자', value: user?.name || '(이름 없음)', inline: true },
+        { name: '기관', value: user?.organization?.name || '(무소속)', inline: true },
+        ...(body.category ? [{ name: '분류', value: body.category, inline: true }] : []),
+        ...(body.imageUrls?.length ? [{ name: '첨부', value: `이미지 ${body.imageUrls.length}건`, inline: true }] : []),
+      ],
+    }).catch(e => console.error('[Discord Alert] 의견 접수 알림 실패:', e));
 
     res.status(201).json(feedback);
   } catch (err) {
