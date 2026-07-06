@@ -95,12 +95,54 @@ export function createPerformanceRecord(data: CreatePerformanceRecordInput): Pro
 export interface BulkAttendanceInput {
   recordType: 'ATTENDANCE' | 'STAFF';
   categoryId: string;
+  /** 오프라인 임시 보관 표시용 — 서버 전송 시 Zod가 무시한다 */
+  categoryName?: string;
   date: string;
   session?: number;
-  entries: Array<{ clientId?: string; participantUserId?: string; isPaid?: boolean | null }>;
+  entries: Array<{
+    clientId?: string;
+    participantUserId?: string;
+    isPaid?: boolean | null;
+    /** 오프라인 임시 보관 표시용 */
+    clientName?: string;
+    participantName?: string;
+  }>;
 }
 
 export function createBulkRecords(data: BulkAttendanceInput): Promise<{ added: number; requested: number; skipped: number }> {
+  // 오프라인이면 일괄 건을 단건 드래프트 N개로 분해해 임시 큐에 보관한다.
+  // 재동기화는 useOfflineQueue.syncAll()이 단건 API로 순차 전송하며, 이미 서버에 있는
+  // 출석은 유니크 제약 위반(409)으로 자동 스킵 소거되므로 중복 걱정 없이 재전송 가능하다.
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const { addToQueue } = useOfflineQueueStore.getState();
+    const categoryName = data.categoryName || '지정 사업';
+    data.entries.forEach((e) => {
+      const draftName =
+        data.recordType === 'ATTENDANCE'
+          ? e.clientName ? `${e.clientName} (이용자)` : '이용자 실적'
+          : e.participantName ? `${e.participantName} (직원)` : '직원 실적';
+      addToQueue({
+        categoryId: data.categoryId,
+        categoryName: `${categoryName} - ${draftName}`,
+        date: data.date,
+        session: data.session ?? 1,
+        recordType: data.recordType,
+        clientId: e.clientId,
+        clientName: e.clientName,
+        participantUserId: e.participantUserId,
+        participantName: e.participantName,
+        isPaid: e.isPaid,
+      });
+    });
+
+    toast.success(`오프라인 상태입니다. ${data.entries.length}건이 임시 보관함에 저장되었습니다.`, {
+      id: 'offline-bulk-saved-' + Date.now(),
+      duration: 4000,
+    });
+
+    return Promise.resolve({ added: data.entries.length, requested: data.entries.length, skipped: 0 });
+  }
+
   return apiFetch('/performance-records/bulk', { method: 'POST', body: JSON.stringify(data) });
 }
 
