@@ -15,6 +15,13 @@ interface CacheEntry<T> {
 const cacheStore = new Map<string, CacheEntry<unknown>>();
 const CACHE_TTL = 5 * 60 * 1000; // 5분
 
+// 무효화 시퀀스 — mutation이 캐시를 지울 때마다 증가한다.
+// 진행 중이던 revalidate가 자신이 시작된 뒤 일어난 무효화(삭제)를 stale 값으로
+// 되살리는 레이스를 막기 위해, revalidate 시작 시점의 시퀀스와 각 키의 마지막
+// 무효화 시퀀스를 비교한다.
+let invalidationSeq = 0;
+const invalidatedSeqByPath = new Map<string, number>();
+
 async function getToken(forceRefresh = false): Promise<string> {
   const token = await auth.currentUser?.getIdToken(forceRefresh);
   if (!token) throw new Error('로그인이 필요합니다.');
@@ -75,8 +82,16 @@ async function executeFetch<T>(path: string, options: RequestInit = {}): Promise
 
 // 백그라운드 비동기 캐시 재검증 수행 및 갱신 전파
 async function revalidate<T>(path: string, options: RequestInit) {
+  // revalidate 시작 시점의 무효화 시퀀스를 붙잡아 둔다.
+  const startSeq = invalidationSeq;
   try {
     const freshData = await executeFetch<T>(path, options);
+
+    // 이 revalidate가 진행되는 동안 mutation이 이 경로를 무효화했다면,
+    // 지금 들고 있는 데이터는 mutation 이전 스냅샷일 수 있으므로 캐시에 쓰지 않는다.
+    // (삭제된 캐시를 stale 값으로 되살려 이후 GET이 cache-hit으로 옛 데이터를 받던 버그 방지)
+    if ((invalidatedSeqByPath.get(path) ?? 0) > startSeq) return;
+
     const cached = cacheStore.get(path);
 
     if (JSON.stringify(cached?.data) !== JSON.stringify(freshData)) {
@@ -98,9 +113,12 @@ function invalidateRelatedCache(mutationPath: string) {
   if (segments.length < 2) return;
   const baseSegment = `/${segments[1]}`;
 
+  const seq = ++invalidationSeq;
   for (const key of cacheStore.keys()) {
     if (key === baseSegment || key.startsWith(baseSegment + '/') || key.startsWith(baseSegment + '?')) {
       cacheStore.delete(key);
+      // 진행 중인 revalidate가 이 키를 되살리지 못하도록 무효화 시점을 기록한다.
+      invalidatedSeqByPath.set(key, seq);
     }
   }
 }
