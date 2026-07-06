@@ -35,8 +35,14 @@ vi.mock('firebase-admin/firestore', () => ({
   }))
 }));
 
+// 3. Discord 웹훅 모킹 — 실제 네트워크 전송 없이 호출 여부만 검증
+vi.mock('../lib/discord.js', () => ({
+  sendDiscordAlert: vi.fn().mockResolvedValue(undefined),
+}));
+
 import router from '../routes/feedbacks.js';
 import { prisma } from '../lib/prisma.js';
+import { sendDiscordAlert } from '../lib/discord.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import type { Role } from '../middleware/auth.js';
 
@@ -65,6 +71,7 @@ beforeEach(() => {
   vi.mocked(prisma.feedback.update).mockReset();
   vi.mocked(prisma.feedback.delete).mockReset();
   vi.mocked(prisma.user.findUnique).mockReset();
+  vi.mocked(sendDiscordAlert).mockClear();
 });
 
 describe('POST /api/feedbacks', () => {
@@ -91,6 +98,25 @@ describe('POST /api/feedbacks', () => {
         organizationId: 'org1',
       })
     }));
+  });
+
+  it('의견 생성 시 관리자 디스코드로 알림을 보낸다', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      name: '홍길동',
+      email: 'hong@test.com',
+      organization: { name: '햇살복지관' },
+    } as never);
+    vi.mocked(prisma.feedback.create).mockResolvedValueOnce({ id: 'fb-d', content: '건의합니다' } as never);
+
+    const res = await request(userApp).post('/api/feedbacks').send({ message: '건의합니다', category: '기능요청' });
+    expect(res.status).toBe(201);
+    expect(vi.mocked(sendDiscordAlert)).toHaveBeenCalledTimes(1);
+    const arg = vi.mocked(sendDiscordAlert).mock.calls[0]![0];
+    expect(arg.description).toContain('건의합니다');
+    expect(arg.fields).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: '작성자', value: '홍길동' }),
+      expect.objectContaining({ name: '기관', value: '햇살복지관' }),
+    ]));
   });
 
   it('imageUrls에 허용되지 않은 호스트(SSRF 시도)가 있으면 400', async () => {
