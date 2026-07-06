@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo } from 'react';
 import { auth } from '../../../lib/firebase';
-import { createOrganization } from '../../../lib/firestore';
+import { createOrganization } from '../../../lib/api/organizations';
 import { useToast } from '../../../hooks/useToast';
 import {
     Row,
@@ -103,6 +103,7 @@ export function useOrgBulkRegister({ onClose, onCreated }: UseOrgBulkRegisterPro
         for (let i = 0; i < targets.length; i++) {
             const r = targets[i];
             try {
+                // 서버(POST /organizations)가 승인 상태 생성 + 초대코드 발급 + FS 미러를 처리
                 await createOrganization({
                     name: r.name.trim(),
                     uniqueNumber: r.uniqueNumber.trim() || undefined,

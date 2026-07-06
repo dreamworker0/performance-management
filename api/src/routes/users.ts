@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma.js';
 import { requireAdmin, requireRole, requireSuperAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
 import { auth } from '../lib/firebaseAdmin.js';
 import { removeUserFromOrg } from '../services/userService.js';
+import { mirrorOrgUpdate } from '../services/organizationService.js';
 import type { Request, Response, NextFunction } from 'express';
 
 const router = Router();
@@ -24,7 +25,11 @@ const JOINABLE_ROLES = ['admin', 'teamLeader', 'employee', 'instructor', 'nutrit
 type JoinableRole = (typeof JOINABLE_ROLES)[number];
 
 // ── 내 정보 조회 ─────────────────────────────────────────────────
-router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
+// 무소속(기관을 나간·삭제된 기관 소속) 사용자도 호출할 수 있어야 한다 —
+// 프론트 useAuth가 이 응답(organizationId=null)으로 초대 페이지 라우팅을 결정한다.
+// orgGuard는 무소속을 403으로 막으므로 index.ts에서 orgGuard **앞**에 등록한다.
+// (403은 useAuth가 "차단된 계정"으로 해석해 강제 로그아웃 → 로그인 루프)
+export async function meHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const r = req as AuthenticatedRequest;
     const user = await prisma.user.findUnique({
@@ -38,7 +43,8 @@ router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
     if (!user) { res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return; }
     res.json(user);
   } catch (err) { next(err); }
-});
+}
+router.get('/me', meHandler);
 
 // ── 내 FCM 푸시 토큰 저장/해제 ───────────────────────────────────
 // 토큰 정본은 PG users.fcmToken (Firestore users 미러 제거, 2026-07-06).
@@ -277,20 +283,15 @@ export async function joinOrgHandler(
     const { getFirestore } = await import('firebase-admin/firestore');
     const dbFs = getFirestore();
 
-    // 1) 초대 코드로 기관 검색 (승인된 기관만)
-    const orgSnap = await dbFs
-      .collection('organizations')
-      .where('inviteCode', '==', upperCode)
-      .where('status', '==', 'approved')
-      .limit(1)
-      .get();
-    if (orgSnap.empty) {
+    // 1) 초대 코드로 기관 검색 (승인된 기관만) — 정본: PG (2026-07-06 워크플로 이관)
+    const org = await prisma.organization.findFirst({
+      where: { inviteCode: upperCode, status: 'approved', purgedAt: null },
+    });
+    if (!org) {
       res.status(404).json({ error: '유효하지 않은 초대 코드입니다.' }); return;
     }
-    const orgDoc = orgSnap.docs[0];
-    const orgId = orgDoc.id;
-    const orgData = (orgDoc.data() ?? {}) as Record<string, unknown>;
-    const orgName = (orgData.name as string) || '';
+    const orgId = org.id;
+    const orgName = org.name;
 
     // 2) 기존 멤버십 검사 (정본: PG)
     const existing = await prisma.user.findUnique({ where: { id: r.uid } });
@@ -302,9 +303,6 @@ export async function joinOrgHandler(
       }
       res.status(409).json({ error: '이미 기관에 소속되어 있습니다.' }); return;
     }
-
-    // 3) PG 기관 행 보장 (FK 위반 방지)
-    await ensureOrganizationExists(orgId);
 
     // 4) preRegistered 매칭 — 사전 등록된 이름·팀 승계
     let preRegName = '';
@@ -377,23 +375,21 @@ export async function joinOrgHandler(
       }
     }
 
-    // 10) 첫 멤버면 기관 문서에 스탬프 (trackFirstEmployee 대체, best-effort)
-    if (memberCountBefore === 0 && claimRole !== 'superAdmin' && !orgData.firstEmployeeRegisteredAt) {
+    // 10) 첫 멤버면 기관에 스탬프 (trackFirstEmployee 대체 — PG 정본 + FS 미러, best-effort)
+    if (memberCountBefore === 0 && claimRole !== 'superAdmin' && !org.firstEmployeeRegisteredAt) {
       try {
         const now = new Date();
-        const rawBase = orgData.approvedAt ?? orgData.createdAt;
-        const baseDate: Date | null = rawBase
-          ? (typeof (rawBase as { toDate?: () => Date }).toDate === 'function'
-              ? (rawBase as { toDate: () => Date }).toDate()
-              : new Date(rawBase as string | number | Date))
-          : null;
-        const stamp: Record<string, unknown> = { firstEmployeeRegisteredAt: now };
+        const baseDate = org.approvedAt ?? org.createdAt;
+        const stamp: { firstEmployeeRegisteredAt: Date; timeToFirstEmployeeDays?: number } = {
+          firstEmployeeRegisteredAt: now,
+        };
         if (baseDate && !isNaN(baseDate.getTime())) {
           stamp.timeToFirstEmployeeDays = Math.max(
             0, Math.round((now.getTime() - baseDate.getTime()) / (1000 * 60 * 60 * 24)),
           );
         }
-        await orgDoc.ref.update(stamp);
+        await prisma.organization.update({ where: { id: orgId }, data: stamp });
+        await mirrorOrgUpdate(orgId, stamp);
       } catch (err) {
         console.warn('[join] 첫 직원 기록 실패:', err);
       }
@@ -416,10 +412,12 @@ router.post('/restore', requireSuperAdmin, async (req: Request, res: Response, n
   try {
     const { email, organizationId, name } = RestoreSchema.parse(req.body);
 
-    // 1) 대상 기관 승인 상태 검증 (워크플로 정본: Firestore — Phase B에서 PG 이관)
-    const { getFirestore } = await import('firebase-admin/firestore');
-    const orgSnap = await getFirestore().collection('organizations').doc(organizationId).get();
-    if (!orgSnap.exists || (orgSnap.data() as { status?: string } | undefined)?.status !== 'approved') {
+    // 1) 대상 기관 승인 상태 검증 (정본: PG — 2026-07-06 워크플로 이관)
+    const targetOrg = await prisma.organization.findFirst({
+      where: { id: organizationId, status: 'approved', purgedAt: null },
+      select: { id: true },
+    });
+    if (!targetOrg) {
       res.status(404).json({ error: '유효하지 않은 기관입니다. 승인된 기관만 복원 대상이 됩니다.' });
       return;
     }
@@ -448,8 +446,7 @@ router.post('/restore', requireSuperAdmin, async (req: Request, res: Response, n
       await auth.updateUser(authUser.uid, { disabled: false });
     }
 
-    // 5) PG 기관 행 보장 + User 복원 (superAdmin 강등 방지)
-    await ensureOrganizationExists(organizationId);
+    // 5) User 복원 (superAdmin 강등 방지)
     const finalName = (name || authUser.displayName || email.split('@')[0] || '사용자').slice(0, 50);
     const restoreRole = pgUser?.role === 'superAdmin' ? 'superAdmin' : 'employee';
     const user = await prisma.user.upsert({

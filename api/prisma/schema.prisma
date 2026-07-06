@@ -7,6 +7,14 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// 기관 신청·승인 워크플로 상태 (Firestore 워크플로의 PG 이관, 2026-07-06)
+enum OrgStatus {
+  pending
+  approved
+  rejected
+  deleted
+}
+
 model Organization {
   id                            String                @id @default(cuid())
   name                          String                @db.VarChar(100)
@@ -20,6 +28,34 @@ model Organization {
   activeFiscalYear              Int?
   rolePermissionTemplates       Json?
   mobilePagePermissionTemplates Json?
+  // ── 신청·승인 워크플로 (정본: PG, Firestore 문서는 서버 미러) ──
+  // 기존 행은 전부 가입 가능한 기관이었으므로 default approved.
+  status                        OrgStatus             @default(approved)
+  inviteCode                    String?               @unique @db.VarChar(20)
+  applicantUid                  String?
+  applicantEmail                String?               @db.VarChar(255)
+  applicantName                 String?               @db.VarChar(50)
+  applicantPhone                String?               @db.VarChar(20)
+  message                       String?               @db.VarChar(1000)
+  representativeName            String?               @db.VarChar(50)
+  adminEmail                    String?               @db.VarChar(255)
+  approvalLine                  Json?
+  hideApprovalLine              Boolean?
+  requireReservationApproval    Boolean?
+  uniqueNumber                  String?               @db.VarChar(20)
+  uniqueNumberImageUrl          String?               @db.VarChar(500)
+  aiVerified                    Boolean?
+  aiVerifyDetail                Json?
+  rejectReason                  String?               @db.VarChar(1000)
+  approvedAt                    DateTime?
+  rejectedAt                    DateTime?
+  deletedAt                     DateTime?
+  // 영구 삭제 처리 시각 — PG 행은 FK 무결성 때문에 지우지 않고 목록에서만 제외한다
+  purgedAt                      DateTime?
+  firstEmployeeRegisteredAt     DateTime?
+  timeToFirstEmployeeDays       Int?
+  lat                           Float?
+  lng                           Float?
   adminDistricts                AdminDistrict[]
   categories                    Category[]
   categoryYearPolicies          CategoryYearPolicy[]

@@ -5,7 +5,7 @@
  * 마커 팝업에서 좌표 수정 가능
  */
 import { useEffect, useRef } from 'react';
-import { updateOrgCoordinates } from '../../lib/firestore';
+import { updateOrgCoordinates } from '../../lib/api/organizations';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 

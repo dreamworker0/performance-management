@@ -1,11 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import {
-    getApprovedOrganizations,
-    getPendingOrganizations,
-    getRejectedOrganizations,
-    getDeletedOrganizations,
-} from '../../../lib/firestore/organizations';
-import { getOrgMemberCountMap } from '../../../lib/api/organizations';
+import { getOrganizations, type ApiOrganization } from '../../../lib/api/organizations';
 import { getUnreadFeedbacksCount } from '../../../lib/api/feedback';
 import { getSuperAdminsCount } from '../../../lib/api/superAdmins';
 import { getPlatformOverview, type PlatformOverview } from '../../../lib/api';
@@ -76,18 +70,21 @@ export function useOperationsData(): OperationsData {
     const fetchAll = useCallback(async () => {
         setLoading(true);
         try {
-            const [approved, rejected, deleted, unreadFeedback, superAdmins, pending, platformRes] = await Promise.all([
-                getApprovedOrganizations() as Promise<Organization[]>,
-                getRejectedOrganizations().catch(() => []) as Promise<Organization[]>,
-                getDeletedOrganizations().catch(() => []) as Promise<Organization[]>,
+            // 기관 정본은 PG — 상태·멤버 수를 한 번에 조회 (2026-07-06 이관)
+            const [allOrgs, unreadFeedback, superAdmins, platformRes] = await Promise.all([
+                getOrganizations().catch(() => [] as ApiOrganization[]),
                 getUnreadFeedbacksCount().catch(() => 0),
                 getSuperAdminsCount().catch(() => 0),
-                getPendingOrganizations().catch(() => []) as Promise<Organization[]>,
                 getPlatformOverview().catch(() => null), // 부분 실패 격리
             ]);
 
-            // 멤버 수는 PG(User 정본) 기준 — PG에 없는 기관(가입자 0명)은 0으로 간주
-            const counts = await getOrgMemberCountMap().catch(() => ({} as Record<string, number>));
+            const approved = allOrgs.filter((o) => (o.status ?? 'approved') === 'approved') as unknown as Organization[];
+            const rejected = allOrgs.filter((o) => o.status === 'rejected');
+            const deleted = allOrgs.filter((o) => o.status === 'deleted');
+            const pending = allOrgs.filter((o) => o.status === 'pending');
+
+            const counts: Record<string, number> = {};
+            for (const o of allOrgs) counts[o.id] = o._count?.users ?? 0;
             const totalMembers = approved.reduce((sum, o) => sum + (counts[o.id] ?? 0), 0);
             const activeOrgs = approved.filter((o) => (counts[o.id] ?? 0) > 0).length;
 

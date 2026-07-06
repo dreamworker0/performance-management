@@ -2,9 +2,7 @@ import { useState, useEffect, Suspense, type ReactNode } from 'react';
 import { Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
-import { getApprovedOrganizations } from '../../lib/firestore/organizations';
-import { getOrgMemberCountMap } from '../../lib/api/organizations';
-import { getPendingOrganizationsCount, getApprovedOrganizationsCount } from '../../lib/firestore/organizations';
+import { getOrganizations } from '../../lib/api/organizations';
 import { getUnreadFeedbacksCount } from '../../lib/api/feedback';
 import { getSuperAdminsCount } from '../../lib/api/superAdmins';
 import { SA_TEST_ROLE_KEY } from '../../App';
@@ -67,31 +65,19 @@ export default function SuperAdminLayout() {
             if (!user || userData?.role !== 'superAdmin') return; // Auth/AppCheck 검증 안된 상태 쿼리 차단
 
             try {
-                const [pendingsCount, approvedCount, unreadFeedbackCount] = await Promise.all([
-                    getPendingOrganizationsCount(),
-                    getApprovedOrganizationsCount(),
+                // 기관 정본은 PG — 한 번의 조회로 상태별 카운트·멤버 수를 함께 계산 (2026-07-06 이관)
+                const [orgs, unreadFeedbackCount] = await Promise.all([
+                    getOrganizations(),
                     getUnreadFeedbacksCount()
                 ]);
 
                 if (!isMounted) return;
 
-                setPendingCount(pendingsCount);
-                setApprovedOrgCount(approvedCount);
+                const approved = orgs.filter(o => (o.status ?? 'approved') === 'approved');
+                setPendingCount(orgs.filter(o => o.status === 'pending').length);
+                setApprovedOrgCount(approved.length);
                 setFeedbackCount(unreadFeedbackCount);
-
-                try {
-                    // 멤버 수는 PG(User 정본) 기준. 승인 목록은 워크플로 정본인 Firestore.
-                    const [approved, counts] = await Promise.all([
-                        getApprovedOrganizations(),
-                        getOrgMemberCountMap(),
-                    ]);
-                    if (isMounted) {
-                        const active = approved.filter(o => (counts[o.id] ?? 0) > 0).length;
-                        setActiveOrgCount(active);
-                    }
-                } catch {
-                    if (isMounted) setActiveOrgCount(approvedCount);
-                }
+                setActiveOrgCount(approved.filter(o => (o._count?.users ?? 0) > 0).length);
             } catch(e) {
                 const err = e as { code?: string; message?: string };
                 if (err?.code === 'permission-denied' || err?.message?.includes('Missing or insufficient permissions')) {

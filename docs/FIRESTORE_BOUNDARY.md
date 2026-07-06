@@ -26,7 +26,7 @@
 
 | 도메인 | Firestore 컬렉션 | 캡슐화 모듈 | 결정 이유 |
 |---|---|---|---|
-| 기관 신청·승인 워크플로 | `organizations/*` | [src/lib/firestore/organizations.ts](../src/lib/firestore/organizations.ts) | Cloud Functions 트리거(`autoVerifyDocument`, `notifyNewApplication`)와 강결합. 신규 도메인 가입 직후 PostgreSQL의 `Organization` row를 생성하지만, **승인 워크플로 메타데이터 자체는 Firestore**. |
+| ~~기관 신청·승인 워크플로~~ | `organizations/*` | (모듈 삭제됨) | **PG 이관 완료 (2026-07-06)** — 정본은 PostgreSQL `Organization`(status·초대코드·신청 메타 포함). Firestore 문서는 **API가 유지하는 서버 미러**로 잔존 — `notifyNewApplication`·알림톡·배치 스케줄러가 읽는 호환층. 클라이언트 접근은 rules로 전면 차단. §7-2 참고. |
 | ~~사용자 ↔ Auth 매핑~~ | ~~`users/*`~~ | (모듈 삭제됨) | **컬렉션 제거 완료 (2026-07-06)** — 정본은 PostgreSQL `User` 단독. 가입=`POST /api/users/join`, 클레임은 API가 쓰기 시점에 직접 설정(`setCustomClaims` 트리거 폐기), fcmToken도 PG로 이관. rules는 users 경로 전면 deny. §7 참고. |
 | 피드백 | `feedbacks/*` | [src/lib/firestore/feedbacks.ts](../src/lib/firestore/feedbacks.ts) | `generateFeedbackDraft` 함수가 트리거됨. 트래픽 적고 관계형 무결성 불필요. |
 | 알림 (FCM 이력 + 토큰) | `notifications/*` | [src/lib/firestore/notifications.ts](../src/lib/firestore/notifications.ts) | FCM 토큰·발송 이력. 이벤트성·캐시성. |
@@ -68,8 +68,9 @@
 | 도메인 | 옮길 때 따라오는 작업 |
 |---|---|
 | ~~`users` 미러의 완전 제거~~ | **완료 (2026-07-06)** — 가입·복원·공지·슈퍼관리자 관리를 Cloud Run으로 이관, `setCustomClaims` 등 트리거 8종 폐기, 클레임은 API가 직접 설정. rules의 `token.role`/`token.orgId` 의존은 유지(클레임 자체는 계속 사용). 상세: [plans/2026-07-06-users-mirror-removal-and-org-workflow-pg.md](plans/2026-07-06-users-mirror-removal-and-org-workflow-pg.md) |
-| `organizations` 메타 + 기관 신청 워크플로 → `/api/organizations` + `/api/applications` | `autoVerifyDocument` 트리거 로직을 Cloud Run 라우트로 이관, 슈퍼관리자 UI 전면 재작성 (Phase B — 착수 예정) |
+| ~~`organizations` 신청 워크플로 PG 이관~~ | **완료 (2026-07-06)** — 신청·승인·거절·삭제·초대코드가 PG 정본 + REST 단일 창구. FS 문서는 서버 미러로 잔존(§7-2). 남은 후속: 배치 스케줄러의 PG 이관 후 미러 완전 제거 |
 | `notifications` 발송 이력 → PostgreSQL | ~~FCM 토큰~~(2026-07-06 PG `users.fcmToken`으로 이관 완료). 인앱 알림 이력만 Firestore 잔존 — SQL 이관은 장기 후보. |
+| organizations FS 미러 완전 제거 | 배치 3종(dailyNightlyBatch·알림톡·Discord)과 `sendManualApprovalAlimtalk`·`notifyNewApplication`을 Cloud Run 스케줄/사이드이펙트로 이관해야 미러를 끊을 수 있다 (Cloud Scheduler + 알림톡/EmailJS/Discord 시크릿 이전 수반) |
 
 이 마이그레이션들은 단독 PR로 진행하고, 진행 전 이 문서를 반드시 갱신한다.
 
@@ -109,6 +110,27 @@
 
 알려진 한계: Firebase 콘솔에서 Auth 계정을 직접 삭제하면 PG 행이 잔존한다(onUserDelete 폐기).
 표준 삭제 경로는 `DELETE /api/users/:id`. 데이터 정리는 `scripts/migrateUsersMirrorRemoval.ts`.
+
+### §7-2. organizations 신청 워크플로 PG 이관 (2026-07-06, 3차)
+
+정본 = PG `Organization`(status·inviteCode·신청 메타·좌표 등 전체 워크플로 필드).
+**Firestore 문서는 API가 유지하는 서버 미러** — `notifyNewApplication`(신청·승인·거절 알림
+트리거), `sendManualApprovalAlimtalk`, 배치 스케줄러가 읽는 호환층이며 클라이언트
+접근은 rules로 전면 차단(서브컬렉션 customHolidays·preRegistered는 클레임 기반으로 유지).
+
+| 이관된 흐름 | 새 창구 |
+|---|---|
+| 기관 신청 (Functions `submitOrgApplication`) | `POST /api/organizations/applications` — 중복 검사·서류 Storage 업로드(서버)·PG 생성·미러 생성(→관리자 알림 트리거 발화) |
+| 신청 목록/내 신청 상태 | `GET /api/organizations/applications?status=` · `/applications/mine` |
+| 승인/거절/대기 복귀 | `PATCH /:id/approve`(초대코드 유일 발급)·`/reject`·`/restore-application` |
+| AI 자동심사 (Functions `autoVerifyDocument`) | **폐기 — 전건 수동 심사로 전환.** 심사 보조는 슈퍼관리자 화면의 AI 재분석(`ocrDocument` onCall 유지) + `PATCH /:id/ai-verify` 결과 저장 |
+| 기관 삭제/복구/영구삭제 | `DELETE /:id`(soft) · `POST /:id/restore` · `DELETE /:id/permanent`(멤버 소속 해제+클레임 초기화 포함, PG 행은 `purgedAt`으로 목록 제외) |
+| 초대 코드 재발급·좌표 | `POST /:id/invite-code` · `PATCH /:id/coordinates` |
+| 초대 코드 가입 검증 (join) | PG `inviteCode` unique 컬럼 조회 |
+| 삭제 기관 멤버 접근 차단 | authenticate가 기관 status=deleted면 무소속 취급 (구 FS의 users 문서 삭제 대응) |
+
+데이터 백필: `scripts/migrateOrgWorkflowToPg.ts` (FS 전 상태 → PG, 배포 게이트에서 실행).
+storage.rules: 신청자 fallback(`firestore.get(applicantUid)`) 제거 — 서류 쓰기는 서버 전용.
 
 ---
 
