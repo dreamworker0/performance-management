@@ -7,6 +7,18 @@
 
 ---
 
+## Phase 56 — 보안 후속 수정 (실적 기관 격리·Kakao 키 노출) 🛡️
+
+> 2026-07-06
+
+Phase 55 리메디에이션 후속. 실적 등록 경로의 참조 엔티티 기관 격리 구멍과 주소조회 에러 응답의 Kakao API 키 노출을 봉합. 계획서: [docs/plans/2026-07-06-security-fix-org-validation-kakao-key.md](docs/plans/2026-07-06-security-fix-org-validation-kakao-key.md)
+
+### Security
+- **실적 등록 시 참조 엔티티 기관 소속 검증**: 단건 등록·STAFF 일괄 등록에서 `clientId`/`partnerId`/`participantUserId`가 요청 기관 소속인지 검증. `PerformanceRecord`의 FK가 `organizationId`로 스코프되지 않아 타 기관 ID도 저장되던 격리 구멍을 봉합 — 이후 조회·CSV에서 타 기관 이용자 PII가 복호화·노출되던 경로 차단 (`api/src/services/performanceRecordService.ts`)
+- **주소조회 실패 응답의 Kakao API 키 노출 제거**: 인증 실패(503) 응답 본문에 담기던 `keyPrefix`·`keyLength`·`kakaoDetail`을 제거하고, 진단 정보는 서버 콘솔 로그로만 유지 (`api/src/routes/addressLookup.ts`)
+
+---
+
 ## Phase 55 — 전면 개선 리메디에이션 (P0~P8) 🛡️
 
 > 2026-07-03
