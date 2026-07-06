@@ -6,7 +6,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { useTheme } from '../../hooks/useTheme';
 import { useFontSize } from '../../hooks/useFontSize';
-import { leaveOrganization } from '../../lib/firestore';
+import { leaveOrg } from '../../lib/api/users';
 import useNotification from '../../hooks/useNotification';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -108,12 +108,15 @@ export default function MorePage() {
                         ))}
                     </div>
                 </div>
-                <button onClick={async () => { 
-                    if (!await confirm({ message: '정말 이 기관에서 나가시겠습니까?\n나가면 다시 초대 코드를 입력해야 합니다.', confirmColor: 'warning' })) return; 
+                <button onClick={async () => {
+                    if (!await confirm({ message: '정말 이 기관에서 나가시겠습니까?\n나가면 다시 초대 코드를 입력해야 합니다.', confirmColor: 'warning' })) return;
                     try {
-                        await leaveOrganization(user!.uid); 
+                        // 서버가 PG(정본)·Firestore 미러를 함께 처리한다.
+                        // 하드 리로드로 /me를 재조회해 초대 코드 화면으로 진입한다.
+                        await leaveOrg();
+                        window.location.assign('/');
                     } catch (err) {
-                        console.error('leaveOrganization 실패:', err);
+                        console.error('기관 나가기 실패:', err);
                         showToast('기관 나가기에 실패했습니다.', 'error');
                     }
                 }} className="w-full flex items-center gap-3 p-4 hover:bg-orange-50 dark:hover:bg-orange-900/30 transition-colors text-left">

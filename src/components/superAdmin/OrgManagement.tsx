@@ -4,8 +4,9 @@
  * 멤버 데이터는 기관 카드를 펼칠 때 레이지 로딩
  */
 import { useState, useEffect, useCallback } from 'react';
-import { getApprovedOrganizations, deleteOrganization, getDeletedOrganizations, restoreOrganization, permanentDeleteOrganization, getOrganizationMembers, leaveOrganization, updateOrganization, getOrgMemberCounts } from '../../lib/firestore';
-import { updateUserRole } from '../../lib/api/users';
+import { getApprovedOrganizations, deleteOrganization, getDeletedOrganizations, restoreOrganization, permanentDeleteOrganization } from '../../lib/firestore';
+import { updateUserRole, getUsers, removeUserFromOrg } from '../../lib/api/users';
+import { getOrgMemberCountMap, updateOrganizationById } from '../../lib/api/organizations';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -51,7 +52,8 @@ export default function OrgManagement() {
                     })
                 ]);
 
-                const counts = await getOrgMemberCounts((orgs as Organization[]).map(o => o.id)).catch((err: unknown) => {
+                // 멤버 수는 PG(User 정본) 기준 — PG에 없는 기관(가입자 0명)은 0으로 간주
+                const counts = await getOrgMemberCountMap().catch((err: unknown) => {
                     console.warn('멤버 수 조회 실패:', err);
                     return {};
                 });
@@ -88,8 +90,10 @@ export default function OrgManagement() {
         if (membersMap[orgId] || loadingMembers[orgId]) return;
         setLoadingMembers(prev => ({ ...prev, [orgId]: true }));
         try {
-            const members = await getOrganizationMembers(orgId);
-            setMembersMap(prev => ({ ...prev, [orgId]: members as OrgMember[] }));
+            // 멤버 목록은 PG(User 정본) 기준 — 상태·소속이 실제 접근 권한과 일치한다
+            const members = await getUsers(orgId);
+            const rows: OrgMember[] = members.map(m => ({ id: m.id, name: m.name, email: m.email, role: m.role }));
+            setMembersMap(prev => ({ ...prev, [orgId]: rows }));
         } catch (err) {
             console.error('멤버 로드 실패:', err);
         } finally {
@@ -179,7 +183,9 @@ export default function OrgManagement() {
     const handleRemoveMember = useCallback(async (member: OrgMember, orgId: string) => {
         if (!await confirm({ message: `${member.name || member.email || '이 사용자'}를 기관에서 제거하시겠습니까?\n\n제거된 사용자는 초대 코드를 통해 다시 가입할 수 있습니다.`, confirmColor: 'danger' })) return;
         try {
-            await leaveOrganization(member.id);
+            // 서버가 PG(정본) 소속 해제 + Firestore 미러 삭제를 함께 처리한다.
+            // (과거 Firestore 문서만 지워 제거된 직원의 API 접근이 살아 있던 문제 수정)
+            await removeUserFromOrg(member.id);
             setMembersMap(prev => ({
                 ...prev,
                 [orgId]: prev[orgId].filter((m) => m.id !== member.id)
@@ -193,7 +199,8 @@ export default function OrgManagement() {
 
     const handleEditOrg = useCallback(async (orgId: string, updates: { name: string; address: string }) => {
         try {
-            await updateOrganization(orgId, updates as Record<string, unknown>);
+            // 서버가 PG 갱신 + Firestore 미러를 함께 처리한다 (기관 정보 쓰기 단일 창구)
+            await updateOrganizationById(orgId, updates);
             setOrganizations(prev => prev.map(o =>
                 o.id === orgId ? { ...o, ...updates } : o
             ));

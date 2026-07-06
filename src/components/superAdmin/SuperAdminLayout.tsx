@@ -3,7 +3,7 @@ import { Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { getApprovedOrganizations } from '../../lib/firestore/organizations';
-import { getOrgMemberCounts } from '../../lib/firestore/users';
+import { getOrgMemberCountMap } from '../../lib/api/organizations';
 import { getPendingOrganizationsCount, getApprovedOrganizationsCount } from '../../lib/firestore/organizations';
 import { getUnreadFeedbacksCount } from '../../lib/api/feedback';
 import { getSuperAdminsCount } from '../../lib/firestore/superAdmin';
@@ -80,10 +80,13 @@ export default function SuperAdminLayout() {
                 setFeedbackCount(unreadFeedbackCount);
 
                 try {
-                    const approved = await getApprovedOrganizations();
-                    const counts = await getOrgMemberCounts(approved.map(o => o.id));
+                    // 멤버 수는 PG(User 정본) 기준. 승인 목록은 워크플로 정본인 Firestore.
+                    const [approved, counts] = await Promise.all([
+                        getApprovedOrganizations(),
+                        getOrgMemberCountMap(),
+                    ]);
                     if (isMounted) {
-                        const active = approved.filter(o => counts[o.id] > 0).length;
+                        const active = approved.filter(o => (counts[o.id] ?? 0) > 0).length;
                         setActiveOrgCount(active);
                     }
                 } catch {
