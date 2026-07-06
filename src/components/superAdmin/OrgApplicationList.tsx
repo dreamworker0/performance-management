@@ -1,5 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getPendingOrganizations, getRejectedOrganizations, rejectOrganization, deleteOrganization, updateOrganization, generateInviteCode } from '../../lib/firestore';
+import {
+    getOrgApplications, approveOrganization, rejectOrganization,
+    restoreApplication, permanentDeleteOrganization, saveAiVerifyResult,
+} from '../../lib/api/organizations';
 import { sendApprovalEmail } from '../../lib/emailService';
 import { ocrDocumentVerify } from '../../lib/ocr';
 import OrgAppCard from './OrgAppCard';
@@ -24,12 +27,13 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
 
     const fetchData = async () => {
         try {
+            // 신청 워크플로 정본은 PG (2026-07-06 이관)
             const [pending, rejected] = await Promise.all([
-                getPendingOrganizations(),
-                getRejectedOrganizations()
+                getOrgApplications('pending'),
+                getOrgApplications('rejected'),
             ]);
-            setApplications(pending as Organization[]);
-            setRejectedApps(rejected as Organization[]);
+            setApplications(pending as unknown as Organization[]);
+            setRejectedApps(rejected as unknown as Organization[]);
             onCountChange?.();
         } catch (err) {
             console.error('데이터 조회 실패:', err);
@@ -47,16 +51,9 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
     const handleApprove = useCallback(async (app: Organization) => {
         setActionLoading(prev => ({ ...prev, [app.id]: 'approve' }));
         try {
-            const inviteCode = generateInviteCode();
-            await updateOrganization(app.id, {
-                status: 'approved',
-                approvedAt: new Date(),
-                inviteCode,
-            });
-
-            // (2026-07-06) 승인 시 admin 사용자 문서 갱신·인앱 알림 루프 제거 —
-            // 신청 단계 기관에는 가입한 멤버가 없어(가입은 승인 후 초대 코드로) 항상 no-op이었고,
-            // users 미러 제거로 해당 조회 자체가 불가하다. 신청자 안내는 이메일·알림톡이 담당.
+            // 서버가 초대코드 유일 발급 + PG·Firestore 미러 갱신을 처리한다
+            const approved = await approveOrganization(app.id);
+            const inviteCode = approved.inviteCode || '';
 
             // 이메일 발송 (실패해도 승인은 유지)
             try {
@@ -104,10 +101,8 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
 
         setActionLoading(prev => ({ ...prev, [app.id]: 'reject' }));
         try {
+            // 서버가 PG·Firestore 미러의 상태·사유를 함께 갱신한다. 신청자 안내는 반려 이메일 담당.
             await rejectOrganization(app.id, reason);
-
-            // (2026-07-06) 거절 시 인앱 알림 루프 제거 — 신청 단계 기관에는 멤버가 없어
-            // 항상 no-op이었다(users 미러 제거). 신청자 안내는 반려 이메일이 담당.
 
             // 반려 이메일 발송
             try {
@@ -148,7 +143,8 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
 
         setActionLoading(prev => ({ ...prev, [app.id]: 'delete' }));
         try {
-            await deleteOrganization(app.id);
+            // 거절된 신청 기록 완전 삭제 — 멤버 0명이므로 영구 삭제(purge)와 동일 의미
+            await permanentDeleteOrganization(app.id);
 
             setRejectedApps(prev => prev.filter(a => a.id !== app.id));
         } catch (err) {
@@ -164,10 +160,7 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
 
         setActionLoading(prev => ({ ...prev, [app.id]: 'moveToPending' }));
         try {
-            await updateOrganization(app.id, {
-                status: 'pending',
-                rejectedAt: null,
-            } as Record<string, unknown>);
+            await restoreApplication(app.id);
             showToast(`${app.name} 기관이 대기 중으로 이동되었습니다.`, 'success');
             setRejectedApps(prev => prev.filter(a => a.id !== app.id));
             setApplications(prev => [{ ...app, status: 'pending' }, ...prev]);
@@ -212,7 +205,7 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
             const address = (ocrResult.address as string) || '';
             const uniqueNumber = rawBizNumber;
 
-            await updateOrganization(app.id, {
+            await saveAiVerifyResult(app.id, {
                 aiVerified,
                 aiVerifyDetail: {
                     documentType,
@@ -223,7 +216,7 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
                 },
                 uniqueNumber,
                 address,
-            } as Record<string, unknown>);
+            });
 
             const updatedApp = {
                 ...app,

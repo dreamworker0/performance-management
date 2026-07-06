@@ -8,29 +8,12 @@
 // 사용자 (Users) — Firestore users 컬렉션 제거됨(2026-07-06).
 // 정본은 PostgreSQL: 모든 사용자 조회·수정은 src/lib/api/users.ts를 사용한다.
 
-// 기관 (Organizations)
-export {
-    createOrganization,
-    getOrganization,
-    updateOrganization,
-    updateOrgCoordinates,
-    deleteOrganization,
-    permanentDeleteOrganization,
-    restoreOrganization,
-    getPendingOrganizations,
-    getRejectedOrganizations,
-    getDeletedOrganizations,
-    getApprovedOrganizations,
-    approveOrganization,
-    rejectOrganization,
-    generateInviteCode,
-    findOrganizationByInviteCode,
-    regenerateInviteCode,
-} from './organizations';
+// 기관 (Organizations) — Firestore 직접 접근 제거됨(2026-07-06 워크플로 PG 이관).
+// 정본은 PostgreSQL: 모든 기관 조회·수정은 src/lib/api/organizations.ts를 사용한다.
+// Firestore organizations 문서는 서버(API)가 유지하는 미러 — 클라이언트는 읽지 않는다.
 
-// 알림 (Notifications)
+// 알림 (Notifications) — 생성은 서버 전용, 클라이언트는 조회·읽음·삭제만
 export {
-    createNotification,
     getNotifications,
     markNotificationRead,
     subscribeNotifications,

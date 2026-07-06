@@ -6,8 +6,8 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from './useAuth';
 import { useToast } from './useToast';
 import { useConfirm } from './useConfirm';
-import { getOrganization, regenerateInviteCode, getCustomHolidays, addCustomHoliday, deleteCustomHoliday } from '../lib/firestore';
-import { updateMyOrganization } from '../lib/api/organizations';
+import { getCustomHolidays, addCustomHoliday, deleteCustomHoliday } from '../lib/firestore';
+import { getMyOrganization, updateMyOrganization, regenerateInviteCode } from '../lib/api/organizations';
 import { fetchPublicHolidays, groupHolidaysByMonth } from '../lib/holidayApi';
 import { formatDateKr } from '../lib/dateUtils';
 import { formatPhoneNumber } from './useOrgApplication';
@@ -63,12 +63,13 @@ export default function useSettings() {
         }
         const fetch = async () => {
             try {
+                // 기관 정보 정본은 PG(REST) — 공휴일 서브컬렉션만 Firestore 유지 (2026-07-06 이관)
                 const [data, holidays] = await Promise.all([
-                    getOrganization(orgId),
+                    getMyOrganization(),
                     getCustomHolidays(orgId),
                 ]);
                 if (data) {
-                    const orgData = data as Organization;
+                    const orgData = data as unknown as Organization;
                     setOrg(orgData);
                     setForm({
                         name: orgData.name || '',
