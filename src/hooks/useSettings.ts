@@ -6,7 +6,8 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from './useAuth';
 import { useToast } from './useToast';
 import { useConfirm } from './useConfirm';
-import { getOrganization, updateOrganization, regenerateInviteCode, getCustomHolidays, addCustomHoliday, deleteCustomHoliday } from '../lib/firestore';
+import { getOrganization, regenerateInviteCode, getCustomHolidays, addCustomHoliday, deleteCustomHoliday } from '../lib/firestore';
+import { updateMyOrganization } from '../lib/api/organizations';
 import { fetchPublicHolidays, groupHolidaysByMonth } from '../lib/holidayApi';
 import { formatDateKr } from '../lib/dateUtils';
 import { formatPhoneNumber } from './useOrgApplication';
@@ -117,7 +118,10 @@ export default function useSettings() {
         setSaving(true);
         const targetData = { ...form, ...overrides };
         try {
-            await updateOrganization(orgId, {
+            // 서버(PATCH /organizations/me)가 PG 갱신 + Firestore 미러를 함께 처리한다
+            // — 기관 정보 쓰기의 단일 창구. (과거 Firestore만 갱신해 REST를 읽는
+            // 화면에 옛 기관명이 남던 문제 수정)
+            await updateMyOrganization({
                 name: targetData.name.trim(),
                 adminEmail: targetData.adminEmail.trim(),
                 address: targetData.address.trim(),

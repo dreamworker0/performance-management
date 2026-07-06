@@ -3,7 +3,7 @@
 > 신규 도메인은 PostgreSQL (Cloud Run + Prisma)로 이관되었지만, 일부 영역은 의도적으로 Firestore에 남는다.
 > 이 문서는 "어떤 데이터를 어디에 둘 것인가"의 단일 출처(SoT)다.
 >
-> **갱신일**: 2026-05-26
+> **갱신일**: 2026-07-06 (users/organizations 쓰기 경로 단일화 반영)
 
 ---
 
@@ -27,7 +27,7 @@
 | 도메인 | Firestore 컬렉션 | 캡슐화 모듈 | 결정 이유 |
 |---|---|---|---|
 | 기관 신청·승인 워크플로 | `organizations/*` | [src/lib/firestore/organizations.ts](../src/lib/firestore/organizations.ts) | Cloud Functions 트리거(`autoVerifyDocument`, `notifyNewApplication`)와 강결합. 신규 도메인 가입 직후 PostgreSQL의 `Organization` row를 생성하지만, **승인 워크플로 메타데이터 자체는 Firestore**. |
-| 사용자 ↔ Auth 매핑 | `users/*` | [src/lib/firestore/users.ts](../src/lib/firestore/users.ts) | `setCustomClaims` 트리거가 이 컬렉션을 watch. PostgreSQL `User` row와 이중 저장 중. (장기적 통합 후보) |
+| 사용자 ↔ Auth 매핑 | `users/*` | [src/lib/firestore/users.ts](../src/lib/firestore/users.ts) | **정본은 PostgreSQL `User`** (2026-07-06 확정). Firestore 문서는 `setCustomClaims` 트리거·승인 워크플로가 읽는 **서버 전용 미러** — 소속·역할·상태 쓰기는 API가 미러를 함께 갱신한다. 프론트 모듈에는 Firestore가 정본인 예외(`fcmToken`, 승인 흐름 admin 조회)만 남음. §7 참고. |
 | 피드백 | `feedbacks/*` | [src/lib/firestore/feedbacks.ts](../src/lib/firestore/feedbacks.ts) | `generateFeedbackDraft` 함수가 트리거됨. 트래픽 적고 관계형 무결성 불필요. |
 | 알림 (FCM 이력 + 토큰) | `notifications/*` | [src/lib/firestore/notifications.ts](../src/lib/firestore/notifications.ts) | FCM 토큰·발송 이력. 이벤트성·캐시성. |
 | 공휴일 캐시 | `system/holidays`, `organizations/{id}/customHolidays/*` | [src/lib/firestore/holidays.ts](../src/lib/firestore/holidays.ts), [src/lib/holidayApi.ts](../src/lib/holidayApi.ts) | `syncHolidaysScheduled` 함수가 매일 갱신. 외부 API 폴백 캐시 역할. |
@@ -67,11 +67,34 @@
 
 | 도메인 | 옮길 때 따라오는 작업 |
 |---|---|
-| `users` 컬렉션 → PostgreSQL `User`로 통합 | `setCustomClaims` 트리거를 Cloud Run 미들웨어로 재구현, 모든 Firestore Rules의 `request.auth.token.role` 의존도 정리 |
+| `users` 미러의 완전 제거 | ~~정본 확정~~ (2026-07-06 완료 — §7). 남은 것: `setCustomClaims` 트리거를 Cloud Run 미들웨어로 재구현, 모든 Firestore Rules의 `request.auth.token.role` 의존도 정리 |
 | `organizations` 메타 + 기관 신청 워크플로 → `/api/organizations` + `/api/applications` | `autoVerifyDocument` 트리거 로직을 Cloud Run 라우트로 이관, 슈퍼관리자 UI 전면 재작성 |
 | `notifications` 발송 이력 → PostgreSQL | FCM 토큰 자체는 Firestore 유지(Functions 트리거 호환). 이력만 SQL로 옮기는 분리도 가능. |
 
 이 마이그레이션들은 단독 PR로 진행하고, 진행 전 이 문서를 반드시 갱신한다.
+
+---
+
+## 7. users/organizations 쓰기 경로 단일화 (2026-07-06)
+
+이중 저장 자체는 유지하되(트리거·워크플로 의존), **쓰기 창구를 서버로 일원화**했다.
+클라이언트가 두 저장소를 각각 조작하는 경로는 모두 제거됐다.
+상세: [docs/plans/2026-07-06-data-boundary-unify.md](plans/2026-07-06-data-boundary-unify.md)
+
+| 흐름 | 단일 창구 | 서버가 하는 일 |
+|---|---|---|
+| 가입 등록 | `POST /api/users` | body의 role·orgId를 신뢰하지 않고 **Firestore 가입 문서(rules상 서버만 기록 가능)를 정본으로 읽어** PG에 반영. 재가입 시 소속·팀·역할 갱신 + 이전 차단 해제(같은 기관 재시도는 status 유지) |
+| 기관 탈퇴 (본인) | `PATCH /api/users/leave-org` | PG 소속 초기화 + Firestore 미러 문서 삭제(→ Claims 초기화 트리거, 재가입 허용) |
+| 직원 제거 (슈퍼관리자) | `PATCH /api/users/:id/remove-from-org` | 위와 동일 (과거 Firestore만 지워 API 접근이 살아 있던 문제 해결) |
+| 역할 변경 | `PATCH /api/users/:id/role` | PG 갱신 + Claims + Firestore 미러 (기존 패턴) |
+| 기관 정보 수정 (관리자) | `PATCH /api/organizations/me` | PG 사본 갱신 + Firestore 원본 미러 (name·address·phone + FS 전용 필드) |
+| 기관 정보 수정 (슈퍼관리자) | `PATCH /api/organizations/:id` | 위와 동일. PG에 사본 없는 기관(가입자 0)은 Firestore만 갱신 |
+
+**읽기 정본**: 사용자·멤버 목록·멤버 수 = PostgreSQL(API). 기관 신청·승인 목록·초대 코드 = Firestore.
+
+**프론트 firestore 모듈에 남는 users 접근** (Firestore가 정본인 예외):
+- `updateUser` — `fcmToken` 저장 (FCM 도메인)
+- `getOrgAdminUserIds` — 승인 워크플로의 알림 대상 조회
 
 ---
 
