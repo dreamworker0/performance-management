@@ -4,7 +4,7 @@ import { authenticate, verifyToken, requireSuperAdmin } from '../middleware/auth
 import { orgGuard } from '../middleware/orgGuard.js';
 import counselingRouter from './counseling.js';
 import organizationsRouter, { createApplicationHandler, myApplicationHandler } from './organizations.js';
-import usersRouter, { createUserHandler, leaveOrgHandler, joinOrgHandler } from './users.js';
+import usersRouter, { createUserHandler, leaveOrgHandler, joinOrgHandler, meHandler } from './users.js';
 import masterRouter from './master.js';
 import clientsRouter from './clients.js';
 import categoriesRouter from './categories.js';
@@ -66,6 +66,10 @@ router.use(authenticate);
 
 // 피드백은 organizationId가 없는 상태(소속 대기/거절)에서도 작성 가능해야 함
 router.use('/feedbacks', feedbacksRouter);
+
+// 내 정보 조회는 무소속(기관을 나간) 사용자도 가능해야 한다 — orgGuard 앞 등록 필수.
+// orgGuard의 무소속 403을 useAuth가 "차단된 계정"으로 해석해 강제 로그아웃 루프에 빠진다.
+router.get('/users/me', meHandler);
 
 router.use(orgGuard);
 

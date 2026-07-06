@@ -25,7 +25,11 @@ const JOINABLE_ROLES = ['admin', 'teamLeader', 'employee', 'instructor', 'nutrit
 type JoinableRole = (typeof JOINABLE_ROLES)[number];
 
 // ── 내 정보 조회 ─────────────────────────────────────────────────
-router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
+// 무소속(기관을 나간·삭제된 기관 소속) 사용자도 호출할 수 있어야 한다 —
+// 프론트 useAuth가 이 응답(organizationId=null)으로 초대 페이지 라우팅을 결정한다.
+// orgGuard는 무소속을 403으로 막으므로 index.ts에서 orgGuard **앞**에 등록한다.
+// (403은 useAuth가 "차단된 계정"으로 해석해 강제 로그아웃 → 로그인 루프)
+export async function meHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const r = req as AuthenticatedRequest;
     const user = await prisma.user.findUnique({
@@ -39,7 +43,8 @@ router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
     if (!user) { res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return; }
     res.json(user);
   } catch (err) { next(err); }
-});
+}
+router.get('/me', meHandler);
 
 // ── 내 FCM 푸시 토큰 저장/해제 ───────────────────────────────────
 // 토큰 정본은 PG users.fcmToken (Firestore users 미러 제거, 2026-07-06).
