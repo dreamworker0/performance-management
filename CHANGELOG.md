@@ -7,6 +7,32 @@
 
 ---
 
+## Phase 57 — 데이터 경계 단일화 + 직원 홈·오프라인 출석 일괄 배포 🧭
+
+> 2026-07-06
+
+users/organizations 이중 저장의 쓰기 경로를 서버로 일원화(치명 취약점 2건 봉합)하고, 그간 보류했던 직원 홈 대시보드·출석 오프라인 지원·회계연도 KST 통일·미완 소기능 정리를 함께 배포. 계획서: [docs/plans/2026-07-06-data-boundary-unify.md](docs/plans/2026-07-06-data-boundary-unify.md) 외 같은 날짜 plans/ 4건.
+
+### Security
+- **가입 등록의 역할·기관 위조 차단**: `POST /api/users`가 body의 `role`·`organizationId`를 그대로 신뢰해, 인증된 아무 계정이나(예: 퇴사 직원) 임의 기관의 admin으로 자기등록할 수 있던 문제 수정. 서버가 Firestore 가입 문서(rules상 서버만 기록 가능)를 정본으로 읽어 등록 (`api/src/routes/users.ts`)
+- **제거된 직원의 API 접근 잔존 차단**: 슈퍼관리자 기관관리의 직원 제거가 Firestore 문서만 삭제해 PG 행이 남고, 제거된 직원의 API 접근(이용자 PII 포함)이 계속 유효하던 문제. `PATCH /api/users/:id/remove-from-org` 신설 — PG 소속 해제 + Firestore 미러 삭제 동시 처리 (`api/src/services/userService.ts`)
+
+### Fixed
+- **기관 나가기 복구**: 더보기의 기관 나가기가 Firestore `deleteDoc` 직접 호출(rules상 일반 사용자 거부)로 **항상 실패**하던 문제 → REST `leaveOrg()` 전환. leave-org가 Firestore 미러 문서를 안 지워 초대 코드 재가입이 "이미 소속" 에러로 막히던 문제도 함께 해소
+- **재가입 시 소속 미갱신**: 기존 사용자가 다른 기관에 재가입해도 PG `organizationId`가 안 바뀌던 upsert 버그 수정. 같은 기관 재시도는 status를 유지해 차단(disabled/resigned) 우회를 막고, 사전등록(preRegistered) 팀 배정도 PG에 반영
+- **기관 정보 수정의 REST 화면 미반영**: 관리자 설정·슈퍼관리자 기관 수정이 Firestore만 갱신해 REST를 읽는 화면(직원 헤더 등)에 옛 기관명이 남던 문제 → `PATCH /organizations/me`·`/:id`가 PG 갱신 + Firestore 미러를 함께 처리하는 단일 창구로 통합
+- **회계연도 기준 시간대 통일**: 프론트(로컬 시간대)와 API(UTC)가 연말·연초에 서로 다른 회계연도를 계산하던 문제 → `shared/fiscalYear.ts` KST 단일 구현으로 통일 (양쪽 re-export/sync)
+
+### Added
+- **직원 홈 오늘 현황 대시보드**: 오늘 등록 건수·수혜 인원 KPI, 유형별 칩, 최근 실적 5건, 실적 입력 바로가기 (`src/components/employee/TodayDashboard.tsx`)
+- **출석 체크 오프라인 지원**: 오프라인 상태의 일괄 출석 저장을 큐에 적재하고 "대기" 배지로 표시, 재접속 시 자동 동기화·배너 안내 (`src/components/employee/InstructorAttendancePage.tsx`, `src/lib/api/performance.ts`)
+- **관리자 사이드바 직원 수 배지** (`src/hooks/useAdminBadges.ts`)
+
+### Changed
+- **사용자·기관 데이터 경계 확정**: 사용자 소속·역할·상태 = PostgreSQL 정본, 기관 신청 워크플로·초대 코드 = Firestore 정본. 슈퍼관리자 멤버 목록·멤버 수 조회를 REST(PG)로 전환하고, `src/lib/firestore/users.ts`는 Firestore가 정본인 예외(fcmToken·승인 흐름 admin 조회)만 유지. 경계 문서 §7 신설 (`docs/FIRESTORE_BOUNDARY.md`)
+
+---
+
 ## Phase 56 — 보안 후속 수정 (실적 기관 격리·Kakao 키 노출) 🛡️
 
 > 2026-07-06
