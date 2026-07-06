@@ -7,6 +7,25 @@
 
 ---
 
+## Phase 58 — users 미러 제거 · 기관 신청 워크플로 PostgreSQL 이관 🗄️
+
+> 2026-07-06
+
+사용자·기관의 이중 저장(Firestore 미러)을 걷어내고 정본을 PostgreSQL 단독으로 확정. 가입·클레임·복원·공지·기관 신청 흐름을 Cloud Run API로 이관하고, Firestore는 알림·배치 함수 호환을 위한 서버 유지 미러로만 남긴다. 계획서: [docs/plans/2026-07-06-users-mirror-removal-and-org-workflow-pg.md](docs/plans/2026-07-06-users-mirror-removal-and-org-workflow-pg.md)
+
+### Changed
+- **users Firestore 미러 완전 제거**: 사용자 정본을 PG 단독으로 확정하고 Firestore `users` 컬렉션을 소멸(rules 전면 deny). Custom Claims는 `setCustomClaims` 트리거 대신 API가 쓰기 시점에 직접 설정. 가입은 `POST /api/users/join`(uid당 시간당 5회 제한), 슈퍼관리자 관리·복원·공지·FCM 토큰 저장을 REST로 이관 (`api/src/routes/{users,superAdmins,notifications}.ts`)
+- **기관 신청 워크플로 PG 이관**: 기관 정본을 PG(`OrgStatus` enum + 워크플로 필드)로 전환. 신청 접수·승인·반려·복구·초대코드·좌표를 `/api/organizations/*` 단일 창구로 통합. Firestore 기관 문서는 알림(notifyNewApplication)·알림톡·배치 스케줄러 호환을 위한 서버 미러로 유지 (`api/src/routes/organizations.ts`, `api/src/services/organizationService.ts`)
+- **삭제된 Cloud Functions 10종**: setCustomClaims·joinOrganization·trackFirstEmployee·notifyRoleChange·onUserDelete·restoreUser·disableUser·sendAdminNotice·submitOrgApplication·autoVerifyDocument (로직을 API로 흡수하거나 폐기)
+
+### Fixed
+- **무소속 사용자 로그인 루프**: 기관 나가기 후 PG에 무소속으로 남은 사용자가 `GET /users/me`에서 `orgGuard` 403을 받아 강제 로그아웃 루프에 빠지던 문제 → `meHandler`를 `orgGuard` 앞에 등록해 무소속도 본인 정보를 받도록 수정 (`api/src/routes/index.ts`)
+
+### Removed
+- **AI 자동심사(autoVerifyDocument) 폐기**: 결과를 Firestore에만 기록하는 트리거라 PG 정본과 양립 불가 → 전건 수동 심사 + 슈퍼관리자 화면의 AI 재분석(ocrDocument 유지)·`PATCH /:id/ai-verify` 저장으로 전환
+
+---
+
 ## Phase 57 — 데이터 경계 단일화 + 직원 홈·오프라인 출석 일괄 배포 🧭
 
 > 2026-07-06
