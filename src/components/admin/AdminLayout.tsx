@@ -70,7 +70,7 @@ export default function AdminLayout() {
     const { isDark, toggleTheme } = useTheme();
     useBackButton();
 
-    useAdminBadges(); // 배지 카운트 (TODO: API 연동 후 활성화)
+    const { employeeCount } = useAdminBadges(); // 사이드바 배지 카운트
 
     const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, to: string) => {
         if (location.pathname === to) {
@@ -94,6 +94,7 @@ export default function AdminLayout() {
             to: '/admin/employees',
             label: '직원 관리',
             icon: <UsersGroupIcon className="w-5 h-5" />,
+            badge: employeeCount,
         },
         {
             to: '/admin/clients',
