@@ -3,19 +3,26 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { SA_TEST_ROLE_KEY } from '../../App';
 import { logout } from '../../lib/auth';
+import { leaveOrg } from '../../lib/api/users';
 import { resolveRolePermissions, ADMIN_PAGE_KEYS } from '../../types/user';
 
 /** 비활성화/기관 삭제 등 차단 상태 공통 화면 */
-export function BlockedScreen({ emoji, title, description, uid }: {
+export function BlockedScreen({ emoji, title, description }: {
   emoji: string;
   title: string;
   description: ReactNode;
-  uid: string;
 }) {
-  // TODO: PATCH /api/users/leave-org 엔드포인트 구현 후 연동
+  // 현재 기관을 떠나(org·팀 비우고 차단 해제) 초대 코드로 다른 기관에 재가입한다.
+  // 전체 리로드로 useAuth가 /me를 다시 불러(org=null·active) 초대 페이지로 진입한다(재로그인 불필요).
   const handleTransferOrg = async () => {
-    console.warn('[TODO] leave-org API 미구현. uid:', uid);
-    await logout();
+    try {
+      await leaveOrg();
+      window.location.href = '/invite';
+    } catch (err) {
+      // 탈퇴 실패 시 계정이 어중간해지지 않도록 안전하게 로그아웃한다.
+      console.error('기관 탈퇴 실패:', err);
+      await logout();
+    }
   };
   return (
     <div className="min-h-dvh bg-surface-50 dark:bg-surface-950 flex items-center justify-center p-4">
@@ -110,7 +117,6 @@ export function AuthGuard({
             <>기관 관리자에 의해 계정이 비활성화되었습니다.<br />관리자가 다시 활성화하면 이용하실 수 있습니다.</>
           )
         }
-        uid={user!.uid}
       />
     );
   }
@@ -122,7 +128,6 @@ export function AuthGuard({
         emoji="🏢"
         title="기관이 삭제되었습니다"
         description={<>소속 기관이 관리자에 의해 삭제되었습니다.<br />다른 기관의 초대 코드로 새로 가입할 수 있습니다.</>}
-        uid={user!.uid}
       />
     );
   }

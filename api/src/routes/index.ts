@@ -3,7 +3,7 @@ import { authenticate, verifyToken, requireSuperAdmin } from '../middleware/auth
 import { orgGuard } from '../middleware/orgGuard.js';
 import counselingRouter from './counseling.js';
 import organizationsRouter from './organizations.js';
-import usersRouter, { createUserHandler } from './users.js';
+import usersRouter, { createUserHandler, leaveOrgHandler } from './users.js';
 import masterRouter from './master.js';
 import clientsRouter from './clients.js';
 import categoriesRouter from './categories.js';
@@ -28,6 +28,10 @@ router.use('/public-feedbacks', publicFeedbacksRouter);
 // 신규 사용자 등록은 토큰만 검증한다.
 // (authenticate는 DB 사용자 조회까지 하므로 신규 가입 요청이 404로 막힌다.)
 router.post('/users', verifyToken, createUserHandler);
+
+// 기관 탈퇴도 토큰만 검증한다. authenticate는 disabled/resigned 사용자를 403으로 막는데,
+// "다른 기관으로 가입"은 바로 그 차단된 사용자가 눌러야 하므로 authenticate 앞에 둔다.
+router.patch('/users/leave-org', verifyToken, leaveOrgHandler);
 
 // 그 외 모든 API 라우트는 Firebase Auth 인증 + DB 사용자 조회 + 기관 격리 검증 필요
 router.use(authenticate);
