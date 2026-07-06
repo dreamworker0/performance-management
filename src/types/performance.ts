@@ -16,6 +16,15 @@ export const RECORD_TYPE_DESC: Record<RecordType, string> = {
   STAFF: '직원이 참여자인 실적 (직원 1명씩 입력)',
 };
 
+// 유형별 배지 색상 (Tailwind 클래스). 실적 유형을 한눈에 구분하는 공통 색 규약.
+export const RECORD_TYPE_BADGE_CLASS: Record<RecordType, string> = {
+  INDIVIDUAL: 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
+  ATTENDANCE: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400',
+  AGGREGATE: 'bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
+  PARTNER: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400',
+  STAFF: 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
+};
+
 export interface PerformanceRecord {
   id: string;
   organizationId: string;
