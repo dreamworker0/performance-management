@@ -65,6 +65,36 @@ export function removeUserFromOrg(userId: string): Promise<{ ok: boolean }> {
   return apiFetch(`/users/${userId}/remove-from-org`, { method: 'PATCH' });
 }
 
+// 내 FCM 푸시 토큰 저장/해제 — 토큰 정본은 PG users.fcmToken.
+export function saveFcmToken(fcmToken: string | null): Promise<{ ok: boolean }> {
+  return apiFetch('/users/me/fcm-token', { method: 'PATCH', body: JSON.stringify({ fcmToken }) });
+}
+
+export interface JoinOrgResult {
+  success: boolean;
+  orgId: string;
+  orgName: string;
+  role: string;
+}
+
+// 초대 코드로 기관 가입 — 서버가 기관 검증·역할 결정·PG 등록·클레임 설정을 한 번에 처리한다.
+// (과거: Functions joinOrganization + registerUser 2단 호출을 클라이언트가 오케스트레이션)
+export function joinOrganization(code: string): Promise<JoinOrgResult> {
+  return apiFetch('/users/join', { method: 'POST', body: JSON.stringify({ code }) });
+}
+
+// 비활성 계정 복원 (슈퍼관리자 기관관리) — Auth re-enable + PG 복원 + 클레임 설정.
+export function restoreUserAccount(
+  email: string,
+  organizationId: string,
+  name?: string,
+): Promise<{ success: boolean; uid: string; name: string; email: string }> {
+  return apiFetch('/users/restore', {
+    method: 'POST',
+    body: JSON.stringify({ email, organizationId, ...(name && { name }) }),
+  });
+}
+
 export function getUsers(organizationId?: string): Promise<ApiUser[]> {
   const q = organizationId ? `?organizationId=${organizationId}` : '';
   return apiFetch(`/users${q}`);
@@ -93,10 +123,6 @@ const ORG_MEMBER_ROLE_LABELS: Record<OrgMember['role'], string> = {
 
 export function orgMemberRoleLabel(role: OrgMember['role']): string {
   return ORG_MEMBER_ROLE_LABELS[role] ?? '직원';
-}
-
-export function registerUser(data: { id: string; email: string; name: string; role: string; organizationId?: string }): Promise<ApiUser> {
-  return apiFetch('/users', { method: 'POST', body: JSON.stringify(data) });
 }
 
 export function updateUserRole(userId: string, role: 'admin' | 'teamLeader' | 'employee' | 'instructor'): Promise<ApiUser> {

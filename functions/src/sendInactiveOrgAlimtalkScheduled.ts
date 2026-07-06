@@ -91,13 +91,9 @@ export const sendInactiveOrgAlimtalkScheduled = onSchedule(
         for (const orgDoc of orgsSnap.docs) {
             const org = orgDoc.data();
 
-            // 직원이 있는지 확인 (1명이라도 있으면 활성화된 것으로 간주)
-            const membersSnap = await db.collection("users")
-                .where("organizationId", "==", orgDoc.id)
-                .limit(1)
-                .get();
-
-            if (!membersSnap.empty) continue; 
+            // 직원 존재 여부 (1명이라도 있으면 활성) — users 미러 제거(2026-07-06) 후에는
+            // 가입 API가 스탬프하는 firstEmployeeRegisteredAt으로 판별한다.
+            if (org.firstEmployeeRegisteredAt) continue;
 
             const phone = org.applicantPhone || org.phone;
             if (!phone) {

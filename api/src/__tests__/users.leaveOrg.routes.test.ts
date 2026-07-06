@@ -7,7 +7,10 @@ vi.mock('../lib/prisma.js', () => ({
     user: { findUnique: vi.fn(), update: vi.fn() },
   },
 }));
-vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
+const setCustomUserClaims = vi.fn();
+vi.mock('../lib/firebaseAdmin.js', () => ({
+  auth: { setCustomUserClaims: (...args: unknown[]) => setCustomUserClaims(...args) },
+}));
 
 // Firestore users/{uid} 미러 삭제 흉내
 const fsDelete = vi.fn();
@@ -35,6 +38,8 @@ beforeEach(() => {
   vi.mocked(prisma.user.findUnique).mockReset();
   vi.mocked(prisma.user.update).mockReset();
   fsDelete.mockReset();
+  setCustomUserClaims.mockReset();
+  setCustomUserClaims.mockResolvedValue(undefined);
 });
 
 describe('PATCH /api/users/leave-org', () => {
@@ -54,7 +59,7 @@ describe('PATCH /api/users/leave-org', () => {
     expect(arg.data).toMatchObject({ organizationId: null, teamId: null, status: 'active' });
   });
 
-  it('Firestore 미러 문서도 삭제한다(Claims 초기화·재가입 허용)', async () => {
+  it('클레임을 직접 초기화하고 Firestore 잔존 문서도 삭제한다(재가입 허용)', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: 'u1' } as never);
     vi.mocked(prisma.user.update).mockResolvedValueOnce({ id: 'u1' } as never);
     fsDelete.mockResolvedValueOnce(undefined);
@@ -62,6 +67,7 @@ describe('PATCH /api/users/leave-org', () => {
     const res = await request(makeApp('u1')).patch('/api/users/leave-org');
 
     expect(res.status).toBe(200);
+    expect(setCustomUserClaims).toHaveBeenCalledWith('u1', {});
     expect(fsDelete).toHaveBeenCalledOnce();
   });
 

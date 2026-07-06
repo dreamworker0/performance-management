@@ -5,12 +5,8 @@
  * 기존 `import { ... } from '../lib/firestore'` 구문이 그대로 동작합니다.
  */
 
-// 사용자 (Users) — 정본은 PostgreSQL(API). Firestore가 정본인 예외 필드만 남는다.
-// 소속·역할·상태·멤버 조회는 src/lib/api/users.ts를 사용한다.
-export {
-    updateUser,
-    getOrgAdminUserIds,
-} from './users';
+// 사용자 (Users) — Firestore users 컬렉션 제거됨(2026-07-06).
+// 정본은 PostgreSQL: 모든 사용자 조회·수정은 src/lib/api/users.ts를 사용한다.
 
 // 기관 (Organizations)
 export {
@@ -49,14 +45,6 @@ export {
 } from './holidays';
 
 
-
-// 슈퍼관리자 관리
-export {
-    getSuperAdmins,
-    getUserByEmail,
-    addSuperAdmin,
-    removeSuperAdmin,
-} from './superAdmin';
 
 // 사전등록 직원 (PreRegistered)
 export {

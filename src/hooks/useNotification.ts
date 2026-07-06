@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getToken, onMessage } from 'firebase/messaging';
 import { getMessagingInstance } from '../lib/firebase';
-import { updateUser } from '../lib/firestore';
+import { saveFcmToken } from '../lib/api/users';
 import { useAuth } from './useAuth';
 import { useToast } from './useToast';
 
@@ -53,9 +53,9 @@ export default function useNotification() {
             const fcmToken = await getToken(messaging, { vapidKey: VAPID_KEY });
             setToken(fcmToken);
 
-            // Firestore에 토큰 저장
+            // 토큰 저장 — 정본은 PG users.fcmToken (서버가 만료 정리까지 담당)
             if (user?.uid) {
-                await updateUser(user.uid, { fcmToken });
+                await saveFcmToken(fcmToken);
             }
 
             showToast('알림이 활성화되었습니다.', 'success');
@@ -86,7 +86,7 @@ export default function useNotification() {
                 const fcmToken = await getToken(messaging, { vapidKey: VAPID_KEY });
                 if (fcmToken) {
                     setToken(fcmToken);
-                    await updateUser(user.uid, { fcmToken });
+                    await saveFcmToken(fcmToken);
                 }
             } catch (err: unknown) {
                 const errorMessage = err instanceof Error ? err.message : String(err);

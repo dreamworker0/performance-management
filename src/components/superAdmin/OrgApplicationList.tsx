@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getPendingOrganizations, getRejectedOrganizations, rejectOrganization, deleteOrganization, createNotification, updateOrganization, generateInviteCode, getOrgAdminUserIds } from '../../lib/firestore';
+import { getPendingOrganizations, getRejectedOrganizations, rejectOrganization, deleteOrganization, updateOrganization, generateInviteCode } from '../../lib/firestore';
 import { sendApprovalEmail } from '../../lib/emailService';
 import { ocrDocumentVerify } from '../../lib/ocr';
 import OrgAppCard from './OrgAppCard';
@@ -54,19 +54,9 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
                 inviteCode,
             });
 
-            const adminUids = await getOrgAdminUserIds(app.id);
-            for (const uid of adminUids) {
-                const { updateUser } = await import('../../lib/firestore');
-                await updateUser(uid, { organizationStatus: 'approved' });
-
-                await createNotification({
-                    targetUid: uid,
-                    type: 'approval',
-                    title: '기관 승인 완료',
-                    message: `${app.name} 기관이 승인되었습니다. 초대 코드: ${inviteCode}`,
-                    organizationId: app.id,
-                });
-            }
+            // (2026-07-06) 승인 시 admin 사용자 문서 갱신·인앱 알림 루프 제거 —
+            // 신청 단계 기관에는 가입한 멤버가 없어(가입은 승인 후 초대 코드로) 항상 no-op이었고,
+            // users 미러 제거로 해당 조회 자체가 불가하다. 신청자 안내는 이메일·알림톡이 담당.
 
             // 이메일 발송 (실패해도 승인은 유지)
             try {
@@ -116,17 +106,8 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         try {
             await rejectOrganization(app.id, reason);
 
-            // In-app 알림 생성
-            const adminUids = await getOrgAdminUserIds(app.id);
-            for (const uid of adminUids) {
-                await createNotification({
-                    targetUid: uid,
-                    type: 'rejection',
-                    title: '기관 승인 거절',
-                    message: `${app.name} 기관 신청이 거절되었습니다.\n사유: ${reason}`,
-                    organizationId: app.id,
-                });
-            }
+            // (2026-07-06) 거절 시 인앱 알림 루프 제거 — 신청 단계 기관에는 멤버가 없어
+            // 항상 no-op이었다(users 미러 제거). 신청자 안내는 반려 이메일이 담당.
 
             // 반려 이메일 발송
             try {

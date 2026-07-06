@@ -33,13 +33,9 @@ export const scheduledDiscordBriefing = onSchedule(
 
             for (const doc of inactiveSnap.docs) {
                 const org = doc.data();
-                // 직원이 있는지 확인 (1명이라도 있으면 패스)
-                const membersSnap = await db.collection("users")
-                    .where("organizationId", "==", doc.id)
-                    .limit(1)
-                    .get();
-
-                if (membersSnap.empty) {
+                // 직원 존재 여부 — users 미러 제거(2026-07-06) 후에는 가입 API가
+                // 스탬프하는 firstEmployeeRegisteredAt 필드로 판별한다.
+                if (!org.firstEmployeeRegisteredAt) {
                     inactiveCount++;
                     inactiveListText += `• **${org.name || "이름없음"}** (가입일: ${new Date(org.createdAt?.seconds * 1000).toLocaleDateString()})\n`;
                 }

@@ -7,7 +7,7 @@ import {
 } from '../../../lib/firestore/organizations';
 import { getOrgMemberCountMap } from '../../../lib/api/organizations';
 import { getUnreadFeedbacksCount } from '../../../lib/api/feedback';
-import { getSuperAdminsCount } from '../../../lib/firestore/superAdmin';
+import { getSuperAdminsCount } from '../../../lib/api/superAdmins';
 import { getPlatformOverview, type PlatformOverview } from '../../../lib/api';
 import { parseTimestampToDate } from '../../../lib/dateUtils';
 import type { Organization } from '../../../types';

@@ -66,6 +66,8 @@ model User {
   disabledAt              DateTime?
   status                  EmploymentStatus     @default(active)
   adminPagePermissions    Json?
+  // FCM 푸시 토큰 (계정당 1개, last-write-wins — Firestore users/{uid}.fcmToken에서 이관)
+  fcmToken                String?              @db.VarChar(512)
   clientStatusChanges     ClientStatusChange[]
   counselingRecords       CounselingRecord[]
   performanceCreated      PerformanceRecord[]  @relation("PerformanceCreator")

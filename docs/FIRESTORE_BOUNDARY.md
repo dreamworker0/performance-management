@@ -27,7 +27,7 @@
 | 도메인 | Firestore 컬렉션 | 캡슐화 모듈 | 결정 이유 |
 |---|---|---|---|
 | 기관 신청·승인 워크플로 | `organizations/*` | [src/lib/firestore/organizations.ts](../src/lib/firestore/organizations.ts) | Cloud Functions 트리거(`autoVerifyDocument`, `notifyNewApplication`)와 강결합. 신규 도메인 가입 직후 PostgreSQL의 `Organization` row를 생성하지만, **승인 워크플로 메타데이터 자체는 Firestore**. |
-| 사용자 ↔ Auth 매핑 | `users/*` | [src/lib/firestore/users.ts](../src/lib/firestore/users.ts) | **정본은 PostgreSQL `User`** (2026-07-06 확정). Firestore 문서는 `setCustomClaims` 트리거·승인 워크플로가 읽는 **서버 전용 미러** — 소속·역할·상태 쓰기는 API가 미러를 함께 갱신한다. 프론트 모듈에는 Firestore가 정본인 예외(`fcmToken`, 승인 흐름 admin 조회)만 남음. §7 참고. |
+| ~~사용자 ↔ Auth 매핑~~ | ~~`users/*`~~ | (모듈 삭제됨) | **컬렉션 제거 완료 (2026-07-06)** — 정본은 PostgreSQL `User` 단독. 가입=`POST /api/users/join`, 클레임은 API가 쓰기 시점에 직접 설정(`setCustomClaims` 트리거 폐기), fcmToken도 PG로 이관. rules는 users 경로 전면 deny. §7 참고. |
 | 피드백 | `feedbacks/*` | [src/lib/firestore/feedbacks.ts](../src/lib/firestore/feedbacks.ts) | `generateFeedbackDraft` 함수가 트리거됨. 트래픽 적고 관계형 무결성 불필요. |
 | 알림 (FCM 이력 + 토큰) | `notifications/*` | [src/lib/firestore/notifications.ts](../src/lib/firestore/notifications.ts) | FCM 토큰·발송 이력. 이벤트성·캐시성. |
 | 공휴일 캐시 | `system/holidays`, `organizations/{id}/customHolidays/*` | [src/lib/firestore/holidays.ts](../src/lib/firestore/holidays.ts), [src/lib/holidayApi.ts](../src/lib/holidayApi.ts) | `syncHolidaysScheduled` 함수가 매일 갱신. 외부 API 폴백 캐시 역할. |
@@ -67,9 +67,9 @@
 
 | 도메인 | 옮길 때 따라오는 작업 |
 |---|---|
-| `users` 미러의 완전 제거 | ~~정본 확정~~ (2026-07-06 완료 — §7). 남은 것: `setCustomClaims` 트리거를 Cloud Run 미들웨어로 재구현, 모든 Firestore Rules의 `request.auth.token.role` 의존도 정리 |
-| `organizations` 메타 + 기관 신청 워크플로 → `/api/organizations` + `/api/applications` | `autoVerifyDocument` 트리거 로직을 Cloud Run 라우트로 이관, 슈퍼관리자 UI 전면 재작성 |
-| `notifications` 발송 이력 → PostgreSQL | FCM 토큰 자체는 Firestore 유지(Functions 트리거 호환). 이력만 SQL로 옮기는 분리도 가능. |
+| ~~`users` 미러의 완전 제거~~ | **완료 (2026-07-06)** — 가입·복원·공지·슈퍼관리자 관리를 Cloud Run으로 이관, `setCustomClaims` 등 트리거 8종 폐기, 클레임은 API가 직접 설정. rules의 `token.role`/`token.orgId` 의존은 유지(클레임 자체는 계속 사용). 상세: [plans/2026-07-06-users-mirror-removal-and-org-workflow-pg.md](plans/2026-07-06-users-mirror-removal-and-org-workflow-pg.md) |
+| `organizations` 메타 + 기관 신청 워크플로 → `/api/organizations` + `/api/applications` | `autoVerifyDocument` 트리거 로직을 Cloud Run 라우트로 이관, 슈퍼관리자 UI 전면 재작성 (Phase B — 착수 예정) |
+| `notifications` 발송 이력 → PostgreSQL | ~~FCM 토큰~~(2026-07-06 PG `users.fcmToken`으로 이관 완료). 인앱 알림 이력만 Firestore 잔존 — SQL 이관은 장기 후보. |
 
 이 마이그레이션들은 단독 PR로 진행하고, 진행 전 이 문서를 반드시 갱신한다.
 
@@ -92,9 +92,23 @@
 
 **읽기 정본**: 사용자·멤버 목록·멤버 수 = PostgreSQL(API). 기관 신청·승인 목록·초대 코드 = Firestore.
 
-**프론트 firestore 모듈에 남는 users 접근** (Firestore가 정본인 예외):
-- `updateUser` — `fcmToken` 저장 (FCM 도메인)
-- `getOrgAdminUserIds` — 승인 워크플로의 알림 대상 조회
+### §7-1. users 미러 완전 제거 (2026-07-06, 2차)
+
+이중 저장 자체를 종료했다. Firestore `users` 컬렉션은 더 이상 읽고 쓰지 않으며 rules로 전면 차단.
+
+| 이관된 흐름 | 새 창구 |
+|---|---|
+| 초대 코드 가입 (Functions `joinOrganization`) | `POST /api/users/join` — 기관 검증(FS)·역할 결정(PG)·PG 등록·클레임 설정·preRegistered 승계·첫직원 스탬프를 서버 1회 처리 |
+| 클레임 동기화 (`setCustomClaims` 트리거) | 폐기 — join·역할변경·탈퇴·제거·복원·슈퍼관리자 승격/강등 시 API가 직접 설정 |
+| 계정 복원 (Functions `restoreUser`) | `POST /api/users/restore` |
+| 기관 공지 (Functions `sendAdminNotice`) | `POST /api/notifications/admin-notice` (PG 멤버 fan-out) |
+| 슈퍼관리자 관리 (프론트 FS 쿼리) | `/api/super-admins` (GET/POST/DELETE) |
+| FCM 토큰 (`users/{uid}.fcmToken`) | PG `users.fcmToken` + `PATCH /api/users/me/fcm-token` |
+| 배치 3종의 "직원 존재" users 쿼리 | 기관 문서 `firstEmployeeRegisteredAt` 필드로 판별 |
+| 폐기된 Functions | setCustomClaims, joinOrganization, trackFirstEmployee, notifyRoleChange, onUserDelete, restoreUser, disableUser, sendAdminNotice (+sendNotification 헬퍼) |
+
+알려진 한계: Firebase 콘솔에서 Auth 계정을 직접 삭제하면 PG 행이 잔존한다(onUserDelete 폐기).
+표준 삭제 경로는 `DELETE /api/users/:id`. 데이터 정리는 `scripts/migrateUsersMirrorRemoval.ts`.
 
 ---
 
