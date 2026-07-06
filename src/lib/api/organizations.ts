@@ -30,6 +30,17 @@ export async function getOrganizations(): Promise<ApiOrganization[]> {
   return orgs.map((org) => ({ ...org, inviteCode: org.code }));
 }
 
+// 기관별 실제 가입 멤버 수 (슈퍼관리자 전용, PG User가 정본).
+// PG에 아직 동기화되지 않은 기관(가입자 0명)은 맵에 없음 — 호출측에서 0으로 간주.
+export async function getOrgMemberCountMap(): Promise<Record<string, number>> {
+  const orgs = await apiFetch<ApiOrganization[]>('/organizations');
+  const map: Record<string, number> = {};
+  for (const org of orgs) {
+    map[org.id] = org._count?.users ?? 0;
+  }
+  return map;
+}
+
 export async function getMyOrganization(): Promise<ApiOrganization> {
   const org = await apiFetch<ApiOrganization>('/organizations/me');
   return { ...org, inviteCode: org.code };
@@ -40,7 +51,28 @@ export async function createOrganization(data: Omit<ApiOrganization, 'id' | 'cre
   return { ...org, inviteCode: org.code };
 }
 
-export async function updateMyOrganization(data: Partial<Omit<ApiOrganization, 'id' | 'code' | 'createdAt' | '_count'>>): Promise<ApiOrganization> {
+// PATCH /organizations/me 입력. ApiOrganization 필드 외에 Firestore 전용 필드
+// (adminEmail·approvalLine 등 신청·승인 워크플로 화면이 읽는 값)를 함께 받아
+// 서버가 PG 갱신 + Firestore 미러로 나눠 반영한다 — 기관 정보 쓰기의 단일 창구.
+export interface OrgUpdateInput {
+  name?: string;
+  address?: string;
+  phone?: string;
+  clientNumberPolicy?: ClientNumberPolicy;
+  clientExtraFieldsDef?: ClientExtraFieldDef[] | null;
+  activeFiscalYear?: number | null;
+  adminEmail?: string;
+  approvalLine?: { title: string }[];
+  hideApprovalLine?: boolean;
+  requireReservationApproval?: boolean;
+}
+
+export async function updateMyOrganization(data: OrgUpdateInput): Promise<ApiOrganization> {
   const org = await apiFetch<ApiOrganization>('/organizations/me', { method: 'PATCH', body: JSON.stringify(data) });
   return { ...org, inviteCode: org.code };
+}
+
+// 임의 기관 정보 수정 (슈퍼관리자 기관관리) — 서버가 PG 갱신 + Firestore 미러 처리.
+export function updateOrganizationById(orgId: string, data: OrgUpdateInput): Promise<ApiOrganization> {
+  return apiFetch(`/organizations/${orgId}`, { method: 'PATCH', body: JSON.stringify(data) });
 }

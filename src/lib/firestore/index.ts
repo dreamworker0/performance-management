@@ -5,15 +5,11 @@
  * 기존 `import { ... } from '../lib/firestore'` 구문이 그대로 동작합니다.
  */
 
-// 사용자 (Users)
+// 사용자 (Users) — 정본은 PostgreSQL(API). Firestore가 정본인 예외 필드만 남는다.
+// 소속·역할·상태·멤버 조회는 src/lib/api/users.ts를 사용한다.
 export {
-    getUser,
-    createUser,
-    leaveOrganization,
     updateUser,
     getOrgAdminUserIds,
-    getOrganizationMembers,
-    getOrgMemberCounts,
 } from './users';
 
 // 기관 (Organizations)

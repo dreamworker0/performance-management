@@ -54,9 +54,15 @@ export function getMe(): Promise<ApiUser> {
 }
 
 // 기관 탈퇴 — 소속 기관·팀을 비우고 차단 상태를 해제해 다른 기관에 재가입할 수 있게 한다.
+// 서버가 PG(정본)와 Firestore 미러(가입 문서)를 함께 처리한다.
 // (차단된 사용자도 호출 가능하도록 서버에서 authenticate 앞 verifyToken 라우트로 처리)
 export function leaveOrg(): Promise<{ ok: boolean }> {
   return apiFetch('/users/leave-org', { method: 'PATCH' });
+}
+
+// 직원을 기관에서 제거 (슈퍼관리자 기관관리) — 계정 삭제가 아니라 소속만 비운다.
+export function removeUserFromOrg(userId: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/users/${userId}/remove-from-org`, { method: 'PATCH' });
 }
 
 export function getUsers(organizationId?: string): Promise<ApiUser[]> {

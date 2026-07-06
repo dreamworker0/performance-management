@@ -5,7 +5,7 @@ import {
     getRejectedOrganizations,
     getDeletedOrganizations,
 } from '../../../lib/firestore/organizations';
-import { getOrgMemberCounts } from '../../../lib/firestore/users';
+import { getOrgMemberCountMap } from '../../../lib/api/organizations';
 import { getUnreadFeedbacksCount } from '../../../lib/api/feedback';
 import { getSuperAdminsCount } from '../../../lib/firestore/superAdmin';
 import { getPlatformOverview, type PlatformOverview } from '../../../lib/api';
@@ -86,8 +86,9 @@ export function useOperationsData(): OperationsData {
                 getPlatformOverview().catch(() => null), // 부분 실패 격리
             ]);
 
-            const counts = await getOrgMemberCounts(approved.map((o) => o.id)).catch(() => ({} as Record<string, number>));
-            const totalMembers = Object.values(counts).reduce((sum, n) => sum + n, 0);
+            // 멤버 수는 PG(User 정본) 기준 — PG에 없는 기관(가입자 0명)은 0으로 간주
+            const counts = await getOrgMemberCountMap().catch(() => ({} as Record<string, number>));
+            const totalMembers = approved.reduce((sum, o) => sum + (counts[o.id] ?? 0), 0);
             const activeOrgs = approved.filter((o) => (counts[o.id] ?? 0) > 0).length;
 
             setOverview({
