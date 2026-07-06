@@ -1,9 +1,10 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { authenticate, verifyToken, requireSuperAdmin } from '../middleware/auth.js';
 import { orgGuard } from '../middleware/orgGuard.js';
 import counselingRouter from './counseling.js';
 import organizationsRouter from './organizations.js';
-import usersRouter, { createUserHandler, leaveOrgHandler } from './users.js';
+import usersRouter, { createUserHandler, leaveOrgHandler, joinOrgHandler } from './users.js';
 import masterRouter from './master.js';
 import clientsRouter from './clients.js';
 import categoriesRouter from './categories.js';
@@ -19,6 +20,8 @@ import platformStatsRouter from './platformStats.js';
 import holidayRouter from './holiday.js';
 import feedbacksRouter from './feedbacks.js';
 import publicFeedbacksRouter from './publicFeedbacks.js';
+import superAdminsRouter from './superAdmins.js';
+import notificationsRouter from './notifications.js';
 
 const router = Router();
 
@@ -28,6 +31,18 @@ router.use('/public-feedbacks', publicFeedbacksRouter);
 // 신규 사용자 등록은 토큰만 검증한다.
 // (authenticate는 DB 사용자 조회까지 하므로 신규 가입 요청이 404로 막힌다.)
 router.post('/users', verifyToken, createUserHandler);
+
+// 초대 코드 가입 — 브루트포스 방지로 사용자당 시간당 5회 제한
+// (verifyToken 뒤에 두어 keyGenerator가 항상 uid를 쓴다 — IP 키 미사용이라 IPv6 이슈 없음)
+const joinLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req as unknown as { uid: string }).uid,
+  message: { error: '가입 시도가 너무 많습니다. 1시간 후 다시 시도해주세요.' },
+});
+router.post('/users/join', verifyToken, joinLimiter, joinOrgHandler);
 
 // 기관 탈퇴도 토큰만 검증한다. authenticate는 disabled/resigned 사용자를 403으로 막는데,
 // "다른 기관으로 가입"은 바로 그 차단된 사용자가 눌러야 하므로 authenticate 앞에 둔다.
@@ -45,6 +60,7 @@ router.use(orgGuard);
 router.use('/organizations', organizationsRouter);
 router.use('/users', usersRouter);
 router.use('/holiday', holidayRouter);
+router.use('/notifications', notificationsRouter);
 
 // 상담 (별도 도메인, M3에서 clientId 전환)
 router.use('/counseling', counselingRouter);
@@ -64,5 +80,8 @@ router.use('/statistics', statisticsRouter);
 
 // 슈퍼관리자 전용 크로스-기관 집계 (전체 기관 대상, organizationId 격리 우회)
 router.use('/platform-stats', requireSuperAdmin, platformStatsRouter);
+
+// 슈퍼관리자 계정 관리 (승격·강등 — PG 정본 + 클레임 직접 갱신)
+router.use('/super-admins', requireSuperAdmin, superAdminsRouter);
 
 export default router;

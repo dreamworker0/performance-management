@@ -45,7 +45,7 @@ beforeEach(() => {
   fsUpdate.mockReset().mockResolvedValue(undefined);
 });
 
-describe('PATCH /api/users/:id/role — 역할 변경 3중 동기화', () => {
+describe('PATCH /api/users/:id/role — 역할 변경 (PG + 클레임 동기화)', () => {
   it('슈퍼관리자는 타 기관 멤버 역할을 바꿀 수 있고, 클레임 orgId는 대상의 기관으로 설정한다', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(TARGET as never);
     vi.mocked(prisma.user.update).mockResolvedValueOnce({ ...TARGET, role: 'admin' } as never);
@@ -62,8 +62,8 @@ describe('PATCH /api/users/:id/role — 역할 변경 3중 동기화', () => {
     );
     // ② 클레임 orgId는 null이 아니라 대상의 기관(orgA)
     expect(setCustomUserClaims).toHaveBeenCalledWith('memberUid', { role: 'admin', orgId: 'orgA' });
-    // ③ Firestore 문서도 동기화
-    expect(fsUpdate).toHaveBeenCalledWith(expect.objectContaining({ role: 'admin' }));
+    // ③ Firestore users 미러는 제거됨 — 더 이상 쓰지 않는다
+    expect(fsUpdate).not.toHaveBeenCalled();
   });
 
   it('admin은 같은 기관 멤버 역할을 바꿀 수 있다(회귀)', async () => {

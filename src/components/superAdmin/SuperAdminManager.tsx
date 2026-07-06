@@ -2,13 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
-import { getSuperAdmins, addSuperAdmin, removeSuperAdmin } from '../../lib/firestore';
+import { getSuperAdmins, addSuperAdmin, removeSuperAdmin, type SuperAdminUser } from '../../lib/api/superAdmins';
 
-interface SuperAdmin {
-    id: string;
-    name?: string;
-    email?: string;
-}
+type SuperAdmin = Pick<SuperAdminUser, 'id'> & Partial<SuperAdminUser>;
 
 export default function SuperAdminManager() {
     const { user } = useAuth();
@@ -56,7 +52,8 @@ export default function SuperAdminManager() {
         }
         if (!await confirm({ message: `${admin.name || admin.email} 을(를) 슈퍼관리자에서 제거하시겠습니까?`, confirmColor: 'danger' })) return;
         try {
-            await removeSuperAdmin(admin.id, admins.length);
+            // 최소 1명 유지·본인 제거 금지는 서버에서도 검증한다
+            await removeSuperAdmin(admin.id);
             showToast('슈퍼관리자에서 제거했습니다.', 'success');
             await load();
         } catch (err: unknown) {

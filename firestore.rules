@@ -42,35 +42,10 @@ service cloud.firestore {
     }
 
     // === 사용자 ===
+    // users 컬렉션은 제거됨(2026-07-06) — 사용자 정본은 PostgreSQL(Cloud Run API).
+    // 클레임은 API가 쓰기 시점에 직접 설정한다. 잔존 문서 접근을 전면 차단한다.
     match /users/{userId} {
-      // 자기 자신 + superAdmin + 같은 기관 멤버만 읽기 가능
-      allow read: if isOwner(userId)
-                  || isSuperAdmin()
-                  || (isSignedIn() && resource != null && resource.data.organizationId == userOrgId());
-      allow create: if isOwner(userId)
-                    && request.auth.token.firebase.sign_in_provider != 'anonymous'
-                    && request.resource.data.keys().hasAll(['email'])
-                    && request.resource.data.email is string
-                    && !request.resource.data.keys().hasAny(['role', 'organizationId']);
-      allow update: if (isOwner(userId)
-                        && (
-                            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'organizationId', 'status', 'disabledAt'])
-                            || (
-                                // 사용자가 스스로 기관을 탈퇴/초기화하여 '다른 기관으로 가입'하는 행위 허용
-                                request.resource.data.organizationId == null
-                                && request.resource.data.role == 'employee'
-                                && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'disabledAt'])
-                            )
-                        ))
-                    || isSuperAdmin()
-                    // orgAdmin은 소속 기관 사용자의 일반 필드만 수정 가능.
-                    // 권한 상승(role)·기관 이동(organizationId)·상태 변조(status/disabledAt)는
-                    // 차단한다. 역할 변경·비활성화는 API(PATCH /users/:id/role)·Functions가
-                    // admin SDK로 처리(규칙 우회)하므로 클라이언트 직접 변경 경로는 불필요.
-                    || (isOrgAdmin(resource.data.organizationId)
-                        && !request.resource.data.diff(resource.data).affectedKeys()
-                             .hasAny(['organizationId', 'role', 'status', 'disabledAt']));
-      allow delete: if isSuperAdmin();
+      allow read, write: if false;
     }
 
     // === 기관 ===

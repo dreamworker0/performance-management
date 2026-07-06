@@ -5,9 +5,8 @@
  */
 import { useState, useEffect, useCallback } from 'react';
 import { getApprovedOrganizations, deleteOrganization, getDeletedOrganizations, restoreOrganization, permanentDeleteOrganization } from '../../lib/firestore';
-import { updateUserRole, getUsers, removeUserFromOrg } from '../../lib/api/users';
+import { updateUserRole, getUsers, removeUserFromOrg, restoreUserAccount } from '../../lib/api/users';
 import { getOrgMemberCountMap, updateOrganizationById } from '../../lib/api/organizations';
-import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
 import OrgCard from './OrgCard';
@@ -215,9 +214,8 @@ export default function OrgManagement() {
     const handleRestoreUser = useCallback(async (email: string, orgId: string, name: string) => {
         if (!await confirm({ message: `${email} 계정을 복원하시겠습니까?\n\n• Auth 계정이 다시 활성화됩니다.\n• 이 기관의 직원으로 복원됩니다.` })) return;
         try {
-            const restoreUser = httpsCallable(getFunctions(undefined, 'asia-northeast3'), 'restoreUser');
-            const result = await restoreUser({ email, organizationId: orgId, name: name || undefined });
-            const data = result.data as { uid: string; name?: string; email?: string };
+            // 서버(POST /users/restore)가 Auth re-enable + PG 복원 + 클레임 설정을 처리한다
+            const data = await restoreUserAccount(email, orgId, name || undefined);
             // 멤버 목록에 추가
             setMembersMap(prev => ({
                 ...prev,

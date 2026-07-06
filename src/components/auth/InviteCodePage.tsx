@@ -1,10 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import { logout } from '../../lib/auth';
-import { auth } from '../../lib/firebase';
-import { refreshTokenSilently } from '../../lib/tokenRefresh';
 
 export default function InviteCodePage() {
     const { user, refreshUserData } = useAuth();
@@ -53,43 +50,35 @@ export default function InviteCodePage() {
         setError('');
 
         try {
-            const functions = getFunctions(undefined, 'asia-northeast3');
-            const joinOrg = httpsCallable(functions, 'joinOrganization');
-            const joinRes = await joinOrg({ code: code.toUpperCase() }) as { data: { success: boolean; orgId: string; role: string } };
+            // 서버(POST /api/users/join)가 기관 검증·역할 결정·PG 등록·클레임 설정을
+            // 한 번에 처리한다. (과거 Functions joinOrganization + registerUser 2단 호출을
+            // 클라이언트가 오케스트레이션하다 중간 실패 시 반쪽 상태가 되던 문제 해소)
+            const { joinOrganization } = await import('../../lib/api/users');
+            const joinRes = await joinOrganization(code.toUpperCase());
 
-            // 가입 성공 시 로컬 PostgreSQL RDB 자동 동기화 주입 (registerUser)
-            if (auth.currentUser && joinRes.data?.success) {
-                const { registerUser } = await import('../../lib/api/users');
-                await registerUser({
-                    id: auth.currentUser.uid,
-                    email: auth.currentUser.email || '',
-                    name: auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || '사용자',
-                    role: joinRes.data.role,
-                    organizationId: joinRes.data.orgId
-                });
-
-                // 가입·DB 등록이 끝나면 SPA 전환(navigate) 대신 전체 새로고침으로 앱에 진입한다.
-                // navigate + refreshUserData 는 토큰 갱신·조회가 한 번이라도 실패하면 invite 화면에
-                // 갇히지만, 하드 리로드는 인증 부트스트랩을 처음부터 다시 돌려 /me 를 깨끗이 재조회하므로
+            if (joinRes.success) {
+                // SPA 전환(navigate) 대신 전체 새로고침으로 앱에 진입한다.
+                // 하드 리로드는 인증 부트스트랩을 처음부터 다시 돌려 /me 를 깨끗이 재조회하므로
                 // 일시적 토큰/네트워크 오류에 훨씬 강하다.
                 // (API 인증은 DB 역할 기준이라 토큰 클레임 즉시 갱신이 필요 없다.)
                 window.location.assign('/');
                 return;
             }
 
-            // 가입 응답이 성공이 아닌 예외적 경우의 폴백 — 기존 SPA 흐름 유지.
-            if (auth.currentUser) await refreshTokenSilently(auth.currentUser);
+            // 서버가 success=false를 반환하는 경우는 없지만 방어적 폴백
             await refreshUserData();
             navigate('/', { replace: true });
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : '';
-            // Cloud Function에서 반환한 에러 메시지 그대로 표시
+            // API에서 반환한 에러 메시지 기준 분기
             if (message.includes('유효하지 않은') || message.includes('초대 코드')) {
                 setError('유효하지 않은 초대 코드입니다.');
             } else if (message.includes('이미 기관에')) {
                 setError('이미 기관에 소속되어 있습니다. 로그아웃 후 다시 로그인해 주세요.');
             } else if (message.includes('Google 계정')) {
                 setError('Google 계정으로 로그인 후 다시 시도해주세요.');
+            } else if (message.includes('너무 많습니다')) {
+                setError('가입 시도가 너무 많습니다. 잠시 후 다시 시도해주세요.');
             } else {
                 setError('오류가 발생했습니다. 다시 시도해주세요.');
             }

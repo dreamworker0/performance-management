@@ -32,9 +32,6 @@ export { syncHolidaysScheduled } from "./syncHolidays";
 export { backupFirestore } from "./backupFirestore";
 export { dailyNightlyBatch } from "./dailyNightlyBatch";
 
-// Admin Notice
-export { sendAdminNotice } from "./sendAdminNotice";
-
 // 기관 신청 이메일 알림
 export { notifyNewApplication } from "./notifyNewApplication";
 
@@ -47,23 +44,10 @@ export { sendRejectionEmail } from "./sendRejectionEmail";
 // 수동 승인 시 알림톡 발송
 export { sendManualApprovalAlimtalk } from "./sendManualApprovalAlimtalk";
 
-// 직원 삭제 (Auth 비활성화 + Firestore 삭제)
-export { disableUser } from "./disableUser";
-
-// 계정 복원 (Auth 재활성화 + Firestore 재생성)
-export { restoreUser } from "./restoreUser";
-
-// Custom Claims 자동 동기화 (users 문서 변경 → Auth Claims 설정)
-export { setCustomClaims } from "./setCustomClaims";
-
-// 초대 코드로 기관 가입 (신규 사용자 Custom Claims 미보유 대응)
-export { joinOrganization } from "./joinOrganization";
-
-// 첫 직원 등록 시점 추적
-export { trackFirstEmployee } from "./trackFirstEmployee";
-
-
-
+// (2026-07-06 users 미러 제거) disableUser·restoreUser·setCustomClaims·joinOrganization·
+// trackFirstEmployee·sendAdminNotice·notifyRoleChange·onUserDelete는 Cloud Run API로 이관·폐기.
+// 가입=/api/users/join, 복원=/api/users/restore, 공지=/api/notifications/admin-notice,
+// 클레임은 API가 쓰기 시점에 직접 설정한다.
 
 
 // AI에게 물어보기 (FAQ 기반 Gemini 답변)
@@ -79,14 +63,8 @@ export { sendBulkReminder } from "./sendBulkReminder";
 // 미활성 기관 발송 스케줄러 (매주 월~금 14시 점검, 주 1회 발송)
 export { sendInactiveOrgAlimtalkScheduled } from "./sendInactiveOrgAlimtalkScheduled";
 
-// 사용자 권한 변경 탐지 (보안 알림)
-export { notifyRoleChange } from "./notifyRoleChange";
-
 // 디스코드 정기 리포트 및 미활성 알림 스케줄러
 export { scheduledDiscordBriefing } from "./discordScheduler";
 
 // 익명 로그인 대체용 기관 신청 API
 export { submitOrgApplication } from "./submitOrgApplication";
-
-// 회원 탈퇴 시 개인정보 익명화 트리거
-export { onUserDelete } from "./onUserDelete";
