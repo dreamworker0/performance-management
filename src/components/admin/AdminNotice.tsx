@@ -4,12 +4,10 @@
  */
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
-import { getFunctions, httpsCallable } from 'firebase/functions';
+import { sendAdminNotice } from '../../lib/api/notifications';
 
 export default function AdminNotice() {
-    const { userData } = useAuth();
     const { showToast } = useToast();
     const [isOpen, setIsOpen] = useState(false);
     const [title, setTitle] = useState('');
@@ -30,13 +28,8 @@ export default function AdminNotice() {
 
         setSending(true);
         try {
-            const functions = getFunctions(undefined, 'asia-northeast3');
-            const sendNotice = httpsCallable(functions, 'sendAdminNotice');
-            await sendNotice({
-                orgId: userData!.organizationId,
-                title: title.trim(),
-                message: message.trim(),
-            });
+            // 서버(POST /notifications/admin-notice)가 자기 기관을 강제하므로 orgId 전달 불필요
+            await sendAdminNotice(title.trim(), message.trim());
 
             showToast('공지사항이 전송되었습니다.', 'success');
             setTitle('');

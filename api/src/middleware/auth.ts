@@ -11,9 +11,20 @@ export interface AuthenticatedRequest extends Request {
   teamId: string | null;
 }
 
+/** verifyToken이 주입하는 필드 — DB 미등록 사용자용 가입 라우트에서 사용 */
+export interface TokenVerifiedRequest extends Request {
+  uid: string;
+  /** 토큰의 이메일 (없으면 null — 익명 등) */
+  authEmail: string | null;
+  /** 토큰의 표시 이름 */
+  authName: string;
+  /** 로그인 프로바이더 (google.com / anonymous / ...) */
+  authProvider: string;
+}
+
 /**
- * Firebase 토큰만 검증해 req.uid를 채우는 경량 미들웨어.
- * DB 미등록 사용자도 통과하므로 신규 가입 라우트(POST /api/users) 전용으로만 사용.
+ * Firebase 토큰만 검증해 req.uid(+이메일·표시이름·프로바이더)를 채우는 경량 미들웨어.
+ * DB 미등록 사용자도 통과하므로 신규 가입 라우트(POST /api/users, /users/join) 전용으로만 사용.
  */
 export async function verifyToken(
   req: Request,
@@ -31,7 +42,11 @@ export async function verifyToken(
     // 추가 RTT 비용 없이 JWT 서명만 검증한다. 사용자 삭제(auth.deleteUser) 처리는
     // 클라이언트의 30초 토큰 갱신 체크가 감지한다.
     const decoded = await auth.verifyIdToken(token);
-    (req as Request & { uid: string }).uid = decoded.uid;
+    const r = req as TokenVerifiedRequest;
+    r.uid = decoded.uid;
+    r.authEmail = decoded.email ?? null;
+    r.authName = (decoded.name as string | undefined) ?? '';
+    r.authProvider = decoded.firebase?.sign_in_provider ?? '';
     next();
   } catch (err) {
     const code = (err as { code?: string })?.code ?? 'unknown';
