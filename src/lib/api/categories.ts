@@ -44,6 +44,39 @@ export function deleteCategory(id: string): Promise<void> {
   return apiFetch(`/categories/${id}`, { method: 'DELETE' });
 }
 
+export interface BulkDeleteCategoriesResult {
+  requestedCount: number;
+  deletedCount: number;
+  skippedCount: number;
+  deleted: string[];
+  skipped: Array<{ id: string; name: string; reason: string }>;
+}
+
+export function bulkDeleteCategories(ids: string[]): Promise<BulkDeleteCategoriesResult> {
+  return apiFetch('/categories/bulk-delete', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
+}
+
+export interface CategoryMetaPatch {
+  isActive?: boolean;
+  isPaid?: boolean | null;
+  targetCount?: number | null;
+  targetUniquePeople?: number | null;
+  targetTotalPeople?: number | null;
+}
+
+export function bulkUpdateCategories(
+  ids: string[],
+  patch: CategoryMetaPatch,
+): Promise<{ updatedCount: number }> {
+  return apiFetch('/categories/bulk-update', {
+    method: 'POST',
+    body: JSON.stringify({ ids, patch }),
+  });
+}
+
 export interface BulkCategoryRow {
   names: string[];
   isActive?: boolean;
@@ -57,16 +90,25 @@ export interface BulkCategoryResult {
   totalRows: number;
   successCount: number;
   skippedCount: number;
+  updatedCount: number;
   failedCount: number;
   pathNodesCreated: number;
-  success: Array<{ row: number; id: string; name: string; path: string; action: 'create' | 'skip' }>;
+  success: Array<{ row: number; id: string; name: string; path: string; action: 'create' | 'skip' | 'update' }>;
   failed: Array<{ row: number; name: string; reason: string }>;
 }
 
-export function bulkCreateCategories(rows: BulkCategoryRow[], year?: number): Promise<BulkCategoryResult> {
+export function bulkCreateCategories(
+  rows: BulkCategoryRow[],
+  year?: number,
+  mode?: 'create' | 'upsert',
+): Promise<BulkCategoryResult> {
   return apiFetch('/categories/bulk', {
     method: 'POST',
-    body: JSON.stringify({ rows, ...(year !== undefined ? { year } : {}) }),
+    body: JSON.stringify({
+      rows,
+      ...(year !== undefined ? { year } : {}),
+      ...(mode !== undefined ? { mode } : {}),
+    }),
   });
 }
 

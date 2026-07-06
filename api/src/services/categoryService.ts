@@ -18,20 +18,25 @@ export interface BulkResult {
   totalRows: number;
   successCount: number;
   skippedCount: number;
+  updatedCount: number;
   failedCount: number;
   pathNodesCreated: number;
-  success: Array<{ row: number; id: string; name: string; path: string; action: 'create' | 'skip' }>;
+  success: Array<{ row: number; id: string; name: string; path: string; action: 'create' | 'skip' | 'update' }>;
   failed: Array<{ row: number; name: string; reason: string }>;
 }
 
 /**
  * 카테고리를 메모리 상에서 트리 검증 후 대량 벌크 인서트하는 고성능 일괄 생성 서비스
+ * mode:
+ *  - 'create'(기본): 이미 있는 경로는 건너뛴다.
+ *  - 'upsert': 이미 있는 leaf 경로는 메타데이터(목표치·무료유료·활성)를 덮어쓴다(추경 일괄 수정용).
  */
 export async function bulkRegisterCategories(
   organizationId: string,
   year: number,
   rows: BulkRow[],
-  maxLevel: number
+  maxLevel: number,
+  mode: 'create' | 'upsert' = 'create'
 ): Promise<BulkResult> {
   // 1. 해당 연도의 모든 기존 카테고리 일괄 로드 (단 1회의 쿼리)
   const existingList = await prisma.category.findMany({
@@ -48,6 +53,8 @@ export async function bulkRegisterCategories(
   const failed: BulkResult['failed'] = [];
   let skippedCount = 0;
   let pathNodesCreated = 0;
+  // upsert 모드에서 기존 leaf에 덮어쓸 메타데이터 (경로별 개별 값이라 개별 update)
+  const updatesToApply: Array<{ id: string; data: Prisma.CategoryUpdateManyMutationInput }> = [];
 
   // 같은 batch 안에서 leaf 이름 중복 검출용
   const seenLeafNames = new Set<string>();
@@ -101,6 +108,20 @@ export async function bulkRegisterCategories(
         if (!existingInMap.isLeaf) {
           failed.push({ row: rowNo, name: leafName, reason: '같은 경로에 하위 항목이 있는 노드가 이미 있습니다.' });
           continue;
+        }
+        // upsert 모드: 값이 채워진 칸만 덮어쓴다(빈 칸=변경 안 함). 바뀔 값이 없으면 건너뜀.
+        if (mode === 'upsert') {
+          const data: Prisma.CategoryUpdateManyMutationInput = {};
+          if (row.isActive !== undefined) data.isActive = row.isActive;
+          if (row.isPaid !== undefined) data.isPaid = row.isPaid;
+          if (row.targetCount !== undefined) data.targetCount = row.targetCount;
+          if (row.targetUniquePeople !== undefined) data.targetUniquePeople = row.targetUniquePeople;
+          if (row.targetTotalPeople !== undefined) data.targetTotalPeople = row.targetTotalPeople;
+          if (Object.keys(data).length > 0) {
+            updatesToApply.push({ id: existingInMap.id, data });
+            success.push({ row: rowNo, id: existingInMap.id, name: existingInMap.name, path: existingInMap.path, action: 'update' });
+            continue;
+          }
         }
         skippedCount++;
         success.push({ row: rowNo, id: existingInMap.id, name: existingInMap.name, path: existingInMap.path, action: 'skip' });
@@ -193,7 +214,7 @@ export async function bulkRegisterCategories(
   }
 
   // 5. 단일 트랜잭션에서 실제 쿼리들 배치 일괄 처리
-  if (newCategoriesToInsert.length > 0 || existingIdsToUpdateLeaf.size > 0) {
+  if (newCategoriesToInsert.length > 0 || existingIdsToUpdateLeaf.size > 0 || updatesToApply.length > 0) {
     await prisma.$transaction(async (tx) => {
       // 5-1. 기존 leaf 노드들의 isLeaf 갱신 (단 1회 쿼리)
       if (existingIdsToUpdateLeaf.size > 0) {
@@ -209,6 +230,14 @@ export async function bulkRegisterCategories(
           data: newCategoriesToInsert
         });
       }
+
+      // 5-3. upsert 모드: 기존 leaf 메타데이터 덮어쓰기 (경로별 값이 달라 개별 update)
+      for (const u of updatesToApply) {
+        await tx.category.updateMany({
+          where: { id: u.id, organizationId },
+          data: u.data
+        });
+      }
     });
   }
 
@@ -216,6 +245,7 @@ export async function bulkRegisterCategories(
     totalRows: rows.length,
     successCount: success.length,
     skippedCount,
+    updatedCount: updatesToApply.length,
     failedCount: failed.length,
     pathNodesCreated,
     success,
@@ -585,6 +615,168 @@ export async function deleteCategoryNode(organizationId: string, id: string) {
       }
     }
   });
+}
+
+export interface BulkDeleteResult {
+  requestedCount: number;
+  deletedCount: number;
+  skippedCount: number;
+  deleted: string[];
+  skipped: Array<{ id: string; name: string; reason: string }>;
+}
+
+/**
+ * 사업(카테고리) 여러 개를 한 번에 삭제한다.
+ * - 하위 항목이 있는 노드, 실적·출석부 등록명단이 걸린 노드는 건너뛰고 사유를 리턴한다(실적 유실 방지).
+ * - 삭제 후 자식이 모두 사라진 상위 노드는 isLeaf를 재계산한다(빈 상위 노드 자체는 남긴다 — 단일 삭제와 동일).
+ * 개별 DELETE N회 대신 집계 쿼리로 한 번에 판정해 대량 삭제 성능을 확보한다.
+ */
+export async function bulkDeleteCategories(
+  organizationId: string,
+  ids: string[]
+): Promise<BulkDeleteResult> {
+  const uniqueIds = Array.from(new Set(ids));
+  if (uniqueIds.length === 0) {
+    return { requestedCount: 0, deletedCount: 0, skippedCount: 0, deleted: [], skipped: [] };
+  }
+
+  // 1. 대상 노드 로드 (org 격리)
+  const targets = await prisma.category.findMany({
+    where: { id: { in: uniqueIds }, organizationId },
+    select: { id: true, name: true, parentId: true },
+  });
+  const foundMap = new Map(targets.map((t) => [t.id, t]));
+
+  // 2. 하위 항목이 있는 노드 (parentId가 대상에 포함)
+  const childGroups = await prisma.category.groupBy({
+    by: ['parentId'],
+    where: { parentId: { in: uniqueIds }, organizationId },
+    _count: { _all: true },
+  });
+  const hasChildren = new Set(
+    childGroups.map((g) => g.parentId).filter((p): p is string => !!p)
+  );
+
+  // 3. 실적이 걸린 노드
+  const recGroups = await prisma.performanceRecord.groupBy({
+    by: ['categoryId'],
+    where: { categoryId: { in: uniqueIds }, organizationId },
+    _count: { _all: true },
+  });
+  const hasRecords = new Set(recGroups.map((g) => g.categoryId));
+
+  // 4. 출석부 등록명단이 걸린 노드
+  const enrGroups = await prisma.programEnrollment.groupBy({
+    by: ['categoryId'],
+    where: { categoryId: { in: uniqueIds }, organizationId },
+    _count: { _all: true },
+  });
+  const hasEnrollments = new Set(enrGroups.map((g) => g.categoryId));
+
+  const deletable: string[] = [];
+  const skipped: BulkDeleteResult['skipped'] = [];
+
+  for (const id of uniqueIds) {
+    const found = foundMap.get(id);
+    if (!found) {
+      skipped.push({ id, name: id, reason: '이미 삭제되었거나 찾을 수 없습니다.' });
+      continue;
+    }
+    if (hasChildren.has(id)) {
+      skipped.push({ id, name: found.name, reason: '하위 항목이 있어 삭제할 수 없습니다.' });
+      continue;
+    }
+    if (hasRecords.has(id)) {
+      skipped.push({ id, name: found.name, reason: '등록된 실적이 있어 삭제할 수 없습니다.' });
+      continue;
+    }
+    if (hasEnrollments.has(id)) {
+      skipped.push({ id, name: found.name, reason: '출석부 등록 명단이 있어 삭제할 수 없습니다.' });
+      continue;
+    }
+    deletable.push(id);
+  }
+
+  if (deletable.length > 0) {
+    // 삭제 대상의 부모 집합 (삭제 후 isLeaf 재계산용)
+    const parentIds = Array.from(
+      new Set(
+        deletable
+          .map((id) => foundMap.get(id)?.parentId)
+          .filter((p): p is string => !!p)
+      )
+    );
+
+    await prisma.$transaction(async (tx) => {
+      await tx.category.deleteMany({ where: { id: { in: deletable }, organizationId } });
+
+      if (parentIds.length > 0) {
+        // 삭제 후에도 자식이 남아 있는 부모
+        const remaining = await tx.category.groupBy({
+          by: ['parentId'],
+          where: { parentId: { in: parentIds }, organizationId },
+          _count: { _all: true },
+        });
+        const stillHasChild = new Set(
+          remaining.map((g) => g.parentId).filter((p): p is string => !!p)
+        );
+        const nowEmpty = parentIds.filter((p) => !stillHasChild.has(p));
+        if (nowEmpty.length > 0) {
+          await tx.category.updateMany({
+            where: { id: { in: nowEmpty }, organizationId },
+            data: { isLeaf: true },
+          });
+        }
+      }
+    });
+  }
+
+  return {
+    requestedCount: uniqueIds.length,
+    deletedCount: deletable.length,
+    skippedCount: skipped.length,
+    deleted: deletable,
+    skipped,
+  };
+}
+
+export interface CategoryMetaPatch {
+  isActive?: boolean;
+  isPaid?: boolean | null;
+  targetCount?: number | null;
+  targetUniquePeople?: number | null;
+  targetTotalPeople?: number | null;
+}
+
+/**
+ * 선택한 사업(leaf) 여러 개에 같은 메타데이터를 일괄 적용한다.
+ * - patch에 명시된 필드만 반영(미지정 필드는 건드리지 않음).
+ * - 모든 대상에 동일 값이므로 updateMany 한 번으로 처리한다.
+ * - 트리 골격(비-leaf)은 대상에서 제외하고 organizationId로 격리한다.
+ */
+export async function bulkUpdateCategoryMeta(
+  organizationId: string,
+  ids: string[],
+  patch: CategoryMetaPatch
+): Promise<{ updatedCount: number }> {
+  const uniqueIds = Array.from(new Set(ids));
+
+  const data: Prisma.CategoryUpdateManyMutationInput = {};
+  if (patch.isActive !== undefined) data.isActive = patch.isActive;
+  if (patch.isPaid !== undefined) data.isPaid = patch.isPaid;
+  if (patch.targetCount !== undefined) data.targetCount = patch.targetCount;
+  if (patch.targetUniquePeople !== undefined) data.targetUniquePeople = patch.targetUniquePeople;
+  if (patch.targetTotalPeople !== undefined) data.targetTotalPeople = patch.targetTotalPeople;
+
+  if (uniqueIds.length === 0 || Object.keys(data).length === 0) {
+    return { updatedCount: 0 };
+  }
+
+  const result = await prisma.category.updateMany({
+    where: { id: { in: uniqueIds }, organizationId, isLeaf: true },
+    data,
+  });
+  return { updatedCount: result.count };
 }
 
 export async function getAttendanceMatrix(

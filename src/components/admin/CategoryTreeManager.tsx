@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useCategoryTree } from '../../hooks/useCategoryTree';
 import { useAuth } from '../../hooks/useAuth';
+import { useConfirm } from '../../hooks/useConfirm';
 import type { CategoryNode } from '../../types/category';
 import CategoryBulkRegisterModal from './CategoryBulkRegisterModal';
 import {
@@ -11,6 +12,7 @@ import {
 } from './CategoryTreeHelpers';
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import NodeEditor from './NodeEditor';
+import CategoryBulkEditModal from './CategoryBulkEditModal';
 
 export default function CategoryTreeManager() {
   // 팀장은 자기 팀 사업의 메타데이터만 수정 가능. 트리 골격(생성·삭제·일괄등록)은 관리자 전용.
@@ -55,7 +57,20 @@ export default function CategoryTreeManager() {
     submitCreate,
     handleDelete,
     load,
+    selectedForDelete,
+    toggleDeleteSelect,
+    setDeleteSelection,
+    clearDeleteSelection,
+    bulkDeleting,
+    bulkDeleteResult,
+    resetBulkDeleteResult,
+    submitBulkDelete,
+    bulkUpdating,
+    submitBulkUpdate,
   } = useCategoryTree();
+
+  const { confirm } = useConfirm();
+  const [showBulkEdit, setShowBulkEdit] = useState(false);
 
   const {
     showBulkUpload,
@@ -65,6 +80,8 @@ export default function CategoryTreeManager() {
     fileInputRef,
     resetBulkUpload,
     handleBulkUploadFile,
+    overwriteExisting,
+    setOverwriteExisting,
   } = bulkUpload;
 
   // "내 담당·우리 팀" 판정 — 명시 배정만(개인 담당 / 우리 팀 담당 / 내 담당 강사). 미지정(전원 허용)은 제외.
@@ -86,6 +103,34 @@ export default function CategoryTreeManager() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [flatNodes, myUid, myTeamId],
   );
+
+  // ── 일괄 삭제 선택 (관리자 전용) ──────────────────────────────
+  // 현재 화면에 보이는(검색·탭 필터 적용된) 항목 기준으로 전체 선택을 판정한다.
+  const visibleIds = useMemo(() => displayedLeafs.map((n) => n.id), [displayedLeafs]);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedForDelete.has(id));
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      // 현재 보이는 항목만 선택 해제 (다른 검색어에서 고른 선택은 유지)
+      const visible = new Set(visibleIds);
+      setDeleteSelection([...selectedForDelete].filter((id) => !visible.has(id)));
+    } else {
+      setDeleteSelection([...new Set([...selectedForDelete, ...visibleIds])]);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    const ids = [...selectedForDelete];
+    if (ids.length === 0) return;
+    const ok = await confirm({
+      message: `선택한 ${ids.length}개 사업을 삭제하시겠습니까?\n실적·출석부 명단·하위 항목이 있는 사업은 자동으로 건너뜁니다.`,
+      confirmColor: 'danger',
+      confirmText: '삭제',
+    });
+    if (!ok) return;
+    await submitBulkDelete(ids);
+  };
 
   return (
     <div className="p-4 space-y-4">
@@ -168,13 +213,74 @@ export default function CategoryTreeManager() {
         className="w-full px-4 py-2.5 border border-surface-300 dark:border-surface-600 rounded-lg bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
       />
 
+      {isAdmin && selectedForDelete.size > 0 && (
+        <div className="flex items-center justify-between gap-3 flex-wrap px-4 py-2.5 rounded-lg border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-900/20">
+          <span className="text-sm font-medium text-primary-700 dark:text-primary-300">
+            {selectedForDelete.size}개 사업 선택됨
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={clearDeleteSelection}
+              disabled={bulkDeleting || bulkUpdating}
+              className="px-3 py-1.5 text-sm font-medium rounded border border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-800 disabled:opacity-50"
+            >
+              선택 해제
+            </button>
+            <button
+              onClick={() => setShowBulkEdit(true)}
+              disabled={bulkDeleting || bulkUpdating}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded border border-primary-300 dark:border-primary-700 text-primary-700 dark:text-primary-300 bg-white dark:bg-surface-900 hover:bg-primary-50 dark:hover:bg-primary-900/20 disabled:opacity-50"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+              선택 수정
+            </button>
+            <button
+              onClick={() => { void handleBulkDelete(); }}
+              disabled={bulkDeleting || bulkUpdating}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
+            >
+              {bulkDeleting ? (
+                <>
+                  <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                  </svg>
+                  삭제 중...
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                  선택 삭제
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4">
         <div className="border border-surface-200 dark:border-surface-700 rounded-lg bg-white dark:bg-surface-900 overflow-hidden">
           {/* 컬럼 헤더 — 단계별 컬럼 + 이름(leaf) */}
           <div
-            className="grid gap-2 px-3 py-2.5 bg-surface-50 dark:bg-surface-800/60 text-xs font-medium text-surface-600 dark:text-surface-400 border-b border-surface-200 dark:border-surface-700"
-            style={{ gridTemplateColumns: `${levelLabels.map(() => '1fr').join(' ')} 1.2fr 70px` }}
+            className="grid gap-2 items-center px-3 py-2.5 bg-surface-50 dark:bg-surface-800/60 text-xs font-medium text-surface-600 dark:text-surface-400 border-b border-surface-200 dark:border-surface-700"
+            style={{ gridTemplateColumns: `${isAdmin ? '32px ' : ''}${levelLabels.map(() => '1fr').join(' ')} 1.2fr 70px` }}
           >
+            {isAdmin && (
+              <div className="flex items-center justify-center">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 rounded border-surface-300 dark:border-surface-600 text-primary-600 focus:ring-primary-500 cursor-pointer disabled:opacity-40"
+                  checked={allVisibleSelected}
+                  disabled={visibleIds.length === 0}
+                  onChange={toggleSelectAllVisible}
+                  aria-label="현재 목록 전체 선택"
+                />
+              </div>
+            )}
             {levelLabels.map((label, i) => <div key={i}>{label}</div>)}
             <div>이름(leaf)</div>
             <div className="text-center">상태</div>
@@ -199,6 +305,9 @@ export default function CategoryTreeManager() {
                   selectedId={selectedId}
                   onSelect={setSelectedId}
                   maxLevel={maxLevel}
+                  selectable={isAdmin}
+                  checked={selectedForDelete.has(node.id)}
+                  onToggleCheck={toggleDeleteSelect}
                 />
               ))}
             </ul>
@@ -270,6 +379,49 @@ export default function CategoryTreeManager() {
         year={year}
         onCreated={() => { void load(); }}
       />
+
+      <CategoryBulkEditModal
+        open={showBulkEdit}
+        count={selectedForDelete.size}
+        submitting={bulkUpdating}
+        onClose={() => setShowBulkEdit(false)}
+        onSubmit={(patch) => {
+          void submitBulkUpdate([...selectedForDelete], patch).then((ok) => {
+            if (ok) setShowBulkEdit(false);
+          });
+        }}
+      />
+
+      {bulkDeleteResult && bulkDeleteResult.skippedCount > 0 && (
+        <Modal
+          title="일괄 삭제 결과"
+          subtitle={`${bulkDeleteResult.deletedCount}건 삭제 · ${bulkDeleteResult.skippedCount}건 건너뜀`}
+          maxWidth="max-w-lg"
+          onClose={resetBulkDeleteResult}
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-surface-600 dark:text-surface-400">
+              아래 사업은 삭제되지 않았습니다. 실적·출석부 등록 명단·하위 항목이 있는 사업은 자료 보호를 위해 삭제할 수 없습니다.
+            </p>
+            <ul className="text-xs space-y-1.5 max-h-72 overflow-y-auto border border-surface-200 dark:border-surface-700 rounded-md p-2.5">
+              {bulkDeleteResult.skipped.map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-3">
+                  <span className="font-medium text-surface-800 dark:text-surface-200 truncate">{s.name}</span>
+                  <span className="text-surface-500 dark:text-surface-400 shrink-0">{s.reason}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-end pt-1">
+              <button
+                onClick={resetBulkDeleteResult}
+                className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
+              >
+                확인
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {showBulkUpload && (
         <div
@@ -351,7 +503,7 @@ export default function CategoryTreeManager() {
                   <div className="flex-1 space-y-2">
                     <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀에 사업 정보 추가</p>
                     <p className="text-xs text-surface-500">
-                      <strong className="text-surface-900 dark:text-surface-100">{labelOf(1)}은(는) 필수</strong>입니다. 같은 경로의 사업이 이미 있으면 건너뜁니다.
+                      <strong className="text-surface-900 dark:text-surface-100">{labelOf(1)}은(는) 필수</strong>입니다. 같은 경로의 사업이 이미 있으면 건너뜁니다(아래 3단계에서 <strong>덮어쓰기</strong>를 켜면 기존 값 수정).
                     </p>
                     <div className="overflow-x-auto border border-surface-200 dark:border-surface-700 rounded">
                       <table className="w-full text-xs">
@@ -366,6 +518,7 @@ export default function CategoryTreeManager() {
                             <th className="px-2 py-1.5 text-left font-medium">목표 회수</th>
                             <th className="px-2 py-1.5 text-left font-medium">목표 실인원</th>
                             <th className="px-2 py-1.5 text-left font-medium">목표 연인원</th>
+                            <th className="px-2 py-1.5 text-left font-medium">상태</th>
                           </tr>
                         </thead>
                         <tbody className="text-surface-700 dark:text-surface-300">
@@ -377,6 +530,7 @@ export default function CategoryTreeManager() {
                             <td className="px-2 py-1.5">50</td>
                             <td className="px-2 py-1.5">20</td>
                             <td className="px-2 py-1.5">600</td>
+                            <td className="px-2 py-1.5">활성</td>
                           </tr>
                         </tbody>
                       </table>
@@ -388,7 +542,7 @@ export default function CategoryTreeManager() {
                       무료/유료 열에는 <strong>무료</strong> 또는 <strong>유료</strong>를 입력하세요 (비워두면 무관).
                     </p>
                     <p className="text-xs text-surface-500">
-                      대상·상태는 등록 후 사업 상세에서 개별 설정합니다.
+                      상태 열에는 <strong>활성</strong> 또는 <strong>비활성</strong>을 입력하세요 (비워두면 활성).
                     </p>
                   </div>
                 </div>
@@ -399,6 +553,23 @@ export default function CategoryTreeManager() {
                   <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">3</span>
                   <div className="flex-1 space-y-2">
                     <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 업로드</p>
+
+                    {/* 추경 등 기존 사업 값 수정용 — upsert 모드 토글 */}
+                    <label className="flex items-start gap-2.5 p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/20 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 w-4 h-4 rounded border-surface-300 dark:border-surface-600 text-primary-600 focus:ring-primary-500"
+                        checked={overwriteExisting}
+                        disabled={bulkUploading}
+                        onChange={(e) => setOverwriteExisting(e.target.checked)}
+                      />
+                      <span className="text-xs text-surface-700 dark:text-surface-300">
+                        <strong className="text-surface-900 dark:text-surface-100">기존 사업 값도 함께 수정(덮어쓰기)</strong>
+                        <br />
+                        추경처럼 이미 등록된 사업의 목표치·무료유료·상태를 바꿀 때 체크하세요. 체크하면 같은 경로의 기존 사업은 건너뛰지 않고 <strong>값이 채워진 칸으로 덮어씁니다</strong> (빈 칸은 그대로 유지). 이름(단계) 열은 사업을 찾는 기준이라 바뀌지 않습니다.
+                      </span>
+                    </label>
+
                     <label
                       className={`block border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
                         bulkUploading
@@ -430,11 +601,17 @@ export default function CategoryTreeManager() {
               </div>
             ) : (
               <div className="overflow-y-auto p-5 space-y-4">
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="rounded-lg border border-surface-200 dark:border-surface-700 p-3 text-center">
                     <p className="text-xs text-surface-500">신규 등록</p>
                     <p className="text-2xl font-semibold text-primary-600 dark:text-primary-400">
                       {bulkResult.success.filter((s) => s.action === 'create').length}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-surface-200 dark:border-surface-700 p-3 text-center">
+                    <p className="text-xs text-surface-500">수정</p>
+                    <p className={`text-2xl font-semibold ${bulkResult.updatedCount > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-surface-400'}`}>
+                      {bulkResult.updatedCount}
                     </p>
                   </div>
                   <div className="rounded-lg border border-surface-200 dark:border-surface-700 p-3 text-center">

@@ -18,6 +18,8 @@ import {
   createCategoryNode,
   updateCategoryNode,
   deleteCategoryNode,
+  bulkDeleteCategories,
+  bulkUpdateCategoryMeta,
   getAttendanceMatrix
 } from '../services/categoryService.js';
 
@@ -123,6 +125,25 @@ const CategoryBulkRowSchema = z.object({
 const CategoryBulkSchema = z.object({
   rows: z.array(CategoryBulkRowSchema).min(1).max(500),
   year: z.number().int().min(2000).max(2100).optional(),
+  // 'upsert'면 이미 있는 사업의 목표치·무료유료·활성을 덮어쓴다(추경 일괄 수정).
+  mode: z.enum(['create', 'upsert']).optional(),
+});
+
+const CategoryBulkDeleteSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(1000),
+});
+
+const CategoryBulkUpdateSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(1000),
+  patch: z
+    .object({
+      isActive: z.boolean().optional(),
+      isPaid: z.boolean().nullable().optional(),
+      targetCount: z.number().int().min(0).nullable().optional(),
+      targetUniquePeople: z.number().int().min(0).nullable().optional(),
+      targetTotalPeople: z.number().int().min(0).nullable().optional(),
+    })
+    .refine((p) => Object.keys(p).length > 0, { message: '수정할 항목이 없습니다.' }),
 });
 
 const CopyFromYearSchema = z.object({
@@ -367,19 +388,43 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response, next: Ne
   } catch (err) { next(err); }
 });
 
+// ── 일괄 수정 ─────────────────────────────────────────────────
+// 선택한 사업(leaf)들에 같은 메타데이터(목표치·무료유료·활성)를 일괄 적용한다.
+router.post('/bulk-update', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const { ids, patch } = CategoryBulkUpdateSchema.parse(req.body);
+    const result = await bulkUpdateCategoryMeta(r.organizationId, ids, patch);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+// ── 일괄 삭제 ─────────────────────────────────────────────────
+// 실적·출석부 등록명단·하위 항목이 걸린 사업은 건너뛰고, 나머지만 삭제한 뒤 결과 요약을 반환한다.
+router.post('/bulk-delete', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const { ids } = CategoryBulkDeleteSchema.parse(req.body);
+    const result = await bulkDeleteCategories(r.organizationId, ids);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
 // ── 일괄 등록 (고성능 bulkRegisterCategories 이관 완료) ─────────────────
 router.post('/bulk', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const { rows, year: bodyYear } = CategoryBulkSchema.parse(req.body);
+    const { rows, year: bodyYear, mode } = CategoryBulkSchema.parse(req.body);
     const year = bodyYear ?? resolveYear(req);
     const policy = await getYearPolicy(r.organizationId, year);
     const maxLevel = policy?.levelLabels.length ?? 4;
 
     // 고성능 서비스 레이어 함수 호출
-    const result = await bulkRegisterCategories(r.organizationId, year, rows, maxLevel);
+    const result = await bulkRegisterCategories(r.organizationId, year, rows, maxLevel, mode);
     res.json(result);
   } catch (err) { next(err); }
 });
