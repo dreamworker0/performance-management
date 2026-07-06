@@ -6,7 +6,11 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
+  bulkDeleteCategories,
+  bulkUpdateCategories,
   getCategoryYearPolicies,
+  type BulkDeleteCategoriesResult,
+  type CategoryMetaPatch,
 } from '../lib/api/categories';
 import type { CategoryNode, CategoryTreeItem, CategoryYearPolicy } from '../types/category';
 import { DEFAULT_LEVEL_LABELS, buildCategoryTree } from '../types/category';
@@ -52,6 +56,17 @@ export interface UseCategoryTreeResult {
   submitCreate: (parentId: string | null) => Promise<void>;
   handleDelete: (node: CategoryNode) => Promise<void>;
   load: () => Promise<void>;
+  // 일괄 삭제 (다중 선택)
+  selectedForDelete: Set<string>;
+  toggleDeleteSelect: (id: string) => void;
+  setDeleteSelection: (ids: string[]) => void;
+  clearDeleteSelection: () => void;
+  bulkDeleting: boolean;
+  bulkDeleteResult: BulkDeleteCategoriesResult | null;
+  resetBulkDeleteResult: () => void;
+  submitBulkDelete: (ids: string[]) => Promise<void>;
+  bulkUpdating: boolean;
+  submitBulkUpdate: (ids: string[], patch: CategoryMetaPatch) => Promise<boolean>;
 }
 
 export function useCategoryTree(): UseCategoryTreeResult {
@@ -70,6 +85,12 @@ export function useCategoryTree(): UseCategoryTreeResult {
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
   const [showBulkRegister, setShowBulkRegister] = useState(false);
+
+  // 일괄 삭제 선택 상태
+  const [selectedForDelete, setSelectedForDelete] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkDeleteResult, setBulkDeleteResult] = useState<BulkDeleteCategoriesResult | null>(null);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
 
   const currentPolicy = useMemo(() => policies.find((p) => p.fiscalYear === year) ?? null, [policies, year]);
   const levelLabels = useMemo(() => {
@@ -119,6 +140,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
   useEffect(() => {
     void load();
     setSelectedId(null);
+    setSelectedForDelete(new Set());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year]);
 
@@ -162,12 +184,15 @@ export function useCategoryTree(): UseCategoryTreeResult {
       '목표 회수',
       '목표 실인원',
       '목표 연인원',
+      '상태',
     ];
     // isPaid: true=유료, false=무료, null=무관(빈칸)
     const isPaidToLabel = (v: boolean | null | undefined): string =>
       v === true ? '유료' : v === false ? '무료' : '';
+    const isActiveToLabel = (v: boolean | null | undefined): string =>
+      v === false ? '비활성' : '활성';
     const sampleNames = ['교육사업', '평생교육', '어학교실', '한글교실', '기초반'].slice(0, maxLevel);
-    const sampleRow = [...sampleNames, '무료', 50, 20, 600];
+    const sampleRow = [...sampleNames, '무료', 50, 20, 600, '활성'];
 
     let aoa: (string | number | undefined)[][];
     let fileNameSuffix: string;
@@ -183,6 +208,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
           n.targetCount ?? '',
           n.targetUniquePeople ?? '',
           n.targetTotalPeople ?? '',
+          isActiveToLabel(n.isActive),
         ];
       });
       aoa = [header, ...existing, ...(existing.length === 0 ? [sampleRow] : [])];
@@ -315,6 +341,75 @@ export function useCategoryTree(): UseCategoryTreeResult {
     }
   }, [confirm, selectedId, load]);
 
+  const toggleDeleteSelect = useCallback((id: string) => {
+    setSelectedForDelete((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const setDeleteSelection = useCallback((ids: string[]) => {
+    setSelectedForDelete(new Set(ids));
+  }, []);
+
+  const clearDeleteSelection = useCallback(() => {
+    setSelectedForDelete(new Set());
+  }, []);
+
+  const resetBulkDeleteResult = useCallback(() => {
+    setBulkDeleteResult(null);
+  }, []);
+
+  const submitBulkDelete = useCallback(async (ids: string[]) => {
+    if (ids.length === 0) return;
+    setBulkDeleting(true);
+    try {
+      const result = await bulkDeleteCategories(ids);
+      setBulkDeleteResult(result);
+      const parts: string[] = [];
+      if (result.deletedCount > 0) parts.push(`${result.deletedCount}건 삭제`);
+      if (result.skippedCount > 0) parts.push(`${result.skippedCount}건 건너뜀`);
+      if (result.deletedCount > 0) {
+        toast.success(parts.join(' · ') || '처리 완료');
+      } else {
+        toast.error(parts.join(' · ') || '삭제된 사업이 없습니다.');
+      }
+      // 삭제된 항목은 선택에서 제거하고, 상세 패널이 삭제 대상이면 닫는다.
+      setSelectedForDelete((prev) => {
+        const next = new Set(prev);
+        for (const id of result.deleted) next.delete(id);
+        return next;
+      });
+      if (selectedId && result.deleted.includes(selectedId)) setSelectedId(null);
+      await load();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '일괄 삭제에 실패했습니다.';
+      toast.error(msg);
+    } finally {
+      setBulkDeleting(false);
+    }
+  }, [selectedId, load]);
+
+  const submitBulkUpdate = useCallback(async (ids: string[], patch: CategoryMetaPatch): Promise<boolean> => {
+    if (ids.length === 0 || Object.keys(patch).length === 0) return false;
+    setBulkUpdating(true);
+    try {
+      const { updatedCount } = await bulkUpdateCategories(ids, patch);
+      toast.success(`${updatedCount}건 수정되었습니다.`);
+      setSelectedForDelete(new Set());
+      await load();
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '일괄 수정에 실패했습니다.';
+      toast.error(msg);
+      return false;
+    } finally {
+      setBulkUpdating(false);
+    }
+  }, [load]);
+
   const pathDescription = levelLabels.join(' → ') + ` ${maxLevel}단계 트리. 가장 아래 단계(leaf)가 실제 사업 단위입니다. 각 단계 셀을 클릭하면 해당 단계 항목을 수정할 수 있습니다.`;
 
   return {
@@ -354,6 +449,16 @@ export function useCategoryTree(): UseCategoryTreeResult {
     submitCreate,
     handleDelete,
     load,
+    selectedForDelete,
+    toggleDeleteSelect,
+    setDeleteSelection,
+    clearDeleteSelection,
+    bulkDeleting,
+    bulkDeleteResult,
+    resetBulkDeleteResult,
+    submitBulkDelete,
+    bulkUpdating,
+    submitBulkUpdate,
   };
 }
 

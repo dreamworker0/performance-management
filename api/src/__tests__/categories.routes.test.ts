@@ -18,8 +18,8 @@ vi.mock('../lib/prisma.js', () => ({
     },
     user: { findUnique: vi.fn() },
     categoryYearPolicy: { findUnique: vi.fn() },
-    programEnrollment: { findMany: vi.fn() },
-    performanceRecord: { findMany: vi.fn() },
+    programEnrollment: { findMany: vi.fn(), groupBy: vi.fn() },
+    performanceRecord: { findMany: vi.fn(), groupBy: vi.fn() },
     $transaction: vi.fn(),
     $executeRaw: vi.fn(),
   },
@@ -84,12 +84,15 @@ beforeEach(() => {
   vi.mocked(prisma.category.count).mockReset();
   vi.mocked(prisma.category.create).mockReset();
   vi.mocked(prisma.category.deleteMany).mockReset();
+  vi.mocked(prisma.category.groupBy).mockReset();
   vi.mocked(prisma.categoryYearPolicy.findUnique).mockReset();
   vi.mocked(prisma.user.findUnique).mockReset();
   vi.mocked(prisma.$transaction).mockReset();
   vi.mocked(prisma.$executeRaw).mockReset();
   vi.mocked(prisma.programEnrollment.findMany).mockReset();
+  vi.mocked(prisma.programEnrollment.groupBy).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
+  vi.mocked(prisma.performanceRecord.groupBy).mockReset();
   vi.mocked(computeProgress).mockReset();
 
   // 트랜잭션은 콜백을 동일 prisma mock으로 실행
@@ -295,6 +298,188 @@ describe('DELETE /api/categories/:id', () => {
     expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({
       where: { id: 'parent-id', organizationId: 'org1' },
       data: { isLeaf: true }
+    });
+  });
+});
+
+describe('POST /api/categories/bulk-delete (일괄 삭제)', () => {
+  it('팀장은 일괄 삭제가 차단된다 (403)', async () => {
+    const res = await request(teamLeaderApp)
+      .post('/api/categories/bulk-delete')
+      .send({ ids: ['cat-1'] });
+    expect(res.status).toBe(403);
+  });
+
+  it('ids가 비어 있으면 400 (Zod)', async () => {
+    const res = await request(adminApp)
+      .post('/api/categories/bulk-delete')
+      .send({ ids: [] });
+    expect(res.status).toBe(400);
+  });
+
+  it('실적·출석부·하위 항목이 걸린 사업은 건너뛰고, 나머지만 삭제한다', async () => {
+    // 대상 4개: a(삭제 가능), b(하위 있음), c(실적 있음), d(출석부 있음)
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'a', name: 'A', parentId: 'pa' },
+      { id: 'b', name: 'B', parentId: 'pb' },
+      { id: 'c', name: 'C', parentId: 'pc' },
+      { id: 'd', name: 'D', parentId: 'pd' },
+    ] as never);
+
+    // groupBy 호출 순서: (1) 자식 판정, (2) 실적 판정, (3) 출석부 판정, (4) 삭제 후 부모 잔여 자식
+    vi.mocked(prisma.category.groupBy)
+      .mockResolvedValueOnce([{ parentId: 'b' }] as never)     // b는 하위 있음
+      .mockResolvedValueOnce([] as never);                      // 삭제 후 부모(pa)에 잔여 자식 없음
+    vi.mocked(prisma.performanceRecord.groupBy).mockResolvedValueOnce([{ categoryId: 'c' }] as never);
+    vi.mocked(prisma.programEnrollment.groupBy).mockResolvedValueOnce([{ categoryId: 'd' }] as never);
+
+    vi.mocked(prisma.category.deleteMany).mockResolvedValueOnce({ count: 1 } as never);
+    vi.mocked(prisma.category.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk-delete')
+      .send({ ids: ['a', 'b', 'c', 'd'] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.deletedCount).toBe(1);
+    expect(res.body.deleted).toEqual(['a']);
+    expect(res.body.skippedCount).toBe(3);
+
+    // a만 삭제
+    expect(vi.mocked(prisma.category.deleteMany)).toHaveBeenCalledWith({
+      where: { id: { in: ['a'] }, organizationId: 'org1' },
+    });
+    // 자식이 모두 사라진 부모 pa는 isLeaf=true로 재계산
+    expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({
+      where: { id: { in: ['pa'] }, organizationId: 'org1' },
+      data: { isLeaf: true },
+    });
+
+    const reasons = Object.fromEntries(
+      (res.body.skipped as Array<{ id: string; reason: string }>).map((s) => [s.id, s.reason]),
+    );
+    expect(reasons.b).toContain('하위 항목');
+    expect(reasons.c).toContain('실적');
+    expect(reasons.d).toContain('출석부');
+  });
+
+  it('삭제 대상이 하나도 없으면 deleteMany를 호출하지 않는다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'c', name: 'C', parentId: 'pc' },
+    ] as never);
+    vi.mocked(prisma.category.groupBy).mockResolvedValueOnce([] as never); // 자식 없음
+    vi.mocked(prisma.performanceRecord.groupBy).mockResolvedValueOnce([{ categoryId: 'c' }] as never); // 실적 있음
+    vi.mocked(prisma.programEnrollment.groupBy).mockResolvedValueOnce([] as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk-delete')
+      .send({ ids: ['c'] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.deletedCount).toBe(0);
+    expect(res.body.skippedCount).toBe(1);
+    expect(vi.mocked(prisma.category.deleteMany)).not.toHaveBeenCalled();
+    expect(vi.mocked(prisma.$transaction)).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/categories/bulk (upsert 모드 — 추경 일괄 수정)', () => {
+  it('mode=upsert면 기존 leaf의 목표치·무료유료를 덮어쓴다', async () => {
+    // 단계 정책 (maxLevel 4)
+    vi.mocked(prisma.categoryYearPolicy.findUnique).mockResolvedValueOnce({
+      levelLabels: ['팀명', '기능', '사업명', '세부'],
+    } as never);
+    // 기존 트리: leaf '/교육/평생/한글'이 이미 존재
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'leaf-x', path: '/교육/평생/한글', name: '한글', isLeaf: true },
+    ] as never);
+    vi.mocked(prisma.category.updateMany).mockResolvedValue({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk')
+      .send({
+        mode: 'upsert',
+        year: 2026,
+        rows: [{ names: ['교육', '평생', '한글'], isPaid: true, targetCount: 100 }],
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updatedCount).toBe(1);
+    expect(res.body.success[0].action).toBe('update');
+    expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({
+      where: { id: 'leaf-x', organizationId: 'org1' },
+      data: { isPaid: true, targetCount: 100 },
+    });
+  });
+
+  it('기본(create) 모드면 기존 경로는 건너뛴다 (덮어쓰기 안 함)', async () => {
+    vi.mocked(prisma.categoryYearPolicy.findUnique).mockResolvedValueOnce({
+      levelLabels: ['팀명', '기능', '사업명', '세부'],
+    } as never);
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'leaf-x', path: '/교육/평생/한글', name: '한글', isLeaf: true },
+    ] as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk')
+      .send({
+        year: 2026,
+        rows: [{ names: ['교육', '평생', '한글'], isPaid: true, targetCount: 100 }],
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updatedCount).toBe(0);
+    expect(res.body.skippedCount).toBe(1);
+    expect(res.body.success[0].action).toBe('skip');
+    expect(vi.mocked(prisma.category.updateMany)).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/categories/bulk-update (일괄 수정)', () => {
+  it('팀장은 일괄 수정이 차단된다 (403)', async () => {
+    const res = await request(teamLeaderApp)
+      .post('/api/categories/bulk-update')
+      .send({ ids: ['a'], patch: { isActive: false } });
+    expect(res.status).toBe(403);
+  });
+
+  it('patch가 비어 있으면 400 (Zod refine)', async () => {
+    const res = await request(adminApp)
+      .post('/api/categories/bulk-update')
+      .send({ ids: ['a'], patch: {} });
+    expect(res.status).toBe(400);
+  });
+
+  it('선택한 leaf들에 지정한 필드만 updateMany로 일괄 적용한다', async () => {
+    vi.mocked(prisma.category.updateMany).mockResolvedValueOnce({ count: 3 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk-update')
+      .send({
+        ids: ['a', 'b', 'c'],
+        patch: { isPaid: true, targetCount: 50, targetUniquePeople: null },
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updatedCount).toBe(3);
+    // isLeaf·organizationId 가드 + 지정 필드만 반영
+    expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({
+      where: { id: { in: ['a', 'b', 'c'] }, organizationId: 'org1', isLeaf: true },
+      data: { isPaid: true, targetCount: 50, targetUniquePeople: null },
+    });
+  });
+
+  it('활성/비활성 전환도 반영된다', async () => {
+    vi.mocked(prisma.category.updateMany).mockResolvedValueOnce({ count: 2 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk-update')
+      .send({ ids: ['a', 'b'], patch: { isActive: false } });
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({
+      where: { id: { in: ['a', 'b'] }, organizationId: 'org1', isLeaf: true },
+      data: { isActive: false },
     });
   });
 });

@@ -84,9 +84,13 @@ interface FlatRowProps {
   selectedId: string | null;
   onSelect: (id: string) => void;
   maxLevel: number;
+  // 일괄 삭제용 체크박스 (관리자만). 미전달 시 체크박스 열 없음.
+  selectable?: boolean;
+  checked?: boolean;
+  onToggleCheck?: (id: string) => void;
 }
 
-export const FlatRow = memo(function FlatRow({ node, selectedId, onSelect, maxLevel }: FlatRowProps) {
+export const FlatRow = memo(function FlatRow({ node, selectedId, onSelect, maxLevel, selectable, checked, onToggleCheck }: FlatRowProps) {
   const isSelected = selectedId === node.id;
   const parts = node.path.split('/').filter(Boolean);
 
@@ -96,13 +100,26 @@ export const FlatRow = memo(function FlatRow({ node, selectedId, onSelect, maxLe
         className={`grid gap-2 items-center px-3 py-2.5 cursor-pointer transition-colors ${
           isSelected
             ? 'bg-primary-50 dark:bg-primary-900/20'
-            : 'hover:bg-surface-50 dark:hover:bg-surface-800/40'
+            : checked
+              ? 'bg-primary-50/40 dark:bg-primary-900/10'
+              : 'hover:bg-surface-50 dark:hover:bg-surface-800/40'
         }`}
         style={{
-          gridTemplateColumns: `${Array.from({ length: maxLevel }, () => '1fr').join(' ')} 1.2fr 70px`,
+          gridTemplateColumns: `${selectable ? '32px ' : ''}${Array.from({ length: maxLevel }, () => '1fr').join(' ')} 1.2fr 70px`,
         }}
         onClick={() => onSelect(node.id)}
       >
+        {selectable && (
+          <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+            <input
+              type="checkbox"
+              className="w-4 h-4 rounded border-surface-300 dark:border-surface-600 text-primary-600 focus:ring-primary-500 cursor-pointer"
+              checked={!!checked}
+              onChange={() => onToggleCheck?.(node.id)}
+              aria-label={`${node.name} 선택`}
+            />
+          </div>
+        )}
         {Array.from({ length: maxLevel }, (_, i) => {
           const partName = parts[i];
           if (!partName) {

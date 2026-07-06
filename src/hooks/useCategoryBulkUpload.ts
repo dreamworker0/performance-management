@@ -28,6 +28,9 @@ export interface UseCategoryBulkUploadResult {
   fileInputRef: React.MutableRefObject<HTMLInputElement | null>;
   resetBulkUpload: () => void;
   handleBulkUploadFile: (file: File) => Promise<void>;
+  // 'upsert' 모드 — 이미 있는 사업의 목표치·무료유료·활성을 덮어쓴다(추경 일괄 수정).
+  overwriteExisting: boolean;
+  setOverwriteExisting: (v: boolean) => void;
 }
 
 // 정수 셀 파싱 — 빈 값은 undefined, 숫자 외 문자는 undefined, 아니면 number.
@@ -47,11 +50,13 @@ export function useCategoryBulkUpload(
   const [showBulkUpload, setShowBulkUpload] = useState(false);
   const [bulkUploading, setBulkUploading] = useState(false);
   const [bulkResult, setBulkResult] = useState<BulkCategoryResult | null>(null);
+  const [overwriteExisting, setOverwriteExisting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   function resetBulkUpload() {
     setBulkUploading(false);
     setBulkResult(null);
+    setOverwriteExisting(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
@@ -83,6 +88,11 @@ export function useCategoryBulkUpload(
         if (paidRaw === '유료') row.isPaid = true;
         else if (paidRaw === '무료') row.isPaid = false;
 
+        // 상태: "활성"→true, "비활성"→false, 그 외(빈칸 등)→설정 안 함
+        const statusRaw = String(r['상태'] ?? '').trim();
+        if (statusRaw === '활성') row.isActive = true;
+        else if (statusRaw === '비활성') row.isActive = false;
+
         const tc = parseIntCell(r['목표 회수']);
         if (tc !== undefined) row.targetCount = tc;
         const tu = parseIntCell(r['목표 실인원']);
@@ -98,17 +108,18 @@ export function useCategoryBulkUpload(
         return;
       }
 
-      const result = await bulkCreateCategories(rows, year);
+      const result = await bulkCreateCategories(rows, year, overwriteExisting ? 'upsert' : 'create');
       setBulkResult(result);
       const created = result.success.filter((s) => s.action === 'create').length;
       const parts: string[] = [];
       if (created > 0) parts.push(`${created}건 신규`);
+      if (result.updatedCount > 0) parts.push(`${result.updatedCount}건 수정`);
       if (result.skippedCount > 0) parts.push(`${result.skippedCount}건 건너뜀`);
       if (result.failedCount > 0) parts.push(`${result.failedCount}건 실패`);
-      if (created > 0 || result.skippedCount > 0) {
+      if (created > 0 || result.updatedCount > 0 || result.skippedCount > 0) {
         toast.success(parts.join(' · ') || '처리 완료');
       } else {
-        toast.error('등록된 사업이 없습니다.');
+        toast.error('등록되거나 수정된 사업이 없습니다.');
       }
       await onSuccess();
     } catch (err: unknown) {
@@ -128,5 +139,7 @@ export function useCategoryBulkUpload(
     fileInputRef,
     resetBulkUpload,
     handleBulkUploadFile,
+    overwriteExisting,
+    setOverwriteExisting,
   };
 }
