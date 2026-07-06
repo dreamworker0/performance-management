@@ -15,6 +15,8 @@ import {
 
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
 
+const SIDEBAR_COLLAPSED_KEY = 'super-admin-sidebar-collapsed';
+
 const OrgApplicationList = lazyWithRetry(() => import('./OrgApplicationList'));
 const OrgManagement = lazyWithRetry(() => import('./OrgManagement'));
 const FeedbackManagement = lazyWithRetry(() => import('./FeedbackManagement'));
@@ -27,20 +29,22 @@ interface NavItemProps {
     icon: ReactNode;
     label: string;
     badge?: number | null;
+    collapsed?: boolean;
 }
 
-function NavItem({ to, icon, label, badge }: NavItemProps) {
+function NavItem({ to, icon, label, badge, collapsed }: NavItemProps) {
     return (
         <NavLink
             to={to}
+            title={collapsed ? label : undefined}
             className={({ isActive }) =>
-                `sidebar-link ${isActive ? 'sidebar-link-active' : ''}`
+                `sidebar-link ${isActive ? 'sidebar-link-active' : ''} ${collapsed ? 'lg:justify-center' : ''}`
             }
         >
             {icon}
-            <span>{label}</span>
+            <span className={collapsed ? 'lg:hidden' : ''}>{label}</span>
             {badge != null && (
-                <span className={`ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-xs font-semibold rounded-full ${badge > 0 ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300' : 'bg-surface-100 text-surface-400 dark:bg-surface-800 dark:text-surface-500'}`}>
+                <span className={`ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-xs font-semibold rounded-full ${collapsed ? 'lg:hidden' : ''} ${badge > 0 ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300' : 'bg-surface-100 text-surface-400 dark:bg-surface-800 dark:text-surface-500'}`}>
                     {badge}
                 </span>
             )}
@@ -51,6 +55,18 @@ function NavItem({ to, icon, label, badge }: NavItemProps) {
 export default function SuperAdminLayout() {
     const { user, userData } = useAuth();
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    // 데스크톱에서 사이드바를 아이콘만 남기고 접기 (localStorage로 유지)
+    const [collapsed, setCollapsed] = useState(() => {
+        if (typeof window === 'undefined') return false;
+        return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+    });
+    const toggleCollapsed = () => {
+        setCollapsed((prev) => {
+            const next = !prev;
+            localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+            return next;
+        });
+    };
     const [pendingCount, setPendingCount] = useState(0);
     const [approvedOrgCount, setApprovedOrgCount] = useState(0);
     const [activeOrgCount, setActiveOrgCount] = useState(0);
@@ -113,16 +129,26 @@ export default function SuperAdminLayout() {
             <aside className={`
         fixed lg:sticky inset-y-0 left-0 lg:top-0 lg:h-dvh z-50
         w-64 bg-white dark:bg-surface-900 border-r border-surface-100 dark:border-surface-700
-         transition-transform duration-300 ease-out
+         transition-[transform,width] duration-300 ease-out
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        ${collapsed ? 'lg:w-20' : 'lg:w-64'}
         flex flex-col
       `}>
                 <div className="p-4 border-b border-surface-100 dark:border-surface-700">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-primary-100 dark:bg-primary-900/40 rounded-xl flex items-center justify-center">
+                    <div className={`flex items-center gap-3 ${collapsed ? 'lg:justify-center' : ''}`}>
+                        {/* 데스크톱 전용 사이드바 접기·펼치기 (모바일은 헤더 햄버거 사용) */}
+                        <button
+                            onClick={toggleCollapsed}
+                            className="btn-icon shrink-0 hidden lg:inline-flex"
+                            aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'}
+                            title={collapsed ? '메뉴 펼치기' : '메뉴 접기'}
+                        >
+                            <MenuIcon className="w-5 h-5" />
+                        </button>
+                        <div className={`w-10 h-10 shrink-0 bg-primary-100 dark:bg-primary-900/40 rounded-xl flex items-center justify-center ${collapsed ? 'lg:hidden' : ''}`}>
                             <CogIcon className="w-5 h-5 text-primary-600" />
                         </div>
-                        <div>
+                        <div className={collapsed ? 'lg:hidden' : ''}>
                             <p className="font-semibold text-surface-900 dark:text-surface-100 text-sm">시스템 관리자</p>
                             <p className="text-xs text-surface-400">{user?.email}</p>
                         </div>
@@ -135,61 +161,79 @@ export default function SuperAdminLayout() {
                         icon={<DocumentTextIcon className="w-5 h-5" />}
                         label="신청 관리"
                         badge={pendingCount}
+                        collapsed={collapsed}
                     />
                     <NavItem
                         to="/super-admin/organizations"
                         icon={<BuildingIcon className="w-5 h-5" />}
                         label="기관 관리"
                         badge={activeOrgCount}
+                        collapsed={collapsed}
                     />
                     <NavItem
                         to="/super-admin/dashboard"
                         icon={<ChartBarIcon className="w-5 h-5" />}
                         label="운영 대시보드"
                         badge={approvedOrgCount}
+                        collapsed={collapsed}
                     />
                     <NavItem
                         to="/super-admin/feedbacks"
                         icon={<ChatIcon className="w-5 h-5" />}
                         label="의견 관리"
                         badge={feedbackCount}
+                        collapsed={collapsed}
                     />
                     <NavItem
                         to="/super-admin/admins"
                         icon={<UserIcon className="w-5 h-5" />}
                         label="관리자 관리"
                         badge={adminCount}
+                        collapsed={collapsed}
                     />
                     <NavItem
                         to="/super-admin/api-health"
                         icon={<ServerIcon className="w-5 h-5" />}
                         label="헬스 체크"
+                        collapsed={collapsed}
                     />
 
                 </nav>
 
                 <div className="p-3 border-t border-surface-100 dark:border-surface-700 space-y-1">
-
-
-                    <div className="flex items-center justify-between px-3 py-2 rounded-lg">
-                        <div className="flex items-center gap-3">
+                    {collapsed ? (
+                        <button
+                            onClick={toggleTheme}
+                            title={isDark ? '다크 모드' : '라이트 모드'}
+                            className="sidebar-link w-full lg:justify-center"
+                        >
                             {isDark ? (
                                 <MoonIcon className="w-5 h-5 text-amber-400" />
                             ) : (
                                 <SunIcon className="w-5 h-5 text-amber-500" />
                             )}
-                            <span className="text-sm text-surface-600 dark:text-surface-300">{isDark ? '다크 모드' : '라이트 모드'}</span>
-                        </div>
-                        <button
-                            onClick={toggleTheme}
-                            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-hidden ${isDark ? 'bg-primary-600' : 'bg-surface-200'}`}
-                        >
-                            <span className={`inline-block h-5 w-5  rounded-full bg-white shadow-md transition-transform duration-300 ${isDark ? 'translate-x-6' : 'translate-x-1'}`} />
                         </button>
-                    </div>
-                    <button onClick={logout} className="sidebar-link w-full text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-300">
+                    ) : (
+                        <div className="flex items-center justify-between px-3 py-2 rounded-lg">
+                            <div className="flex items-center gap-3">
+                                {isDark ? (
+                                    <MoonIcon className="w-5 h-5 text-amber-400" />
+                                ) : (
+                                    <SunIcon className="w-5 h-5 text-amber-500" />
+                                )}
+                                <span className="text-sm text-surface-600 dark:text-surface-300">{isDark ? '다크 모드' : '라이트 모드'}</span>
+                            </div>
+                            <button
+                                onClick={toggleTheme}
+                                className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-hidden ${isDark ? 'bg-primary-600' : 'bg-surface-200'}`}
+                            >
+                                <span className={`inline-block h-5 w-5  rounded-full bg-white shadow-md transition-transform duration-300 ${isDark ? 'translate-x-6' : 'translate-x-1'}`} />
+                            </button>
+                        </div>
+                    )}
+                    <button onClick={logout} title={collapsed ? '로그아웃' : undefined} className={`sidebar-link w-full text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-300 ${collapsed ? 'lg:justify-center' : ''}`}>
                         <LogoutIcon className="w-5 h-5" />
-                        <span>로그아웃</span>
+                        <span className={collapsed ? 'lg:hidden' : ''}>로그아웃</span>
                     </button>
                 </div>
             </aside>
@@ -201,6 +245,7 @@ export default function SuperAdminLayout() {
                     <button
                         onClick={() => setSidebarOpen(true)}
                         className="btn-icon lg:hidden"
+                        aria-label="메뉴 열기"
                     >
                         <MenuIcon className="w-5 h-5" />
                     </button>
