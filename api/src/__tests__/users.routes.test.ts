@@ -4,17 +4,22 @@ import request from 'supertest';
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    user: { upsert: vi.fn() },
+    user: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    team: { findUnique: vi.fn() },
     organization: { findUnique: vi.fn(), upsert: vi.fn() },
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
 
-// joinOrganization이 돌려주는 Firestore 기관 문서 조회를 흉내낸다.
-const getDoc = vi.fn();
+// Firestore 정본 조회 흉내 — users/{uid}는 가입 문서(joinOrganization이 기록),
+// organizations/{id}는 기관 동기화(ensureOrganizationExists)용.
+const userGet = vi.fn();
+const orgGet = vi.fn();
 vi.mock('firebase-admin/firestore', () => ({
   getFirestore: () => ({
-    collection: () => ({ doc: () => ({ get: getDoc }) }),
+    collection: (name: string) => ({
+      doc: () => ({ get: name === 'users' ? userGet : orgGet }),
+    }),
   }),
 }));
 
@@ -35,26 +40,88 @@ const body = {
   id: 'u1',
   email: 'kjw@milalbj.or.kr',
   name: '김종원',
-  role: 'admin',
-  organizationId: 'fsOrg1', // Firestore 문서 id
+  role: 'employee',
+  organizationId: 'fsOrg1',
 };
 
+// Firestore users/{uid} 가입 문서 스냅샷 헬퍼
+function joinDoc(data: Record<string, unknown> | null) {
+  return { exists: data !== null, data: () => data ?? undefined };
+}
+
 beforeEach(() => {
-  vi.mocked(prisma.user.upsert).mockReset();
+  vi.mocked(prisma.user.findUnique).mockReset();
+  vi.mocked(prisma.user.create).mockReset();
+  vi.mocked(prisma.user.update).mockReset();
+  vi.mocked(prisma.team.findUnique).mockReset();
   vi.mocked(prisma.organization.findUnique).mockReset();
   vi.mocked(prisma.organization.upsert).mockReset();
-  getDoc.mockReset();
+  userGet.mockReset();
+  orgGet.mockReset();
 });
 
-describe('POST /api/users — 초대 코드 가입(기관 동기화)', () => {
+describe('POST /api/users — 가입 등록 (Firestore 가입 문서가 정본)', () => {
+  it('body가 admin·타 기관을 주장해도 가입 문서가 없으면 employee·무소속으로 생성한다(권한 상승 차단)', async () => {
+    userGet.mockResolvedValueOnce(joinDoc(null));
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
+
+    const res = await request(makeApp('u1'))
+      .post('/api/users')
+      .send({ ...body, role: 'admin', organizationId: 'victimOrg' });
+
+    expect(res.status).toBe(201);
+    const created = vi.mocked(prisma.user.create).mock.calls[0][0].data as Record<string, unknown>;
+    expect(created.role).toBe('employee');
+    expect(created.organizationId).toBeNull();
+    // 기관 동기화도 일어나지 않는다
+    expect(vi.mocked(prisma.organization.findUnique)).not.toHaveBeenCalled();
+  });
+
+  it('가입 문서의 role·organizationId·teamId·name이 body 대신 반영된다', async () => {
+    userGet.mockResolvedValueOnce(joinDoc({
+      role: 'admin', organizationId: 'fsOrg1', teamId: 't1', name: '사전등록 이름',
+    }));
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'fsOrg1' } as never);
+    vi.mocked(prisma.team.findUnique).mockResolvedValueOnce({ id: 't1', organizationId: 'fsOrg1' } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
+
+    const res = await request(makeApp('u1'))
+      .post('/api/users')
+      .send({ ...body, role: 'employee', name: '구글표시이름' });
+
+    expect(res.status).toBe(201);
+    const created = vi.mocked(prisma.user.create).mock.calls[0][0].data as Record<string, unknown>;
+    expect(created).toMatchObject({
+      id: 'u1', role: 'admin', organizationId: 'fsOrg1', teamId: 't1', name: '사전등록 이름',
+    });
+  });
+
+  it('가입 문서의 teamId가 다른 기관 소속이면 무시한다(FK·기관 경계 보호)', async () => {
+    userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'fsOrg1', teamId: 'txx' }));
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'fsOrg1' } as never);
+    vi.mocked(prisma.team.findUnique).mockResolvedValueOnce({ id: 'txx', organizationId: 'otherOrg' } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
+
+    const res = await request(makeApp('u1')).post('/api/users').send(body);
+
+    expect(res.status).toBe(201);
+    const created = vi.mocked(prisma.user.create).mock.calls[0][0].data as Record<string, unknown>;
+    expect(created.teamId).toBeNull();
+  });
+
   it('PG에 기관이 없으면 Firestore에서 같은 id로 동기화한 뒤 사용자를 생성한다(FK 위반 방지)', async () => {
+    userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'fsOrg1' }));
     vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce(null);
-    getDoc.mockResolvedValueOnce({
+    orgGet.mockResolvedValueOnce({
       exists: true,
       data: () => ({ name: '밀알복지관', inviteCode: 'IIOJ1K' }),
     });
     vi.mocked(prisma.organization.upsert).mockResolvedValueOnce({ id: 'fsOrg1' } as never);
-    vi.mocked(prisma.user.upsert).mockResolvedValueOnce({ id: 'u1' } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
 
     const res = await request(makeApp('u1')).post('/api/users').send(body);
 
@@ -65,41 +132,32 @@ describe('POST /api/users — 초대 코드 가입(기관 동기화)', () => {
         create: expect.objectContaining({ id: 'fsOrg1', name: '밀알복지관', code: 'IIOJ1K' }),
       }),
     );
-    // 기관 동기화가 사용자 생성보다 먼저 일어났는지(생성 자체도 성공)
-    expect(vi.mocked(prisma.user.upsert)).toHaveBeenCalledOnce();
-  });
-
-  it('PG에 기관이 이미 있으면 Firestore를 읽거나 동기화하지 않는다', async () => {
-    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'fsOrg1' } as never);
-    vi.mocked(prisma.user.upsert).mockResolvedValueOnce({ id: 'u1' } as never);
-
-    const res = await request(makeApp('u1')).post('/api/users').send(body);
-
-    expect(res.status).toBe(201);
-    expect(getDoc).not.toHaveBeenCalled();
-    expect(vi.mocked(prisma.organization.upsert)).not.toHaveBeenCalled();
+    expect(vi.mocked(prisma.user.create)).toHaveBeenCalledOnce();
   });
 
   it('Firestore에도 기관이 없으면 500이 아니라 404로 응답하고 사용자를 만들지 않는다', async () => {
+    userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'ghostOrg' }));
     vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce(null);
-    getDoc.mockResolvedValueOnce({ exists: false, data: () => undefined });
+    orgGet.mockResolvedValueOnce({ exists: false, data: () => undefined });
 
     const res = await request(makeApp('u1')).post('/api/users').send(body);
 
     expect(res.status).toBe(404);
-    expect(vi.mocked(prisma.user.upsert)).not.toHaveBeenCalled();
+    expect(vi.mocked(prisma.user.create)).not.toHaveBeenCalled();
   });
 
   it('초대 코드가 다른 기관과 충돌하면(P2002) 코드를 유일화해 재시도한다', async () => {
+    userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'fsOrg1' }));
     vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce(null);
-    getDoc.mockResolvedValueOnce({
+    orgGet.mockResolvedValueOnce({
       exists: true,
       data: () => ({ name: '밀알복지관', inviteCode: 'IIOJ1K' }),
     });
     vi.mocked(prisma.organization.upsert)
       .mockRejectedValueOnce(Object.assign(new Error('unique'), { code: 'P2002' }))
       .mockResolvedValueOnce({ id: 'fsOrg1' } as never);
-    vi.mocked(prisma.user.upsert).mockResolvedValueOnce({ id: 'u1' } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
 
     const res = await request(makeApp('u1')).post('/api/users').send(body);
 
@@ -112,6 +170,68 @@ describe('POST /api/users — 초대 코드 가입(기관 동기화)', () => {
   it('본인 uid와 다른 계정은 생성할 수 없다(403)', async () => {
     const res = await request(makeApp('other')).post('/api/users').send(body);
     expect(res.status).toBe(403);
-    expect(vi.mocked(prisma.organization.findUnique)).not.toHaveBeenCalled();
+    expect(userGet).not.toHaveBeenCalled();
+  });
+
+  it('기존 사용자가 다른 기관으로 재가입하면 소속·팀·역할을 갱신하고 이전 차단을 해제한다', async () => {
+    userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'orgB' }));
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'orgB' } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: 'u1', organizationId: null, role: 'employee', status: 'active',
+    } as never);
+    vi.mocked(prisma.user.update).mockResolvedValueOnce({ id: 'u1' } as never);
+
+    const res = await request(makeApp('u1')).post('/api/users').send(body);
+
+    expect(res.status).toBe(201);
+    expect(vi.mocked(prisma.user.create)).not.toHaveBeenCalled();
+    const updated = vi.mocked(prisma.user.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(updated).toMatchObject({
+      organizationId: 'orgB', role: 'employee', status: 'active', disabledAt: null,
+    });
+  });
+
+  it('같은 기관 재시도(멱등)면 이름만 갱신하고 status는 건드리지 않는다(차단 우회 방지)', async () => {
+    userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'orgA', name: '김종원' }));
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'orgA' } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: 'u1', organizationId: 'orgA', role: 'employee', status: 'disabled',
+    } as never);
+    vi.mocked(prisma.user.update).mockResolvedValueOnce({ id: 'u1' } as never);
+
+    const res = await request(makeApp('u1')).post('/api/users').send(body);
+
+    expect(res.status).toBe(201);
+    const updated = vi.mocked(prisma.user.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(Object.keys(updated)).toEqual(['name']);
+  });
+
+  it('superAdmin이 기관에 가입해도 역할은 강등되지 않는다', async () => {
+    userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'orgB' }));
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'orgB' } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: 'u1', organizationId: null, role: 'superAdmin', status: 'active',
+    } as never);
+    vi.mocked(prisma.user.update).mockResolvedValueOnce({ id: 'u1' } as never);
+
+    const res = await request(makeApp('u1')).post('/api/users').send(body);
+
+    expect(res.status).toBe(201);
+    const updated = vi.mocked(prisma.user.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(updated.organizationId).toBe('orgB');
+    expect(updated.role).toBeUndefined();
+  });
+
+  it('가입 문서의 role이 허용 목록 밖이면 employee로 강제한다', async () => {
+    userGet.mockResolvedValueOnce(joinDoc({ role: 'superAdmin', organizationId: 'fsOrg1' }));
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'fsOrg1' } as never);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
+
+    const res = await request(makeApp('u1')).post('/api/users').send(body);
+
+    expect(res.status).toBe(201);
+    const created = vi.mocked(prisma.user.create).mock.calls[0][0].data as Record<string, unknown>;
+    expect(created.role).toBe('employee');
   });
 });

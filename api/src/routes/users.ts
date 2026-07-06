@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
-import { requireAdmin, requireRole, type AuthenticatedRequest } from '../middleware/auth.js';
+import { requireAdmin, requireRole, requireSuperAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
 import { auth } from '../lib/firebaseAdmin.js';
+import { removeUserFromOrg } from '../services/userService.js';
 import type { Request, Response, NextFunction } from 'express';
 
 const router = Router();
@@ -12,9 +13,15 @@ const UserCreateSchema = z.object({
   id: z.string(), // Firebase Auth UID
   email: z.string().email(),
   name: z.string().min(1).max(50),
-  role: z.enum(['admin', 'employee', 'teamLeader', 'instructor', 'nutritionist']),
+  // role·organizationId는 하위호환으로 받기만 하고 신뢰하지 않는다.
+  // 정본은 joinOrganization(Functions)이 기록한 Firestore 가입 문서 — 아래 createUserHandler 참고.
+  role: z.string().optional(),
   organizationId: z.string().optional(),
 });
+
+// 가입 문서에서 수용하는 역할 화이트리스트. 밖의 값(superAdmin 포함)은 employee로 강제.
+const JOINABLE_ROLES = ['admin', 'teamLeader', 'employee', 'instructor', 'nutritionist'] as const;
+type JoinableRole = (typeof JOINABLE_ROLES)[number];
 
 // ── 내 정보 조회 ─────────────────────────────────────────────────
 router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
@@ -125,9 +132,14 @@ async function ensureOrganizationExists(organizationId: string): Promise<boolean
   return true;
 }
 
-// ── 사용자 등록 (최초 로그인 시 자동 호출) ──────────────────────
+// ── 사용자 등록 (초대 코드 가입 직후 자동 호출) ──────────────────
 // `authenticate`(DB 사용자 조회)를 거치면 신규 사용자가 404로 막히므로,
 // routes/index.ts에서 verifyToken만 적용한 채 이 핸들러를 직접 마운트한다.
+//
+// 신뢰 경계: body의 role·organizationId는 클라이언트가 중계한 값이라 신뢰하지 않는다.
+// joinOrganization(Functions)이 기록한 Firestore users/{uid} 가입 문서를 서버가 직접
+// 읽어 정본으로 삼는다 — Firestore rules가 클라이언트의 role·organizationId 기록을
+// 차단하므로 이 문서는 서버만 쓸 수 있다. (docs/plans/2026-07-06-data-boundary-unify.md)
 export async function createUserHandler(
   req: Request,
   res: Response,
@@ -142,29 +154,75 @@ export async function createUserHandler(
       res.status(403).json({ error: '본인 계정만 생성할 수 있습니다.' }); return;
     }
 
+    // Firestore 가입 문서(정본) 조회. 문서가 없으면 무소속 employee로 안전 폴백.
+    const { getFirestore } = await import('firebase-admin/firestore');
+    const joinSnap = await getFirestore().collection('users').doc(r.uid).get();
+    const join = (joinSnap.exists ? joinSnap.data() : undefined) ?? {};
+
+    const role: JoinableRole = (JOINABLE_ROLES as readonly string[]).includes(join.role as string)
+      ? (join.role as JoinableRole)
+      : 'employee';
+    const organizationId =
+      typeof join.organizationId === 'string' && join.organizationId ? join.organizationId : null;
+    const name =
+      typeof join.name === 'string' && join.name.trim()
+        ? join.name.trim().slice(0, 50)
+        : data.name;
+
     // 소속 기관이 PostgreSQL에 없으면 Firestore에서 동기화(없는 FK로 인한 500 방지).
-    if (data.organizationId) {
-      const ok = await ensureOrganizationExists(data.organizationId);
+    if (organizationId) {
+      const ok = await ensureOrganizationExists(organizationId);
       if (!ok) {
         res.status(404).json({ error: '기관을 찾을 수 없습니다.' }); return;
       }
     }
 
-    const user = await prisma.user.upsert({
-      where: { id: data.id },
-      create: data,
-      update: { name: data.name },
+    // 가입 문서의 teamId(사전 등록 배정)는 PG Team 존재·기관 일치 확인 후에만 반영.
+    let teamId: string | null = null;
+    if (organizationId && typeof join.teamId === 'string' && join.teamId) {
+      const team = await prisma.team.findUnique({
+        where: { id: join.teamId },
+        select: { id: true, organizationId: true },
+      });
+      if (team && team.organizationId === organizationId) teamId = team.id;
+    }
+
+    const existing = await prisma.user.findUnique({ where: { id: r.uid } });
+
+    if (!existing) {
+      const user = await prisma.user.create({
+        data: { id: r.uid, email: data.email, name, role, organizationId, teamId },
+      });
+      res.status(201).json(user); return;
+    }
+
+    if (existing.organizationId === organizationId) {
+      // 같은 기관 재시도(멱등) — status를 유지해 차단(disabled/resigned) 우회를 막는다.
+      const user = await prisma.user.update({ where: { id: r.uid }, data: { name } });
+      res.status(201).json(user); return;
+    }
+
+    // 재가입(기관 이동): 소속·팀·역할 갱신, 이전 기관 기준 차단은 해제.
+    // superAdmin은 기관 가입으로 강등되지 않는다.
+    const user = await prisma.user.update({
+      where: { id: r.uid },
+      data: {
+        organizationId,
+        teamId,
+        name,
+        ...(existing.role !== 'superAdmin' && { role }),
+        status: 'active',
+        disabledAt: null,
+      },
     });
     res.status(201).json(user);
   } catch (err) { next(err); }
 }
 
-// ── 기관 탈퇴 ("다른 기관으로 가입") ──────────────────────────────
+// ── 기관 탈퇴 ("다른 기관으로 가입" / 더보기 페이지 기관 나가기) ──
 // 차단(disabled/resigned) 사용자도 눌러 다른 기관에 재가입할 수 있어야 하므로
-// authenticate 앞에 verifyToken으로 등록한다(routes/index.ts). 본인(req.uid)의
-// organizationId·teamId를 비우고, 이전 기관에서의 차단 상태를 active로 되돌린다
-// (org를 떠나므로 그 기관 기준 차단은 무의미 → 초대 코드로 새 기관 가입 가능).
-// 생성했던 실적 등 데이터는 이전 기관에 그대로 보존(사용자 삭제 아님).
+// authenticate 앞에 verifyToken으로 등록한다(routes/index.ts).
+// 실제 처리(PG 초기화 + Firestore 미러 삭제)는 removeUserFromOrg 서비스 참고.
 export async function leaveOrgHandler(
   req: Request,
   res: Response,
@@ -172,16 +230,23 @@ export async function leaveOrgHandler(
 ): Promise<void> {
   try {
     const r = req as Request & { uid: string };
-    const existing = await prisma.user.findUnique({ where: { id: r.uid }, select: { id: true } });
-    if (!existing) { res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return; }
-    await prisma.user.update({
-      where: { id: r.uid },
-      data: { organizationId: null, teamId: null, status: 'active' },
-    });
+    const ok = await removeUserFromOrg(r.uid);
+    if (!ok) { res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return; }
     res.json({ ok: true });
   } catch (err) { next(err); }
 }
 router.post('/', createUserHandler);
+
+// ── 직원 기관에서 제거 (슈퍼관리자 기관관리) ─────────────────────
+// 계정 삭제(DELETE /users/:id)와 달리 소속만 비운다 — 초대 코드로 재가입 가능.
+router.patch('/:id/remove-from-org', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id as string;
+    const ok = await removeUserFromOrg(id);
+    if (!ok) { res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return; }
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
 
 // ── 역할 변경 (관리자) ───────────────────────────────────────────
 router.patch('/:id/role', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
