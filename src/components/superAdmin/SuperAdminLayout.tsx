@@ -6,7 +6,7 @@ import { getApprovedOrganizations } from '../../lib/firestore/organizations';
 import { getOrgMemberCountMap } from '../../lib/api/organizations';
 import { getPendingOrganizationsCount, getApprovedOrganizationsCount } from '../../lib/firestore/organizations';
 import { getUnreadFeedbacksCount } from '../../lib/api/feedback';
-import { getSuperAdminsCount } from '../../lib/firestore/superAdmin';
+import { getSuperAdminsCount } from '../../lib/api/superAdmins';
 import { SA_TEST_ROLE_KEY } from '../../App';
 import { useTheme } from '../../hooks/useTheme';
 import {

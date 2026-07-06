@@ -7,7 +7,10 @@ vi.mock('../lib/prisma.js', () => ({
     user: { findUnique: vi.fn(), update: vi.fn() },
   },
 }));
-vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
+const setCustomUserClaims = vi.fn();
+vi.mock('../lib/firebaseAdmin.js', () => ({
+  auth: { setCustomUserClaims: (...args: unknown[]) => setCustomUserClaims(...args) },
+}));
 
 const fsDelete = vi.fn();
 vi.mock('firebase-admin/firestore', () => ({
@@ -36,6 +39,8 @@ beforeEach(() => {
   vi.mocked(prisma.user.findUnique).mockReset();
   vi.mocked(prisma.user.update).mockReset();
   fsDelete.mockReset();
+  setCustomUserClaims.mockReset();
+  setCustomUserClaims.mockResolvedValue(undefined);
 });
 
 describe('PATCH /api/users/:id/remove-from-org (슈퍼관리자 직원 제거)', () => {
@@ -53,6 +58,7 @@ describe('PATCH /api/users/:id/remove-from-org (슈퍼관리자 직원 제거)',
     };
     expect(arg.where.id).toBe('member1');
     expect(arg.data).toMatchObject({ organizationId: null, teamId: null, status: 'active' });
+    expect(setCustomUserClaims).toHaveBeenCalledWith('member1', {});
     expect(fsDelete).toHaveBeenCalledOnce();
   });
 

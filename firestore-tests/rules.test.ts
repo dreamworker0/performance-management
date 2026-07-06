@@ -81,61 +81,32 @@ describe('멀티테넌트 격리 — mealServiceLogs', () => {
   });
 });
 
-describe('사용자 문서 — 읽기 격리 & 자가 권한상승 차단', () => {
+describe('사용자 문서 — 전면 차단 (정본은 PostgreSQL, users 미러 제거)', () => {
   beforeEach(async () => {
+    // 정리 스크립트 실행 전 남아 있을 수 있는 잔존 문서를 가정
     await seed('users/ua', { email: 'ua@x.com', role: 'employee', organizationId: 'orgA' });
   });
 
-  it('본인은 자기 문서를 읽을 수 있다', async () => {
-    await assertSucceeds(getDoc(doc(db('ua', orgAMember), 'users/ua')));
+  it('본인도 자기 문서를 읽을 수 없다 (사용자 조회는 API 경유)', async () => {
+    await assertFails(getDoc(doc(db('ua', orgAMember), 'users/ua')));
   });
 
-  it('같은 기관 멤버는 읽을 수 있다', async () => {
-    await assertSucceeds(getDoc(doc(db('ua2', orgAMember), 'users/ua')));
+  it('superAdmin도 클라이언트에서는 읽을 수 없다', async () => {
+    await assertFails(getDoc(doc(db('sa', superAdmin), 'users/ua')));
   });
 
-  it('타 기관 멤버는 읽을 수 없다', async () => {
-    await assertFails(getDoc(doc(db('ub', orgBMember), 'users/ua')));
+  it('본인 명의 문서 생성이 거부된다 (가입은 POST /api/users/join 경유)', async () => {
+    const selfDoc = doc(db('unew', {}), 'users/unew');
+    await assertFails(setDoc(selfDoc, { email: 'n@x.com' }));
   });
 
-  it('생성 시 role/organizationId를 스스로 주입하면 거부된다', async () => {
-    const selfBad = doc(db('unew', {}), 'users/unew');
-    await assertFails(setDoc(selfBad, { email: 'n@x.com', role: 'admin', organizationId: 'orgA' }));
-  });
-
-  it('생성 시 email만 담으면 허용된다 (역할/기관 미주입)', async () => {
-    const selfOk = doc(db('unew', {}), 'users/unew');
-    await assertSucceeds(setDoc(selfOk, { email: 'n@x.com' }));
-  });
-
-  it('orgAdmin은 소속 사용자에게 superAdmin 역할을 부여할 수 없다', async () => {
+  it('orgAdmin의 소속 사용자 문서 수정도 거부된다 (직원 정보 수정은 API 경유)', async () => {
     const ref = doc(db('admA', orgAAdmin), 'users/ua');
-    await assertFails(updateDoc(ref, { role: 'superAdmin' }));
+    await assertFails(updateDoc(ref, { name: '수정된이름' }));
   });
 
-  it('orgAdmin은 소속 사용자의 role을 변경할 수 없다 (역할 변경은 API 경유)', async () => {
-    const ref = doc(db('admA', orgAAdmin), 'users/ua');
-    await assertFails(updateDoc(ref, { role: 'admin' }));
-  });
-
-  it('orgAdmin은 소속 사용자의 organizationId를 바꿀 수 없다 (기관 이동/이탈 차단)', async () => {
-    const ref = doc(db('admA', orgAAdmin), 'users/ua');
-    await assertFails(updateDoc(ref, { organizationId: 'orgB' }));
-  });
-
-  it('orgAdmin은 소속 사용자의 status를 변조할 수 없다 (비활성화는 Functions 경유)', async () => {
-    const ref = doc(db('admA', orgAAdmin), 'users/ua');
-    await assertFails(updateDoc(ref, { status: 'disabled' }));
-  });
-
-  it('orgAdmin은 소속 사용자의 일반 필드(name)는 수정할 수 있다', async () => {
-    const ref = doc(db('admA', orgAAdmin), 'users/ua');
-    await assertSucceeds(updateDoc(ref, { name: '수정된이름' }));
-  });
-
-  it('타 기관 admin은 남의 기관 사용자를 수정할 수 없다', async () => {
-    const ref = doc(db('admB', { role: 'admin', orgId: 'orgB' }), 'users/ua');
-    await assertFails(updateDoc(ref, { name: '해킹' }));
+  it('superAdmin의 삭제도 클라이언트에서는 거부된다 (정리는 Admin SDK 스크립트)', async () => {
+    await assertFails(deleteDoc(doc(db('sa', superAdmin), 'users/ua')));
   });
 });
 

@@ -30,20 +30,12 @@ async function purgeOrgs(db: FirebaseFirestore.Firestore) {
         const orgName = (orgDoc.data().name as string) || orgId;
 
         try {
-            const usersSnap = await db
-                .collection("users")
-                .where("organizationId", "==", orgId)
-                .get();
-
-            const batch = db.batch();
-            usersSnap.docs.forEach((userDoc) => {
-                batch.delete(userDoc.ref);
-            });
-            batch.delete(orgDoc.ref);
-            await batch.commit();
+            // users 미러 제거(2026-07-06) — 사용자 정본은 PG라 여기서 지울 users 문서가 없다.
+            // PG 사용자 소속 정리는 기관 삭제 API(Phase B)가 담당한다.
+            await orgDoc.ref.delete();
 
             totalPurged++;
-            console.log(`Purged org "${orgName}" (${orgId}) with ${usersSnap.size} users`);
+            console.log(`Purged org "${orgName}" (${orgId})`);
         } catch (err: unknown) {
             console.error(`Failed to purge org "${orgName}" (${orgId}):`, (err as Error).message);
         }
