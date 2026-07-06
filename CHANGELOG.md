@@ -7,6 +7,22 @@
 
 ---
 
+## Phase 59 — 사업 일괄 작업 · 의견 디스코드 알림 · 사이드바 접기 🧰
+
+> 2026-07-07
+
+사업 관리에 일괄 삭제·수정을 추가하고, 의견 접수 디스코드 알림을 Cloud Run API로 이식. 캐시 무효화 레이스를 수정하고 관리자 사이드바 접기를 도입.
+
+### Added
+- **사업 일괄 삭제·수정**: 사업 관리 목록에 관리자용 다중 선택 체크박스 추가. ① 일괄 삭제 — 실적·출석부 등록명단·하위 항목이 걸린 사업은 건너뛰고 사유 리포트(`POST /categories/bulk-delete`) ② 일괄 수정(화면) — 목표치·무료유료·활성 상태 공통값 적용(`POST /categories/bulk-update`) ③ 일괄 수정(엑셀) — 업로드 upsert 모드로 기존 값 덮어쓰기(추경용), 템플릿 상태 열 추가·빈 칸은 변경 안 함 (`src/components/admin/CategoryBulkEditModal.tsx`, `api/src/services/categoryService.ts`)
+- **의견 접수 디스코드 알림**: functions의 `sendDiscordAlert`를 Cloud Run API로 이식(`api/src/lib/discord.ts`). 로그인 의견·비로그인 공개 문의 생성 시 fire-and-forget 알림 — 기관 신청 알림과 동일 웹훅·톤. `DISCORD_WEBHOOK_URL` 미설정 시 no-op
+- **관리자·슈퍼관리자 사이드바 접기**: 데스크톱에서 사이드바를 아이콘만 남기고 접는 토글 추가, localStorage로 상태 유지 (`src/components/admin/AdminLayout.tsx`, `src/components/superAdmin/SuperAdminLayout.tsx`)
+
+### Fixed
+- **캐시 무효화 후 stale 데이터 부활 레이스**: 일괄 업로드 등 mutation 직후 목록이 갱신되지 않던 문제. cache-hit이 띄운 백그라운드 revalidate가 자신이 시작된 뒤 일어난 무효화를 stale 값으로 되살리던 레이스 → 무효화 시퀀스를 추적해 시작 이후 무효화된 키는 캐시에 쓰지 않도록 수정 (`src/lib/api/client.ts`)
+
+---
+
 ## Phase 58 — users 미러 제거 · 기관 신청 워크플로 PostgreSQL 이관 🗄️
 
 > 2026-07-06
