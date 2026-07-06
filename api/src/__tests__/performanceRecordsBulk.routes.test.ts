@@ -7,6 +7,8 @@ vi.mock('../lib/prisma.js', () => ({
     category: { findUnique: vi.fn() },
     performanceRecord: { createMany: vi.fn() },
     programEnrollment: { findMany: vi.fn() },
+    // STAFF 일괄 등록 시 참여 직원 기관 소속 검증용
+    user: { findMany: vi.fn() },
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
@@ -48,6 +50,7 @@ beforeEach(() => {
   vi.mocked(prisma.category.findUnique).mockReset();
   vi.mocked(prisma.performanceRecord.createMany).mockReset();
   vi.mocked(prisma.programEnrollment.findMany).mockReset();
+  vi.mocked(prisma.user.findMany).mockReset();
 });
 
 describe('POST /api/performance-records/bulk — 일괄 등록', () => {
@@ -184,6 +187,8 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
   describe('STAFF — 명단 검증 없음', () => {
     it('명단 조회 없이 모든 직원이 그대로 등록된다', async () => {
       vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafInternal as never);
+      // 세 직원 모두 같은 기관 소속 (org 검증 통과)
+      vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u1' }, { id: 'u2' }, { id: 'u3' }] as never);
       vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 3 } as never);
 
       const res = await request(adminApp)

@@ -179,6 +179,40 @@ export interface PerformanceRecordInput {
   note?: string | null;
 }
 
+/**
+ * 실적이 참조하는 엔티티(이용자·단체·직원)가 요청 기관 소속인지 검증한다.
+ *
+ * PerformanceRecord의 clientId/partnerId/participantUserId FK는 organizationId로 스코프되지 않아
+ * 타 기관 ID도 DB 제약을 통과한다. 검증 없이 저장하면 이후 조회/CSV에서 타 기관 이용자 PII가
+ * 복호화되어 노출될 수 있으므로, 저장 전 반드시 같은 기관 소속임을 확인한다. (organizationId 격리)
+ */
+async function assertSameOrgReferences(
+  organizationId: string,
+  refs: { clientId?: string | null; partnerId?: string | null; participantUserId?: string | null },
+): Promise<void> {
+  if (refs.clientId) {
+    const client = await prisma.client.findFirst({
+      where: { id: refs.clientId, organizationId },
+      select: { id: true },
+    });
+    if (!client) throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
+  }
+  if (refs.partnerId) {
+    const partner = await prisma.partnerOrganization.findFirst({
+      where: { id: refs.partnerId, organizationId },
+      select: { id: true },
+    });
+    if (!partner) throw Object.assign(new Error('단체를 찾을 수 없습니다.'), { status: 404 });
+  }
+  if (refs.participantUserId) {
+    const user = await prisma.user.findFirst({
+      where: { id: refs.participantUserId, organizationId },
+      select: { id: true },
+    });
+    if (!user) throw Object.assign(new Error('직원을 찾을 수 없습니다.'), { status: 404 });
+  }
+}
+
 export async function createPerformanceRecordSingle(
   organizationId: string,
   role: Role,
@@ -201,6 +235,13 @@ export async function createPerformanceRecordSingle(
       throw Object.assign(new Error('명단에 등록되지 않은 이용자입니다.'), { status: 400 });
     }
   }
+
+  // 참조 엔티티(이용자·단체·직원)가 요청 기관 소속인지 검증 (organizationId 격리)
+  await assertSameOrgReferences(organizationId, {
+    clientId: body.clientId,
+    partnerId: body.partnerId,
+    participantUserId: body.participantUserId,
+  });
 
   try {
     return await prisma.performanceRecord.create({
@@ -256,6 +297,19 @@ export async function createBulkAttendance(
     });
     const enrolledSet = new Set(enrolled.map((e) => e.clientId));
     validEntries = body.entries.filter((e) => e.clientId && enrolledSet.has(e.clientId as string));
+  } else if (body.recordType === 'STAFF') {
+    // 참여 직원이 요청 기관 소속인지 일괄 검증 — 타 기관 직원 ID는 스킵 (organizationId 격리)
+    const ids = body.entries
+      .map((e) => e.participantUserId)
+      .filter((id): id is string => typeof id === 'string');
+    const validUsers = await prisma.user.findMany({
+      where: { id: { in: ids }, organizationId },
+      select: { id: true },
+    });
+    const validSet = new Set(validUsers.map((u) => u.id));
+    validEntries = body.entries.filter(
+      (e) => typeof e.participantUserId === 'string' && validSet.has(e.participantUserId),
+    );
   }
 
   const records = validEntries.map((e) => ({
