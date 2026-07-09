@@ -56,9 +56,6 @@ export async function bulkRegisterCategories(
   // upsert 모드에서 기존 leaf에 덮어쓸 메타데이터 (경로별 개별 값이라 개별 update)
   const updatesToApply: Array<{ id: string; data: Prisma.CategoryUpdateManyMutationInput }> = [];
 
-  // 같은 batch 안에서 leaf 이름 중복 검출용
-  const seenLeafNames = new Set<string>();
-
   // 트랜잭션에서 최종 삽입할 신규 카테고리 목록
   const newCategoriesToInsert: Prisma.CategoryCreateManyInput[] = [];
   // isLeaf를 true -> false로 업데이트해야 할 기존 ID 목록
@@ -128,28 +125,10 @@ export async function bulkRegisterCategories(
         continue;
       }
 
-      // 2. 같은 batch 내 leaf 이름 중복 차단
-      if (seenLeafNames.has(leafName)) {
-        failed.push({ row: rowNo, name: leafName, reason: '같은 이름의 사업 단위가 동일 일괄 등록 안에 또 있습니다.' });
-        continue;
-      }
+      // 같은 부모 아래 같은 이름 = 같은 전체 경로 → 위 1번(경로 존재) 검사에서 이미 처리된다.
+      // 부모·계층이 다르면 같은 이름을 허용하므로 별도 이름 전역 중복 검사는 두지 않는다.
 
-      // 3. DB에 이미 같은 이름의 다른 leaf가 존재하는지 메모리 선 검사 (N+1 쿼리 전면 제거)
-      let dupLeafByName = false;
-      let dupLeafPath = '';
-      for (const item of pathMap.values()) {
-        if (item.isLeaf && item.name === leafName) {
-          dupLeafByName = true;
-          dupLeafPath = item.path;
-          break;
-        }
-      }
-      if (dupLeafByName) {
-        failed.push({ row: rowNo, name: leafName, reason: `이미 같은 이름의 사업 단위가 있습니다: ${dupLeafPath}` });
-        continue;
-      }
-
-      // 4. 경로 단계별 순차 탐색 및 가상 생성
+      // 2. 경로 단계별 순차 탐색 및 가상 생성
       let parentId: string | null = null;
       let lastNodeId = '';
 
@@ -205,7 +184,6 @@ export async function bulkRegisterCategories(
         lastNodeId = newId;
       }
 
-      seenLeafNames.add(leafName);
       success.push({ row: rowNo, id: lastNodeId, name: leafName, path: leafPath, action: 'create' });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -467,18 +445,20 @@ export async function createCategoryNode(
     path = `${parent.path}/${data.name}`;
   }
 
-  // 새 노드는 항상 leaf로 시작 → 같은 회계연도 내 leaf 이름 중복 차단
+  // 새 노드는 항상 leaf로 시작 → 같은 부모 아래에서만 leaf 이름 중복 차단.
+  // (부모·계층이 다르면 같은 이름 허용 — 서로 다른 사업의 "간식비"·"강사료" 등)
   const dupLeaf = await prisma.category.findFirst({
     where: {
       organizationId,
       fiscalYear: year,
       isLeaf: true,
       name: data.name,
+      parentId: data.parentId ?? null,
     },
     select: { path: true },
   });
   if (dupLeaf) {
-    throw Object.assign(new Error(`이미 같은 이름의 사업 단위가 있습니다: ${dupLeaf.path}`), { status: 409 });
+    throw Object.assign(new Error(`같은 상위 항목 아래에 같은 이름의 사업 단위가 이미 있습니다: ${dupLeaf.path}`), { status: 409 });
   }
 
   return await prisma.$transaction(async (tx) => {
@@ -544,18 +524,20 @@ export async function updateCategoryNode(
 
   if (data.name && data.name !== existing.name) {
     if (existing.isLeaf) {
+      // 같은 상위 항목(parentId) 아래에서만 중복 차단.
       const dupLeaf = await prisma.category.findFirst({
         where: {
           organizationId,
           fiscalYear: existing.fiscalYear,
           isLeaf: true,
           name: data.name,
+          parentId: existing.parentId,
           NOT: { id },
         },
         select: { path: true },
       });
       if (dupLeaf) {
-        throw Object.assign(new Error(`이미 같은 이름의 사업 단위가 있습니다: ${dupLeaf.path}`), { status: 409 });
+        throw Object.assign(new Error(`같은 상위 항목 아래에 같은 이름의 사업 단위가 이미 있습니다: ${dupLeaf.path}`), { status: 409 });
       }
     }
 

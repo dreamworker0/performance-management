@@ -12,6 +12,7 @@ vi.mock('../lib/prisma.js', () => ({
       updateMany: vi.fn(),
       count: vi.fn(),
       create: vi.fn(),
+      createMany: vi.fn(),
       deleteMany: vi.fn(),
       findUnique: vi.fn(),
       groupBy: vi.fn(),
@@ -83,6 +84,7 @@ beforeEach(() => {
   vi.mocked(prisma.category.updateMany).mockReset();
   vi.mocked(prisma.category.count).mockReset();
   vi.mocked(prisma.category.create).mockReset();
+  vi.mocked(prisma.category.createMany).mockReset();
   vi.mocked(prisma.category.deleteMany).mockReset();
   vi.mocked(prisma.category.groupBy).mockReset();
   vi.mocked(prisma.categoryYearPolicy.findUnique).mockReset();
@@ -162,7 +164,7 @@ describe('POST /api/categories', () => {
 
     const res = await request(adminApp).post('/api/categories').send({ name: '기존사업', year: 2026 });
     expect(res.status).toBe(409);
-    expect(res.body.error).toContain('이미 같은 이름의 사업 단위가 있습니다');
+    expect(res.body.error).toContain('같은 상위 항목 아래에 같은 이름의 사업 단위가 이미 있습니다');
   });
 
   it('관리자는 성공적으로 카테고리를 생성할 수 있다', async () => {
@@ -173,6 +175,26 @@ describe('POST /api/categories', () => {
     const res = await request(adminApp).post('/api/categories').send({ name: '새사업', year: 2026 });
     expect(res.status).toBe(201);
     expect(res.body.id).toBe('new-cat');
+  });
+
+  it('중복 검사를 같은 부모(parentId) 안으로만 한정한다', async () => {
+    // 부모/계층이 달라도 같은 이름(예: 여러 사업의 "간식비")을 쓸 수 있어야 한다.
+    vi.mocked(prisma.categoryYearPolicy.findUnique).mockResolvedValueOnce({ levelLabels: ['관','항','목','세목'] } as never);
+    vi.mocked(prisma.category.findFirst)
+      .mockResolvedValueOnce({ id: 'p1', organizationId: 'org1', fiscalYear: 2026, level: 3, path: '/관/항/목', isLeaf: true } as never) // 부모 조회
+      .mockResolvedValueOnce(null); // 같은 부모 아래엔 동일 이름 없음
+    vi.mocked(prisma.category.create).mockResolvedValueOnce({ id: 'new-leaf', name: '간식비' } as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories')
+      .send({ name: '간식비', parentId: 'p1', year: 2026 });
+
+    expect(res.status).toBe(201);
+    // 중복 검사 쿼리(2번째 findFirst)가 parentId로 스코프됐는지 검증 — 완화의 핵심.
+    const dupCall = vi.mocked(prisma.category.findFirst).mock.calls[1];
+    expect(dupCall?.[0]).toMatchObject({
+      where: { organizationId: 'org1', fiscalYear: 2026, isLeaf: true, name: '간식비', parentId: 'p1' },
+    });
   });
 });
 
@@ -272,6 +294,25 @@ describe('PATCH /api/categories/:id — 팀장 메타 수정 권한', () => {
     const sql = (rawCall?.[0] as unknown as string[]).join('?');
     expect(sql).toContain('SUBSTRING(path FROM ');
     expect(sql).toContain('::int');
+  });
+
+  it('이름 변경 중복 검사도 같은 부모 안에서만 한다', async () => {
+    vi.mocked(prisma.category.findFirst)
+      .mockResolvedValueOnce(leaf())   // existing (parentId 'p1')
+      .mockResolvedValueOnce(null)     // 같은 부모 아래 중복 없음
+      .mockResolvedValueOnce(leaf({ name: '새이름', path: '/2026/관/항/새이름' }));
+    vi.mocked(prisma.category.updateMany).mockResolvedValue({ count: 1 } as never);
+    vi.mocked(prisma.$executeRaw).mockResolvedValue(1 as never);
+
+    const res = await request(adminApp)
+      .patch('/api/categories/cat-1')
+      .send({ name: '새이름' });
+
+    expect(res.status).toBe(200);
+    const dupCall = vi.mocked(prisma.category.findFirst).mock.calls[1];
+    expect(dupCall?.[0]).toMatchObject({
+      where: { organizationId: 'org1', fiscalYear: 2026, isLeaf: true, name: '새이름', parentId: 'p1', NOT: { id: 'cat-1' } },
+    });
   });
 });
 
@@ -432,6 +473,31 @@ describe('POST /api/categories/bulk (upsert 모드 — 추경 일괄 수정)', (
     expect(res.body.skippedCount).toBe(1);
     expect(res.body.success[0].action).toBe('skip');
     expect(vi.mocked(prisma.category.updateMany)).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/categories/bulk — 부모가 다른 동일 이름 허용', () => {
+  it('서로 다른 상위 아래라면 같은 이름의 세목을 모두 생성한다', async () => {
+    vi.mocked(prisma.categoryYearPolicy.findUnique).mockResolvedValueOnce({
+      levelLabels: ['관', '항', '목', '세목'],
+    } as never);
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([] as never); // 기존 트리 없음
+    vi.mocked(prisma.category.createMany).mockResolvedValue({ count: 4 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk')
+      .send({
+        year: 2026,
+        rows: [
+          { names: ['교육', '평생', '간식비'] },
+          { names: ['문화', '여가', '간식비'] },
+        ],
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.failedCount).toBe(0);
+    expect(res.body.successCount).toBe(2);
+    expect((res.body.success as Array<{ action: string }>).every((s) => s.action === 'create')).toBe(true);
   });
 });
 
