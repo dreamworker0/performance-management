@@ -6,7 +6,8 @@ import { refreshToken, refreshTokenSilently } from '../lib/tokenRefresh';
 import { handleRedirectResult } from '../lib/auth';
 import { setSentryUser } from '../lib/sentry';
 import { getMe } from '../lib/api/users';
-import { ApiError } from '../lib/api/client';
+import { ApiError, clearApiCache } from '../lib/api/client';
+import { queryClient } from '../lib/queryClient';
 import type { User as UserDoc, AdminPageKey, AdminPagePermissionLevel, MobilePageKey, MobilePageVisibility } from '../types/user';
 import { resolveRolePermissions, resolveMobilePermissions } from '../types/user';
 
@@ -29,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [loading, setLoading] = useState(true);
 
     const prevClaimsRef = useRef<{ role?: string; orgId?: string }>({});
+    const prevUidRef = useRef<string | null>(null);
     const cancelledRef = useRef(false);
 
     const fetchUserData = async (firebaseUser: FirebaseUser): Promise<void> => {
@@ -110,11 +112,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
             unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
                 if (firebaseUser && !firebaseUser.isAnonymous) {
+                    // 중간 로그아웃 이벤트 없이 계정이 곧바로 바뀐 경우에도 이전 사용자의 캐시를 파기한다.
+                    if (prevUidRef.current && prevUidRef.current !== firebaseUser.uid) {
+                        clearApiCache();
+                        queryClient.clear();
+                    }
+                    prevUidRef.current = firebaseUser.uid;
                     setUser(firebaseUser);
                     setLoading(true);
                     await fetchUserData(firebaseUser);
                     if (!cancelledRef.current) setLoading(false);
                 } else {
+                    // 로그아웃 — 다음 계정이 이전 사용자의 데이터를 보지 못하도록 모든 캐시를 비운다.
+                    clearApiCache();
+                    queryClient.clear();
+                    prevUidRef.current = null;
                     setUser(null);
                     setUserData(null);
                     setLoading(false);
