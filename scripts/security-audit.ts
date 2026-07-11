@@ -72,9 +72,10 @@ function runAudit(dir: string, label: string): AuditCounts {
 
             return counts;
         } catch {
+            // 감사 자체가 실패했는데 취약점 0건으로 삼키면 게이트가 무력화된다 — fail-closed.
             const errorMessage = err instanceof Error ? err.message : String(err);
-            console.log('   ⚠️  audit 실행 실패:', errorMessage.slice(0, 100));
-            return { critical: 0, high: 0, moderate: 0, low: 0 };
+            console.error('   🚨 audit 실행 실패 (fail-closed):', errorMessage.slice(0, 200));
+            process.exit(1);
         }
     }
 }
@@ -84,16 +85,22 @@ console.log('═'.repeat(50));
 
 const frontendCounts = runAudit(ROOT, '프론트엔드');
 const functionsCounts = runAudit(resolve(ROOT, 'functions'), 'Cloud Functions');
+const apiCounts = runAudit(resolve(ROOT, 'api'), 'Cloud Run API');
 
 console.log('\n' + '═'.repeat(50));
-const totalCritical = frontendCounts.critical + functionsCounts.critical;
-const totalHigh = frontendCounts.high + functionsCounts.high;
+const totalCritical = frontendCounts.critical + functionsCounts.critical + apiCounts.critical;
+const totalHigh = frontendCounts.high + functionsCounts.high + apiCounts.high;
+const totalModerate = frontendCounts.moderate + functionsCounts.moderate + apiCounts.moderate;
 
 if (totalCritical > 0) {
     console.log(`\n🚨 Critical 취약점 ${totalCritical}개 발견! 즉시 조치 필요`);
     process.exit(1);
 } else if (totalHigh > 0) {
-    console.log(`\n⚠️  High 취약점 ${totalHigh}개 발견. 조치를 검토하세요.`);
+    // High도 게이트 실패 — 업그레이드는 breaking change 검증 후 별도 PR로 처리한다.
+    console.log(`\n🚨 High 취약점 ${totalHigh}개 발견! 조치 전까지 게이트 실패 처리`);
+    process.exit(1);
+} else if (totalModerate > 0) {
+    console.log(`\n⚠️  Moderate 취약점 ${totalModerate}개 — 백로그로 관리 (게이트 통과)`);
 } else {
     console.log('\n✅ 심각한 취약점 없음');
 }

@@ -158,9 +158,12 @@ pg_dump "$DATABASE_URL" --no-owner --no-acl --format=custom --file=backup_$(date
 gsutil cp backup_*.dump gs://performance-management-e52ed.appspot.com/backups/pg/
 ```
 
-**주기 백업 (주간 확인 항목)**
-- 주 1회 위 덤프를 떠서 GCS `backups/pg/`에 올린다. (자동화 권장: GitHub Actions cron + `DATABASE_URL` 시크릿 — 도입 시 별도 작업)
+**주기 백업 (자동화 — `.github/workflows/pg-backup.yml`)**
+- 매주 월요일 03:00 KST에 GitHub Actions가 자동으로 덤프를 떠 GCS `backups/pg/`에 올린다 (체크섬 포함, 최근 12개 보존).
+- 필요 시크릿: `DATABASE_URL`(GitHub 저장소 시크릿), `FIREBASE_SERVICE_ACCOUNT`(배포와 공유). 실패 시 `DISCORD_WEBHOOK_URL` 설정돼 있으면 Discord 알림.
+- 수동 실행: Actions → "PG Backup" → Run workflow.
 - 점검: `gsutil ls gs://performance-management-e52ed.appspot.com/backups/pg/ | tail -5` 로 최근 덤프 존재 확인
+- 월 1회 복원 리허설: 최신 덤프를 로컬 PG에 `pg_restore` 후 주요 테이블 카운트 확인.
 
 **복구 시 주의**
 - `PerformanceRecord`는 부분 UNIQUE / CHECK 제약이 raw SQL로 정의되어 있어 (`api/prisma/migrations/`), `pg_restore --data-only` 시 제약 위반 가능. 전체 복원은 스키마+데이터 모두 복원이 안전.

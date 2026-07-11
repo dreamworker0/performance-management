@@ -23,3 +23,13 @@ updates:
     labels:
       - dependencies
       - functions
+
+  - package-ecosystem: npm
+    directory: /api
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - api
