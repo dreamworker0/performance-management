@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useOfflineQueueStore, type PerformanceDraft } from '../store/useOfflineQueueStore';
 import { createPerformanceRecord } from '../lib/api/performance';
@@ -18,16 +18,27 @@ export function useOfflineQueue(): UseOfflineQueueResult {
   const { queue, addToQueue, removeFromQueue, clearQueue } = useOfflineQueueStore();
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [syncing, setSyncing] = useState(false);
+  // 동시 실행 방지 가드 (수동 버튼 중복 탭 + 자동 동기화 겹침 차단)
+  const syncingRef = useRef(false);
+  // online 이벤트 핸들러가 항상 최신 syncAll을 호출하도록 하는 ref
+  const syncAllRef = useRef<(() => Promise<{ successCount: number; skippedCount: number; failedCount: number }>) | undefined>(undefined);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const handleOnline = () => {
       setIsOnline(true);
-      toast.success('네트워크가 복구되었습니다. 임시 보관된 실적의 동기화가 가능합니다.', {
-        id: 'network-restored',
-        duration: 4000,
-      });
+      // 연결이 복구되면 보관된 실적을 자동으로 전송한다 (배너 안내와 동작 일치).
+      // syncAll이 큐·로그인 사용자·온라인 여부를 실행 시점에 재확인하므로 안전하다.
+      if (useOfflineQueueStore.getState().queue.length > 0) {
+        toast.success('네트워크가 복구되었습니다. 보관된 실적을 자동 전송합니다.', {
+          id: 'network-restored',
+          duration: 4000,
+        });
+        void syncAllRef.current?.();
+      } else {
+        toast.success('네트워크가 복구되었습니다.', { id: 'network-restored', duration: 3000 });
+      }
     };
 
     const handleOffline = () => {
@@ -48,11 +59,16 @@ export function useOfflineQueue(): UseOfflineQueueResult {
   }, []);
 
   async function syncAll() {
-    if (queue.length === 0) return { successCount: 0, skippedCount: 0, failedCount: 0 };
-    if (!isOnline) {
+    // 큐는 실행 시점에 스토어에서 fresh하게 읽는다 (자동 동기화의 stale 클로저 방지).
+    const currentQueue = useOfflineQueueStore.getState().queue;
+    if (currentQueue.length === 0) return { successCount: 0, skippedCount: 0, failedCount: 0 };
+    // 온라인 여부는 state 대신 navigator.onLine로 항상 최신값을 본다.
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
       toast.error('오프라인 상태에서는 동기화를 진행할 수 없습니다.');
       return { successCount: 0, skippedCount: 0, failedCount: 0 };
     }
+    // 이미 동기화 중이면 중복 실행하지 않는다.
+    if (syncingRef.current) return { successCount: 0, skippedCount: 0, failedCount: 0 };
 
     // 큐 소유자와 현재 로그인 사용자가 다르면 전송하지 않는다 (타 계정 드래프트 오귀속 방지)
     const ownerUid = useOfflineQueueStore.getState().ownerUid;
@@ -61,13 +77,14 @@ export function useOfflineQueue(): UseOfflineQueueResult {
       return { successCount: 0, skippedCount: 0, failedCount: 0 };
     }
 
+    syncingRef.current = true;
     setSyncing(true);
     let successCount = 0;
     let skippedCount = 0;
     let failedCount = 0;
 
     // 순차 동기화 진행 (병렬로 쏘면 API 503이나 RDBMS Lock 우려가 있어 순차가 안전합니다.)
-    const draftsToSync = [...queue];
+    const draftsToSync = [...currentQueue];
     for (const draft of draftsToSync) {
       try {
         const payload: Record<string, unknown> = {
@@ -120,6 +137,7 @@ export function useOfflineQueue(): UseOfflineQueueResult {
       }
     }
 
+    syncingRef.current = false;
     setSyncing(false);
 
     if (successCount > 0 || skippedCount > 0) {
@@ -132,6 +150,11 @@ export function useOfflineQueue(): UseOfflineQueueResult {
 
     return { successCount, skippedCount, failedCount };
   }
+
+  // 최신 syncAll을 ref에 반영 (online 이벤트 핸들러가 최신 클로저를 호출하도록)
+  useEffect(() => {
+    syncAllRef.current = syncAll;
+  });
 
   return {
     isOnline,
