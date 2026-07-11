@@ -9,8 +9,14 @@ vi.mock('../lib/prisma.js', () => ({
 }));
 
 const setCustomUserClaims = vi.fn();
+const revokeRefreshTokens = vi.fn();
+const getUser = vi.fn();
 vi.mock('../lib/firebaseAdmin.js', () => ({
-  auth: { setCustomUserClaims: (...args: unknown[]) => setCustomUserClaims(...args) },
+  auth: {
+    setCustomUserClaims: (...args: unknown[]) => setCustomUserClaims(...args),
+    revokeRefreshTokens: (...args: unknown[]) => revokeRefreshTokens(...args),
+    getUser: (...args: unknown[]) => getUser(...args),
+  },
 }));
 
 import superAdminsRouter from '../routes/superAdmins.js';
@@ -36,6 +42,9 @@ beforeEach(() => {
   vi.mocked(prisma.user.update).mockReset();
   setCustomUserClaims.mockReset();
   setCustomUserClaims.mockResolvedValue(undefined);
+  revokeRefreshTokens.mockReset();
+  revokeRefreshTokens.mockResolvedValue(undefined);
+  getUser.mockReset();
 });
 
 describe('/api/super-admins — 슈퍼관리자 관리 (PG 정본)', () => {
@@ -84,7 +93,7 @@ describe('/api/super-admins — 슈퍼관리자 관리 (PG 정본)', () => {
     expect(vi.mocked(prisma.user.update)).not.toHaveBeenCalled();
   });
 
-  it('DELETE: employee로 강등하고 클레임을 갱신한다', async () => {
+  it('DELETE: employee로 강등하고 클레임 갱신 + 세션을 회수한다', async () => {
     vi.mocked(prisma.user.count).mockResolvedValueOnce(2);
     vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({
       id: 'u2', role: 'superAdmin', organizationId: 'org1',
@@ -98,15 +107,60 @@ describe('/api/super-admins — 슈퍼관리자 관리 (PG 정본)', () => {
       expect.objectContaining({ where: { id: 'u2' }, data: { role: 'employee' } }),
     );
     expect(setCustomUserClaims).toHaveBeenCalledWith('u2', { role: 'employee', orgId: 'org1' });
+    expect(revokeRefreshTokens).toHaveBeenCalledWith('u2');
   });
 
   it('DELETE: 마지막 1명은 제거 불가(400)', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({
+      id: 'u2', role: 'superAdmin', organizationId: 'org1',
+    } as never);
     vi.mocked(prisma.user.count).mockResolvedValueOnce(1);
 
     const res = await request(makeApp(sa)).delete('/api/super-admins/u2');
 
     expect(res.status).toBe(400);
     expect(vi.mocked(prisma.user.update)).not.toHaveBeenCalled();
+  });
+
+  it('DELETE: 세션 회수 실패 시 500과 재시도 안내를 반환한다 (PG 강등은 유지)', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({
+      id: 'u2', role: 'superAdmin', organizationId: 'org1',
+    } as never);
+    vi.mocked(prisma.user.count).mockResolvedValueOnce(2);
+    vi.mocked(prisma.user.update).mockResolvedValueOnce({ id: 'u2' } as never);
+    revokeRefreshTokens.mockRejectedValueOnce(new Error('firebase down'));
+
+    const res = await request(makeApp(sa)).delete('/api/super-admins/u2');
+
+    expect(res.status).toBe(500);
+    expect(res.body.error).toContain('세션 회수');
+    expect(vi.mocked(prisma.user.update)).toHaveBeenCalled(); // PG 강등은 이미 반영
+  });
+
+  it('DELETE: 이미 강등됐지만 클레임이 남은 대상은 재시도로 클레임·세션을 회수한다', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({
+      id: 'u2', role: 'employee', organizationId: 'org1',
+    } as never);
+    getUser.mockResolvedValueOnce({ customClaims: { role: 'superAdmin' } });
+
+    const res = await request(makeApp(sa)).delete('/api/super-admins/u2');
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.user.update)).not.toHaveBeenCalled(); // PG는 이미 강등됨
+    expect(setCustomUserClaims).toHaveBeenCalledWith('u2', { role: 'employee', orgId: 'org1' });
+    expect(revokeRefreshTokens).toHaveBeenCalledWith('u2');
+  });
+
+  it('DELETE: superAdmin이 아니고 클레임도 정상이면 404', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({
+      id: 'u2', role: 'employee', organizationId: 'org1',
+    } as never);
+    getUser.mockResolvedValueOnce({ customClaims: { role: 'employee' } });
+
+    const res = await request(makeApp(sa)).delete('/api/super-admins/u2');
+
+    expect(res.status).toBe(404);
+    expect(setCustomUserClaims).not.toHaveBeenCalled();
   });
 
   it('DELETE: 본인 제거 불가(400)', async () => {

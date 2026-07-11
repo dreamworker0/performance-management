@@ -3,6 +3,7 @@
  */
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getStorage } from "firebase-admin/storage";
+import { getAuth } from "firebase-admin/auth";
 import { defineString } from "firebase-functions/params";
 import { GoogleGenAI } from "@google/genai";
 import { checkRateLimitByUid } from "./rateLimit";
@@ -90,7 +91,14 @@ export const ocrDocument = onCall(
         // 단, 시스템 전체 관리자(superAdmin)는 검증 대기 중인 모든 기관 문서에 접근 가능
         if (storagePath) {
             const callerRole = request.auth.token.role;
-            const isSuperAdmin = callerRole === "superAdmin";
+            let isSuperAdmin = callerRole === "superAdmin";
+
+            // 토큰 클레임은 강등 후 최대 1시간 stale일 수 있으므로 최신 클레임으로 재확인.
+            // 재확인 실패 시 예외 대신 일반 사용자 경로 검증으로 폴백한다.
+            if (isSuperAdmin) {
+                const latest = await getAuth().getUser(request.auth.uid).catch(() => null);
+                isSuperAdmin = !latest?.disabled && latest?.customClaims?.role === "superAdmin";
+            }
 
             if (!isSuperAdmin) {
                 const callerOrgId = request.auth.token.orgId;
