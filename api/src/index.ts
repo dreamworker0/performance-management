@@ -55,6 +55,7 @@ import swaggerUi from 'swagger-ui-express';
 import { errorHandler } from './middleware/errorHandler.js';
 import apiRouter from './routes/index.js';
 import { assertPiiKeyConfigured } from './lib/pii.js';
+import { checkReadiness } from './lib/health.js';
 
 // 운영에서 PII 암호화 키가 없거나 잘못되면 부팅 중단(fail-closed) — 개인정보 평문 저장 방지.
 assertPiiKeyConfigured();
@@ -110,7 +111,18 @@ app.use('/api', (_req, res, next) => {
 });
 
 // ── Health Check ─────────────────────────────────────────────────
+// Liveness — 프로세스 생존만 확인(의존성 점검 없음). 빠르게 200을 반환한다.
+// Cloud Run liveness 프로브·단순 업타임 체크용.
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+
+// Readiness — DB 연결·필수 설정을 확인해 트래픽을 받을 준비가 됐는지 반환한다.
+// 실패 시 503. Cloud Run startup/readiness 프로브를 이 경로로 지정하면
+// DB에 닿지 못하는 깨진 리비전이 트래픽을 받지 않는다.
+//   gcloud run deploy ... --startup-probe httpGet.path=/health/ready,initialDelaySeconds=5,periodSeconds=10
+app.get('/health/ready', async (_req, res) => {
+  const { ready, checks } = await checkReadiness();
+  res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready', checks });
+});
 
 // ── Swagger UI (OpenAPI 3.0) ─────────────────────────────────────
 const swaggerOptions: swaggerJSDoc.Options = {
