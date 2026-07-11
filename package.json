@@ -17,6 +17,7 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "test:rules": "npx --yes firebase-tools emulators:exec --only firestore \"vitest run --config firestore-tests/vitest.config.ts\"",
+    "test:rules:storage": "npx --yes firebase-tools emulators:exec --only storage \"vitest run --config storage-tests/vitest.config.ts\"",
     "api:dev": "npm --prefix api run dev",
     "api:build": "npm --prefix api run build",
     "api:db:migrate": "npm --prefix api run db:migrate:dev",
