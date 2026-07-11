@@ -19,7 +19,8 @@ jobs:
     timeout-minutes: 20
     env:
       TZ: "Asia/Seoul"
-      BUCKET: gs://performance-management-e52ed.appspot.com/backups/pg
+      # 이 프로젝트의 실제 기본 버킷은 신규 형식(firebasestorage.app)이다 — 레거시 .appspot.com 아님
+      BUCKET: gs://performance-management-e52ed.firebasestorage.app/backups/pg
 
     steps:
       # Neon은 최신 PostgreSQL을 쓰므로 pgdg 저장소에서 클라이언트 17을 설치
