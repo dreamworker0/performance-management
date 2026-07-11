@@ -23,6 +23,7 @@
     "api:db:migrate": "npm --prefix api run db:migrate:dev",
     "api:db:studio": "npm --prefix api run db:studio",
     "audit": "tsx scripts/security-audit.ts",
+    "health": "tsx scripts/check-functions-health.ts",
     "test:e2e": "playwright test",
     "prepare": "husky"
   },

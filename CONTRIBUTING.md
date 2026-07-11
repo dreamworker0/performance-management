@@ -65,7 +65,7 @@ export default function MyComponent() {
 
 ### 스타일링
 
-- **TailwindCSS v3** 유틸리티 클래스 사용
+- **TailwindCSS v4** 유틸리티 클래스 사용
 - 다크 모드: 모든 UI에 `dark:` 변형 적용 필수
 - 커스텀 스타일: `src/index.css`에 정의된 디자인 토큰 사용
 
@@ -77,7 +77,7 @@ export default function MyComponent() {
 
 | 브랜치 | 용도 |
 |--------|------|
-| `main` | 프로덕션 (자동 배포) |
+| `master` | 프로덕션 (자동 배포) |
 | `feature/*` | 새 기능 개발 |
 | `fix/*` | 버그 수정 |
 | `docs/*` | 문서 변경 |
@@ -101,7 +101,7 @@ chore: 의존성 업데이트
 ## PR 규칙
 
 1. **PR 생성 전** `npm run lint` 및 `npm test` 통과 확인
-2. `main`에 직접 push 금지 → 반드시 PR 경유
+2. `master`에 직접 push 금지 → 반드시 PR 경유
 3. CI (`ci.yml`)가 통과해야 머지 가능
 4. PR 제목은 커밋 메시지 규칙과 동일
 5. 변경 사항에 대한 간단한 설명 작성

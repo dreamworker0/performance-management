@@ -100,6 +100,12 @@ function main(): void {
 
     if (hasWarning) {
         console.log('⚠️  예산을 초과한 항목이 있습니다. 번들 최적화를 검토하세요.\n');
+        // CI에서는 예산 초과를 실패로 처리한다(hard gate). postbuild로 모든 빌드에 붙어 있어
+        // 로컬 빌드까지 막지 않도록 CI 환경(GitHub Actions는 CI=true)에서만 종료 코드 1을 낸다.
+        if (process.env.CI) {
+            console.error('❌ CI 번들 예산 초과 — 빌드를 실패 처리합니다.\n');
+            process.exit(1);
+        }
     } else {
         console.log('✅ 모든 번들 크기가 예산 이내입니다.\n');
     }
