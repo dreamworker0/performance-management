@@ -186,6 +186,8 @@ model PartnerOrganization {
   performanceRecords PerformanceRecord[]
 
   @@unique([organizationId, name])
+  // 복합 테넌트 FK(performance_records의 (organizationId, partnerId) → (organizationId, id)) 참조 대상.
+  @@unique([organizationId, id])
   @@index([organizationId, isActive])
   @@map("partner_organizations")
 }
@@ -243,6 +245,9 @@ model Client {
   enrollments        ProgramEnrollment[]
 
   @@unique([organizationId, clientNumber])
+  // 복합 테넌트 FK(자식의 (organizationId, clientId) → (organizationId, id)) 참조 대상.
+  // id가 PK라 자명하게 유니크하지만, Postgres FK는 참조 컬럼 조합에 unique 제약을 요구한다.
+  @@unique([organizationId, id])
   @@index([organizationId, status])
   @@index([organizationId, name])
   @@map("clients")
@@ -300,7 +305,10 @@ model CounselingRecord {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   clientId         String?
-  client           Client?          @relation(fields: [clientId], references: [id])
+  // 복합 테넌트 FK — clientId가 반드시 이 레코드의 organizationId 소속이어야 한다(교차 기관 차단).
+  // clientId가 null(외부인 상담)이면 MATCH SIMPLE로 FK 검사가 자동 통과된다.
+  // onDelete: NoAction — 상담 기록이 있는 이용자는 앱(clients.ts delete)이 이미 삭제를 차단한다.
+  client           Client?          @relation(fields: [organizationId, clientId], references: [organizationId, id], onDelete: NoAction)
   organization     Organization     @relation(fields: [organizationId], references: [id])
   user             User             @relation(fields: [userId], references: [id])
 
@@ -333,11 +341,14 @@ model PerformanceRecord {
   updatedAt         DateTime             @updatedAt
   deletedAt         DateTime?            // soft delete — 채워지면 삭제된 것으로 간주(모든 조회에서 제외)
   category          Category             @relation(fields: [categoryId], references: [id])
-  client            Client?              @relation(fields: [clientId], references: [id])
+  // 복합 테넌트 FK — client/partner가 반드시 이 레코드의 organizationId 소속이어야 한다.
+  // null 참조(집계·직원 유형)는 MATCH SIMPLE로 자동 통과. onDelete: NoAction(앱·CHECK가 삭제 차단).
+  // participant(User)는 organizationId가 nullable이라 단일 FK 유지(후속 과제).
+  client            Client?              @relation(fields: [organizationId, clientId], references: [organizationId, id], onDelete: NoAction)
   createdBy         User                 @relation("PerformanceCreator", fields: [createdById], references: [id])
   organization      Organization         @relation(fields: [organizationId], references: [id])
   participant       User?                @relation("PerformanceParticipant", fields: [participantUserId], references: [id])
-  partner           PartnerOrganization? @relation(fields: [partnerId], references: [id])
+  partner           PartnerOrganization? @relation(fields: [organizationId, partnerId], references: [organizationId, id], onDelete: NoAction)
 
   @@index([organizationId, categoryId, date])
   @@index([organizationId, date])
@@ -359,7 +370,9 @@ model ProgramEnrollment {
   registeredById String
   createdAt      DateTime @default(now())
   category       Category @relation(fields: [categoryId], references: [id])
-  client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  // 복합 테넌트 FK — clientId가 반드시 이 레코드의 organizationId 소속이어야 한다.
+  // onDelete: Cascade 유지 — 명단만 있는 이용자는 삭제 가능하고 명단도 함께 삭제된다.
+  client         Client   @relation(fields: [organizationId, clientId], references: [organizationId, id], onDelete: Cascade)
   registeredBy   User     @relation("EnrollmentRegistrar", fields: [registeredById], references: [id])
 
   @@unique([categoryId, clientId])

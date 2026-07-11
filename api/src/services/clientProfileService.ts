@@ -13,6 +13,29 @@ export interface ClientProfileInput {
   [key: string]: unknown;
 }
 
+/**
+ * 프로필이 참조하는 마스터(행정동·소득분위)가 이 이용자의 기관 소속인지 검증한다.
+ * 타 기관 adminDistrictId/incomeBracketId를 지정해 저장하는 교차 기관 참조를 차단.
+ * null/undefined는 해제로 보고 통과.
+ */
+async function assertMasterInOrg(
+  kind: 'adminDistrict' | 'incomeBracket',
+  idVal: unknown,
+  organizationId: string,
+) {
+  if (idVal === null || idVal === undefined) return;
+  if (typeof idVal !== 'string') {
+    throw Object.assign(new Error('잘못된 값입니다.'), { status: 400 });
+  }
+  const found =
+    kind === 'adminDistrict'
+      ? await prisma.adminDistrict.findFirst({ where: { id: idVal, organizationId }, select: { id: true } })
+      : await prisma.incomeBracket.findFirst({ where: { id: idVal, organizationId }, select: { id: true } });
+  if (!found) {
+    throw Object.assign(new Error('선택한 항목을 찾을 수 없습니다.'), { status: 404 });
+  }
+}
+
 export async function upsertClientProfile(
   organizationId: string,
   id: string,
@@ -62,6 +85,14 @@ export async function upsertClientProfile(
             })
           ).id;
     }
+  }
+
+  // 참조 마스터 org 검증 — 타 기관 소득분위/행정동 지정 차단.
+  await assertMasterInOrg('incomeBracket', data.incomeBracketId, organizationId);
+  // adminDistrictName으로 해소한 경우(resolvedDistrictId)는 이미 org-scoped라 안전.
+  // 이름 없이 adminDistrictId를 직접 전달한 경우만 검증한다.
+  if (resolvedDistrictId === undefined) {
+    await assertMasterInOrg('adminDistrict', (data as Record<string, unknown>).adminDistrictId, organizationId);
   }
 
   const { adminDistrictName: _unused, ...dataWithoutDistrictName } = data;
