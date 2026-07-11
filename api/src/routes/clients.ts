@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import { requireAdmin, requireRole } from '../middleware/auth.js';
+import { requireAdmin, requireRole, requirePagePermission, requireAnyPagePermission } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import {
   previewBulkClients,
@@ -89,7 +89,8 @@ const CheckDuplicateSchema = z.object({
 });
 
 // ── 이용자 목록 ──────────────────────────────────────────────────
-router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+// 조회는 이용자 화면 또는 실적 입력 화면(이용자 검색) 권한 중 하나면 허용
+router.get('/', requireAnyPagePermission(['clients', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -114,7 +115,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // ── 이용자 내보내기 (일괄 등록 "현재 데이터 포함" 다운로드용) ─────
-router.get('/export', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/export', requireAnyPagePermission(['clients', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -133,7 +134,7 @@ router.get('/export', async (req: Request, res: Response, next: NextFunction) =>
 });
 
 // ── 이용자 상세 (프로필 포함) ────────────────────────
-router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:id', requireAnyPagePermission(['clients', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -173,7 +174,7 @@ router.post('/bulk', requireAdmin, async (req: Request, res: Response, next: Nex
 });
 
 // ── 이용자 중복 체크 (신규 등록 사전 검증용) ─────────────────────
-router.post('/check-duplicate', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/check-duplicate', requireAnyPagePermission(['clients', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -191,7 +192,7 @@ router.post('/check-duplicate', async (req: Request, res: Response, next: NextFu
 });
 
 // ── 이용자 등록 ──────────────────────────────────────────────────
-router.post('/', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/', requirePagePermission('clients', 'write'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -213,7 +214,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // ── 이용자 이름 수정 ─────────────────────────────────────────────
-router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => {
+router.patch('/:id', requirePagePermission('clients', 'write'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -284,7 +285,7 @@ router.post('/:id/reactivate', requireRole('superAdmin', 'admin', 'teamLeader'),
 });
 
 // ── 프로필 upsert ────────────────────────────────────────────────
-router.patch('/:id/profile', async (req: Request, res: Response, next: NextFunction) => {
+router.patch('/:id/profile', requirePagePermission('clients', 'write'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }

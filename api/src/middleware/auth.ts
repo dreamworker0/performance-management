@@ -1,6 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import { auth } from '../lib/firebaseAdmin.js';
 import { prisma } from '../lib/prisma.js';
+import { resolveRolePermissions } from '../lib/pagePermissions.js';
+import type { AdminPageKey, AdminPagePermissions, RolePermissionTemplates } from '../lib/pagePermissions.js';
 
 export type Role = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor' | 'nutritionist';
 
@@ -9,6 +11,8 @@ export interface AuthenticatedRequest extends Request {
   organizationId: string | null;
   role: Role;
   teamId: string | null;
+  /** 해석 완료된 관리자 페이지 권한 (user override → org template → 기본값) */
+  pagePermissions: AdminPagePermissions;
 }
 
 /** verifyToken이 주입하는 필드 — DB 미등록 사용자용 가입 라우트에서 사용 */
@@ -74,7 +78,8 @@ export async function authenticate(
       where: { id: decoded.uid },
       select: {
         id: true, role: true, organizationId: true, status: true, teamId: true,
-        organization: { select: { status: true } },
+        adminPagePermissions: true,
+        organization: { select: { status: true, rolePermissionTemplates: true } },
       },
     });
 
@@ -99,11 +104,18 @@ export async function authenticate(
     // (과거 Firestore에선 org 삭제 시 users 문서를 지워 차단하던 동작의 PG 대응)
     r.organizationId = user.organization?.status === 'deleted' ? null : user.organizationId;
     r.teamId = user.teamId;
+    r.pagePermissions = resolveRolePermissions(
+      r.role,
+      user.adminPagePermissions as AdminPagePermissions | null,
+      user.organization?.rolePermissionTemplates as RolePermissionTemplates | null,
+    );
 
     // 슈퍼관리자 체험 모드(테스트 모드) 지원
     const saTestRole = req.headers['x-sa-test-role'] as string | undefined;
     if (user.role === 'superAdmin' && saTestRole) {
       r.role = saTestRole as Role;
+      // 체험 역할의 시스템 기본 권한으로 재해석 (개인 override·기관 템플릿 미적용)
+      r.pagePermissions = resolveRolePermissions(r.role, null, null);
       // 첫 번째 기관을 임시로 할당하여 체험 데이터 조회 가능하도록 지원
       const firstOrg = await prisma.organization.findFirst({
         orderBy: { createdAt: 'asc' },
@@ -173,6 +185,53 @@ export function requireRole(...roles: Role[]) {
       return;
     }
     next();
+  };
+}
+
+/**
+ * 관리자 페이지 권한(none/read/write)의 서버 집행 게이트.
+ * — superAdmin/admin/teamLeader: 항상 통과 (프론트 해석과 동일).
+ * — 그 외: 해석된 pagePermissions에서 요구 레벨을 만족해야 통과.
+ *   level 생략 시 GET/HEAD는 read, 나머지 메서드는 write를 요구한다.
+ *   pagePermissions 미주입(authenticate 미경유) 시 거부 (fail-closed).
+ */
+export function requirePagePermission(page: AdminPageKey, level?: 'read' | 'write') {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const r = req as AuthenticatedRequest;
+    if (r.role === 'superAdmin' || r.role === 'admin' || r.role === 'teamLeader') {
+      next();
+      return;
+    }
+    const need = level ?? (req.method === 'GET' || req.method === 'HEAD' ? 'read' : 'write');
+    const have = r.pagePermissions?.[page] ?? 'none';
+    const ok = have === 'write' || (have === 'read' && need === 'read');
+    if (!ok) {
+      res.status(403).json({ error: '페이지 접근 권한이 없습니다.', page });
+      return;
+    }
+    next();
+  };
+}
+
+/**
+ * 복수 페이지 권한 중 하나라도 만족하면 통과 — 여러 화면이 공유하는 API용.
+ * 예: 이용자 조회는 이용자 화면(read) 또는 실적 화면(read) 권한이 있으면 허용.
+ */
+export function requireAnyPagePermission(...grants: [AdminPageKey, 'read' | 'write'][]) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const r = req as AuthenticatedRequest;
+    if (r.role === 'superAdmin' || r.role === 'admin' || r.role === 'teamLeader') {
+      next();
+      return;
+    }
+    for (const [page, need] of grants) {
+      const have = r.pagePermissions?.[page] ?? 'none';
+      if (have === 'write' || (have === 'read' && need === 'read')) {
+        next();
+        return;
+      }
+    }
+    res.status(403).json({ error: '페이지 접근 권한이 없습니다.' });
   };
 }
 

@@ -14,13 +14,20 @@ vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
 import router from '../routes/enrollments.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
+import { resolveRolePermissions } from '../lib/pagePermissions.js';
+import type { AdminPagePermissions } from '../lib/pagePermissions.js';
 import type { Role } from '../middleware/auth.js';
 
-function makeApp(opts: { role: Role; uid: string; organizationId: string | null }) {
+function makeApp(opts: {
+  role: Role; uid: string; organizationId: string | null;
+  pagePermissions?: AdminPagePermissions;
+}) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    Object.assign(req, opts);
+    // authenticate와 동일하게 역할 기본 권한을 해석해 주입 (테스트에서 override 가능)
+    const pagePermissions = opts.pagePermissions ?? resolveRolePermissions(opts.role, null, null);
+    Object.assign(req, { ...opts, pagePermissions });
     next();
   });
   app.use('/api/enrollments', router);
@@ -247,5 +254,40 @@ describe('DELETE /api/enrollments/:id — 명단 제거', () => {
 
     expect(res.status).toBe(204);
     expect(vi.mocked(prisma.programEnrollment.delete)).toHaveBeenCalledWith({ where: { id: 'e1' } });
+  });
+});
+
+describe('페이지 권한 서버 집행', () => {
+  it('enrollments 권한이 없는 employee는 명단 등록(POST)이 403이다', async () => {
+    const app = makeApp({ role: 'employee', uid: 'emp-uid', organizationId: 'org1' });
+
+    const res = await request(app).post('/api/enrollments').send({
+      categoryId: 'cat-leaf',
+      clientIds: ['c1'],
+    });
+
+    expect(res.status).toBe(403);
+    expect(prisma.programEnrollment.createMany).not.toHaveBeenCalled();
+  });
+
+  it('enrollments 권한이 없는 employee도 명단 조회(GET)는 가능하다 (출석 입력 공유)', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
+    const app = makeApp({ role: 'employee', uid: 'emp-uid', organizationId: 'org1' });
+
+    const res = await request(app).get('/api/enrollments').query({ categoryId: leafCategory.id });
+    expect(res.status).toBe(200);
+  });
+
+  it('instructor는 기본 권한으로 명단 등록이 가능하다 (역호환)', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([{ id: 'c1' }] as never);
+    vi.mocked(prisma.programEnrollment.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(instructorApp).post('/api/enrollments').send({
+      categoryId: 'cat-leaf',
+      clientIds: ['c1'],
+    });
+
+    expect(res.status).toBe(201);
   });
 });

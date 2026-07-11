@@ -32,13 +32,21 @@ vi.mock('../lib/clientNumber.js', () => ({
 import router from '../routes/clients.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
+import { resolveRolePermissions } from '../lib/pagePermissions.js';
+import type { AdminPagePermissions } from '../lib/pagePermissions.js';
 import type { Role } from '../middleware/auth.js';
 
-function makeApp(opts: { role?: Role; uid?: string; organizationId?: string | null; teamId?: string | null }) {
+function makeApp(opts: {
+  role?: Role; uid?: string; organizationId?: string | null; teamId?: string | null;
+  pagePermissions?: AdminPagePermissions;
+}) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    Object.assign(req, opts);
+    // authenticate와 동일하게 역할 기본 권한을 해석해 주입 (테스트에서 override 가능)
+    const pagePermissions = opts.pagePermissions
+      ?? (opts.role ? resolveRolePermissions(opts.role, null, null) : undefined);
+    Object.assign(req, { ...opts, pagePermissions });
     next();
   });
   app.use('/api/clients', router);
@@ -121,6 +129,51 @@ describe('clients routes', () => {
       vi.mocked(prisma.programEnrollment.findFirst).mockResolvedValueOnce(null);
 
       const res = await request(instructorApp).get('/api/clients/client-1');
+      expect(res.status).toBe(403);
+    });
+  });
+
+  describe('페이지 권한 서버 집행', () => {
+    it('records 권한만 있는 employee는 이용자 조회(GET)는 가능하다 (실적 입력용 검색)', async () => {
+      const app = makeApp({
+        role: 'employee', uid: 'emp-uid', organizationId: 'org1',
+        pagePermissions: { records: 'write' },
+      });
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(app).get('/api/clients');
+      expect(res.status).toBe(200);
+    });
+
+    it('clients 권한이 없는 employee는 이용자 등록(POST)이 403이다', async () => {
+      const app = makeApp({
+        role: 'employee', uid: 'emp-uid', organizationId: 'org1',
+        pagePermissions: { records: 'write' },
+      });
+
+      const res = await request(app).post('/api/clients').send({ name: '홍길동' });
+      expect(res.status).toBe(403);
+      expect(prisma.client.create).not.toHaveBeenCalled();
+    });
+
+    it('clients read 권한 employee는 조회는 되고 이름 수정(PATCH)은 403이다', async () => {
+      const app = makeApp({
+        role: 'employee', uid: 'emp-uid', organizationId: 'org1',
+        pagePermissions: { clients: 'read' },
+      });
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      expect((await request(app).get('/api/clients')).status).toBe(200);
+      expect((await request(app).patch('/api/clients/client-1').send({ name: '수정' })).status).toBe(403);
+    });
+
+    it('clients·records 권한이 모두 없는 employee는 조회도 403이다', async () => {
+      const app = makeApp({
+        role: 'employee', uid: 'emp-uid', organizationId: 'org1',
+        pagePermissions: { dashboard: 'write' },
+      });
+
+      const res = await request(app).get('/api/clients');
       expect(res.status).toBe(403);
     });
   });
