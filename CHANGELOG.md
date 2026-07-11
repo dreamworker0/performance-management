@@ -7,6 +7,29 @@
 
 ---
 
+## Phase 61 — 보안 개선 보고서 P0·P1 일괄 반영 🔐
+
+> 2026-07-11
+
+2026-07-11 개선 보고서의 P0(다기관 격리 결함) 2건과 P1(권한·CI/CD·백업) 6건을 반영. 코드 검증 결과 보고서 주장 대부분이 사실로 확인됨.
+
+### Security (P0)
+- **로그아웃·계정 전환 시 캐시 격리**: API 응답 캐시가 URL만 키로 사용해 같은 브라우저에서 계정을 바꾸면 이전 사용자 데이터가 최대 5분 표시될 수 있던 문제 → `clearApiCache()` 신설, apiFetch 진입 시 소유자(uid) 대조 자기 치유, 진행 중 revalidate 부활 차단, `getMe()` network-only 전환, React Query 캐시 동시 정리 (`src/lib/api/client.ts`, `src/hooks/useAuth.tsx`)
+- **상담 수정의 교차 기관 이용자 연결 차단**: PATCH가 새 `clientId`의 기관 소속을 검증하지 않아 타 기관 이용자를 자기 기관 상담에 연결할 수 있던 문제 → 생성과 동일한 기관 검증을 수정 경로에 적용 (`api/src/routes/counseling.ts`)
+
+### Security (P1)
+- **페이지 권한 서버 집행**: adminPagePermissions(none/read/write)가 UI 숨김에만 쓰이던 것을 `requirePagePermission` 미들웨어로 API에서도 집행. clients 쓰기/조회, enrollments 등록·제거에 적용. 모바일 입력 공유 API(performance-records·counseling)는 제외 (`api/src/lib/pagePermissions.ts`, `api/src/middleware/auth.ts`)
+- **오프라인 실적 보관함 사용자별 격리**: 고정 localStorage 키 → uid별 키로 분리, 로그아웃 시 메모리 정리, 동기화 전 소유자 재검증, 서버 거부(403/404) 드래프트 자동 소거 (`src/store/useOfflineQueueStore.ts`)
+- **슈퍼관리자 강등 즉시 회수**: 강등 시 `revokeRefreshTokens` 호출 + Functions 특권 5곳에 최신 클레임 재조회(`assertSuperAdmin`) 적용 — stale 토큰으로 최대 1시간 특권 호출 가능하던 창 제거 (`api/src/routes/superAdmins.ts`, `functions/src/helpers.ts`)
+
+### CI/CD & Ops (P1)
+- **배포를 CI 성공에 종속**: deploy 워크플로를 workflow_run(CI 성공) 트리거로 전환, CI에 API·Functions build 단계 추가
+- **보안 감사 확대**: api/ 포함(기존 사각지대 moderate 27건 가시화), 실행 실패·High 취약점 fail-closed, Dependabot /api 등록
+- **Storage Rules 테스트·배포**: storage-tests 신설(11케이스), CI 단계 추가, 배포 대상에 storage 포함
+- **PostgreSQL 주간 자동 백업**: GitHub Actions cron → GCS 업로드·체크섬·12개 보존·Discord 실패 알림 (`.github/workflows/pg-backup.yml`) — **`DATABASE_URL` GitHub 시크릿 등록 필요**
+
+---
+
 ## Phase 60 — 사업 단위 이름 중복 규칙 완화 🏷️
 
 > 2026-07-09
