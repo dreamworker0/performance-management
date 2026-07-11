@@ -50,7 +50,8 @@ export function updateMobilePermissionTemplates(
 }
 
 export function getMe(): Promise<ApiUser> {
-  return apiFetch('/users/me');
+  // 내 계정·권한 정보는 계정 전환 시 이전 사용자 값이 재생되면 안 되므로 항상 네트워크에서 받는다.
+  return apiFetch('/users/me', { cachePolicy: 'network-only' });
 }
 
 // 기관 탈퇴 — 소속 기관·팀을 비우고 차단 상태를 해제해 다른 기관에 재가입할 수 있게 한다.

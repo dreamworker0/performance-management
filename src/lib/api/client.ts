@@ -22,6 +22,29 @@ const CACHE_TTL = 5 * 60 * 1000; // 5분
 let invalidationSeq = 0;
 const invalidatedSeqByPath = new Map<string, number>();
 
+// 캐시 소유자(uid) — 계정이 바뀌면 이전 사용자의 응답이 새 계정에 재생되지 않도록
+// 전체 캐시를 파기한다. useAuth의 로그아웃 정리와 별개로 apiFetch 진입 시에도
+// 소유자를 대조해(자기 치유) 401 강제 signOut 등 훅이 놓친 경로까지 방어한다.
+let cacheOwnerUid: string | null = null;
+let lastClearSeq = 0;
+
+// 로그아웃·계정 전환 시 API 응답 캐시를 전부 비운다.
+export function clearApiCache() {
+  cacheStore.clear();
+  invalidatedSeqByPath.clear();
+  // 진행 중이던 revalidate가 clear 이후 완료되며 이전 사용자의 데이터를
+  // 캐시에 되살리지 못하도록 무효화 시퀀스를 올려 기록한다.
+  lastClearSeq = ++invalidationSeq;
+}
+
+function ensureCacheOwner() {
+  const currentUid = auth.currentUser?.uid ?? null;
+  if (currentUid !== cacheOwnerUid) {
+    clearApiCache();
+    cacheOwnerUid = currentUid;
+  }
+}
+
 async function getToken(forceRefresh = false): Promise<string> {
   const token = await auth.currentUser?.getIdToken(forceRefresh);
   if (!token) throw new Error('로그인이 필요합니다.');
@@ -87,10 +110,11 @@ async function revalidate<T>(path: string, options: RequestInit) {
   try {
     const freshData = await executeFetch<T>(path, options);
 
-    // 이 revalidate가 진행되는 동안 mutation이 이 경로를 무효화했다면,
-    // 지금 들고 있는 데이터는 mutation 이전 스냅샷일 수 있으므로 캐시에 쓰지 않는다.
+    // 이 revalidate가 진행되는 동안 mutation이 이 경로를 무효화했거나 전체 캐시가
+    // 파기(로그아웃·계정 전환)됐다면, 지금 들고 있는 데이터는 이전 스냅샷일 수 있으므로
+    // 캐시에 쓰지 않는다.
     // (삭제된 캐시를 stale 값으로 되살려 이후 GET이 cache-hit으로 옛 데이터를 받던 버그 방지)
-    if ((invalidatedSeqByPath.get(path) ?? 0) > startSeq) return;
+    if ((invalidatedSeqByPath.get(path) ?? 0) > startSeq || lastClearSeq > startSeq) return;
 
     const cached = cacheStore.get(path);
 
@@ -129,6 +153,9 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const method = options.method ?? 'GET';
   const policy = options.cachePolicy ?? (method === 'GET' ? 'stale-while-revalidate' : 'network-only');
+
+  // 캐시 소유자가 바뀌었으면(계정 전환) 이전 사용자의 캐시를 먼저 파기한다.
+  ensureCacheOwner();
 
   if (method !== 'GET') {
     invalidateRelatedCache(path);
