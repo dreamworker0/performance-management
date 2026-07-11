@@ -24,13 +24,23 @@ const mockRemoveFromQueue = vi.fn((id: string) => {
 });
 const mockClearQueue = vi.fn(() => { mockQueue.length = 0; });
 
-vi.mock('../../store/useOfflineQueueStore', () => ({
-  useOfflineQueueStore: () => ({
+vi.mock('../../store/useOfflineQueueStore', () => {
+  const getState = () => ({
+    ownerUid: 'test-uid',
     queue: mockQueue,
     addToQueue: mockAddToQueue,
     removeFromQueue: mockRemoveFromQueue,
     clearQueue: mockClearQueue,
-  }),
+    setOwner: vi.fn(),
+  });
+  const useOfflineQueueStore = () => getState();
+  useOfflineQueueStore.getState = getState;
+  return { useOfflineQueueStore };
+});
+
+// syncAll의 큐 소유자 재검증용 — 현재 로그인 사용자를 큐 소유자와 일치시킨다
+vi.mock('../../lib/firebase', () => ({
+  auth: { currentUser: { uid: 'test-uid' } },
 }));
 
 import { useOfflineQueue } from '../../hooks/useOfflineQueue';

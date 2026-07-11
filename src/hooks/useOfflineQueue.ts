@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useOfflineQueueStore, type PerformanceDraft } from '../store/useOfflineQueueStore';
 import { createPerformanceRecord } from '../lib/api/performance';
+import { auth } from '../lib/firebase';
 
 export interface UseOfflineQueueResult {
   isOnline: boolean;
@@ -53,6 +54,13 @@ export function useOfflineQueue(): UseOfflineQueueResult {
       return { successCount: 0, skippedCount: 0, failedCount: 0 };
     }
 
+    // 큐 소유자와 현재 로그인 사용자가 다르면 전송하지 않는다 (타 계정 드래프트 오귀속 방지)
+    const ownerUid = useOfflineQueueStore.getState().ownerUid;
+    if (!ownerUid || auth.currentUser?.uid !== ownerUid) {
+      toast.error('로그인 사용자가 바뀌어 동기화를 중단합니다. 다시 로그인 후 시도해주세요.');
+      return { successCount: 0, skippedCount: 0, failedCount: 0 };
+    }
+
     setSyncing(true);
     let successCount = 0;
     let skippedCount = 0;
@@ -96,10 +104,12 @@ export function useOfflineQueue(): UseOfflineQueueResult {
         const message = (err as { error?: string; message?: string })?.error || (err as Error)?.message || '';
 
         const isConflict = status === 409 || message.includes('이미 등록') || message.includes('중복');
-        if (isConflict) {
+        // 403/404: 권한 없음·타 기관 참조 등 서버가 거부한 건 — 재시도해도 성공할 수 없으므로 소거
+        const isRejected = status === 403 || status === 404;
+        if (isConflict || isRejected) {
           skippedCount++;
-          removeFromQueue(draft.id); // 이미 서버에 있으므로 보관함에서 중단 소거
-          console.warn(`[OfflineSync] 중복 데이터 자동 건너뜀 처리: ${draft.categoryName} (${draft.date})`);
+          removeFromQueue(draft.id); // 서버가 거부했거나 이미 존재하므로 보관함에서 소거
+          console.warn(`[OfflineSync] 전송 불가 건 자동 건너뜀(${status ?? '중복'}): ${draft.categoryName} (${draft.date})`);
         } else {
           // 일시적 네트워크 순단이나 500/503 에러 등의 경우, 큐에 안전히 보존하고 루프 탈출
           failedCount++;

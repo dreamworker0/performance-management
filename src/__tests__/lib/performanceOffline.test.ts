@@ -20,6 +20,7 @@ function setOnline(value: boolean) {
 describe('createBulkRecords 오프라인 인터셉트', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useOfflineQueueStore.getState().setOwner('test-uid');
     useOfflineQueueStore.getState().clearQueue();
     setOnline(true);
   });
