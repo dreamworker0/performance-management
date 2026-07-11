@@ -87,11 +87,21 @@ jobs:
           npx prisma generate
           npx vitest run --coverage
 
+      # Cloud Run 배포 전 API TypeScript 컴파일 회귀 차단
+      - name: API build
+        working-directory: api
+        run: npm run build
+
       # Cloud Functions 단위 테스트(Jest, 에뮬레이터 불필요분). 배포 전 함수 회귀 차단.
       # 에뮬레이터 기반 테스트(*.emulator.test)는 npm test에서 제외되며 별도 실행이 필요.
       - name: Functions unit tests
         working-directory: functions
         run: npm test
+
+      # firebase deploy 전 Functions TypeScript 컴파일 회귀 차단
+      - name: Functions build
+        working-directory: functions
+        run: npm run build
 
       # Firestore 에뮬레이터는 최신 firebase-tools 기준 JDK 21+ 필요.
       # ubuntu-latest 기본 Java는 21 미만이라 명시적으로 설치한다.
@@ -105,6 +115,10 @@ jobs:
       # firestore 에뮬레이터를 띄워 실행.
       - name: Firestore rules tests
         run: npm run test:rules
+
+      # Storage 보안 규칙 유닛 테스트 — 업로드 경로 격리·크기·MIME 정책 검증.
+      - name: Storage rules tests
+        run: npm run test:rules:storage
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium

@@ -1,7 +1,11 @@
 name: Deploy — 프로덕션 배포
 
+# master push가 직접 배포를 트리거하지 않는다 — CI 워크플로가 성공했을 때만
+# workflow_run으로 이어진다 (CI 실패 시 배포 차단). 비상시에는 workflow_dispatch.
 on:
-  push:
+  workflow_run:
+    workflows: ["CI — 린트 · 테스트 · 빌드"]
+    types: [completed]
     branches: [master]
   workflow_dispatch:
 
@@ -17,6 +21,8 @@ concurrency:
 
 jobs:
   deploy:
+    # workflow_run 이벤트는 CI 성공 시에만 배포. 수동 트리거는 그대로 허용.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -24,6 +30,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # workflow_run은 기본 checkout이 최신 커밋이 아닐 수 있음 — CI가 검증한 커밋을 배포
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node 22
         uses: actions/setup-node@v4
@@ -70,7 +79,7 @@ jobs:
       # 과거엔 Hosting 스텝이 먼저였는데, 프론트 변경이 없는 push에서 Hosting이
       # 실패(아래 참고)하면 이 스텝이 통째로 스킵돼 규칙·함수가 배포되지 않았다.
       - name: Deploy Functions & Rules
-        run: npx firebase-tools deploy --only functions,firestore:rules --force --project performance-management-e52ed
+        run: npx firebase-tools deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed
 
       # Hosting은 마지막. 프론트 산출물이 현재 라이브와 동일하면 firebase-tools가
       # "is the current active version" 400을 반환하는데, 이는 재배포할 내용이 없다는
