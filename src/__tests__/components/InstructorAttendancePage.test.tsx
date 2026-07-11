@@ -61,6 +61,7 @@ function enrollment(clientId: string, name: string) {
 describe('InstructorAttendancePage — 오프라인 출석 체크', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useOfflineQueueStore.getState().setOwner('test-uid');
     useOfflineQueueStore.getState().clearQueue();
     setOnline(true);
     mockGetCategories.mockResolvedValue([CATEGORY]);
