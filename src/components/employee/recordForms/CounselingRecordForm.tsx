@@ -40,8 +40,9 @@ export default function CounselingRecordForm({ date }: Props) {
     <form onSubmit={handleSubmit} className="p-4 space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">상담 유형</label>
+          <label htmlFor="counseling-type" className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">상담 유형</label>
           <select
+            id="counseling-type"
             value={type} onChange={e => setType(e.target.value as CounselingType)}
             className="w-full border rounded px-3 py-2 text-sm dark:bg-surface-800 dark:border-surface-600"
           >
@@ -51,8 +52,9 @@ export default function CounselingRecordForm({ date }: Props) {
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">상담 방법</label>
+          <label htmlFor="counseling-method" className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">상담 방법</label>
           <select
+            id="counseling-method"
             value={method} onChange={e => setMethod(e.target.value as CounselingMethod)}
             className="w-full border rounded px-3 py-2 text-sm dark:bg-surface-800 dark:border-surface-600"
           >
@@ -65,18 +67,20 @@ export default function CounselingRecordForm({ date }: Props) {
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">
+          <label htmlFor="counseling-client-code" className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">
             대상자 코드 <span className="text-xs text-surface-400">(개인정보 보호)</span>
           </label>
           <input
+            id="counseling-client-code"
             value={clientCode} onChange={e => setClientCode(e.target.value)}
             className="w-full border rounded px-3 py-2 text-sm dark:bg-surface-800 dark:border-surface-600"
             placeholder="예) C-001"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">상담 시간(분)</label>
+          <label htmlFor="counseling-duration" className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">상담 시간(분)</label>
           <input
+            id="counseling-duration"
             type="number" min={1} max={480} value={durationMinutes}
             onChange={e => setDurationMinutes(e.target.value === '' ? '' : Number(e.target.value))}
             className="w-full border rounded px-3 py-2 text-sm dark:bg-surface-800 dark:border-surface-600"
@@ -86,8 +90,9 @@ export default function CounselingRecordForm({ date }: Props) {
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">상담 내용 요약</label>
+        <label htmlFor="counseling-content" className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">상담 내용 요약</label>
         <textarea
+          id="counseling-content"
           value={content} onChange={e => setContent(e.target.value)} rows={3}
           className="w-full border rounded px-3 py-2 text-sm dark:bg-surface-800 dark:border-surface-600 resize-none"
           placeholder="상담 내용 요약 (선택)"

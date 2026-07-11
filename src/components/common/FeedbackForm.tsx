@@ -9,6 +9,7 @@ import { createFeedback } from '../../lib/api/feedback';
 import { useAuth } from '../../hooks/useAuth';
 import imageCompression from 'browser-image-compression';
 import AskAIModal from './AskAIModal';
+import Modal from './Modal';
 
 interface FeedbackFormProps {
     onClose: () => void;
@@ -24,9 +25,11 @@ export default function FeedbackForm({ onClose }: FeedbackFormProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-    // 모달 열릴 때 의견 내용 textarea에 포커스
+    // 모달 열릴 때 의견 내용 textarea에 포커스.
+    // 공통 Modal이 50ms 뒤 첫 포커서블(닫기 버튼)에 포커스를 주므로 그보다 늦게 걸어 덮어쓴다.
     useEffect(() => {
-        textareaRef.current?.focus();
+        const t = setTimeout(() => textareaRef.current?.focus(), 80);
+        return () => clearTimeout(t);
     }, []);
 
     const [message, setMessage] = useState('');
@@ -137,8 +140,8 @@ export default function FeedbackForm({ onClose }: FeedbackFormProps) {
 
     if (success) {
         return (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
-                <div className="bg-white dark:bg-surface-800 rounded-2xl p-8 max-w-sm mx-4 text-center animate-scale-in" onClick={e => e.stopPropagation()}>
+            <Modal open onClose={onClose} size="sm">
+                <div className="p-8 text-center">
                     <div className="w-16 h-16 mx-auto mb-4 bg-accent-100 rounded-full flex items-center justify-center">
                         <svg className="w-8 h-8 text-accent-600" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
@@ -147,26 +150,22 @@ export default function FeedbackForm({ onClose }: FeedbackFormProps) {
                     <h3 className="text-lg font-bold text-surface-900 dark:text-surface-100 mb-1">건의가 전송되었습니다!</h3>
                     <p className="text-sm text-surface-500 dark:text-surface-400">소중한 의견 감사합니다.</p>
                 </div>
-            </div>
+            </Modal>
         );
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
-            <div
-                className="bg-white dark:bg-surface-800 rounded-2xl w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto animate-scale-in"
-                onClick={e => e.stopPropagation()}
+        <>
+            {/* AI 모달이 위에 열려 있을 땐 배경 모달의 Escape·백드롭 닫기를 비활성화한다 */}
+            <Modal
+                open
+                onClose={onClose}
+                title="개발자에게 건의하기"
+                size="lg"
+                closeOnEscape={!showAskAI}
+                closeOnBackdrop={!showAskAI}
             >
-                {/* 헤더 */}
-                <div className="flex items-center justify-between p-5 border-b border-surface-100 dark:border-surface-700">
-                    <h2 className="text-lg font-bold text-surface-900 dark:text-surface-100">개발자에게 건의하기</h2>
-                    <button onClick={onClose} className="btn-icon text-surface-400 hover:text-surface-600 dark:text-surface-400">
-                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-
+                <div className="overflow-y-auto">
                 {/* AI 안내 */}
                 <div className="mx-5 mt-4 px-4 py-3 rounded-xl bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-800">
                     <button
@@ -263,8 +262,9 @@ export default function FeedbackForm({ onClose }: FeedbackFormProps) {
                         </button>
                     </div>
                 </form>
-            </div>
+                </div>
+            </Modal>
             <AskAIModal isOpen={showAskAI} onClose={() => setShowAskAI(false)} />
-        </div>
+        </>
     );
 }
