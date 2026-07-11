@@ -8,6 +8,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as nodemailer from "nodemailer";
 import { checkRateLimitByUid } from "./rateLimit";
 import { RATE_LIMITS } from "./constants";
+import { assertSuperAdmin } from "./helpers";
 
 const SERVICE_URL = "https://performance-management-e52ed.web.app";
 
@@ -24,19 +25,13 @@ function createTransporter() {
 export const sendApprovalEmail = onCall(
     { region: "asia-northeast3", enforceAppCheck: false },
     async (request) => {
-        // 인증 확인
-        if (!request.auth) {
-            throw new HttpsError("unauthenticated", "인증이 필요합니다.");
-        }
-        // superAdmin 권한 확인
-        if (request.auth.token.role !== "superAdmin") {
-            throw new HttpsError("permission-denied", "시스템 관리자만 사용할 수 있습니다.");
-        }
+        // superAdmin 권한 확인 (토큰 클레임 + 최신 클레임 재조회)
+        await assertSuperAdmin(request);
 
         // Rate Limiting
         await checkRateLimitByUid(
             "sendApprovalEmail",
-            request.auth.uid,
+            request.auth!.uid,
             RATE_LIMITS.sendApprovalEmail.max,
             RATE_LIMITS.sendApprovalEmail.windowSec
         );

@@ -1,4 +1,9 @@
-import { log, wrapHttps, wrapHandler } from '../helpers';
+﻿jest.mock('firebase-admin/auth', () => ({
+    getAuth: jest.fn(),
+}));
+
+import { getAuth } from 'firebase-admin/auth';
+import { log, wrapHttps, wrapHandler, assertSuperAdmin } from '../helpers';
 
 describe('helpers — 공통 유틸리티', () => {
     describe('log()', () => {
@@ -90,6 +95,50 @@ describe('helpers — 공통 유틸리티', () => {
             expect(res.status).not.toHaveBeenCalled();
             expect(res.json).not.toHaveBeenCalled();
             jest.restoreAllMocks();
+        });
+    });
+
+    describe('assertSuperAdmin()', () => {
+        const mockGetUser = jest.fn();
+
+        beforeEach(() => {
+            mockGetUser.mockReset();
+            (getAuth as jest.Mock).mockReturnValue({ getUser: mockGetUser });
+        });
+
+        const saRequest = (overrides: Record<string, unknown> = {}) => ({
+            auth: { uid: 'sa-1', token: { role: 'superAdmin' }, ...overrides },
+        });
+
+        it('미인증 요청은 unauthenticated 에러를 던진다', async () => {
+            await expect(assertSuperAdmin({ auth: null })).rejects.toMatchObject({ code: 'unauthenticated' });
+            expect(mockGetUser).not.toHaveBeenCalled();
+        });
+
+        it('토큰 클레임이 superAdmin이 아니면 getUser 없이 거부한다', async () => {
+            await expect(
+                assertSuperAdmin({ auth: { uid: 'u1', token: { role: 'admin' } } }),
+            ).rejects.toMatchObject({ code: 'permission-denied' });
+            expect(mockGetUser).not.toHaveBeenCalled();
+        });
+
+        it('토큰은 superAdmin이지만 최신 클레임이 강등됐으면 거부한다 (stale 토큰 창 차단)', async () => {
+            mockGetUser.mockResolvedValueOnce({ disabled: false, customClaims: { role: 'employee' } });
+
+            await expect(assertSuperAdmin(saRequest())).rejects.toMatchObject({ code: 'permission-denied' });
+            expect(mockGetUser).toHaveBeenCalledWith('sa-1');
+        });
+
+        it('비활성화된 계정은 거부한다', async () => {
+            mockGetUser.mockResolvedValueOnce({ disabled: true, customClaims: { role: 'superAdmin' } });
+
+            await expect(assertSuperAdmin(saRequest())).rejects.toMatchObject({ code: 'permission-denied' });
+        });
+
+        it('최신 클레임도 superAdmin이면 uid를 반환한다', async () => {
+            mockGetUser.mockResolvedValueOnce({ disabled: false, customClaims: { role: 'superAdmin' } });
+
+            await expect(assertSuperAdmin(saRequest())).resolves.toBe('sa-1');
         });
     });
 

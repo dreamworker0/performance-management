@@ -42,9 +42,10 @@ export async function verifyToken(
   }
   const token = authHeader.slice(7);
   try {
-    // checkRevoked=false(기본값): revokeRefreshTokens를 사용하지 않는 이 앱에서는
-    // 추가 RTT 비용 없이 JWT 서명만 검증한다. 사용자 삭제(auth.deleteUser) 처리는
-    // 클라이언트의 30초 토큰 갱신 체크가 감지한다.
+    // checkRevoked=false(기본값): 추가 RTT 비용 없이 JWT 서명만 검증한다.
+    // 슈퍼관리자 강등 시 revokeRefreshTokens를 호출하지만, API는 매 요청 PG role을
+    // 읽어 즉시 차단되므로 여기서 revoke 대조는 불필요하다. 사용자 삭제(auth.deleteUser)
+    // 처리는 클라이언트의 30초 토큰 갱신 체크가 감지한다.
     const decoded = await auth.verifyIdToken(token);
     const r = req as TokenVerifiedRequest;
     r.uid = decoded.uid;
@@ -72,7 +73,8 @@ export async function authenticate(
 
   const token = authHeader.slice(7);
   try {
-    // checkRevoked=false(기본값): JWT 서명만 검증. 사용자 삭제 감지는 클라이언트 30초 체크 담당.
+    // checkRevoked=false(기본값): JWT 서명만 검증. 역할은 아래에서 PG(정본)로 읽으므로
+    // 강등 즉시 차단된다. 사용자 삭제 감지는 클라이언트 30초 체크 담당.
     const decoded = await auth.verifyIdToken(token);
     const user = await prisma.user.findUnique({
       where: { id: decoded.uid },

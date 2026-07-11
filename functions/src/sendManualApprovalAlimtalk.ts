@@ -7,18 +7,13 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
 import { sendApprovalAlimtalk } from "./sendAlimtalk";
+import { assertSuperAdmin } from "./helpers";
 
 export const sendManualApprovalAlimtalk = onCall(
     { region: "asia-northeast3", enforceAppCheck: false },
     async (request) => {
-        // 인증 확인
-        if (!request.auth) {
-            throw new HttpsError("unauthenticated", "인증이 필요합니다.");
-        }
-        // superAdmin 권한 확인
-        if (request.auth.token.role !== "superAdmin") {
-            throw new HttpsError("permission-denied", "시스템 관리자만 사용할 수 있습니다.");
-        }
+        // superAdmin 권한 확인 (토큰 클레임 + 최신 클레임 재조회)
+        await assertSuperAdmin(request);
 
         const { orgId } = request.data as { orgId: string };
         if (!orgId) {

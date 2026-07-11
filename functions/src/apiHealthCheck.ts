@@ -9,7 +9,7 @@ import { defineString } from "firebase-functions/params";
 import { getFirestore } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { getStorage } from "firebase-admin/storage";
-import { log } from "./helpers";
+import { log, assertSuperAdmin } from "./helpers";
 
 const HOLIDAY_API_KEY = defineString("HOLIDAY_API_KEY");
 const geminiApiKey = defineString("GEMINI_API_KEY");
@@ -226,17 +226,10 @@ export const apiHealthCheck = onCall(
         cors: true,
     },
     async (request) => {
-        // 인증 확인
-        if (!request.auth) {
-            throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
-        }
+        // 슈퍼관리자 권한 확인 (토큰 클레임 + 최신 클레임 재조회)
+        await assertSuperAdmin(request);
 
-        // 슈퍼관리자 권한 확인
-        if (request.auth.token.role !== "superAdmin") {
-            throw new HttpsError("permission-denied", "시스템 관리자만 사용할 수 있습니다.");
-        }
-
-        log("INFO", "apiHealthCheck", "헬스 체크 시작", { uid: request.auth.uid });
+        log("INFO", "apiHealthCheck", "헬스 체크 시작", { uid: request.auth!.uid });
 
         // 외부 API 병렬 핑
         const externalResults = await Promise.all([

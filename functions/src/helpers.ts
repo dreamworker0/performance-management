@@ -27,6 +27,32 @@ export async function verifyAuthToken(req: Request): Promise<string | null> {
 }
 
 /**
+ * Callable 함수의 superAdmin 게이트.
+ *
+ * 1차로 ID 토큰의 role 클레임을 확인하고(무료), 통과 시 Firebase Auth에서
+ * 최신 커스텀 클레임을 재조회해 대조한다. ID 토큰은 강등 후에도 최대 1시간
+ * superAdmin 클레임을 유지하므로, 재조회 없이는 강등된 계정이 특권 함수를
+ * 계속 호출할 수 있는 창이 남는다.
+ * @returns 검증된 uid
+ */
+export async function assertSuperAdmin(request: {
+    auth?: { uid: string; token: Record<string, unknown> } | null;
+}): Promise<string> {
+    const { HttpsError } = await import("firebase-functions/v2/https");
+    if (!request.auth) {
+        throw new HttpsError("unauthenticated", "인증이 필요합니다.");
+    }
+    if (request.auth.token.role !== "superAdmin") {
+        throw new HttpsError("permission-denied", "시스템 관리자만 사용할 수 있습니다.");
+    }
+    const user = await getAuth().getUser(request.auth.uid);
+    if (user.disabled || user.customClaims?.role !== "superAdmin") {
+        throw new HttpsError("permission-denied", "시스템 관리자만 사용할 수 있습니다.");
+    }
+    return request.auth.uid;
+}
+
+/**
  * 구조화 로깅 — Cloud Logging에서 severity 기반 필터링 가능
  */
 export function log(severity: Severity, functionName: string, message: string, extra: Record<string, unknown> = {}): void {
