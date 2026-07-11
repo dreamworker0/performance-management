@@ -17,6 +17,14 @@ const RecordSchema = z.object({
   followUpRequired: z.boolean().optional().default(false),
 });
 
+// clientId가 현재 기관 소속 이용자인지 검증한다. (교차 기관 참조 차단)
+async function isClientInOrg(clientId: string, orgId: string): Promise<boolean> {
+  const client = await prisma.client.findFirst({
+    where: { id: clientId, organizationId: orgId },
+  });
+  return !!client && client.organizationId === orgId;
+}
+
 // ── 상담 실적 목록 ──────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -59,14 +67,9 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     const data = RecordSchema.parse(req.body);
 
     // clientId가 있으면 같은 기관 소속인지 검증
-    if (data.clientId) {
-      const client = await prisma.client.findFirst({
-        where: { id: data.clientId, organizationId: orgId },
-      });
-      if (!client || client.organizationId !== orgId) {
-        res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
-        return;
-      }
+    if (data.clientId && !(await isClientInOrg(data.clientId, orgId))) {
+      res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
+      return;
     }
 
     const record = await prisma.counselingRecord.create({
@@ -98,6 +101,13 @@ router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => 
     }
 
     const data = RecordSchema.partial().parse(req.body);
+
+    // 수정으로 clientId를 바꾸는 경우에도 같은 기관 소속인지 검증 (교차 기관 연결 차단)
+    if (data.clientId && !(await isClientInOrg(data.clientId, orgId))) {
+      res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
+      return;
+    }
+
     const updated = await prisma.counselingRecord.update({
       where: { id: req.params.id as string },
       data: { ...data, ...(data.date && { date: new Date(data.date) }) },
