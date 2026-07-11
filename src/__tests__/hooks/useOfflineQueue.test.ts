@@ -126,6 +126,7 @@ describe('useOfflineQueue', () => {
       expect(result.current.isOnline).toBe(false);
     });
 
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
     act(() => {
       window.dispatchEvent(new Event('online'));
     });
@@ -133,6 +134,42 @@ describe('useOfflineQueue', () => {
     await waitFor(() => {
       expect(result.current.isOnline).toBe(true);
     });
+  });
+
+  it('연결 복구(online 이벤트) 시 보관된 실적을 자동으로 전송한다', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    mockQueue.push(makeDraft({ id: 'auto-1' }));
+    mockQueue.push(makeDraft({ id: 'auto-2' }));
+
+    renderHook(() => useOfflineQueue());
+
+    // 재연결
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      // 자동 동기화(async)가 완료되도록 마이크로태스크를 흘려보낸다
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(mockCreatePerformanceRecord).toHaveBeenCalledTimes(2);
+    });
+    expect(mockRemoveFromQueue).toHaveBeenCalledWith('auto-1');
+    expect(mockRemoveFromQueue).toHaveBeenCalledWith('auto-2');
+  });
+
+  it('큐가 비어 있으면 online 이벤트에 자동 전송하지 않는다', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    renderHook(() => useOfflineQueue());
+
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await Promise.resolve();
+    });
+
+    expect(mockCreatePerformanceRecord).not.toHaveBeenCalled();
   });
 
   it('syncAll 성공 시 큐에서 제거하고 카운트를 반환한다', async () => {
