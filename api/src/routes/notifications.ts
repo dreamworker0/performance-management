@@ -58,7 +58,8 @@ router.post(
         r.uid,
       );
 
-      console.log(`[admin-notice] org=${r.organizationId}, title="${title}", by=${senderName}, pushed=${pushed}`);
+      // 발신자는 이름 대신 uid로 기록 (로그 PII 최소화 — 추적성은 uid로 충분)
+      console.log(`[admin-notice] org=${r.organizationId}, title="${title}", by=${r.uid}, pushed=${pushed}`);
       res.json({ success: true, notified: members.length, pushed });
     } catch (err) { next(err); }
   },

@@ -13,6 +13,19 @@ interface AlimtalkResult {
 
 const SERVICE_URL = "https://performance-management-e52ed.web.app";
 
+// 로그 마스킹 — Cloud Logging에 수신자 전화번호·이름 평문이 남지 않게 한다.
+// (발송 파라미터에는 원본을 쓰고, 로그에만 마스킹본을 남긴다)
+export function maskPhone(phone: string): string {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 7) return "***";
+    return `${digits.slice(0, 3)}****${digits.slice(-2)}`;
+}
+
+export function maskName(name: string): string {
+    if (!name) return "***";
+    return name[0] + "*".repeat(Math.max(name.length - 1, 1));
+}
+
 /**
  * 승인 알림톡 발송 (Cafe24 프록시 경유)
  */
@@ -75,7 +88,7 @@ export async function sendApprovalAlimtalk(
         console.log(`[Alimtalk] 프록시 응답: ${JSON.stringify(result)}`);
 
         if (result.success) {
-            console.log(`[Alimtalk] ✅ 알림톡 발송 성공: ${phone} (${name})`);
+            console.log(`[Alimtalk] ✅ 알림톡 발송 성공: ${maskPhone(phone)} (${maskName(name)})`);
         } else {
             console.error(`[Alimtalk] ❌ 알림톡 발송 실패: code=${result.code}, message=${result.message}`);
         }
@@ -154,7 +167,7 @@ export async function sendReminderAlimtalk(
         console.log(`[Alimtalk] 리마인드 프록시 응답: ${JSON.stringify(result)}`);
 
         if (result.success) {
-            console.log(`[Alimtalk] ✅ 리마인드 발송 성공: ${phone} (${name})`);
+            console.log(`[Alimtalk] ✅ 리마인드 발송 성공: ${maskPhone(phone)} (${maskName(name)})`);
         } else {
             console.error(`[Alimtalk] ❌ 리마인드 발송 실패: code=${result.code}, message=${result.message}`);
         }
