@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
+import { requirePagePermission } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { isHttpError } from '../lib/httpError.js';
 
@@ -88,7 +89,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // ── 명단 등록 (bulk: 여러 이용자 한 번에) ───────────────────────
-router.post('/', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/', requirePagePermission('enrollments', 'write'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -131,7 +132,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // ── 명단 제거 ───────────────────────────────────────────────────
-router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
+router.delete('/:id', requirePagePermission('enrollments', 'write'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }

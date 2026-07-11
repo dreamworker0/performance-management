@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { requireAdmin, requireRole, requireSuperAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
+import { ADMIN_PAGE_KEYS } from '../lib/pagePermissions.js';
 import { auth } from '../lib/firebaseAdmin.js';
 import { removeUserFromOrg } from '../services/userService.js';
 import { mirrorOrgUpdate } from '../services/organizationService.js';
@@ -631,11 +632,6 @@ router.patch('/:id', requireRole('superAdmin', 'admin', 'teamLeader'), async (re
 
 // ── 관리자 메뉴 페이지 권한 설정 (관리자) ─────────────────────────────
 const AdminPagePermissionLevelSchema = z.enum(['none', 'read', 'write']);
-
-const ADMIN_PAGE_KEYS = [
-  'dashboard', 'employees', 'clients', 'partners', 'categories',
-  'records', 'enrollments', 'progress', 'master',
-] as const;
 
 // permissions:
 //   객체 → 사용자 개별 override 저장
