@@ -1,0 +1,350 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook, waitFor, act } from '@testing-library/react';
+
+// ── API mocks ──
+const mockGetClients = vi.fn();
+const mockGetClient = vi.fn();
+const mockCloseClient = vi.fn();
+const mockReactivateClient = vi.fn();
+const mockDeleteClient = vi.fn();
+const mockUpdateClientProfile = vi.fn();
+
+vi.mock('../../lib/api/clients', () => ({
+  getClients: (...args: unknown[]) => mockGetClients(...args),
+  getClient: (...args: unknown[]) => mockGetClient(...args),
+  closeClient: (...args: unknown[]) => mockCloseClient(...args),
+  reactivateClient: (...args: unknown[]) => mockReactivateClient(...args),
+  deleteClient: (...args: unknown[]) => mockDeleteClient(...args),
+  updateClientProfile: (...args: unknown[]) => mockUpdateClientProfile(...args),
+}));
+
+// ApiError는 실제 클래스와 동일한 instanceof 판정이 되도록 목 모듈에서 정의해 재사용한다.
+vi.mock('../../lib/api', () => {
+  class ApiError extends Error {
+    constructor(
+      public readonly status: number,
+      message: string,
+      public readonly body?: unknown,
+    ) {
+      super(message);
+      this.name = 'ApiError';
+    }
+  }
+  return { ApiError };
+});
+
+const mockGetMasterItems = vi.fn();
+vi.mock('../../lib/api/master', () => ({
+  getMasterItems: (...args: unknown[]) => mockGetMasterItems(...args),
+}));
+
+const mockLookupAdminDistrict = vi.fn();
+vi.mock('../../lib/api/addressLookup', () => ({
+  lookupAdminDistrict: (...args: unknown[]) => mockLookupAdminDistrict(...args),
+}));
+
+vi.mock('react-hot-toast', () => ({
+  default: {
+    error: vi.fn(),
+    success: vi.fn(),
+  },
+}));
+
+const mockConfirm = vi.fn();
+vi.mock('../../hooks/useConfirm', () => ({
+  useConfirm: () => ({ confirm: mockConfirm }),
+}));
+
+import { useClientManager } from '../../components/admin/hooks/useClientManager';
+import { ApiError } from '../../lib/api';
+import toast from 'react-hot-toast';
+
+// ── 픽스처 ──
+const LIST = [
+  { id: 'c1', clientNumber: 'A0001', name: '홍길동', status: 'active', closedAt: null, createdAt: '2026-01-01', profile: null },
+  { id: 'c2', clientNumber: 'A0002', name: '김철수', status: 'closed', closedAt: '2026-02-01', createdAt: '2026-01-02', profile: null },
+];
+
+const PAGINATED = { clients: LIST, total: 42, page: 1, limit: 20 };
+
+// 주소·행정동 모두 채워진 상세 — self-heal 미발동
+function healedDetail(id = 'c1') {
+  return {
+    id,
+    clientNumber: 'A0001',
+    name: '홍길동',
+    status: 'active',
+    closedAt: null,
+    closureReason: null,
+    createdAt: '2026-01-01',
+    updatedAt: '2026-01-01',
+    profile: {
+      clientId: id,
+      gender: 'male',
+      birthDate: '1990-05-05T00:00:00.000Z',
+      phone: '010-1111-2222',
+      address: '인천 남동구 구월동 123',
+      adminDistrictId: 'd1',
+      incomeBracketId: null,
+      note: null,
+      extraValues: null,
+      adminDistrict: { id: 'd1', name: '구월3동' },
+      incomeBracket: null,
+    },
+    statusChanges: [],
+  };
+}
+
+// 주소는 있으나 행정동이 비어있어 self-heal이 발동하는 상세
+function unhealedDetail(id = 'c1') {
+  const d = healedDetail(id);
+  const p = d.profile as Record<string, unknown>;
+  p.adminDistrictId = null;
+  p.adminDistrict = null;
+  return d;
+}
+
+describe('useClientManager', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetClients.mockResolvedValue(PAGINATED);
+    mockGetClient.mockResolvedValue(healedDetail());
+    mockCloseClient.mockResolvedValue(healedDetail());
+    mockReactivateClient.mockResolvedValue(healedDetail());
+    mockDeleteClient.mockResolvedValue({ ok: true });
+    mockUpdateClientProfile.mockResolvedValue(healedDetail().profile);
+    mockGetMasterItems.mockResolvedValue([{ id: 'i1', name: '기초생활수급' }]);
+    mockLookupAdminDistrict.mockResolvedValue({ kakao: null, masterMatch: null });
+    mockConfirm.mockResolvedValue(true);
+  });
+
+  it('초기 로딩 시 페이지네이션 응답을 목록·total로 반영한다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    expect(result.current.loading).toBe(true);
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.clients).toEqual(LIST);
+    expect(result.current.total).toBe(42);
+    expect(mockGetClients).toHaveBeenCalledWith({ search: undefined, page: 1, limit: 20 });
+  });
+
+  it('평문 배열 응답이면 total을 배열 길이로 계산한다', async () => {
+    mockGetClients.mockResolvedValue(LIST);
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.clients).toEqual(LIST);
+    expect(result.current.total).toBe(LIST.length);
+  });
+
+  it('목록 로딩 실패 시 에러 토스트를 띄운다', async () => {
+    mockGetClients.mockRejectedValue(new Error('네트워크'));
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(toast.error).toHaveBeenCalledWith('이용자 목록을 불러오지 못했습니다.');
+  });
+
+  it('loadDetail happy path — 행정동이 이미 있으면 self-heal을 하지 않는다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+    expect(result.current.form.address).toBe('인천 남동구 구월동 123');
+    expect(mockLookupAdminDistrict).not.toHaveBeenCalled();
+  });
+
+  it('self-heal — 행정동 조회→마스터 매칭→프로필 저장→재조회', async () => {
+    mockGetClient.mockResolvedValueOnce(unhealedDetail('c1')).mockResolvedValueOnce(healedDetail('c1'));
+    mockLookupAdminDistrict.mockResolvedValue({
+      kakao: { adminDongName: '구월3동', legalDongName: null, sigungu: null, sido: null, normalizedAddress: '인천 남동구 구월동 123' },
+      masterMatch: { id: 'd1', name: '구월3동' },
+    });
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+
+    await waitFor(() => expect(mockUpdateClientProfile).toHaveBeenCalled());
+
+    expect(mockLookupAdminDistrict).toHaveBeenCalledWith('인천 남동구 구월동 123');
+    expect(mockUpdateClientProfile).toHaveBeenCalledWith('c1', { adminDistrictName: '구월3동' });
+    // 최초 + 저장 후 재조회 = 2회
+    expect(mockGetClient).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(result.current.detail?.profile?.adminDistrict?.name).toBe('구월3동'));
+  });
+
+  it('self-heal 중 ApiError 503은 세션당 한 번만 토스트한다', async () => {
+    mockGetClient.mockResolvedValue(unhealedDetail('c1'));
+    mockLookupAdminDistrict.mockRejectedValue(new ApiError(503, '행정동 자동 조회가 비활성화되어 있습니다.'));
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    act(() => result.current.setSelectedId('c2'));
+    await waitFor(() => expect(mockLookupAdminDistrict).toHaveBeenCalledTimes(2));
+
+    const errorCalls = (toast.error as ReturnType<typeof vi.fn>).mock.calls.filter(
+      ([msg]) => msg === '행정동 자동 조회가 비활성화되어 있습니다.',
+    );
+    expect(errorCalls).toHaveLength(1);
+  });
+
+  it('getClient 실패 시 detail을 비우고 토스트를 띄운다', async () => {
+    mockGetClient.mockRejectedValue(new Error('없음'));
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('이용자 정보를 불러오지 못했습니다.'),
+    );
+    expect(result.current.detail).toBeNull();
+  });
+
+  it('handleDelete — confirm 후 삭제하고 선택 해제·목록 재조회', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    mockGetClients.mockClear();
+    await act(async () => {
+      await result.current.handleDelete();
+    });
+
+    expect(mockConfirm).toHaveBeenCalled();
+    expect(mockDeleteClient).toHaveBeenCalledWith('c1');
+    expect(toast.success).toHaveBeenCalledWith('삭제되었습니다.');
+    expect(result.current.selectedId).toBeNull();
+    expect(mockGetClients).toHaveBeenCalled();
+  });
+
+  it('handleDelete — confirm 취소 시 삭제하지 않는다', async () => {
+    mockConfirm.mockResolvedValue(false);
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    await act(async () => {
+      await result.current.handleDelete();
+    });
+
+    expect(mockDeleteClient).not.toHaveBeenCalled();
+  });
+
+  it('reactivate — confirm 후 재활성화하고 목록·상세를 재조회', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    await act(async () => {
+      await result.current.reactivate();
+    });
+
+    expect(mockReactivateClient).toHaveBeenCalledWith('c1');
+    expect(toast.success).toHaveBeenCalledWith('재활성화 되었습니다.');
+  });
+
+  it('handleCloseConfirm — 종결 처리 성공 시 true 반환', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    let ret: boolean | undefined;
+    await act(async () => {
+      ret = await result.current.handleCloseConfirm('이사');
+    });
+
+    expect(mockCloseClient).toHaveBeenCalledWith('c1', '이사');
+    expect(ret).toBe(true);
+  });
+
+  it('handleProfileSave — 저장 후 상세를 재조회한다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    await act(async () => {
+      await result.current.handleProfileSave();
+    });
+
+    expect(mockUpdateClientProfile).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith('저장되었습니다.');
+    expect(result.current.editMode).toBe('none');
+  });
+
+  it('enterEdit는 마스터를 로드하고 편집 모드로 전환, cancelEdit는 되돌린다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    await act(async () => {
+      await result.current.enterEdit();
+    });
+    expect(result.current.editMode).toBe('edit');
+    expect(mockGetMasterItems).toHaveBeenCalledWith('income-brackets');
+    expect(result.current.incomes).toHaveLength(1);
+
+    act(() => result.current.cancelEdit());
+    expect(result.current.editMode).toBe('none');
+  });
+
+  it('handleLookupDistrict — 조회 결과를 form.adminDistrictName에 채운다', async () => {
+    mockLookupAdminDistrict.mockResolvedValue({
+      kakao: { adminDongName: '간석1동', legalDongName: null, sigungu: null, sido: null, normalizedAddress: 'x' },
+      masterMatch: null,
+    });
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setForm({ address: '인천 남동구 간석동 1' }));
+
+    await act(async () => {
+      await result.current.handleLookupDistrict();
+    });
+
+    expect(result.current.form.adminDistrictName).toBe('간석1동');
+    expect(toast.success).toHaveBeenCalledWith('행정동: 간석1동');
+  });
+
+  it('handleSearchSubmit — 페이지를 1로 리셋하고 재조회한다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSearch('홍'));
+    mockGetClients.mockClear();
+
+    await act(async () => {
+      result.current.handleSearchSubmit({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+    });
+
+    expect(result.current.currentPage).toBe(1);
+    await waitFor(() =>
+      expect(mockGetClients).toHaveBeenCalledWith({ search: '홍', page: 1, limit: 20 }),
+    );
+  });
+});
