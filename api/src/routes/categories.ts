@@ -5,23 +5,27 @@ import { requireAdmin, requireRole } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { currentFiscalYear } from '../lib/fiscalYear.js';
 import {
-  bulkRegisterCategories,
-  copyYearTree,
-  getYearPolicies,
-  getYearPolicy,
-  upsertYearPolicy,
-  deleteYearPolicy,
-  getCategoryYears,
   getCategoryTree,
   getCategoryById,
   getCategoryProgress,
   createCategoryNode,
   updateCategoryNode,
   deleteCategoryNode,
-  bulkDeleteCategories,
-  bulkUpdateCategoryMeta,
   getAttendanceMatrix
 } from '../services/categoryService.js';
+import {
+  bulkRegisterCategories,
+  bulkDeleteCategories,
+  bulkUpdateCategoryMeta
+} from '../services/categoryBulkService.js';
+import {
+  copyYearTree,
+  getYearPolicies,
+  getYearPolicy,
+  upsertYearPolicy,
+  deleteYearPolicy,
+  getCategoryYears
+} from '../services/categoryPolicyService.js';
 
 const router = Router();
 
