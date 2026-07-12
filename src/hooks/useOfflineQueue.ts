@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useOfflineQueueStore, type PerformanceDraft } from '../store/useOfflineQueueStore';
-import { createPerformanceRecord } from '../lib/api/performance';
+import { createPerformanceRecord, type CreatePerformanceRecordInput } from '../lib/api/performance';
 import { auth } from '../lib/firebase';
 
 export interface UseOfflineQueueResult {
@@ -112,7 +112,9 @@ export function useOfflineQueue(): UseOfflineQueueResult {
           }
         });
 
-        await createPerformanceRecord(payload as never);
+        // payload는 null/undefined 필드를 동적으로 정제(delete)하므로 Record로 구성한 뒤,
+        // 대상 입력 타입으로 좁혀 넘긴다(과거 `as never` 대신 실제 의도 타입 명시).
+        await createPerformanceRecord(payload as CreatePerformanceRecordInput);
         successCount++;
         removeFromQueue(draft.id); // 성공 시 보관함에서 소거
       } catch (err: unknown) {
