@@ -17,12 +17,12 @@ gcloud config set project [YOUR_PROJECT_ID]
 
 2. 루트 경로에 저장된 `storage-lifecycle.json` 파일을 대상 스토리지 버킷에 적용합니다. `performance-management-e52ed.appspot.com` 등 본인의 스토리지 버킷 주소를 넣으세요.
 ```bash
-gsutil lifecycle set storage-lifecycle.json gs://[YOUR_BUCKET_NAME]
+gcloud storage buckets update gs://[YOUR_BUCKET_NAME] --lifecycle-file=storage-lifecycle.json
 ```
 
 3. 올바르게 설정되었는지 다음 명령으로 확인합니다.
 ```bash
-gsutil lifecycle get gs://[YOUR_BUCKET_NAME]
+gcloud storage buckets describe gs://[YOUR_BUCKET_NAME] --format="default(lifecycle_config)"
 ```
 
 위 명령어들을 통해 30일이 초과한 특정 폴더 안의 이미지들은 완전히 자동 삭제되어 추가 요금 청구를 막아줍니다.

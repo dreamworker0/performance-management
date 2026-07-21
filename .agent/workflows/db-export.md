@@ -7,13 +7,13 @@ description: 운영 데이터 백업 — Firestore 자동 백업 확인 + Neon P
 
 1. **Firestore (레거시 도메인)** — 매일 03:00 KST `backupFirestore` 함수가 자동 백업한다. 수동 확인:
    ```
-   gsutil ls gs://performance-management-e52ed.appspot.com/backups/firestore/ | tail -3
+   gcloud storage ls gs://performance-management-e52ed.appspot.com/backups/firestore/ | tail -3
    ```
 
 2. **PostgreSQL/Neon (신규 도메인 — 이용자·사업·실적)** — 자동 백업 없음. Neon restore history는 플랜에 따라 6시간~30일뿐이므로, 마이그레이션·대량 import 전과 주 1회 수동 덤프:
    ```
    pg_dump "$DATABASE_URL" --no-owner --no-acl --format=custom --file=backup_$(date +%Y%m%d).dump
-   gsutil cp backup_*.dump gs://performance-management-e52ed.appspot.com/backups/pg/
+   gcloud storage cp backup_*.dump gs://performance-management-e52ed.appspot.com/backups/pg/
    ```
 
 3. **주의** — 이용자 연락처·주소는 암호문(enc:v1:)으로 덤프된다. `PII_ENCRYPTION_KEY`(Secret Manager) 없이는 복구해도 읽을 수 없다 → [rules/pii-encryption.md](../rules/pii-encryption.md).
