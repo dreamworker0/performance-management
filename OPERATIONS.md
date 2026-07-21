@@ -155,14 +155,14 @@ Firestore 백업에서 복구가 필요한 경우:
 # Neon은 직접 연결 가능 (프록시 불필요). api/.env의 DATABASE_URL 사용
 pg_dump "$DATABASE_URL" --no-owner --no-acl --format=custom --file=backup_$(date +%Y%m%d).dump
 # Cloud Storage로 업로드 (Firestore 백업과 같은 버킷)
-gsutil cp backup_*.dump gs://performance-management-e52ed.firebasestorage.app/backups/pg/
+gcloud storage cp backup_*.dump gs://performance-management-e52ed.firebasestorage.app/backups/pg/
 ```
 
 **주기 백업 (자동화 — `.github/workflows/pg-backup.yml`)**
 - 매주 월요일 03:00 KST에 GitHub Actions가 자동으로 덤프를 떠 GCS `backups/pg/`에 올린다 (체크섬 포함, 최근 12개 보존).
 - 필요 시크릿: `DATABASE_URL`(GitHub 저장소 시크릿), `FIREBASE_SERVICE_ACCOUNT`(배포와 공유). 실패 시 `DISCORD_WEBHOOK_URL` 설정돼 있으면 Discord 알림.
 - 수동 실행: Actions → "PG Backup" → Run workflow.
-- 점검: `gsutil ls gs://performance-management-e52ed.firebasestorage.app/backups/pg/ | tail -5` 로 최근 덤프 존재 확인
+- 점검: `gcloud storage ls gs://performance-management-e52ed.firebasestorage.app/backups/pg/ | tail -5` 로 최근 덤프 존재 확인
 - 월 1회 복원 리허설: 최신 덤프를 로컬 PG에 `pg_restore` 후 주요 테이블 카운트 확인.
 
 **복구 시 주의**

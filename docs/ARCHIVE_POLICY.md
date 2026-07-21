@@ -35,10 +35,10 @@ gs://{bucket}/archives/driveLogs/
 ### 1. 아카이브 파일 찾기
 ```bash
 # GCS에서 아카이브 파일 목록 확인
-gsutil ls gs://{bucket}/archives/driveLogs/
+gcloud storage ls gs://{bucket}/archives/driveLogs/
 
 # 특정 날짜의 아카이브 다운로드
-gsutil cp gs://{bucket}/archives/driveLogs/2026-03-21_500records.json ./
+gcloud storage cp gs://{bucket}/archives/driveLogs/2026-03-21_500records.json ./
 ```
 
 ### 2. 데이터 확인
