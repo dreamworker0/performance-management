@@ -170,12 +170,162 @@ export interface BulkCreateResult {
   failed: Array<{ row: number; name: string; reason: string }>;
 }
 
-// 일괄 등록 미리보기 — 엑셀 내부 중복 + 기존 DB 중복 후보 탐지.
-// action/existingClientId는 보내지 않아도 됨 (서버에서 무시).
-export function previewBulkClients(rows: BulkClientRow[]): Promise<BulkPreviewResult> {
+// 한 번에 서버로 보내는 최대 행 수. 서버 스키마 상한(500)·요청 크기(1MB)·타임아웃을
+// 넘지 않도록 400으로 잡고, 큰 파일은 화면에서 자동으로 이 크기씩 잘라 순차 전송한다.
+export const BULK_CHUNK_SIZE = 400;
+
+// 큰 파일을 화면에서 자동 분할하므로, 사용자가 파일 크기를 신경 쓸 필요가 없다.
+export type BulkProgress = (done: number, total: number) => void;
+
+function chunkArray<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+// ── 엑셀 내부 중복 판정 (서버 api/src/lib/clientMatch.ts와 동일 규칙) ──
+// 분할 전송 시 청크 경계를 넘는 중복은 서버 청크 단위로는 못 잡으므로,
+// 엑셀 내부 중복 그룹은 전체 행을 기준으로 프론트에서 다시 계산한다.
+// DB 중복(dbMatch)은 각 청크가 기관 전체 이용자와 대조되므로 청크 단위로도 정확하다.
+function normalizePhone(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  return digits || null;
+}
+
+function exactMatchKey(name: string, birthDate: string | null, phone: string | null | undefined): string {
+  return `${name.trim()}|${birthDate ?? ''}|${normalizePhone(phone) ?? ''}`;
+}
+
+// 이름 외 매칭 근거(생년월일 또는 전화)가 하나라도 있어야 중복 후보로 본다(동명이인 오판 방지).
+function hasMatchableContent(birthDate: string | null, phone: string | null | undefined): boolean {
+  return birthDate !== null || normalizePhone(phone) !== null;
+}
+
+function computeIntraDuplicateGroups(rows: BulkClientRow[]): {
+  groupIdByIndex: Map<number, number>;
+  intraGroups: Array<{ groupId: number; rowIndexes: number[] }>;
+} {
+  // Pass 1: 매칭 가능한 키의 등장 횟수 카운트
+  const keyCount = new Map<string, number>();
+  for (const row of rows) {
+    const bd = row.birthDate ?? null;
+    const ph = row.phone ?? null;
+    if (!hasMatchableContent(bd, ph)) continue;
+    const key = exactMatchKey(row.name, bd, ph);
+    keyCount.set(key, (keyCount.get(key) ?? 0) + 1);
+  }
+  // Pass 2: 2회 이상 등장한 키에 그룹 ID 부여
+  const keyToGroup = new Map<string, number>();
+  let nextGroup = 1;
+  for (const [key, cnt] of keyCount) {
+    if (cnt >= 2) keyToGroup.set(key, nextGroup++);
+  }
+  // Pass 3: 행 → 그룹 매핑
+  const groupIdByIndex = new Map<number, number>();
+  const groupRowIndexes = new Map<number, number[]>();
+  rows.forEach((row, idx) => {
+    const bd = row.birthDate ?? null;
+    const ph = row.phone ?? null;
+    if (!hasMatchableContent(bd, ph)) return;
+    const gid = keyToGroup.get(exactMatchKey(row.name, bd, ph));
+    if (gid === undefined) return;
+    groupIdByIndex.set(idx, gid);
+    (groupRowIndexes.get(gid) ?? groupRowIndexes.set(gid, []).get(gid)!).push(idx);
+  });
+  const intraGroups = Array.from(groupRowIndexes.entries()).map(([groupId, rowIndexes]) => ({
+    groupId,
+    rowIndexes,
+  }));
+  return { groupIdByIndex, intraGroups };
+}
+
+// 서버 엔드포인트 원자 호출 (한 청크). 스키마 상한 이하 크기로만 부른다.
+function previewBulkClientsChunk(rows: BulkClientRow[]): Promise<BulkPreviewResult> {
   return apiFetch('/clients/bulk/preview', { method: 'POST', body: JSON.stringify({ rows }) });
 }
 
-export function bulkCreateClients(rows: BulkClientRow[]): Promise<BulkCreateResult> {
+function bulkCreateClientsChunk(rows: BulkClientRow[]): Promise<BulkCreateResult> {
   return apiFetch('/clients/bulk', { method: 'POST', body: JSON.stringify({ rows }) });
+}
+
+// 일괄 등록 미리보기 — 엑셀 내부 중복 + 기존 DB 중복 후보 탐지.
+// 큰 파일은 BULK_CHUNK_SIZE씩 잘라 순차 미리보기한 뒤 전역 인덱스로 병합한다.
+// action/existingClientId는 보내지 않아도 됨 (서버에서 무시).
+export async function previewBulkClients(
+  rows: BulkClientRow[],
+  onProgress?: BulkProgress,
+): Promise<BulkPreviewResult> {
+  const chunks = chunkArray(rows, BULK_CHUNK_SIZE);
+  const mergedRows: BulkPreviewRow[] = [];
+  let done = 0;
+
+  for (let c = 0; c < chunks.length; c++) {
+    const start = c * BULK_CHUNK_SIZE;
+    const chunk = chunks[c]!;
+    const res = await previewBulkClientsChunk(chunk);
+    // 서버가 준 dbMatch는 유지하되 청크 로컬 인덱스를 전역 인덱스로 재매핑한다.
+    // intraDuplicateGroupId(청크 내부 한정)는 버리고 아래에서 전체 기준으로 다시 계산.
+    for (const r of res.rows) {
+      const globalIndex = start + r.index;
+      mergedRows.push({
+        index: globalIndex,
+        rowNo: globalIndex + 1,
+        name: r.name,
+        birthDate: r.birthDate,
+        phone: r.phone,
+        ...(r.dbMatch ? { dbMatch: r.dbMatch } : {}),
+      });
+    }
+    done += chunk.length;
+    onProgress?.(done, rows.length);
+  }
+
+  // 엑셀 내부 중복은 청크 경계를 넘어도 정확하도록 전체 행 기준으로 계산.
+  const { groupIdByIndex, intraGroups } = computeIntraDuplicateGroups(rows);
+  const rowsWithGroups: BulkPreviewRow[] = mergedRows.map((r) => {
+    const gid = groupIdByIndex.get(r.index);
+    return gid === undefined ? r : { ...r, intraDuplicateGroupId: gid };
+  });
+
+  return {
+    totalRows: rows.length,
+    newCount: rowsWithGroups.filter((p) => !p.dbMatch && p.intraDuplicateGroupId === undefined).length,
+    intraGroupCount: intraGroups.length,
+    dbMatchCount: rowsWithGroups.filter((p) => p.dbMatch).length,
+    rows: rowsWithGroups,
+    intraGroups,
+  };
+}
+
+// 일괄 등록 확정 — BULK_CHUNK_SIZE씩 순차 전송하고 결과를 합산한다.
+// 행 번호는 청크 오프셋을 더해 전역(1-based)으로 맞춘다.
+export async function bulkCreateClients(
+  rows: BulkClientRow[],
+  onProgress?: BulkProgress,
+): Promise<BulkCreateResult> {
+  const chunks = chunkArray(rows, BULK_CHUNK_SIZE);
+  const acc: BulkCreateResult = {
+    successCount: 0,
+    failedCount: 0,
+    skippedCount: 0,
+    success: [],
+    failed: [],
+  };
+  let done = 0;
+
+  for (let c = 0; c < chunks.length; c++) {
+    const start = c * BULK_CHUNK_SIZE;
+    const chunk = chunks[c]!;
+    const res = await bulkCreateClientsChunk(chunk);
+    acc.successCount += res.successCount;
+    acc.failedCount += res.failedCount;
+    acc.skippedCount += res.skippedCount;
+    for (const s of res.success) acc.success.push({ ...s, row: start + s.row });
+    for (const f of res.failed) acc.failed.push({ ...f, row: start + f.row });
+    done += chunk.length;
+    onProgress?.(done, rows.length);
+  }
+
+  return acc;
 }

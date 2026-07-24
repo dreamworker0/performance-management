@@ -102,6 +102,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
     setBulkStep,
     bulkUploading,
     bulkSubmitting,
+    bulkProgress,
     bulkRows,
     bulkPreview,
     bulkResult,
@@ -269,9 +270,17 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
                     </svg>
                     <p className="text-sm font-medium text-surface-700 dark:text-surface-300">
-                      {bulkUploading ? '미리보기 준비 중...' : '파일 첨부하기'}
+                      {bulkUploading
+                        ? bulkProgress
+                          ? `미리보기 준비 중... ${bulkProgress.done}/${bulkProgress.total}`
+                          : '미리보기 준비 중...'
+                        : '파일 첨부하기'}
                     </p>
-                    <p className="text-xs text-surface-500 mt-1">.xlsx 또는 .xls 파일을 클릭하여 선택하세요</p>
+                    <p className="text-xs text-surface-500 mt-1">
+                      {bulkUploading && bulkProgress
+                        ? '인원이 많아 나눠서 확인하고 있습니다. 잠시만 기다려주세요.'
+                        : '.xlsx 또는 .xls 파일을 클릭하여 선택하세요 (인원 제한 없음 · 대량은 자동 분할)'}
+                    </p>
                   </label>
                 </div>
               </div>
@@ -298,6 +307,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
             groupDecisions={groupDecisions}
             setGroupDecisions={setGroupDecisions}
             submitting={bulkSubmitting}
+            progress={bulkProgress}
             onBack={() => setBulkStep('upload')}
             onConfirm={handleBulkConfirm}
           />

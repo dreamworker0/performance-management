@@ -18,6 +18,12 @@ import type { ClientExtraFieldDef } from '../types/client';
 
 export type BulkStep = 'upload' | 'preview' | 'result';
 
+// 자동 분할 전송 중 진행 상황 (예: 1200/1900).
+export interface BulkProgressState {
+  done: number;
+  total: number;
+}
+
 export interface UseClientBulkUploadOptions {
   /** 업로드 성공(등록 1건 이상) 시 호출 — 일반적으로 목록 새로고침에 쓴다. */
   onSuccess: () => Promise<void> | void;
@@ -34,6 +40,8 @@ export interface UseClientBulkUploadResult {
   setBulkStep: (step: BulkStep) => void;
   bulkUploading: boolean;
   bulkSubmitting: boolean;
+  /** 자동 분할 전송 진행 상황. 분할이 없거나 진행 중이 아니면 null. */
+  bulkProgress: BulkProgressState | null;
   bulkRows: BulkClientRow[];
   bulkPreview: BulkPreviewResult | null;
   bulkResult: BulkCreateResult | null;
@@ -67,6 +75,7 @@ export function useClientBulkUpload(
   const [bulkStep, setBulkStep] = useState<BulkStep>('upload');
   const [bulkUploading, setBulkUploading] = useState(false);
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState<BulkProgressState | null>(null);
   const [bulkRows, setBulkRows] = useState<BulkClientRow[]>([]);
   const [bulkPreview, setBulkPreview] = useState<BulkPreviewResult | null>(null);
   const [bulkResult, setBulkResult] = useState<BulkCreateResult | null>(null);
@@ -82,6 +91,7 @@ export function useClientBulkUpload(
     setBulkStep('upload');
     setBulkUploading(false);
     setBulkSubmitting(false);
+    setBulkProgress(null);
     setBulkRows([]);
     setBulkPreview(null);
     setBulkResult(null);
@@ -171,7 +181,11 @@ export function useClientBulkUpload(
       }
 
       console.log('[bulk upload] preview request', { rows: rows.length });
-      const preview = await previewBulkClients(rows);
+      // 400명 초과 파일은 자동 분할되므로, 분할이 실제로 일어날 때만 진행률을 표시한다.
+      const preview = await previewBulkClients(
+        rows,
+        rows.length > 400 ? (d, t) => setBulkProgress({ done: d, total: t }) : undefined,
+      );
       console.log('[bulk upload] preview response', preview);
 
       // 고유번호(kind='id')로 식별된 행은 다운로드해서 고친 게 명확하므로 기본 'updateExisting'.
@@ -201,6 +215,7 @@ export function useClientBulkUpload(
       toast.error(err instanceof Error ? err.message : '엑셀 처리에 실패했습니다.');
     } finally {
       setBulkUploading(false);
+      setBulkProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   }, [extraFields]);
@@ -272,7 +287,10 @@ export function useClientBulkUpload(
         return;
       }
 
-      const result = await bulkCreateClients(finalRows);
+      const result = await bulkCreateClients(
+        finalRows,
+        finalRows.length > 400 ? (d, t) => setBulkProgress({ done: d, total: t }) : undefined,
+      );
       setBulkResult(result);
       setBulkStep('result');
       if (result.successCount > 0) {
@@ -294,6 +312,7 @@ export function useClientBulkUpload(
       toast.error(err instanceof Error ? err.message : '등록 처리에 실패했습니다.');
     } finally {
       setBulkSubmitting(false);
+      setBulkProgress(null);
     }
   }, [bulkPreview, bulkRows, groupDecisions, dbDecisions, onSuccess]);
 
@@ -304,6 +323,7 @@ export function useClientBulkUpload(
     setBulkStep,
     bulkUploading,
     bulkSubmitting,
+    bulkProgress,
     bulkRows,
     bulkPreview,
     bulkResult,

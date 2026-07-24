@@ -10,6 +10,7 @@ export function BulkPreviewView({
   groupDecisions,
   setGroupDecisions,
   submitting,
+  progress,
   onBack,
   onConfirm,
 }: {
@@ -22,6 +23,8 @@ export function BulkPreviewView({
     React.SetStateAction<Record<number, { action: 'pickOne' | 'merge' | 'separate'; representativeIndex: number }>>
   >;
   submitting: boolean;
+  /** 자동 분할 등록 진행 상황. 없으면 표시하지 않는다. */
+  progress?: { done: number; total: number } | null;
   onBack: () => void;
   onConfirm: () => void;
 }) {
@@ -306,7 +309,11 @@ export function BulkPreviewView({
             disabled={submitting || (est.create === 0 && est.update === 0)}
             className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-medium rounded"
           >
-            {submitting ? '등록 중...' : '확정 등록'}
+            {submitting
+              ? progress
+                ? `등록 중... ${progress.done}/${progress.total}`
+                : '등록 중...'
+              : '확정 등록'}
           </button>
         </div>
       </div>
