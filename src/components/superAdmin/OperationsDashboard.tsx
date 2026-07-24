@@ -135,7 +135,7 @@ export default function OperationsDashboard() {
             </div>
 
             {/* KPI 카드 */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8 gap-3">
                 {kpiCards.map((c) => (
                     <StatCard key={c.label} icon={c.icon} label={c.label} value={c.value} accent={c.accent} />
                 ))}
