@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction, ReactNode } from 'react';
 import type { Gender, ClientDetail, ProfileUpdateInput, ClientExtraFieldDef } from '../../types/client';
-import { GENDER_LABEL, computeAge } from '../../types/client';
+import { GENDER_LABEL, computeAge, formatBirthDate, clientEmoji } from '../../types/client';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import type { IncomeBracket } from '../../types/master';
 import { Section, InfoRow, EditField, StatusHistory } from './ClientDetailHelpers';
@@ -89,7 +89,9 @@ export default function ClientDetailPanel({
         {/* 아바타 + 이름 */}
         <div className="flex flex-col items-center text-center">
           <div className="w-20 h-20 rounded-full bg-surface-200 dark:bg-surface-700 flex items-center justify-center text-2xl font-medium text-surface-700 dark:text-surface-200">
-            {detail.name.slice(0, 1)}
+            {clientEmoji(detail.profile?.gender, detail.profile?.birthDate)
+              ? <span className="text-4xl leading-none">{clientEmoji(detail.profile?.gender, detail.profile?.birthDate)}</span>
+              : detail.name.slice(0, 1)}
           </div>
           <p className="text-base font-semibold text-surface-900 dark:text-surface-100 mt-2">
             {detail.name}
@@ -134,9 +136,12 @@ export default function ClientDetailPanel({
             <div className="grid grid-cols-2 gap-3">
               <EditField label="생년월일">
                 <input
-                  type="date"
+                  type="text"
+                  inputMode="numeric"
                   value={form.birthDate ?? ''}
-                  onChange={(e) => setForm({ ...form, birthDate: e.target.value || null })}
+                  onChange={(e) => setForm({ ...form, birthDate: formatBirthDate(e.target.value) || null })}
+                  placeholder="예: 19620921"
+                  maxLength={10}
                   className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
                 />
               </EditField>

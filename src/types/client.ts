@@ -110,3 +110,33 @@ export function computeAge(birthDate: string | null | undefined, refDate = new D
   if (m < 0 || (m === 0 && refDate.getDate() < bd.getDate())) age--;
   return age;
 }
+
+// 생년월일 입력 자동 포맷 — 숫자만 입력하면 YYYY-MM-DD로 나눠준다.
+// 예: "19620921" → "1962-09-21", "196209" → "1962-09"
+export function formatBirthDate(value: string): string {
+  const nums = value.replace(/[^0-9]/g, '').slice(0, 8);
+  if (nums.length <= 4) return nums;
+  if (nums.length <= 6) return `${nums.slice(0, 4)}-${nums.slice(4)}`;
+  return `${nums.slice(0, 4)}-${nums.slice(4, 6)}-${nums.slice(6)}`;
+}
+
+// 성별·나이대에 맞는 이용자 아이콘(이모지)을 고른다.
+// 성별·생년월일이 모두 없으면 null → 호출부에서 이름 첫 글자로 대체.
+export function clientEmoji(
+  gender: Gender | null | undefined,
+  birthDate: string | null | undefined,
+): string | null {
+  const age = computeAge(birthDate);
+  if (!gender && age === null) return null;
+
+  // 나이대: 어르신(65세+) / 성인(20세+) / 미성년(그 외). 나이를 모르면 성인으로 본다.
+  const bracket = age === null ? 'adult' : age >= 65 ? 'senior' : age >= 20 ? 'adult' : 'minor';
+  const g: 'male' | 'female' | 'other' = gender ?? 'other';
+
+  const table: Record<typeof bracket, Record<'male' | 'female' | 'other', string>> = {
+    senior: { male: '👴', female: '👵', other: '🧓' },
+    adult: { male: '👨', female: '👩', other: '🧑' },
+    minor: { male: '👦', female: '👧', other: '🧒' },
+  };
+  return table[bracket][g];
+}

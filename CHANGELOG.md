@@ -7,6 +7,21 @@
 
 ---
 
+## Phase 62 — 이용자 등록 UX 개선 · API 캐시 반영 지연 수정 🐛
+
+> 2026-07-24
+
+### Added
+- 이용자 아바타를 성별·나이대 이모지(👴/👵/👨/👩/👦/👧)로 표시 — 성별·생년월일 정보가 없으면 이름 첫 글자로 폴백 (`src/types/client.ts`, `ClientDetailPanel`, `ClientListView`)
+
+### Changed
+- 생년월일 입력을 마스크형 텍스트로 전환 — `19620921` 입력 시 `1962-09-21`로 자동 포맷 (`ClientCreateModal`, `ClientDetailPanel`, `ClientDetailPage`)
+
+### Fixed
+- 신규 이용자·단체 등록 모달에서 한글 자모 입력 시 포커스가 닫기(X) 버튼으로 튀던 문제 — 모달 자동 포커스가 헤더 버튼이 아니라 첫 입력 필드를 잡도록 수정 (`src/components/common/Modal.tsx`)
+- 신규 사업 등록이 즉시 반영되지 않고 뒤늦게 나타나던 문제 — API 응답 캐시가 ①mutation 성공 이후에 무효화하도록, ②진행 중이던 조회가 무효화 이후 stale 데이터를 캐시에 남기지 않도록 경로(base) 단위 추적으로 수정 (`src/lib/api/client.ts`)
+- 임포트(`/import/*`)가 대상 도메인(`/categories`·`/users`) 목록 캐시까지 무효화하도록 확장
+
 ## Phase 61 — 보안 개선 보고서 P0·P1 일괄 반영 🔐
 
 > 2026-07-11
