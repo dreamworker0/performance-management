@@ -22,10 +22,25 @@ describe('normalizeDate', () => {
   it('8자리 숫자를 대시로 변환', () => {
     expect(normalizeDate('20260702')).toBe('2026-07-02');
   });
+  it('하이픈 + 한 자리 월·일 (2026-7-2)', () => {
+    // 이용자 업로드와 동일하게 인식되어야 한다 (기존에는 거부되던 형식).
+    expect(normalizeDate('2026-7-2')).toBe('2026-07-02');
+  });
+  it('한글 표기 (2026년 7월 2일)', () => {
+    expect(normalizeDate('2026년 7월 2일')).toBe('2026-07-02');
+  });
+  it('2자리 연도 — 연도 우선(YY-MM-DD)', () => {
+    expect(normalizeDate('26-07-02')).toBe('2026-07-02');
+  });
+  it('M/D/YY 서양식 (엑셀 날짜셀 문자열, 일>12로 명확)', () => {
+    // 엑셀 날짜셀이 raw:false로 m/d/yy 형태를 줄 때. 일이 12를 넘으면 월/일이 명확.
+    expect(normalizeDate('7/23/26')).toBe('2026-07-23');
+  });
   it('공란은 빈 문자열', () => {
     expect(normalizeDate('   ')).toBe('');
   });
   it('알 수 없는 형식은 원본 유지(검증은 parseRow가 담당)', () => {
+    // 일(day)이 없어 날짜로 성립하지 않으면 원본을 돌려주고 parseRow가 거부한다.
     expect(normalizeDate('2026년 7월')).toBe('2026년 7월');
   });
 });

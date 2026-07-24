@@ -17,26 +17,36 @@ export function parseGender(v: string): Gender | null {
   return null;
 }
 
+// 2자리 연도를 4자리로 확장 — 기준연도(올해 두 자리) 이하면 20xx, 초과면 19xx.
+// 예) 올해 2026 → 26 이하는 2000년대(19→2019, 26→2026), 초과는 1900년대(27→1927, 55→1955).
+// 생년월일은 본질적으로 모호하므로 "현재~과거"를 우선 커버하는 관례다.
+function expandTwoDigitYear(yy: number): number {
+  const pivot = new Date().getFullYear() % 100;
+  return yy <= pivot ? 2000 + yy : 1900 + yy;
+}
+
+function ymd(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 // xlsx 셀 값을 YYYY-MM-DD 문자열로 정규화.
 // Date 객체(cellDates), Excel serial number, 다양한 한국식·서양식 문자열을 모두 처리.
-// UTC 메소드 사용 — 셀이 UTC 자정으로 만들어지므로 로컬 시간대로 변환하면 음수 오프셋에서 -1일 발생.
 export function parseBirthDate(v: unknown): string | null {
   if (v == null || v === '') return null;
+  // SheetJS(cellDates:true)는 날짜 셀을 "로컬 자정" Date로 만든다(UTC 자정이 아님).
+  // 따라서 로컬 게터로 읽어야 사용자가 입력한 달력 날짜가 그대로 나온다.
+  // getUTC*를 쓰면 KST(+9)에서 하루 전날로 밀린다.
   if (v instanceof Date) {
-    const y = v.getUTCFullYear();
-    const m = String(v.getUTCMonth() + 1).padStart(2, '0');
-    const d = String(v.getUTCDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    if (Number.isNaN(v.getTime())) return null;
+    return ymd(v.getFullYear(), v.getMonth() + 1, v.getDate());
   }
   // Excel serial number (1899-12-30 = 0, 1970-01-01 = 25569)
+  // epoch 기반 계산이라 이 경로는 UTC 게터가 맞다.
   if (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 2958466) {
     const ms = (v - 25569) * 86400000;
     const date = new Date(ms);
     if (!Number.isNaN(date.getTime())) {
-      const y = date.getUTCFullYear();
-      const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-      const d = String(date.getUTCDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+      return ymd(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
     }
   }
   const s = String(v).trim();
@@ -52,18 +62,44 @@ export function parseBirthDate(v: unknown): string | null {
     .replace(/일/g, '')
     .replace(/[./]/g, '-')
     .replace(/\s+/g, '');
+  // YYYY-M-D (연도 4자리)
   const m = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (m) return `${m[1]}-${m[2]!.padStart(2, '0')}-${m[3]!.padStart(2, '0')}`;
-  // m/d/yyyy, d/m/yyyy
+  if (m) {
+    const month = parseInt(m[2]!, 10);
+    const day = parseInt(m[3]!, 10);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return ymd(parseInt(m[1]!, 10), month, day);
+    }
+  }
+  // M-D-YYYY / D-M-YYYY (연도 4자리 마지막)
   const m2 = cleaned.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
   if (m2) {
     const a = parseInt(m2[1]!, 10);
     const b = parseInt(m2[2]!, 10);
-    const isMonthFirst = a >= 1 && a <= 12 && !(a > 12);
+    const isMonthFirst = a >= 1 && a <= 12;
     const month = isMonthFirst ? a : b;
     const day = isMonthFirst ? b : a;
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return `${m2[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return ymd(parseInt(m2[3]!, 10), month, day);
+    }
+  }
+  // 세 자리수 모두 1~2자리 → 2자리 연도로 간주.
+  // 한국식 YY-MM-DD를 우선 시도하고, 안 되면 서양식 M-D-YY / D-M-YY로 해석.
+  const m3 = cleaned.match(/^(\d{1,2})-(\d{1,2})-(\d{1,2})$/);
+  if (m3) {
+    const a = parseInt(m3[1]!, 10);
+    const b = parseInt(m3[2]!, 10);
+    const c = parseInt(m3[3]!, 10);
+    // YY-MM-DD: 첫 그룹이 연도 (월·일이 유효할 때)
+    if (b >= 1 && b <= 12 && c >= 1 && c <= 31) {
+      return ymd(expandTwoDigitYear(a), b, c);
+    }
+    // M-D-YY / D-M-YY: 마지막 그룹이 연도
+    const isMonthFirst = a >= 1 && a <= 12;
+    const month = isMonthFirst ? a : b;
+    const day = isMonthFirst ? b : a;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return ymd(expandTwoDigitYear(c), month, day);
     }
   }
   return null;

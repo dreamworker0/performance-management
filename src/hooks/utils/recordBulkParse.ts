@@ -2,6 +2,8 @@
 // 컴포넌트(RecordBulkUploadModal)에서 분리해 단위 테스트와 재사용을 쉽게 한다.
 // clientBulkParse.ts와 동일한 취지: 순수 함수만 모아 테스트 가능하게 한다.
 
+import { parseBirthDate } from './clientBulkParse';
+
 export type UploadType = 'INDIVIDUAL' | 'AGGREGATE' | 'PARTNER';
 
 export interface ParsedRow {
@@ -28,16 +30,14 @@ export interface ParsedRow {
   error: string | null;
 }
 
-// 다양한 날짜 표기(YYYY-MM-DD / YYYY.M.D / YYYYMMDD)를 YYYY-MM-DD로 정규화.
+// 다양한 날짜 표기를 YYYY-MM-DD로 정규화.
+// 이용자 업로드(parseBirthDate)와 같은 관대한 규칙을 재사용한다:
+// 하이픈/점/슬래시 구분자, 한 자리 월·일, 한글 표기, 8자리 숫자, 2자리 연도(기준연도 자동판정).
 // 알 수 없는 형식은 원본을 그대로 돌려주고, 최종 검증은 parseRow가 담당한다.
 export function normalizeDate(raw: string): string {
   const v = raw.trim();
   if (!v) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-  const m = v.match(/^(\d{4})[./](\d{1,2})[./](\d{1,2})$/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-  if (/^\d{8}$/.test(v)) return `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
-  return v;
+  return parseBirthDate(v) ?? v;
 }
 
 // 셀 값을 0 이상 정수로. 콤마 제거·소수점 버림, 비수치/공란은 fallback.
