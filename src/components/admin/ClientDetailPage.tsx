@@ -9,7 +9,7 @@ import {
 } from '../../lib/api/clients';
 import { getMasterItems } from '../../lib/api/master';
 import type { ClientDetail, Gender, ProfileUpdateInput } from '../../types/client';
-import { GENDER_LABEL, computeAge } from '../../types/client';
+import { GENDER_LABEL, computeAge, formatBirthDate } from '../../types/client';
 import type { AdminDistrict, IncomeBracket } from '../../types/master';
 import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -200,9 +200,12 @@ export default function ClientDetailPage() {
           <Field label="생년월일">
             {editing ? (
               <input
-                type="date"
+                type="text"
+                inputMode="numeric"
                 value={form.birthDate ?? ''}
-                onChange={(e) => setForm({ ...form, birthDate: e.target.value || null })}
+                onChange={(e) => setForm({ ...form, birthDate: formatBirthDate(e.target.value) || null })}
+                placeholder="예: 19620921"
+                maxLength={10}
                 className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm"
               />
             ) : (

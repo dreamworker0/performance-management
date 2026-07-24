@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ClientListItem as ClientListItemType } from '../../types/client';
-import { GENDER_LABEL, computeAge } from '../../types/client';
+import { GENDER_LABEL, computeAge, clientEmoji } from '../../types/client';
 
 interface ClientListViewProps {
   clients: ClientListItemType[];
@@ -33,6 +33,7 @@ const ClientListItem = React.memo(({
   showClientNumber: boolean;
 }) => {
   const age = computeAge(c.profile?.birthDate);
+  const emoji = clientEmoji(c.profile?.gender, c.profile?.birthDate);
   const isSelected = c.id === selectedId;
   const rowNumber = (currentPage - 1) * limit + idx + 1;
   return (
@@ -49,7 +50,7 @@ const ClientListItem = React.memo(({
           {rowNumber}
         </span>
         <div className="w-10 h-10 rounded-full bg-surface-200 dark:bg-surface-700 flex items-center justify-center text-base font-medium text-surface-700 dark:text-surface-200 shrink-0">
-          {c.name.slice(0, 1)}
+          {emoji ? <span className="text-xl leading-none">{emoji}</span> : c.name.slice(0, 1)}
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">{c.name}</p>

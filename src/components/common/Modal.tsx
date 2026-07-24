@@ -83,9 +83,16 @@ export default function Modal({
         prevFocusRef.current = document.activeElement as HTMLElement | null;
 
         const focusTimer = setTimeout(() => {
-            const el = dialogRef.current?.querySelector<HTMLElement>(
-                'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])',
-            );
+            const root = dialogRef.current;
+            if (!root) return;
+            // 폼 필드(입력/선택/텍스트영역)를 우선 포커스한다.
+            // 헤더 닫기(X) 버튼이 DOM상 먼저 오기 때문에 button까지 한꺼번에 조회하면
+            // 첫 입력 대신 X 버튼이 잡혀, 한글 IME 조합 중 포커스가 X로 튄다.
+            // 필드가 하나도 없을 때만 버튼류로 폴백한다.
+            const el =
+                root.querySelector<HTMLElement>(
+                    'input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+                ) ?? root.querySelector<HTMLElement>('button:not([disabled])');
             el?.focus();
         }, 50);
 

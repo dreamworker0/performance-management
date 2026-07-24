@@ -58,6 +58,60 @@ describe('apiFetch — SWR 캐시 무효화', () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
   };
 
+  it('mutation 진행 중 시작돼 있던 최초 GET이, 무효화 이후 stale 데이터를 캐시에 남기지 않는다', async () => {
+    // 재현 시나리오(신규 사업 등록이 나중에야 반영되던 버그):
+    //  - 목록 GET이 네트워크에 떠 있는 동안(mutation 이전 스냅샷을 읽는 중)
+    //  - 사용자가 사업을 등록(POST)하면 목록 캐시가 무효화된다
+    //  - 그런데 뒤늦게 끝난 GET이 "등록 이전" 목록을 캐시에 채워 넣으면
+    //    이후 조회가 cache-hit으로 옛 목록을 돌려줘 새 사업이 안 보인다.
+    const v1 = { list: ['old'] };
+    const v2 = { list: ['old', 'new'] };
+
+    // 진행 중이던 최초 GET(1번째 fetch)은 우리가 직접 resolve할 때까지 대기시킨다.
+    let resolveGet1: (r: Response) => void = () => {};
+    const get1Promise = new Promise<Response>((res) => { resolveGet1 = res; });
+
+    let call = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      call++;
+      if (call === 1) return get1Promise;                        // 진행 중이던 최초 GET (지연)
+      if (call === 2) return Promise.resolve(json({ ok: true })); // POST (무효화)
+      return Promise.resolve(json(v2));                          // 이후 GET → fresh
+    });
+
+    // 1) 최초 GET 시작 (cache miss) — 응답은 아직 오지 않음
+    const getInFlight = apiFetch('/things?y=1');
+    // 2) 그 사이 사업 등록(POST) 완료 → '/things?y=1' 캐시 무효화
+    await apiFetch('/things', { method: 'POST', body: '{}' });
+    // 3) 지연됐던 최초 GET이 뒤늦게 등록-이전(v1) 데이터로 완료
+    resolveGet1(json(v1));
+    expect(await getInFlight).toEqual(v1); // 이 요청 자체는 자신이 받은 값을 반환
+    await flush();
+
+    // 4) 이후 GET은 stale v1이 아니라 네트워크의 v2를 받아야 한다.
+    expect(await apiFetch('/things?y=1')).toEqual(v2);
+  });
+
+  it('임포트(POST /import/categories)는 대상 도메인(/categories) 목록 캐시도 무효화한다', async () => {
+    const v1 = { list: ['old'] };
+    const v2 = { list: ['old', 'imported'] };
+
+    let call = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      call++;
+      if (call === 1) return Promise.resolve(json(v1));          // 최초 목록 GET (cache miss)
+      if (call === 2) return Promise.resolve(json({ ok: true })); // POST /import/categories
+      return Promise.resolve(json(v2));                          // 임포트 이후 목록 GET → fresh
+    });
+
+    // 1) 사업 목록 조회 → v1 캐시
+    expect(await apiFetch('/categories?year=1')).toEqual(v1);
+    // 2) CSV 임포트(대상 도메인이 /import가 아니라 /categories인 요청)
+    await apiFetch('/import/categories', { method: 'POST', body: '{}' });
+    // 3) 이후 목록 조회는 stale v1이 아니라 임포트가 반영된 v2를 받아야 한다.
+    expect(await apiFetch('/categories?year=1')).toEqual(v2);
+  });
+
   it('mutation 무효화 진행 중 뒤늦게 끝난 revalidate가 삭제된 캐시를 stale 값으로 되살리지 않는다', async () => {
     const v1 = { list: ['old'] };
     const v2 = { list: ['old', 'new'] };

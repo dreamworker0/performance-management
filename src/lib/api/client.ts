@@ -16,11 +16,29 @@ const cacheStore = new Map<string, CacheEntry<unknown>>();
 const CACHE_TTL = 5 * 60 * 1000; // 5분
 
 // 무효화 시퀀스 — mutation이 캐시를 지울 때마다 증가한다.
-// 진행 중이던 revalidate가 자신이 시작된 뒤 일어난 무효화(삭제)를 stale 값으로
-// 되살리는 레이스를 막기 위해, revalidate 시작 시점의 시퀀스와 각 키의 마지막
-// 무효화 시퀀스를 비교한다.
+// 진행 중이던 GET/revalidate가 자신이 시작된 뒤 일어난 무효화(삭제)를 stale 값으로
+// 캐시에 채워 넣는 레이스를 막기 위해, 요청 시작 시점의 시퀀스와 해당 경로가 마지막으로
+// 무효화된 시퀀스를 비교한다. 무효화는 base 세그먼트(`/categories` 등) 단위로 기록해,
+// 아직 캐시에 올라오지 않은(네트워크 진행 중인) 키까지 커버한다.
 let invalidationSeq = 0;
-const invalidatedSeqByPath = new Map<string, number>();
+const invalidatedSeqByBase = new Map<string, number>();
+
+// 경로의 base 세그먼트(`/categories?year=1` → `/categories`)를 뽑는다.
+// 쿼리스트링은 먼저 떼어내야 `/categories?year=1`의 base가 `/categories`로 잡힌다.
+function baseSegmentOf(path: string): string | null {
+  const segments = path.split('?')[0]!.split('/');
+  if (segments.length < 2) return null;
+  return `/${segments[1]}`;
+}
+
+// 이 경로가 startSeq 이후에 무효화(또는 전체 파기)됐는지 — 그렇다면 지금 받은 응답은
+// mutation 이전 스냅샷일 수 있으므로 캐시에 쓰면 안 된다.
+function invalidatedSince(path: string, startSeq: number): boolean {
+  if (lastClearSeq > startSeq) return true;
+  const base = baseSegmentOf(path);
+  if (!base) return false;
+  return (invalidatedSeqByBase.get(base) ?? 0) > startSeq;
+}
 
 // 캐시 소유자(uid) — 계정이 바뀌면 이전 사용자의 응답이 새 계정에 재생되지 않도록
 // 전체 캐시를 파기한다. useAuth의 로그아웃 정리와 별개로 apiFetch 진입 시에도
@@ -31,7 +49,7 @@ let lastClearSeq = 0;
 // 로그아웃·계정 전환 시 API 응답 캐시를 전부 비운다.
 export function clearApiCache() {
   cacheStore.clear();
-  invalidatedSeqByPath.clear();
+  invalidatedSeqByBase.clear();
   // 진행 중이던 revalidate가 clear 이후 완료되며 이전 사용자의 데이터를
   // 캐시에 되살리지 못하도록 무효화 시퀀스를 올려 기록한다.
   lastClearSeq = ++invalidationSeq;
@@ -114,7 +132,7 @@ async function revalidate<T>(path: string, options: RequestInit) {
     // 파기(로그아웃·계정 전환)됐다면, 지금 들고 있는 데이터는 이전 스냅샷일 수 있으므로
     // 캐시에 쓰지 않는다.
     // (삭제된 캐시를 stale 값으로 되살려 이후 GET이 cache-hit으로 옛 데이터를 받던 버그 방지)
-    if ((invalidatedSeqByPath.get(path) ?? 0) > startSeq || lastClearSeq > startSeq) return;
+    if (invalidatedSince(path, startSeq)) return;
 
     const cached = cacheStore.get(path);
 
@@ -133,16 +151,28 @@ async function revalidate<T>(path: string, options: RequestInit) {
 
 // POST/PUT/DELETE 등의 요청이 들어왔을 때 연관 캐시 무효화
 function invalidateRelatedCache(mutationPath: string) {
-  const segments = mutationPath.split('/');
-  if (segments.length < 2) return;
-  const baseSegment = `/${segments[1]}`;
+  const baseSegment = baseSegmentOf(mutationPath);
+  if (!baseSegment) return;
+
+  // 무효화할 base 세그먼트 목록. 기본은 요청 경로의 base 하나.
+  const bases = [baseSegment];
+  // 임포트 계열(`/import/categories`, `/import/users`)은 실제로는 대상 도메인
+  // (`/categories`, `/users`) 목록을 바꾼다. 자기 base(`/import`)만 지우면 대상 도메인
+  // 목록 캐시가 남아 일괄 업로드가 뒤늦게 반영되므로, 대상 도메인 base도 함께 무효화한다.
+  if (baseSegment === '/import') {
+    const target = mutationPath.split('?')[0]!.split('/')[2];
+    if (target) bases.push(`/${target}`);
+  }
 
   const seq = ++invalidationSeq;
-  for (const key of cacheStore.keys()) {
-    if (key === baseSegment || key.startsWith(baseSegment + '/') || key.startsWith(baseSegment + '?')) {
-      cacheStore.delete(key);
-      // 진행 중인 revalidate가 이 키를 되살리지 못하도록 무효화 시점을 기록한다.
-      invalidatedSeqByPath.set(key, seq);
+  for (const base of bases) {
+    // base 세그먼트 단위로 무효화 시점을 기록한다. 이렇게 해야 아직 캐시에 올라오지
+    // 않은(네트워크 진행 중인) 같은 base의 GET 응답까지 stale 판정으로 걸러낼 수 있다.
+    invalidatedSeqByBase.set(base, seq);
+    for (const key of cacheStore.keys()) {
+      if (key === base || key.startsWith(base + '/') || key.startsWith(base + '?')) {
+        cacheStore.delete(key);
+      }
     }
   }
 }
@@ -157,10 +187,6 @@ export async function apiFetch<T>(
   // 캐시 소유자가 바뀌었으면(계정 전환) 이전 사용자의 캐시를 먼저 파기한다.
   ensureCacheOwner();
 
-  if (method !== 'GET') {
-    invalidateRelatedCache(path);
-  }
-
   if (method === 'GET' && (policy === 'stale-while-revalidate' || policy === 'cache-first')) {
     const cached = cacheStore.get(path);
     if (cached && (Date.now() - cached.timestamp < CACHE_TTL)) {
@@ -171,10 +197,21 @@ export async function apiFetch<T>(
     }
   }
 
+  // 이 요청이 시작된 시점의 무효화 시퀀스를 붙잡아 둔다. 요청이 네트워크에 머무는
+  // 동안 다른 mutation이 이 경로를 무효화(seq 증가)했다면, 지금 받은 응답은
+  // mutation 이전 스냅샷일 수 있으므로 캐시에 쓰지 않는다.
+  const startSeq = invalidationSeq;
+
   const freshData = await executeFetch<T>(path, options);
 
-  if (method === 'GET' && policy !== 'network-only') {
-    cacheStore.set(path, { data: freshData, timestamp: Date.now() });
+  if (method !== 'GET') {
+    // mutation은 성공한 뒤에 관련 캐시를 무효화한다. (성공 전에 지우면 그 사이 진행 중이던
+    // GET이 mutation 이전 데이터를 다시 캐시에 채워 넣어, 등록/수정이 뒤늦게 반영되던 버그)
+    invalidateRelatedCache(path);
+  } else if (policy !== 'network-only') {
+    if (!invalidatedSince(path, startSeq)) {
+      cacheStore.set(path, { data: freshData, timestamp: Date.now() });
+    }
   }
 
   return freshData;

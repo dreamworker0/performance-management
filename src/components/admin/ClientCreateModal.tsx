@@ -10,6 +10,7 @@ import {
   updateClientProfile,
 } from '../../lib/api/clients';
 import type { Gender, ProfileUpdateInput, ClientExtraFieldDef } from '../../types/client';
+import { formatBirthDate } from '../../types/client';
 import type { IncomeBracket } from '../../types/master';
 import { lookupAdminDistrict } from '../../lib/api/addressLookup';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -209,9 +210,12 @@ export default function ClientCreateModal({
                 <div>
                   <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">생년월일</label>
                   <input
-                    type="date"
+                    type="text"
+                    inputMode="numeric"
                     value={newProfile.birthDate ?? ''}
-                    onChange={(e) => setNewProfile({ ...newProfile, birthDate: e.target.value || null })}
+                    onChange={(e) => setNewProfile({ ...newProfile, birthDate: formatBirthDate(e.target.value) || null })}
+                    placeholder="예: 19620921"
+                    maxLength={10}
                     className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
                   />
                 </div>
