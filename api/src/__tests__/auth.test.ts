@@ -146,6 +146,29 @@ describe('Auth Middleware', () => {
       expect(r.organizationId).toBe('org-first');
       expect(next).toHaveBeenCalled();
     });
+
+    it('superAdmin 체험 모드는 삭제된 기관을 건너뛰고 승인된 기관을 잡는다', async () => {
+      req.headers = {
+        authorization: 'Bearer valid-token',
+        'x-sa-test-role': 'admin',
+      };
+      vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'super-uid' } as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        id: 'super-uid',
+        status: 'active',
+        role: 'superAdmin',
+        organizationId: null,
+      } as never);
+      vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-approved' } as never);
+
+      await authenticate(req as Request, res as Response, next);
+
+      // 승인(approved) 기관만 후보로 조회해야 한다 — deleted/rejected/pending 껍데기 기관 배제
+      expect(prisma.organization.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { status: 'approved' } })
+      );
+      expect((req as AuthenticatedRequest).organizationId).toBe('org-approved');
+    });
   });
 
   describe('requireSuperAdmin', () => {
