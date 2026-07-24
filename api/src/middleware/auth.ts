@@ -118,8 +118,11 @@ export async function authenticate(
       r.role = saTestRole as Role;
       // 체험 역할의 시스템 기본 권한으로 재해석 (개인 override·기관 템플릿 미적용)
       r.pagePermissions = resolveRolePermissions(r.role, null, null);
-      // 첫 번째 기관을 임시로 할당하여 체험 데이터 조회 가능하도록 지원
+      // 승인된 기관 중 가장 먼저 생성된 곳을 임시로 할당하여 체험 데이터 조회 가능하도록 지원.
+      // status 필터가 없으면 삭제(deleted)·반려(rejected)된 빈 껍데기 기관이 잡혀 데이터가
+      // 0으로 보이므로 반드시 approved만 후보로 삼는다.
       const firstOrg = await prisma.organization.findFirst({
+        where: { status: 'approved' },
         orderBy: { createdAt: 'asc' },
         select: { id: true },
       });
