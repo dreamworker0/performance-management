@@ -1,6 +1,40 @@
 import { useNavigate } from 'react-router-dom';
 import SEOHead from '../common/SEOHead';
 
+/**
+ * 국외 이전 고지 항목 — 개인정보 보호법 제28조의8에 따라
+ * 이전받는 자별로 항목·국가·시기·방법·목적·보유기간을 표기한다.
+ */
+function TransferItem({ name, country, items, timing, purpose, retention }: {
+    name: string;
+    country: string;
+    items: string;
+    timing: string;
+    purpose: string;
+    retention: string;
+}) {
+    return (
+        <div className="rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900/40 p-3 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-xs font-medium text-surface-800 dark:text-surface-200">{name}</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-surface-100 dark:bg-surface-700 text-surface-600 dark:text-surface-300">
+                    {country}
+                </span>
+            </div>
+            <dl className="grid grid-cols-[4.25rem_1fr] gap-x-2 gap-y-1 text-[11px] leading-relaxed">
+                <dt className="whitespace-nowrap text-surface-500 dark:text-surface-400">이전 항목</dt>
+                <dd className="text-surface-700 dark:text-surface-300">{items}</dd>
+                <dt className="whitespace-nowrap text-surface-500 dark:text-surface-400">시기·방법</dt>
+                <dd className="text-surface-700 dark:text-surface-300">{timing}</dd>
+                <dt className="whitespace-nowrap text-surface-500 dark:text-surface-400">이용 목적</dt>
+                <dd className="text-surface-700 dark:text-surface-300">{purpose}</dd>
+                <dt className="whitespace-nowrap text-surface-500 dark:text-surface-400">보유 기간</dt>
+                <dd className="text-surface-700 dark:text-surface-300">{retention}</dd>
+            </dl>
+        </div>
+    );
+}
+
 export default function PrivacyPage() {
     const navigate = useNavigate();
 
@@ -26,7 +60,7 @@ export default function PrivacyPage() {
                 <div className="bg-white dark:bg-surface-800 rounded-2xl shadow-soft p-6 md:p-8 space-y-8">
                     <div className="text-center border-b border-surface-100 dark:border-surface-700 pb-6">
                         <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100 mb-1">개인정보 처리방침</h1>
-                        <p className="text-sm text-surface-600 dark:text-surface-400">시행일: 2026년 2월 1일</p>
+                        <p className="text-sm text-surface-600 dark:text-surface-400">시행일: 2026년 7월 28일</p>
                     </div>
 
                     {/* 제1조 */}
@@ -159,20 +193,81 @@ export default function PrivacyPage() {
                                 다만, 법령에 의한 요청이 있는 경우 관련 법률에 따라 제공될 수 있습니다.
                             </p>
                             <div className="bg-surface-50 dark:bg-surface-800 rounded-xl p-4 space-y-2">
-                                <p className="font-medium text-surface-700 dark:text-surface-300">처리위탁 현황</p>
+                                <p className="font-medium text-surface-700 dark:text-surface-300">① 국내 처리위탁 현황</p>
                                 <p className="text-xs">
                                     안정적인 서비스 제공을 위해 다음 업무를 외부 전문업체에 위탁하며,
                                     수탁사는 위탁 목적 범위 내에서만 정보를 처리합니다.
                                 </p>
                                 <ul className="list-disc list-inside space-y-1 ml-2 text-xs">
-                                    <li>Google LLC (Firebase 인증·Cloud 인프라) — 계정 인증 및 데이터 저장·운영 (저장은 국내 서울 리전)</li>
-                                    <li>Google Gemini API — 증빙서류·실적 자료 분석 (분석 후 즉시 파기), <strong>국외 처리</strong></li>
-                                    <li>오류 모니터링 서비스 — 장애 진단을 위한 오류 정보 수집, <strong>국외 처리</strong></li>
-                                    <li>이메일 발송 대행 — 승인·안내 메일 전송, <strong>국외 처리</strong> / 알림톡 발송 — 국내 처리</li>
+                                    <li><strong>주식회사 카페24</strong> — 알림톡 발송 중계 서버 호스팅 (수신자 이름·휴대전화번호가 경유)</li>
+                                    <li><strong>주식회사 알리는사람들(알리고)</strong> — 카카오 알림톡 발송 대행</li>
+                                    <li><strong>주식회사 카카오</strong> — 알림톡 메시지 전송</li>
                                 </ul>
-                                <p className="text-xs mt-1">
-                                    ※ 위 수탁사 중 일부는 국외에서 정보를 처리하므로 개인정보의 국외 이전이 발생하며,
-                                    이전되는 항목·국가·목적·보유기간은 관련 법령에 따라 본 방침을 통해 고지합니다.
+                            </div>
+
+                            <div className="bg-surface-50 dark:bg-surface-800 rounded-xl p-4 space-y-3">
+                                <p className="font-medium text-surface-700 dark:text-surface-300">② 개인정보의 국외 이전 현황</p>
+                                <p className="text-xs">
+                                    다음 수탁사는 국외에서 개인정보를 처리합니다.
+                                    개인정보 보호법 제28조의8에 따라 이전되는 항목·국가·시기·방법·목적·보유기간을 아래와 같이 고지합니다.
+                                </p>
+
+                                <div className="space-y-2">
+                                    <TransferItem
+                                        name="Databricks, Inc. (Neon 데이터베이스 호스팅)"
+                                        country="싱가포르 (AWS ap-southeast-1)"
+                                        items="이용자 이름·식별번호·성별·생년월일·연락처·주소·행정동·소득 구간·장애 정보, 상담 및 실적 기록, 회원 계정 정보 (연락처·주소는 암호화된 상태로 저장)"
+                                        timing="서비스 이용 시점에 정보통신망을 통해 상시 전송·저장"
+                                        purpose="서비스 데이터베이스 운영"
+                                        retention="기관 삭제 또는 위탁계약 종료 시까지"
+                                    />
+                                    <TransferItem
+                                        name="Google LLC (Firebase·Cloud 인프라)"
+                                        country="미국 — 저장 리전은 국내(서울)"
+                                        items="회원 계정 정보(이메일·이름), 기관 신청 정보, 비영리 증빙서류 사본, 알림 토큰"
+                                        timing="서비스 이용 시점에 정보통신망을 통해 상시 전송·저장"
+                                        purpose="계정 인증, 애플리케이션 실행, 파일 저장"
+                                        retention="회원 탈퇴 또는 기관 삭제 시까지 (증빙서류는 승인 후 30일)"
+                                    />
+                                    <TransferItem
+                                        name="Google LLC (Gemini API)"
+                                        country="미국 등 글로벌 리전"
+                                        items="업로드된 증빙 사진·서류 사본 이미지 및 해당 이미지에 포함된 정보"
+                                        timing="AI 분석 요청 시 정보통신망을 통해 일시 전송"
+                                        purpose="문서 유형 판별 및 텍스트 추출"
+                                        retention="분석 직후 즉시 파기 (별도 저장하지 않음)"
+                                    />
+                                    <TransferItem
+                                        name="Google LLC (Gmail SMTP)"
+                                        country="미국"
+                                        items="수신자 이메일 주소, 이름, 기관명"
+                                        timing="승인·반려 등 안내 메일 발송 시 전송"
+                                        purpose="기관 심사 결과 및 서비스 안내 전달"
+                                        retention="발송 후 메일 서비스의 보관 정책에 따름"
+                                    />
+                                    <TransferItem
+                                        name="Discord Inc."
+                                        country="미국"
+                                        items="기관 신청자 이름, 신청자 연락처, 기관 이메일"
+                                        timing="기관 신청·승인·보류 발생 시 웹훅으로 전송"
+                                        purpose="운영자에 대한 신청 처리 알림"
+                                        retention="운영 채널의 메시지 보관 정책에 따름"
+                                    />
+                                    <TransferItem
+                                        name="Functional Software, Inc. d/b/a Sentry"
+                                        country="미국 (US 리전)"
+                                        items="오류 발생 시점의 사용자 식별자, 접속 환경 정보, 요청 컨텍스트"
+                                        timing="오류 발생 시 정보통신망을 통해 전송"
+                                        purpose="장애 진단 및 서비스 안정화"
+                                        retention="오류 이벤트 보관 정책에 따름 (최대 90일)"
+                                    />
+                                </div>
+
+                                <p className="text-xs">
+                                    ※ 정보주체는 개인정보의 국외 이전을 거부할 수 있습니다.
+                                    다만 거부하는 경우 AI 문서 분석·이메일 안내 등 해당 기능의 이용이 제한되며,
+                                    데이터베이스 호스팅에 대한 거부는 서비스 이용 자체가 불가능해질 수 있습니다.
+                                    거부 의사는 서비스 내 피드백 기능 또는 소속 기관을 통해 전달해 주세요.
                                 </p>
                             </div>
                         </div>
@@ -208,7 +303,8 @@ export default function PrivacyPage() {
                         <div className="text-sm text-surface-600 dark:text-surface-400 leading-relaxed">
                             <ul className="list-disc list-inside space-y-1 ml-2">
                                 <li>모든 데이터 전송은 HTTPS(SSL/TLS)로 암호화됩니다.</li>
-                                <li>이용자·실적 등 핵심 데이터는 구글 클라우드의 국내(서울) 리전 서버에 암호화되어 저장됩니다. 다만 일부 기능은 국외 사업자에 위탁 처리되며, 자세한 내용은 제6조를 참고해 주세요.</li>
+                                <li>회원 계정·기관 신청 정보는 구글 클라우드의 국내(서울) 리전에, 이용자·실적 등 핵심 데이터는 싱가포르 리전의 데이터베이스에 각각 암호화되어 저장됩니다. 국외에서 처리되는 범위와 이전 내역은 제6조를 참고해 주세요.</li>
+                                <li>이용자의 연락처와 주소는 저장 전 AES-256-GCM으로 한 번 더 암호화되어, 데이터베이스에 직접 접근하더라도 원문을 확인할 수 없습니다.</li>
                                 <li>모든 데이터는 기관 식별자 기반으로 기관 간 완전히 격리되며, 데이터베이스 접근 권한과 보안 규칙으로 타 기관 접근이 차단됩니다.</li>
                                 <li>역할 기반 접근 제어(슈퍼관리자, 기관관리자, 직원 등)로 권한이 관리됩니다.</li>
                             </ul>
@@ -216,7 +312,10 @@ export default function PrivacyPage() {
                     </section>
 
                     <div className="border-t border-surface-100 dark:border-surface-700 pt-4 text-center">
-                        <p className="text-xs text-surface-600 dark:text-surface-400">본 개인정보 처리방침은 2026년 2월 1일부터 시행됩니다.</p>
+                        <p className="text-xs text-surface-600 dark:text-surface-400">
+                            본 개인정보 처리방침은 2026년 7월 28일부터 시행됩니다.
+                            (이전 방침 시행일: 2026년 2월 1일 — 제6조 수탁자 실명 및 국외 이전 내역, 제9조 데이터 저장 위치 개정)
+                        </p>
                     </div>
                 </div>
             </div>
