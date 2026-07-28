@@ -20,6 +20,23 @@ jest.mock('firebase-functions/v2/firestore', () => ({
 }));
 
 import { sendDiscordAlert } from '../discord';
+import { notifyNewApplication, maskEmail } from '../notifyNewApplication';
+
+/** onDocumentWritten mock 덕분에 notifyNewApplication은 핸들러 함수 그 자체다. */
+function fireEvent(before: Record<string, any> | null, after: Record<string, any> | null) {
+    return (notifyNewApplication as unknown as (e: unknown) => Promise<void>)({
+        params: { orgId: 'org-1' },
+        data: {
+            before: { data: () => before },
+            after: { data: () => after },
+        },
+    });
+}
+
+function lastDiscordPayload() {
+    const mock = sendDiscordAlert as jest.Mock;
+    return JSON.stringify(mock.mock.calls[mock.mock.calls.length - 1][0]);
+}
 
 // notifyNewApplication 로직 핵심 함수만 재현하여 테스트
 // (함수 내부 상태 변화 감지 로직 추출)
@@ -123,6 +140,72 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
                 fields: [],
             });
             expect(sendDiscordAlert).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('Discord 알림 개인정보 마스킹', () => {
+        const APPLICANT = {
+            name: '행복복지관',
+            applicantName: '홍길동',
+            applicantEmail: 'jwblue@sasw.or.kr',
+            applicantPhone: '010-1234-5678',
+        };
+
+        beforeEach(() => {
+            jest.clearAllMocks();
+        });
+
+        it('신규 신청 알림에 평문 연락처·이메일·이름이 포함되지 않는다', async () => {
+            await fireEvent(null, { ...APPLICANT, status: 'pending' });
+
+            const payload = lastDiscordPayload();
+            expect(payload).not.toContain('010-1234-5678');
+            expect(payload).not.toContain('01012345678');
+            expect(payload).not.toContain('jwblue@sasw.or.kr');
+            expect(payload).not.toContain('홍길동');
+        });
+
+        it('신규 신청 알림은 마스킹된 값과 신청 관리 링크를 담는다', async () => {
+            await fireEvent(null, { ...APPLICANT, status: 'pending' });
+
+            const payload = lastDiscordPayload();
+            expect(payload).toContain('010****78');
+            expect(payload).toContain('jw****@sasw.or.kr');
+            expect(payload).toContain('홍**');
+            expect(payload).toContain('/super-admin/applications');
+        });
+
+        it('값이 없으면 마스킹 대신 "미입력"으로 표시한다', async () => {
+            await fireEvent(null, { name: '행복복지관', status: 'pending' });
+
+            const payload = lastDiscordPayload();
+            expect(payload).toContain('미입력');
+            expect(payload).not.toContain('***@');
+        });
+
+        it('보류·승인 알림의 신청자명도 마스킹된다', async () => {
+            await fireEvent({ status: 'pending' }, { ...APPLICANT, status: 'rejected' });
+            expect(lastDiscordPayload()).not.toContain('홍길동');
+
+            await fireEvent({ status: 'pending' }, { ...APPLICANT, status: 'approved' });
+            expect(lastDiscordPayload()).not.toContain('홍길동');
+        });
+    });
+
+    describe('maskEmail()', () => {
+        it('로컬 파트만 가리고 도메인은 남긴다', () => {
+            expect(maskEmail('jwblue@sasw.or.kr')).toBe('jw****@sasw.or.kr');
+        });
+
+        it('로컬 파트가 짧아도 최소 한 글자는 가린다', () => {
+            expect(maskEmail('a@b.com')).toBe('a*@b.com');
+            expect(maskEmail('ab@b.com')).toBe('ab*@b.com');
+        });
+
+        it('@가 없거나 로컬 파트가 비면 전체를 가린다', () => {
+            expect(maskEmail('not-an-email')).toBe('***');
+            expect(maskEmail('@domain.com')).toBe('***');
+            expect(maskEmail('')).toBe('***');
         });
     });
 });

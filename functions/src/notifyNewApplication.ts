@@ -4,6 +4,24 @@
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import * as nodemailer from "nodemailer";
 import { sendDiscordAlert } from "./discord";
+// 마스킹 헬퍼는 알림톡 로그 마스킹용으로 먼저 만들어진 것을 그대로 재사용한다.
+import { maskPhone, maskName } from "./sendAlimtalk";
+
+/** 슈퍼관리자 신청 관리 페이지 — 평문 연락처 대신 이 링크로 유도한다. */
+const APPLICATIONS_URL = "https://performance-management-e52ed.web.app/super-admin/applications";
+
+/**
+ * 이메일 마스킹 — 도메인은 기관 식별에 필요하므로 남기고 로컬 파트만 가린다.
+ * 예) jwblue@sasw.or.kr → jw****@sasw.or.kr
+ */
+export function maskEmail(email: string): string {
+    const at = email.indexOf("@");
+    if (at < 1) return "***";
+    const local = email.slice(0, at);
+    const domain = email.slice(at);
+    const head = local.slice(0, Math.min(2, local.length));
+    return `${head}${"*".repeat(Math.max(local.length - head.length, 1))}${domain}`;
+}
 
 function createTransporter() {
     return nodemailer.createTransport({
@@ -25,9 +43,17 @@ export const notifyNewApplication = onDocumentWritten(
 
         const orgId = event.params.orgId;
         const orgName = (after.name as string) || "이름 없음";
-        const applicantName = (after.applicantName as string) || "이름 없음";
-        const orgEmail = (after.applicantEmail as string) || "이메일 없음";
-        const orgPhone = (after.applicantPhone as string) || "전화번호 없음";
+        // 값이 없을 때 "이름 없음" 같은 문자열을 마스킹에 넣으면 미입력인지 가려진 건지
+        // 구분이 안 되므로, 원본은 빈 문자열로 두고 표시 시점에 분기한다.
+        const applicantName = (after.applicantName as string) || "";
+        const orgEmail = (after.applicantEmail as string) || "";
+        const orgPhone = (after.applicantPhone as string) || "";
+
+        // Discord는 국외 외부 서비스이므로 평문 개인정보를 보내지 않는다.
+        // 전체 값이 필요하면 아래 신청 관리 페이지에서 확인한다.
+        const maskedName = applicantName ? maskName(applicantName) : "미입력";
+        const maskedPhone = orgPhone ? maskPhone(orgPhone) : "미입력";
+        const maskedEmail = orgEmail ? maskEmail(orgEmail) : "미입력";
 
         const isNewApplication = (!before && after.status === "pending") || (before?.status !== "pending" && after.status === "pending");
         const isRejected = before?.status !== "rejected" && after.status === "rejected";
@@ -38,11 +64,12 @@ export const notifyNewApplication = onDocumentWritten(
             // 디스코드 알림
             await sendDiscordAlert({
                 title: `🏢 🆕 새 기관 신청 접수`,
-                description: `**${orgName}** (이름: ${applicantName}) 기관이 사용 신청을 했습니다. 관리자 대시보드에서 승인을 진행해주세요.`,
+                description: `**${orgName}** (신청자: ${maskedName}) 기관이 사용 신청을 했습니다.\n`
+                    + `연락처·이메일 전체는 신청 관리 페이지에서 확인해주세요.\n${APPLICATIONS_URL}`,
                 color: 3447003, // 파란색 계열
                 fields: [
-                    { name: "신청자 연락처", value: orgPhone, inline: true },
-                    { name: "기관 이메일", value: orgEmail, inline: true }
+                    { name: "신청자 연락처", value: maskedPhone, inline: true },
+                    { name: "기관 이메일", value: maskedEmail, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
 
@@ -78,15 +105,15 @@ export const notifyNewApplication = onDocumentWritten(
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B;">신청자</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${applicantName}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${applicantName || "이름 없음"}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B;">이메일</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${orgEmail}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${orgEmail || "이메일 없음"}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B;">연락처</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${orgPhone}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${orgPhone || "전화번호 없음"}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; color: #64748B;">신청일시</td>
@@ -94,7 +121,7 @@ export const notifyNewApplication = onDocumentWritten(
                                 </tr>
                             </table>
                             <div style="margin-top: 20px; text-align: center;">
-                                <a href="https://performance-management-e52ed.web.app/super-admin/applications"
+                                <a href="${APPLICATIONS_URL}"
                                    style="display: inline-block; background: #3B82F6; color: white; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: 600;">
                                     신청 관리 페이지로 이동
                                 </a>
@@ -127,7 +154,7 @@ export const notifyNewApplication = onDocumentWritten(
                 description: `**${orgName}** 기관의 가입 신청이 보류되었습니다.\n\n**사유**: ${reason}`,
                 color: 15158332, // 빨간색 계열
                 fields: [
-                    { name: "신청자", value: applicantName, inline: true }
+                    { name: "신청자", value: maskedName, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
         }
@@ -139,7 +166,7 @@ export const notifyNewApplication = onDocumentWritten(
                 description: `**${orgName}** 기관이 성공적으로 계정을 발급받았습니다.`,
                 color: 5763719, // 녹색 계열 (Success)
                 fields: [
-                    { name: "신청자", value: applicantName, inline: true }
+                    { name: "신청자", value: maskedName, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
         }
