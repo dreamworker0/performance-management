@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { getClients, type ListClientsParams } from '../../lib/api/clients';
 import { addEnrollments } from '../../lib/api/performance';
 import type { OrgMember } from '../../lib/api/users';
 import type { CategoryNode } from '../../types/category';
@@ -7,57 +8,119 @@ import type { ClientListItem } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
 import type { Enrollment } from '../../types/performance';
 
+// 후보 목록은 서버 페이지 단위로만 가져온다 — 기관 이용자가 수천 명이어도
+// 응답 크기와 렌더 노드 수를 한 페이지 분량으로 일정하게 유지한다.
+const CANDIDATE_PAGE_SIZE = 50;
+// 가져온 페이지가 전부 기등록자라 표시할 후보가 없을 때 이어서 당겨올 페이지 수 상한.
+const MAX_AUTO_PAGES = 5;
+
 // 우측 패널 — 이용자 추가
 export function EnrollmentAddPanel({
   categoryId,
-  allClients,
   enrollments,
   onClose,
   onSaved,
 }: {
   categoryId: string;
-  allClients: ClientListItem[];
   enrollments: Enrollment[];
   onClose: () => void;
   onSaved: () => Promise<void> | void;
 }) {
   const [search, setSearch] = useState('');
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [candidates, setCandidates] = useState<ClientListItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loadedPage, setLoadedPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  // 검색어를 바꾸면 후보 목록이 통째로 교체되므로, 선택은 이용자 정보째로 따로 보관한다.
+  // (선택한 사람이 현재 검색 결과에 없어도 칩으로 계속 보이게)
+  const [selected, setSelected] = useState<Map<string, ClientListItem>>(new Map());
   const [saving, setSaving] = useState(false);
+  // 늦게 도착한 이전 검색 응답이 최신 결과를 덮어쓰지 않도록 요청 순번을 든다.
+  const reqIdRef = useRef(0);
 
   const enrolledIds = useMemo(() => new Set(enrollments.map((e) => e.clientId)), [enrollments]);
-  const available = useMemo(() => {
-    const s = search.toLowerCase();
-    return allClients.filter(
-      (c) =>
-        !enrolledIds.has(c.id) &&
-        (!s || c.name.toLowerCase().includes(s) || c.clientNumber.toLowerCase().includes(s)),
-    );
-  }, [allClients, enrolledIds, search]);
+  const available = useMemo(
+    () => candidates.filter((c) => !enrolledIds.has(c.id)),
+    [candidates, enrolledIds],
+  );
+
+  const fetchPages = useCallback(
+    async (term: string, startPage: number, base: ClientListItem[]) => {
+      const reqId = ++reqIdRef.current;
+      setLoading(true);
+      try {
+        let acc = base;
+        let p = startPage;
+        let serverTotal = 0;
+
+        for (let i = 0; i < MAX_AUTO_PAGES; i++) {
+          const params: ListClientsParams & { page: number; limit: number } = {
+            status: 'active',
+            page: p,
+            limit: CANDIDATE_PAGE_SIZE,
+          };
+          if (term) params.search = term;
+
+          const res = await getClients(params);
+          if (reqId !== reqIdRef.current) return; // 뒤이은 검색이 시작됐으면 이 결과는 버린다
+          serverTotal = res.total;
+          acc = [...acc, ...res.clients];
+
+          const hasVisible = acc.some((c) => !enrolledIds.has(c.id));
+          const exhausted = res.clients.length === 0 || acc.length >= res.total;
+          if (hasVisible || exhausted) break;
+          p += 1;
+        }
+
+        setCandidates(acc);
+        setTotal(serverTotal);
+        setLoadedPage(p);
+      } catch {
+        if (reqId === reqIdRef.current) toast.error('이용자 목록을 불러오지 못했습니다.');
+      } finally {
+        if (reqId === reqIdRef.current) setLoading(false);
+      }
+    },
+    [enrolledIds],
+  );
+
+  // 검색어 디바운스 — 입력이 멎으면 1페이지부터 다시 조회한다.
+  useEffect(() => {
+    const term = search.trim();
+    const timer = setTimeout(() => { void fetchPages(term, 1, []); }, 200);
+    return () => clearTimeout(timer);
+  }, [search, fetchPages]);
+
+  const hasMore = candidates.length < total;
+
+  function toggleSelect(client: ClientListItem, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (checked) next.set(client.id, client);
+      else next.delete(client.id);
+      return next;
+    });
+  }
 
   // Enter 입력 시 검색된 첫 후보를 자동 선택하고 검색어 리셋 — 연속 추가 편의.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const first = available.find((c) => !selectedIds.has(c.id));
+      const first = available.find((c) => !selected.has(c.id));
       if (first) {
-        setSelectedIds((prev) => {
-          const next = new Set(prev);
-          next.add(first.id);
-          return next;
-        });
+        toggleSelect(first, true);
         setSearch('');
       }
     }
   };
 
   async function handleAdd() {
-    if (selectedIds.size === 0) { toast.error('추가할 이용자를 선택해주세요.'); return; }
+    if (selected.size === 0) { toast.error('추가할 이용자를 선택해주세요.'); return; }
     setSaving(true);
     try {
-      const result = await addEnrollments({ categoryId, clientIds: Array.from(selectedIds) });
+      const result = await addEnrollments({ categoryId, clientIds: Array.from(selected.keys()) });
       toast.success(`${result.added}명 추가`);
-      setSelectedIds(new Set());
+      setSelected(new Map());
       await onSaved();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '추가에 실패했습니다.');
@@ -67,8 +130,10 @@ export function EnrollmentAddPanel({
   }
 
   return (
-    <div className="border border-surface-200 dark:border-surface-700 rounded-lg bg-white dark:bg-surface-900 overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200 dark:border-surface-700">
+    // 이용자가 수천 명이어도 하단 액션(추가·취소)이 항상 보이도록:
+    // 헤더·검색창·액션은 고정하고, 후보 목록 영역만 스크롤한다.
+    <div className="border border-surface-200 dark:border-surface-700 rounded-lg bg-white dark:bg-surface-900 overflow-hidden flex flex-col max-h-[calc(100vh_-_180px)]">
+      <div className="flex-none flex items-center justify-between px-4 py-3 border-b border-surface-200 dark:border-surface-700">
         <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">이용자 추가</p>
         <button
           onClick={onClose}
@@ -79,7 +144,7 @@ export function EnrollmentAddPanel({
         </button>
       </div>
 
-      <div className="p-4 space-y-3 max-h-[calc(100vh_-_180px)] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      <div className="flex-none px-4 pt-4 pb-3 space-y-2">
         <input
           type="text"
           value={search}
@@ -89,11 +154,45 @@ export function EnrollmentAddPanel({
           autoFocus
           className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
         />
-        <div className="border border-surface-200 dark:border-surface-700 rounded max-h-[420px] overflow-y-auto">
-          {available.length === 0 ? (
-            <p className="p-3 text-sm text-surface-500">추가 가능한 이용자가 없습니다.</p>
-          ) : (
-            available.map((c) => {
+        <p className="text-xs text-surface-500">
+          {loading
+            ? '불러오는 중...'
+            : total === 0
+              ? search.trim() ? '검색 결과가 없습니다.' : '등록 가능한 이용자가 없습니다.'
+              : `${total}명 중 ${available.length}명 표시 — 찾는 사람이 없으면 검색하세요`}
+        </p>
+
+        {/* 선택한 이용자 — 검색어를 바꿔 목록이 교체돼도 여기서 확인·해제 가능 */}
+        {selected.size > 0 && (
+          <ul className="flex flex-wrap gap-1.5 pt-0.5">
+            {Array.from(selected.values()).map((c) => (
+              <li
+                key={c.id}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 text-xs"
+              >
+                <span className="font-medium">{c.name}</span>
+                <button
+                  type="button"
+                  onClick={() => toggleSelect(c, false)}
+                  className="text-primary-500 hover:text-red-500"
+                  aria-label={`${c.name} 선택 해제`}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="flex-auto min-h-0 mx-4 mb-4 border border-surface-200 dark:border-surface-700 rounded overflow-y-auto">
+        {available.length === 0 ? (
+          <p className="p-3 text-sm text-surface-500">
+            {loading ? '불러오는 중...' : '추가 가능한 이용자가 없습니다.'}
+          </p>
+        ) : (
+          <>
+            {available.map((c) => {
               const extraInfo = [
                 c.profile?.gender ? GENDER_LABEL[c.profile.gender] : null,
                 c.profile?.birthDate ? `${computeAge(c.profile.birthDate)}세` : null,
@@ -108,15 +207,8 @@ export function EnrollmentAddPanel({
                 >
                   <input
                     type="checkbox"
-                    checked={selectedIds.has(c.id)}
-                    onChange={(e) => {
-                      setSelectedIds((prev) => {
-                        const next = new Set(prev);
-                        if (e.target.checked) next.add(c.id);
-                        else next.delete(c.id);
-                        return next;
-                      });
-                    }}
+                    checked={selected.has(c.id)}
+                    onChange={(e) => toggleSelect(c, e.target.checked)}
                   />
                   <span className="text-sm text-surface-900 dark:text-surface-100 flex-1">
                     {c.name}
@@ -129,10 +221,28 @@ export function EnrollmentAddPanel({
                   <span className="text-xs text-surface-500 font-mono">{c.clientNumber}</span>
                 </label>
               );
-            })
-          )}
-        </div>
-        <div className="flex justify-end gap-2 pt-1">
+            })}
+
+            {hasMore && (
+              <button
+                type="button"
+                onClick={() => void fetchPages(search.trim(), loadedPage + 1, candidates)}
+                disabled={loading}
+                className="w-full px-3 py-2 text-xs font-medium text-primary-600 dark:text-primary-400 hover:bg-surface-50 dark:hover:bg-surface-800/50 disabled:opacity-50"
+              >
+                {loading ? '불러오는 중...' : `더 보기 (남은 ${total - candidates.length}명)`}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* 하단 액션 — 목록 길이와 무관하게 패널 바닥에 고정 */}
+      <div className="flex-none flex items-center justify-between gap-2 px-4 py-3 border-t border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/40">
+        <p className="text-xs text-surface-500">
+          {selected.size > 0 ? `${selected.size}명 선택됨` : '추가할 이용자를 선택하세요'}
+        </p>
+        <div className="flex gap-2">
           <button
             onClick={onClose}
             className="px-3 py-1.5 bg-surface-200 hover:bg-surface-300 dark:bg-surface-700 dark:hover:bg-surface-600 text-sm font-medium rounded text-surface-900 dark:text-surface-100"
@@ -141,10 +251,10 @@ export function EnrollmentAddPanel({
           </button>
           <button
             onClick={handleAdd}
-            disabled={selectedIds.size === 0 || saving}
-            className="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-medium rounded"
+            disabled={selected.size === 0 || saving}
+            className="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-medium rounded whitespace-nowrap"
           >
-            {selectedIds.size > 0 ? `${selectedIds.size}명 추가` : '추가'}
+            {selected.size > 0 ? `${selected.size}명 추가` : '추가'}
           </button>
         </div>
       </div>
