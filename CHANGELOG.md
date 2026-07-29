@@ -7,6 +7,20 @@
 
 ---
 
+## Phase 63 — 출석부 명단 추가 패널: 액션 고정 · 서버 검색 전환 🧾
+
+> 2026-07-29
+
+### Changed
+- 출석부 "이용자 추가" 패널을 flex 컬럼으로 재구성 — 헤더·검색창·하단 액션을 고정하고 후보 목록만 스크롤. 후보가 많아도 `취소`/`추가` 버튼이 패널 바닥에 그대로 남고, 선택 인원 수를 액션 바에 표시 (`src/components/admin/EnrollmentPanels.tsx`)
+- 후보 목록을 전량 로딩 → **서버 페이지 검색**으로 전환. `getClients({ status, search, page, limit: 50 })`로 한 페이지(50건)씩 조회하고 검색은 200ms 디바운스 후 서버에 위임(이름·이용자번호 부분일치). 응답 크기·렌더 노드가 기관 이용자 수와 무관하게 일정해짐. 하단 "더 보기"로 다음 페이지 append, 늦게 도착한 이전 검색 응답은 요청 순번으로 폐기
+- 한 페이지가 전부 기등록자면 표시할 후보가 나올 때까지 최대 5페이지까지 자동으로 이어 조회 (빈 목록으로 보이는 문제 방지)
+- 선택 상태를 `Set<id>` → `Map<id, ClientListItem>`로 변경 — 검색어를 바꿔 후보 목록이 교체돼도 선택한 이용자를 칩으로 유지·해제 가능
+- `EnrollmentManager`의 이용자 전량 선로딩(`getClients({status:'active'})`) 제거 — 출석부 관리 진입 시 명단만 조회 (`src/components/admin/EnrollmentManager.tsx`)
+
+### Tests
+- `src/__tests__/components/EnrollmentAddPanel.test.tsx` 신설 (10케이스) — 첫 페이지만 조회, 서버 search 파라미터 전달, 기등록자 제외, 기등록자만 있는 페이지의 자동 추가 조회, 더 보기 append, 검색 교체 후 선택 유지, Enter 연속 선택, `addEnrollments` payload
+
 ## Phase 62 — 이용자 등록 UX 개선 · API 캐시 반영 지연 수정 🐛
 
 > 2026-07-24

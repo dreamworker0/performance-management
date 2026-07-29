@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories, getCategory, updateCategory } from '../../lib/api/categories';
-import { getClients } from '../../lib/api/clients';
 import { getOrgMembers, type OrgMember } from '../../lib/api/users';
 import { getEnrollments, deleteEnrollment } from '../../lib/api/performance';
 import type { CategoryNode } from '../../types/category';
-import type { ClientListItem } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
 import type { Enrollment } from '../../types/performance';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -78,7 +76,6 @@ type PanelMode =
 
 function EnrollmentPanel({ categoryId }: { categoryId: string }) {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [allClients, setAllClients] = useState<ClientListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState<PanelMode>({ type: 'empty' });
   const { confirm } = useConfirm();
@@ -134,13 +131,7 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [e, c] = await Promise.all([
-        getEnrollments(categoryId),
-        getClients({ status: 'active' }),
-      ]);
-      setEnrollments(e);
-      // getClients는 페이지네이션 옵션 없을 때 ClientListItem[]를 반환한다.
-      setAllClients(c as ClientListItem[]);
+      setEnrollments(await getEnrollments(categoryId));
     } catch {
       toast.error('명단을 불러오지 못했습니다.');
     } finally { setLoading(false); }
@@ -268,7 +259,6 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
           {panel.type === 'add' ? (
             <EnrollmentAddPanel
               categoryId={categoryId}
-              allClients={allClients}
               enrollments={enrollments}
               onClose={() => setPanel({ type: 'empty' })}
               onSaved={async () => {
