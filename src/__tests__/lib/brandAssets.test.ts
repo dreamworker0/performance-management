@@ -41,6 +41,14 @@ describe('브랜드 자산 계약', () => {
     ]);
     expect(existsSync(resolve(root, 'public/icons/icon-maskable-512.png'))).toBe(true);
   });
+
+  it('Safari pinned-tab은 16×16 단색 마크를 제공한다', () => {
+    const pinnedTab = read('public/icons/safari-pinned-tab.svg');
+
+    expect(pinnedTab).toContain('viewBox="0 0 16 16"');
+    expect(pinnedTab).toMatch(/fill="#000"/);
+    expect(pinnedTab).not.toMatch(/fill="(?!#000")/);
+  });
 });
 
 describe('차량 도메인 제거 계약', () => {

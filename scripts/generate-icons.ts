@@ -9,6 +9,16 @@ const svgPath = join(__dirname, '..', 'public', 'icons', 'icon-512.svg');
 const outDir = join(__dirname, '..', 'public', 'icons');
 const svg = readFileSync(svgPath);
 const pngOptions = { compressionLevel: 9, adaptiveFiltering: false } as const;
+const safariPinnedTabSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <rect x="3.5" y="3.25" width="9" height="9.5" rx="2" fill="#000"/>
+  <rect x="6.125" y="2.375" width="3.75" height="1.75" rx="0.875" fill="#000"/>
+  <circle cx="6.125" cy="7.0625" r="1.1875" fill="#000"/>
+  <path d="M4.4375 9.875c0.25-1.5 1.125-2.25 1.6875-2.25s1.4375 0.75 1.6875 2.25" fill="#000"/>
+  <rect x="8.6875" y="8.6875" width="0.875" height="1.9375" rx="0.3125" fill="#000"/>
+  <rect x="10.0625" y="7.4375" width="0.875" height="3.1875" rx="0.3125" fill="#000"/>
+  <rect x="11.4375" y="6.0625" width="0.875" height="4.5625" rx="0.3125" fill="#000"/>
+</svg>
+`;
 
 async function createPng(size: number, filename: string): Promise<Buffer> {
   const png = await sharp(svg).resize(size, size).png(pngOptions).toBuffer();
@@ -31,6 +41,10 @@ writeFileSync(faviconPath, buildIco([
   { size: 48, png: png48 },
 ]));
 console.log(`✅ ${faviconPath}`);
+
+const safariPinnedTabPath = join(outDir, 'safari-pinned-tab.svg');
+writeFileSync(safariPinnedTabPath, safariPinnedTabSvg);
+console.log(`✅ ${safariPinnedTabPath}`);
 
 const maskableBackground = Buffer.from(`
   <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
