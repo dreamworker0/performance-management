@@ -1,6 +1,8 @@
 // @vitest-environment node
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
@@ -17,6 +19,48 @@ describe('브랜드 자산 계약', () => {
   });
 
   it('OG 이미지는 1200×630 PNG이고 접근성 메타를 제공한다', async () => {
+    const mediumFontPath = resolve(root, 'assets/brand/fonts/NotoSansKR-OgSubset-500.ttf');
+    const boldFontPath = resolve(root, 'assets/brand/fonts/NotoSansKR-OgSubset-700.ttf');
+    const licensePath = resolve(root, 'assets/brand/fonts/OFL.txt');
+    expect(existsSync(mediumFontPath)).toBe(true);
+    expect(existsSync(boldFontPath)).toBe(true);
+    expect(readFileSync(licensePath, 'utf8')).toContain('SIL OPEN FONT LICENSE Version 1.1');
+
+    const generatorModule = await import('../../../scripts/generate-og-image');
+    const generateOgImage = (
+      generatorModule as {
+        generateOgImage?: (options: {
+          mediumFontPath: string;
+          boldFontPath: string;
+          outputPath: string;
+        }) => Promise<void>;
+      }
+    ).generateOgImage;
+    expect(generateOgImage).toBeTypeOf('function');
+
+    const temporaryDirectory = mkdtempSync(join(tmpdir(), 'og-image-test-'));
+    const firstOutput = join(temporaryDirectory, 'first.png');
+    const secondOutput = join(temporaryDirectory, 'second.png');
+    const invalidFont = join(temporaryDirectory, 'invalid.ttf');
+
+    try {
+      await generateOgImage!({ mediumFontPath, boldFontPath, outputPath: firstOutput });
+      await generateOgImage!({ mediumFontPath, boldFontPath, outputPath: secondOutput });
+
+      const firstHash = createHash('sha256').update(readFileSync(firstOutput)).digest('hex');
+      const secondHash = createHash('sha256').update(readFileSync(secondOutput)).digest('hex');
+      expect(secondHash).toBe(firstHash);
+
+      writeFileSync(invalidFont, 'not a font');
+      await expect(generateOgImage!({
+        mediumFontPath: invalidFont,
+        boldFontPath,
+        outputPath: secondOutput,
+      })).rejects.toThrow();
+    } finally {
+      rmSync(temporaryDirectory, { recursive: true, force: true });
+    }
+
     const metadata = await sharp(resolve(root, 'public/og-image.png')).metadata();
     expect(metadata).toMatchObject({ width: 1200, height: 630, format: 'png' });
     const html = read('index.html');
