@@ -102,6 +102,8 @@ scratch/
 # Agent / AI
 .gemini/
 .claude/.deploy-verified
+.superpowers/
+.worktrees/
 
 # 멀티에이전트(Sentinel 등) 작업 스크래치 — 소스 아님, 커밋 금지
 .agents/
