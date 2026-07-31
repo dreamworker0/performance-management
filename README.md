@@ -184,14 +184,13 @@ firebase deploy --only functions
 # 4) 보안 규칙 배포
 firebase deploy --only firestore:rules,storage
 
-# 5) Cloud Run API 배포 (gcloud)
-cd api && gcloud run deploy performance-management-api \
-  --source . \
-  --region asia-northeast3 \
-  --allow-unauthenticated
+# 5) Cloud Run API 배포
+# GitHub Actions → "Deploy API — Cloud Run" → Run workflow
+# operation은 deploy_only 선택
 ```
 
 > 배포 전 점검은 `pre-deploy-check` 스킬로 자동화. type-check / lint / test / 번들 크기 / 인덱스 / 환경 변수 / CHANGELOG 일괄 확인.
+> Prisma 변경이 있으면 [OPERATIONS.md §4.5](OPERATIONS.md)의 additive/파괴적 순서에 따라 별도 `migrate_only` run을 실행한다.
 
 ---
 
@@ -254,7 +253,7 @@ cd api && gcloud run deploy performance-management-api \
 |--------|------|------|
 | `dailyNightlyBatch` | 매일 새벽 | 정리·아카이브·purge 통합 배치 |
 | `backupFirestore` | 매일 03:00 | Firestore 백업 → Cloud Storage |
-| `syncHolidaysScheduled` | 매일 06:00 | 공휴일 캐시 갱신 |
+| `syncHolidaysScheduled` | 매월 1일 06:00 KST | 공휴일 캐시 갱신 |
 | `computeDashboardStats` | 매시간 | 슈퍼관리자 대시보드 통계 캐싱 |
 
 전체 목록은 [docs/FUNCTIONS_REFERENCE.md](docs/FUNCTIONS_REFERENCE.md) 참고.

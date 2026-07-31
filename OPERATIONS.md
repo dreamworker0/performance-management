@@ -89,9 +89,9 @@ firebase functions:log --only ocrDocument,autoVerifyDocument
 
 | API | 영향 | 대응 |
 |-----|------|------|
-| 티맵 API | 경로 탐색 불가 (수동 입력은 가능) | 티맵 개발자센터 상태 확인 |
 | 공휴일 API | 신규 공휴일 미반영 (기존 캐시는 유지) | Firestore `system/holidays` 수동 입력 |
-| Google Calendar API | 예약↔캘린더 동기화 중단 | Google Cloud Console → API 상태/할당량 확인 |
+| Gemini API | 문서 AI 분석·FAQ 답변 중단 | Google Cloud Console에서 할당량 확인 후 수동 검토 |
+| 알림톡 API | 기관 승인·리마인드 알림톡 발송 중단 | 알리고 상태 확인 후 이메일로 대체 |
 
 ### 3.3 서비스 전체 장애 시
 
@@ -169,6 +169,30 @@ gcloud storage cp backup_*.dump gs://performance-management-e52ed.firebasestorag
 - `PerformanceRecord`는 부분 UNIQUE / CHECK 제약이 raw SQL로 정의되어 있어 (`api/prisma/migrations/`), `pg_restore --data-only` 시 제약 위반 가능. 전체 복원은 스키마+데이터 모두 복원이 안전.
 - 복원 후 반드시 `npm run api:db:migrate`로 최신 스키마 정렬 상태 확인.
 - 이용자 연락처·주소는 암호문(enc:v1:)으로 저장됨 — 덤프 파일만으로는 평문 복원 불가, **`PII_ENCRYPTION_KEY`(Secret Manager)가 함께 있어야** 의미 있는 복구가 된다. 키 백업 상태를 분기 1회 확인.
+
+### 4.5 Cloud Run API 배포·마이그레이션
+
+`.github/workflows/deploy-api.yml`은 한 번의 수동 실행에서 `deploy_only` 또는 `migrate_only` 하나만 수행한다. 두 작업을 같은 run에서 연속 실행하지 말고, 변경의 호환성에 맞춰 운영자가 아래 순서로 각각 실행한다.
+
+#### 파괴적 마이그레이션 (`DROP`, 컬럼·테이블 삭제)
+
+1. **Neon 백업** — Restore History 보관 기간을 확인하고 수동 덤프를 생성한다.
+2. Actions에서 `deploy_only`를 실행해 삭제 대상 스키마를 더 이상 읽지 않는 새 revision을 배포한다.
+3. 새 서비스의 `/health/ready` 응답이 `ready`인지 확인한다.
+4. 최신 ready revision에 트래픽 100%가 연결됐는지 workflow 로그와 Cloud Run Console에서 확인한다.
+5. 별도 workflow run에서 `migrate_only`를 실행한다.
+6. migration 완료 후 `/health/ready`, API 오류율, 최신 revision 트래픽을 재확인한다.
+
+> `DROP` 적용 후에는 삭제된 스키마를 참조하는 구 revision으로 **rollback 불가**하다. 문제가 생기면 구 revision 롤백이 아니라 Neon 백업 복원과 호환 가능한 새 revision 배포로 복구한다.
+
+#### additive 마이그레이션 (새 컬럼·테이블 추가)
+
+1. 기존 revision과 호환되는 추가 변경인지 migration SQL을 검토한다.
+2. 별도 workflow run에서 `migrate_only`를 먼저 실행한다.
+3. migration 성공을 확인한 뒤 새 workflow run에서 `deploy_only`를 실행한다.
+4. `/health/ready`와 최신 revision 트래픽을 확인한다.
+
+additive 변경도 자동으로 두 작업을 묶지 않는다. 운영자가 각 run의 operation과 실행 순서를 명시적으로 선택해야 한다.
 
 ---
 

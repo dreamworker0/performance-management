@@ -1,5 +1,5 @@
 /**
- * syncHolidays — 매일 오전 6시에 공공데이터 포털 공휴일 정보를 가져와 Firestore에 캐싱
+ * syncHolidays — 매월 1일 06:00 KST에 공공데이터 포털 공휴일 정보를 가져와 Firestore에 캐싱
  */
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineString } from "firebase-functions/params";

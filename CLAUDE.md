@@ -76,7 +76,7 @@
 ## 절대 규칙
 
 1. **`organizationId` 격리 필수** — 모든 DB 쿼리는 `organizationId` 조건 포함. 누락 시 타 기관 데이터 노출. 예외는 `superAdmin` 전용 엔드포인트뿐.
-2. **Prisma 스키마 → 마이그레이션 → 배포 순서** — 스키마 변경 후 `npm run api:db:migrate` 실행 없이 배포하면 운영 쿼리 실패.
+2. **Prisma 운영 migration·API 배포 분리** — `.github/workflows/deploy-api.yml`에서 한 run에 하나의 operation만 실행한다. additive 변경은 `migrate_only` → `deploy_only`, 파괴적 변경은 `deploy_only` → `/health/ready`·트래픽 확인 → 별도 `migrate_only` 순서를 따른다.
 3. **새 API 라우트는 `api/src/routes/index.ts`에 등록** — 등록하지 않으면 Cloud Run에 노출되지 않는다.
 4. **커밋 메시지는 한국어 + Conventional Commits** — `feat:`, `fix:`, `chore:`, `refactor:`. commitlint로 강제됨.
 5. **민감 정보 금지** — `.env`/`.env.local`, `DATABASE_URL`은 절대 커밋·노출 금지.

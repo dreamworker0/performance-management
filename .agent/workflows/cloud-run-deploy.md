@@ -15,7 +15,11 @@ description: Cloud Run API(performance-management-api) 배포, 환경변수 등�
 
 ---
 
-## 1. 소스 배포 (가장 자주 쓰는 경로)
+## 1. GitHub Actions 배포 (기본 경로)
+
+GitHub Actions → **Deploy API — Cloud Run** → **Run workflow**에서 `operation=deploy_only`를 선택한다. 이 job이 API 테스트·빌드·Cloud Run 배포 후 `/health/ready`와 최신 ready revision의 트래픽 100%를 검증한다.
+
+### 비상 직접 소스 배포
 
 > ⚠️ **먼저 로컬에서 `dist`를 빌드해야 한다.** `api/Dockerfile`은 `COPY dist ./dist`로 **로컬에 미리 빌드된 `dist/`만 복사**한다(컨테이너 안에서 tsc를 돌리지 않는다 — Buildpacks가 아니라 Dockerfile 빌드다). 선빌드를 건너뛰면 **이전 컴파일본이 그대로 배포되는 stale 배포 버그**가 난다.
 
@@ -30,7 +34,7 @@ grep -c "<변경키워드>" api/dist/index.js
 gcloud run deploy performance-management-api --source ./api --region asia-northeast3 --project performance-management-e52ed
 ```
 
-배포 완료 시 새 revision(예: `-00004-abc`)이 생성되고 자동으로 100% 트래픽을 받는다.
+비상 직접 배포 후에도 §3 트래픽과 §4 readiness를 모두 수동 확인한다.
 
 ## 2. 환경변수 추가·변경
 
@@ -79,13 +83,13 @@ gcloud run services describe performance-management-api --region asia-northeast3
 
 ## 4. 동작 확인
 
-배포 후 health check:
+배포 후 readiness check:
 
 ```
-curl -s https://performance-management-api-909413375963.asia-northeast3.run.app/health
+curl -fsS https://performance-management-api-909413375963.asia-northeast3.run.app/health/ready
 ```
 
-기대 응답: `{"status":"ok"}`
+기대 응답의 `status`: `ready`
 
 운영 로그 (최근 30줄):
 ```
@@ -99,6 +103,8 @@ Sentry 활성화 확인 — 다음 메시지가 **없으면** Sentry 활성:
 
 ## 5. 롤백 (이전 revision으로)
 
+> 파괴적 `DROP` migration 적용 후에는 삭제된 스키마를 참조하는 구 revision으로 rollback할 수 없다. 이 경우 Neon 백업을 복원하고 호환 가능한 새 revision을 배포한다.
+
 ```
 gcloud run services update-traffic performance-management-api --region asia-northeast3 --to-revisions=performance-management-api-00002-blz=100
 ```
@@ -110,20 +116,19 @@ gcloud run revisions list --service performance-management-api --region asia-nor
 
 ## 6. Prisma 마이그레이션 (DB 스키마 변경 시)
 
-> ⚠️ 코드 배포보다 **먼저** 마이그레이션을 적용해야 한다. 미적용 상태로 코드 배포 시 운영 쿼리가 실패한다.
-> ⚠️ **마이그레이션은 GitHub Actions CI에 포함되지 않는다** — 항상 수동 적용.
+> ⚠️ 운영 migration과 API 배포는 `.github/workflows/deploy-api.yml`에서 한 run에 하나의 operation만 실행한다. 직접 운영 DB 명령을 실행하지 않는다.
 
 개발 마이그레이션 생성:
 ```
 cd api && npm run db:migrate:dev -- --name <변경설명>
 ```
 
-운영(Neon) 적용 — `api/.env`의 DATABASE_URL이 운영 DB를 가리키므로 그대로 실행:
-```
-cd api && npx prisma migrate deploy
-```
-💡 Neon은 콜드스타트로 간헐적 P1001(연결 불가)이 난다 — 잠시 후 재시도하면 붙는다.
-💡 큰 변경 전에는 [OPERATIONS.md §4.4](../../OPERATIONS.md)대로 pg_dump를 먼저 떠둔다.
+운영 순서:
+
+- additive 변경: `migrate_only` run 성공 확인 → 별도 `deploy_only` run → readiness·트래픽 확인
+- 파괴적 변경: Neon 백업 → `deploy_only` run → `/health/ready`·최신 revision 트래픽 100% 확인 → 별도 `migrate_only` run → 재확인
+
+상세 복구 한계와 체크리스트는 [OPERATIONS.md §4.5](../../OPERATIONS.md)를 따른다.
 
 ## 7. 트러블슈팅
 

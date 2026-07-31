@@ -35,7 +35,7 @@ triggers:
 ### 1.1 배포 SA 권한 (재구성 시 필수 목록)
 `firebase-adminsdk-fbsvc@...` SA에 부여된 역할: `roles/firebase.admin`, `roles/run.viewer`(hosting의 /api→Cloud Run rewrite 확정에 필요), `roles/cloudscheduler.admin`(스케줄 함수 잡 갱신), 런타임 SA 2개(appspot·compute)에 `roles/iam.serviceAccountUser`. Cloud Billing API 활성화 필요.
 
-> ⚠️ **Cloud Run API(`api/`)는 이 파이프라인에 포함되지 않는다** — `gcloud run deploy`로 별도 배포 ([workflows/cloud-run-deploy.md](../workflows/cloud-run-deploy.md)). Prisma 마이그레이션도 CI에 없으므로 배포 전 수동 `migrate deploy` 필수.
+> ⚠️ **Cloud Run API(`api/`)는 이 파이프라인에 포함되지 않는다** — `.github/workflows/deploy-api.yml`의 수동 `deploy_only`로 별도 배포한다([workflows/cloud-run-deploy.md](../workflows/cloud-run-deploy.md)). Prisma 운영 migration은 같은 workflow의 별도 `migrate_only` run으로만 실행하며, 변경 호환성에 따라 두 operation의 순서를 명시적으로 선택한다.
 
 ---
 
