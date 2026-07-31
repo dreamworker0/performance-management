@@ -30,7 +30,6 @@ export interface ApiOrganization {
   adminEmail?: string | null;
   approvalLine?: { title: string }[] | null;
   hideApprovalLine?: boolean | null;
-  requireReservationApproval?: boolean | null;
   uniqueNumber?: string | null;
   uniqueNumberImageUrl?: string | null;
   aiVerified?: boolean | null;
@@ -98,7 +97,6 @@ export interface OrgUpdateInput {
   adminEmail?: string;
   approvalLine?: { title: string }[];
   hideApprovalLine?: boolean;
-  requireReservationApproval?: boolean;
 }
 
 export async function updateMyOrganization(data: OrgUpdateInput): Promise<ApiOrganization> {

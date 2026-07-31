@@ -67,7 +67,6 @@ describe('PATCH /api/organizations/me — 기관 정보 쓰기 단일 창구', (
         adminEmail: 'admin@x.or.kr',
         approvalLine: [{ title: '담당' }, { title: '팀장' }],
         hideApprovalLine: true,
-        requireReservationApproval: false,
       });
 
     expect(res.status).toBe(200);
@@ -75,7 +74,6 @@ describe('PATCH /api/organizations/me — 기관 정보 쓰기 단일 창구', (
     expect(pgData.adminEmail).toBeUndefined();
     expect(pgData.approvalLine).toBeUndefined();
     expect(pgData.hideApprovalLine).toBeUndefined();
-    expect(pgData.requireReservationApproval).toBeUndefined();
     expect(fsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         adminEmail: 'admin@x.or.kr',
