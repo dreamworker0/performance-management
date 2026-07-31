@@ -44,14 +44,14 @@
             "sizes": "390x844",
             "type": "image/webp",
             "form_factor": "narrow",
-            "label": "직원 실적 현황판"
+            "label": "사회복지 실적관리 프로그램 공개 랜딩 페이지 (모바일)"
         },
         {
             "src": "/icons/screenshot-desktop.webp",
             "sizes": "1280x800",
             "type": "image/webp",
             "form_factor": "wide",
-            "label": "관리자 실적 현황 조회"
+            "label": "사회복지 실적관리 프로그램 공개 랜딩 페이지 (데스크톱)"
         }
     ],
     "prefer_related_applications": false

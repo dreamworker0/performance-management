@@ -49,7 +49,7 @@
 2. soft delete 적용 (status: 'deleted')
 3. 소속 직원은 즉시 로그인 불가 (실시간 감지)
 4. 30일 이내: "삭제된 기관" 탭에서 복구 가능
-5. 30일 경과: autoPurgeOrgs 함수가 자동 영구 삭제
+5. 30일 경과: `dailyNightlyBatch`의 `purgeOrgs` 작업이 자동 영구 삭제
 ```
 
 ### 2.3 기관 복구
@@ -106,7 +106,7 @@ firebase functions:log --only ocrDocument,autoVerifyDocument
 
 ### 4.1 백업 확인
 
-- **자동 백업**: `backupFirestore` 함수가 매일 03:00 KST 실행
+- **자동 백업**: `backupFirestore` 함수가 매일 18:00 KST 실행
 - **저장 위치**: Cloud Storage → `backups/firestore/YYYY-MM-DD/HH-MM-SS/` (날짜 폴더 아래 실행 시각별)
 - **포함 컬렉션**: organizations, users, categories, clients, performance_records, notifications
 
@@ -117,11 +117,11 @@ firebase functions:log --only ocrDocument,autoVerifyDocument
 
 ### 4.2 야간 정리 배치
 
-- `dailyNightlyBatch` 함수가 매일 04:30 KST(UTC 19:30) 실행
+- `dailyNightlyBatch` 함수가 매일 19:30 KST 실행
 - 두 가지 작업을 서브작업별 try/catch로 격리 실행:
   1. **purgeOrgs** — soft-delete 유예기간이 지난 기관 문서 영구 삭제
   2. **cleanupCertificateImages** — 승인 후 30일 경과한 기관 인증서 이미지 스토리지 삭제
-- 아카이브 정책: [docs/ARCHIVE_POLICY.md](docs/ARCHIVE_POLICY.md)
+- 기관 삭제는 30일 유예 후 이 배치의 `purgeOrgs` 작업으로 영구 삭제되며, 인증서 이미지는 승인 후 30일이 지나면 `cleanupCertificateImages` 작업으로 정리됩니다.
 
 ### 4.3 데이터 복구 (수동)
 

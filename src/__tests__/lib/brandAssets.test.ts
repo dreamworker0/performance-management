@@ -73,7 +73,7 @@ describe('브랜드 자산 계약', () => {
   it('manifest는 전용 maskable 아이콘과 현행 스크린샷을 참조한다', () => {
     const manifest = JSON.parse(read('public/manifest.json')) as {
       icons: Array<{ src: string; purpose?: string }>;
-      screenshots: Array<{ src: string }>;
+      screenshots: Array<{ src: string; label: string }>;
     };
     expect(manifest.icons).toContainEqual(expect.objectContaining({
       src: '/icons/icon-maskable-512.png',
@@ -82,6 +82,10 @@ describe('브랜드 자산 계약', () => {
     expect(manifest.screenshots.map(({ src }) => src)).toEqual([
       '/icons/screenshot-mobile.webp',
       '/icons/screenshot-desktop.webp',
+    ]);
+    expect(manifest.screenshots.map(({ label }) => label)).toEqual([
+      '사회복지 실적관리 프로그램 공개 랜딩 페이지 (모바일)',
+      '사회복지 실적관리 프로그램 공개 랜딩 페이지 (데스크톱)',
     ]);
     expect(existsSync(resolve(root, 'public/icons/icon-maskable-512.png'))).toBe(true);
   });
