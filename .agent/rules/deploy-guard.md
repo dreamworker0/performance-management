@@ -69,11 +69,10 @@ npm run build
 # 빌드 성공 확인
 ```
 
-### Step 6 — API 스키마 마이그레이션 (Prisma 변경 시)
-```bash
-npm run api:db:migrate
-# schema.prisma 변경이 있을 경우에만 필수
-```
+### Step 6 — API 스키마 migration 순서 확인 (Prisma 변경 시)
+- migration SQL의 additive/파괴적 호환성을 검토한다.
+- 운영 적용은 `.github/workflows/deploy-api.yml`의 별도 `migrate_only` run으로만 수행한다.
+- additive는 `migrate_only` → `deploy_only`, 파괴적 변경은 `deploy_only` → `/health/ready`·트래픽 확인 → `migrate_only` 순서인지 확인한다.
 
 ### Step 7 — 신규 라우트 등록 확인
 - `api/src/routes/` 에 새 라우터 파일 추가 시 `api/src/routes/index.ts`에 등록됐는지 확인
@@ -106,7 +105,7 @@ npm run api:db:migrate
 
 ## 관련 규칙
 
-- CLAUDE.md 절대 규칙 #2: Prisma 스키마 → 마이그레이션 → 배포 순서
+- CLAUDE.md 절대 규칙 #2: Prisma 운영 migration·API 배포 분리
 - CLAUDE.md 절대 규칙 #3: 신규 API 라우트 routes/index.ts 등록
 - `.agent/agents.md` §2: 자동 교정 루프 (배포 전 Step 1~4 포함)
 - `.agent/agents.md` §4 배포 체크리스트

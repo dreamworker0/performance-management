@@ -68,7 +68,7 @@ const FUNCTIONS: FunctionEntry[] = [
     file: 'syncHolidays.ts',
     description: '공휴일 데이터를 공공데이터포털에서 주기적으로 동기화하여 Firestore에 저장',
     auth: '시스템 자동 실행',
-    note: 'schedule: "0 6 * * *" (매일 오전 6시)',
+    note: 'schedule: "0 6 1 * *" (매월 1일 06:00 KST)',
   },
   {
     name: 'backupFirestore',

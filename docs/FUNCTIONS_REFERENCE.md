@@ -182,7 +182,7 @@
 | **파일** | `functions/src/syncHolidays.ts` |
 | **설명** | 공휴일 데이터를 공공데이터포털에서 주기적으로 동기화하여 Firestore에 저장 |
 | **인증** | 시스템 자동 실행 |
-| **비고** | schedule: "0 6 * * *" (매일 오전 6시) |
+| **비고** | schedule: "0 6 1 * *" (매월 1일 06:00 KST) |
 
 ### `backupFirestore`
 
