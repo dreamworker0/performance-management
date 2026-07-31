@@ -19,7 +19,15 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/icon-512.svg', 'icons/icon-192.png', 'icons/icon-512.png'],
+      includeAssets: [
+        'favicon.ico',
+        'icons/favicon-16.png',
+        'icons/favicon-32.png',
+        'icons/icon-180.png',
+        'icons/icon-512.svg',
+        'icons/safari-pinned-tab.svg',
+        'icons/icon-maskable-512.png',
+      ],
       manifest: false, // public/manifest.json 직접 사용
       strategies: 'injectManifest',
       srcDir: 'src',
