@@ -7,8 +7,9 @@
 import { Helmet } from 'react-helmet-async';
 
 const BASE_URL = 'https://performance-management-e52ed.web.app';
-const DEFAULT_OG_IMAGE = `${BASE_URL}/icons/icon-512.png`;
+const DEFAULT_OG_IMAGE = `${BASE_URL}/og-image.png`;
 const SITE_NAME = '실적관리 프로그램';
+const OG_IMAGE_ALT = '사회복지 실적관리 프로그램 — 이용자·사업·실적·통합 통계';
 
 interface SEOHeadProps {
   /** 페이지 제목 (예: "이용약관") — 자동으로 " - 실적관리 프로그램" 접미사 추가 */
@@ -39,7 +40,18 @@ export default function SEOHead({ title, description, path, jsonLd, isHome }: SE
       <meta property="og:url" content={canonicalUrl} />
       <meta property="og:type" content="website" />
       <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
+      <meta property="og:image:type" content="image/png" />
+      <meta property="og:image:alt" content={OG_IMAGE_ALT} />
       <meta property="og:site_name" content={SITE_NAME} />
+
+      {/* Twitter Card */}
+      <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:title" content={fullTitle} />
+      <meta name="twitter:description" content={description} />
+      <meta name="twitter:image" content={DEFAULT_OG_IMAGE} />
+      <meta name="twitter:image:alt" content={OG_IMAGE_ALT} />
 
       {/* JSON-LD 구조화 데이터 */}
       {jsonLd && (
