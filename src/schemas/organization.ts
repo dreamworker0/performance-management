@@ -17,7 +17,6 @@ export const organizationSchema = z.object({
     message: z.string().optional().catch(undefined),
     approvalLine: z.array(z.object({ title: z.string().catch('') })).optional().catch(undefined),
     hideApprovalLine: z.boolean().optional().catch(undefined),
-    requireReservationApproval: z.boolean().optional().catch(undefined),
     status: orgStatusSchema.catch('pending'),
     inviteCode: z.string().optional().catch(undefined),
     uniqueNumber: z.string().optional().catch(undefined),

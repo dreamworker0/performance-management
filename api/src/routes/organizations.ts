@@ -60,7 +60,6 @@ const OrgUpdateSchema = z.object({
   adminEmail: z.string().max(100).optional(),
   approvalLine: z.array(z.object({ title: z.string().min(1).max(20) })).max(10).optional(),
   hideApprovalLine: z.boolean().optional(),
-  requireReservationApproval: z.boolean().optional(),
   clientNumberPolicy: z.enum(['AUTO', 'MANUAL', 'HYBRID', 'HIDDEN']).optional(),
   // 관리자가 선언한 활성 회계연도. null로 PATCH하면 시스템 시계(현재 연도)로 초기화.
   activeFiscalYear: z.number().int().min(2000).max(2100).nullable().optional(),
@@ -467,7 +466,7 @@ async function applyOrgUpdate(
   opts: { allowMissingPgRow?: boolean } = {},
 ) {
   // Firestore 전용 필드는 PG 컬럼이 없으므로 분리한다.
-  const { adminEmail, approvalLine, hideApprovalLine, requireReservationApproval, ...pgData } = data;
+  const { adminEmail, approvalLine, hideApprovalLine, ...pgData } = data;
 
   let org: unknown = null;
   try {
@@ -486,7 +485,6 @@ async function applyOrgUpdate(
   if (adminEmail !== undefined) mirror.adminEmail = adminEmail;
   if (approvalLine !== undefined) mirror.approvalLine = approvalLine;
   if (hideApprovalLine !== undefined) mirror.hideApprovalLine = hideApprovalLine;
-  if (requireReservationApproval !== undefined) mirror.requireReservationApproval = requireReservationApproval;
 
   if (Object.keys(mirror).length > 0) {
     const { getFirestore } = await import('firebase-admin/firestore');

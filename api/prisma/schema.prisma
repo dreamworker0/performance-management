@@ -41,7 +41,6 @@ model Organization {
   adminEmail                    String?               @db.VarChar(255)
   approvalLine                  Json?
   hideApprovalLine              Boolean?
-  requireReservationApproval    Boolean?
   uniqueNumber                  String?               @db.VarChar(20)
   uniqueNumberImageUrl          String?               @db.VarChar(500)
   aiVerified                    Boolean?

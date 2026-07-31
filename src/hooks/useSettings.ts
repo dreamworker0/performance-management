@@ -21,7 +21,6 @@ interface SettingsForm {
     phone: string;
     approvalLine: { title: string }[];
     hideApprovalLine: boolean;
-    requireReservationApproval: boolean;
 }
 
 interface HolidayForm {
@@ -44,7 +43,6 @@ export default function useSettings() {
         phone: '',
         approvalLine: [{ title: '담당' }, { title: '팀장' }],
         hideApprovalLine: false,
-        requireReservationApproval: false,
     });
 
     // 공휴일 관리 상태
@@ -80,7 +78,6 @@ export default function useSettings() {
                             ? orgData.approvalLine
                             : [{ title: '담당' }, { title: '팀장' }],
                         hideApprovalLine: orgData.hideApprovalLine ?? false,
-                        requireReservationApproval: orgData.requireReservationApproval ?? false,
                     });
                 }
                 setCustomHolidays(holidays as CustomHoliday[]);
@@ -129,7 +126,6 @@ export default function useSettings() {
                 phone: targetData.phone.trim(),
                 approvalLine: targetData.approvalLine.filter(a => a.title.trim()).map(a => ({ title: a.title.trim() })),
                 hideApprovalLine: targetData.hideApprovalLine,
-                requireReservationApproval: targetData.requireReservationApproval,
             });
             if (overrides) {
                 setForm(targetData as SettingsForm);
