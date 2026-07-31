@@ -68,39 +68,6 @@ export function toLocalMonthStr(date?: Date) {
 }
 
 /**
- * Firestore Timestamp → 'M월 D일 (요일)' 형식
- * VehicleHistory, MyRecords 등에서 사용
- */
-export function formatTimestamp(ts: TimestampLike) {
-    const d = parseTimestampToDate(ts);
-    if (!d) return '-';
-    return d.toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', weekday: 'short' });
-}
-
-/**
- * Firestore Timestamp → 'M/D(요일)' 축약 형식
- * MyRecords 등 공간이 제한된 리스트에서 사용
- */
-export function formatTimestampShort(ts: TimestampLike) {
-    const d = parseTimestampToDate(ts);
-    if (!d) return '-';
-    const m = d.getMonth() + 1;
-    const day = d.getDate();
-    const weekday = d.toLocaleDateString('ko-KR', { weekday: 'short' });
-    return `${m}/${day}(${weekday})`;
-}
-
-/**
- * Firestore Timestamp → 'HH:MM' 형식
- * VehicleHistory, MyRecords 등에서 사용
- */
-export function formatTimestampTime(ts: TimestampLike) {
-    const d = parseTimestampToDate(ts);
-    if (!d) return '';
-    return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-}
-
-/**
  * Firestore Timestamp 또는 Date → 'YYYY.MM.DD HH:MM' 형식
  * OrgCard, FeedbackManagement 등에서 사용
  */
