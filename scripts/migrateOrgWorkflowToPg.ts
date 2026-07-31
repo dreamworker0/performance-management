@@ -60,7 +60,6 @@ async function run() {
             adminEmail: (d.adminEmail as string) || null,
             approvalLine: (d.approvalLine as Prisma.InputJsonValue) ?? Prisma.JsonNull,
             hideApprovalLine: typeof d.hideApprovalLine === "boolean" ? d.hideApprovalLine : null,
-            requireReservationApproval: typeof d.requireReservationApproval === "boolean" ? d.requireReservationApproval : null,
             uniqueNumber: (d.uniqueNumber as string) || null,
             uniqueNumberImageUrl: (d.uniqueNumberImageUrl as string) || null,
             aiVerified: typeof d.aiVerified === "boolean" ? d.aiVerified : null,
