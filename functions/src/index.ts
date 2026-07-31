@@ -23,7 +23,7 @@ export { ocrDocument } from "./ocrDocument";
 // Holiday Proxy
 export { holidayProxy } from "./holidayProxy";
 
-// Holiday Sync Scheduler (오전 6시마다 실행)
+// Holiday Sync Scheduler (매월 1일 06:00 KST 실행)
 export { syncHolidaysScheduled } from "./syncHolidays";
 
 

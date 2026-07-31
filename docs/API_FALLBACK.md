@@ -13,7 +13,7 @@
 
 ### 현재 방어 체계
 - **Firestore 캐시 우선**: `system/holidays` 문서에서 먼저 조회
-- `syncHolidaysScheduled` Cloud Function이 **매일 06:00**에 API 호출 → Firestore에 저장
+- `syncHolidaysScheduled` Cloud Function이 **매월 1일 06:00 KST**에 API 호출 → Firestore에 저장
 - API 실패해도 **기존 Firestore 데이터**로 정상 동작
 
 ### 장애 시 조치

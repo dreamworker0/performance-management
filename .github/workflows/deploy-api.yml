@@ -2,11 +2,11 @@ name: Deploy API — Cloud Run
 
 # Cloud Run API(performance-management-api, asia-northeast3) 배포.
 # 메인 deploy.yml(Hosting·Functions·Rules)와 분리한 이유:
-#  - Prisma 마이그레이션(migrate deploy) 선행이 필요하고,
+#  - API revision 배포와 Prisma 마이그레이션의 안전한 순서는 변경 종류에 따라 다르고,
 #  - 프론트 전용 push마다 컨테이너를 재빌드할 이유가 없다.
 #
-# 수동 트리거(workflow_dispatch)만 지원한다. 자동 트리거로 바꾸려면 아래 push 블록의
-# 주석을 해제하되, 파괴적 마이그레이션이 있는 배포는 반드시 수동 검토를 거칠 것.
+# 수동 트리거(workflow_dispatch)에서 한 번에 하나의 operation만 실행한다.
+# 파괴적 migration은 deploy_only 검증 후 별도 run의 migrate_only로 적용한다.
 #
 # 필요한 저장소 시크릿:
 #  - GCP_SA_KEY         : Cloud Run 배포 권한을 가진 서비스 계정 JSON 키
@@ -14,13 +14,14 @@ name: Deploy API — Cloud Run
 on:
   workflow_dispatch:
     inputs:
-      run_migration:
-        description: "Prisma migrate deploy 선행 실행 (스키마 변경이 있을 때만 체크)"
-        type: boolean
-        default: false
-  # push:
-  #   branches: [master]
-  #   paths: ["api/**"]
+      operation:
+        description: "실행 작업 선택(파괴적: deploy_only 후 migrate_only, additive: migrate_only 후 deploy_only)"
+        type: choice
+        required: true
+        default: deploy_only
+        options:
+          - deploy_only
+          - migrate_only
 
 permissions:
   contents: read
@@ -32,6 +33,7 @@ concurrency:
 
 jobs:
   deploy-api:
+    if: ${{ inputs.operation == 'deploy_only' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -60,14 +62,6 @@ jobs:
       - name: API unit tests (게이트)
         run: npx vitest run --coverage
 
-      # 마이그레이션 게이트 — 스키마 변경 배포 시에만 실행.
-      # migrate deploy는 이미 적용된 마이그레이션은 건너뛰므로 반복 실행에 안전.
-      - name: Prisma migrate deploy
-        if: ${{ inputs.run_migration }}
-        env:
-          DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
-        run: npx prisma migrate deploy
-
       # Dockerfile이 로컬 dist를 COPY하므로 소스 배포 전에 반드시 빌드.
       - name: Build
         run: npm run build
@@ -87,3 +81,75 @@ jobs:
             --region asia-northeast3 \
             --project performance-management-e52ed \
             --quiet
+
+      - name: Verify readiness and latest revision traffic
+        shell: bash
+        run: |
+          set -euo pipefail
+          service_url="$(gcloud run services describe performance-management-api \
+            --region asia-northeast3 \
+            --project performance-management-e52ed \
+            --format='value(status.url)')"
+          test -n "${service_url}"
+
+          curl --fail --show-error --silent \
+            --retry 12 \
+            --retry-all-errors \
+            --retry-delay 5 \
+            "${service_url}/health/ready" \
+            | jq -e '.status == "ready"'
+
+          latest_ready_revision="$(gcloud run services describe performance-management-api \
+            --region asia-northeast3 \
+            --project performance-management-e52ed \
+            --format='value(status.latestReadyRevisionName)')"
+          traffic_percent="$(gcloud run services describe performance-management-api \
+            --region asia-northeast3 \
+            --project performance-management-e52ed \
+            --format=json \
+            | jq -r --arg revision "${latest_ready_revision}" \
+              '[.status.traffic[] | select(.revisionName == $revision) | (.percent // 0)] | add // 0')"
+
+          if [ "${traffic_percent}" -ne 100 ]; then
+            echo "최신 ready revision의 트래픽이 100%가 아닙니다: ${latest_ready_revision} (${traffic_percent}%)" >&2
+            exit 1
+          fi
+
+          gcloud run services describe performance-management-api \
+            --region asia-northeast3 \
+            --project performance-management-e52ed \
+            --format='table(status.traffic.revisionName,status.traffic.percent,status.traffic.tag)'
+
+  migrate-api:
+    if: ${{ inputs.operation == 'migrate_only' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: "Asia/Seoul"
+    defaults:
+      run:
+        working-directory: api
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prisma generate
+        run: npx prisma generate
+
+      - name: API unit tests (게이트)
+        run: npx vitest run --coverage
+
+      - name: Prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
+        run: npx prisma migrate deploy

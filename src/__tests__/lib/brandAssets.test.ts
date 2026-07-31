@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,19 +19,28 @@ describe('브랜드 자산 계약', () => {
   });
 
   it('OG 이미지는 1200×630 PNG이고 접근성 메타를 제공한다', async () => {
-    const mediumFontPath = resolve(root, 'assets/brand/fonts/NotoSansKR-OgSubset-500.ttf');
-    const boldFontPath = resolve(root, 'assets/brand/fonts/NotoSansKR-OgSubset-700.ttf');
+    const overlayPath = resolve(root, 'assets/brand/og-text-overlay.svg');
     const licensePath = resolve(root, 'assets/brand/fonts/OFL.txt');
-    expect(existsSync(mediumFontPath)).toBe(true);
-    expect(existsSync(boldFontPath)).toBe(true);
+    expect(existsSync(overlayPath)).toBe(true);
     expect(readFileSync(licensePath, 'utf8')).toContain('SIL OPEN FONT LICENSE Version 1.1');
+    const overlay = readFileSync(overlayPath, 'utf8');
+    expect(overlay).toContain('<path');
+    expect(overlay).not.toContain('<text');
+
+    const packageJson = JSON.parse(read('package.json')) as {
+      devDependencies?: Record<string, string>;
+    };
+    expect(packageJson.devDependencies).not.toHaveProperty('opentype.js');
+    expect(packageJson.devDependencies).not.toHaveProperty('@types/opentype.js');
+    const packageLock = read('package-lock.json');
+    expect(packageLock).not.toContain('node_modules/opentype.js');
+    expect(packageLock).not.toContain('node_modules/@types/opentype.js');
 
     const generatorModule = await import('../../../scripts/generate-og-image');
     const generateOgImage = (
       generatorModule as {
         generateOgImage?: (options: {
-          mediumFontPath: string;
-          boldFontPath: string;
+          overlayPath?: string;
           outputPath: string;
         }) => Promise<void>;
       }
@@ -41,22 +50,18 @@ describe('브랜드 자산 계약', () => {
     const temporaryDirectory = mkdtempSync(join(tmpdir(), 'og-image-test-'));
     const firstOutput = join(temporaryDirectory, 'first.png');
     const secondOutput = join(temporaryDirectory, 'second.png');
-    const invalidFont = join(temporaryDirectory, 'invalid.ttf');
 
     try {
-      await generateOgImage!({ mediumFontPath, boldFontPath, outputPath: firstOutput });
-      await generateOgImage!({ mediumFontPath, boldFontPath, outputPath: secondOutput });
+      await generateOgImage!({ outputPath: firstOutput });
+      await generateOgImage!({ outputPath: secondOutput });
 
       const firstHash = createHash('sha256').update(readFileSync(firstOutput)).digest('hex');
       const secondHash = createHash('sha256').update(readFileSync(secondOutput)).digest('hex');
+      const committedHash = createHash('sha256')
+        .update(readFileSync(resolve(root, 'public/og-image.png')))
+        .digest('hex');
       expect(secondHash).toBe(firstHash);
-
-      writeFileSync(invalidFont, 'not a font');
-      await expect(generateOgImage!({
-        mediumFontPath: invalidFont,
-        boldFontPath,
-        outputPath: secondOutput,
-      })).rejects.toThrow();
+      expect(firstHash).toBe(committedHash);
     } finally {
       rmSync(temporaryDirectory, { recursive: true, force: true });
     }
