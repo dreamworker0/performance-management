@@ -2,8 +2,8 @@
  * PWA 스크린샷 생성 스크립트
  * Playwright로 랜딩 페이지를 캡처하여 manifest.json 스크린샷으로 사용
  *
- * 사용법: node scripts/generate-screenshots.js
- * 전제: 개발 서버가 localhost:5173에서 실행 중이어야 함
+ * 사용법: npx tsx scripts/generate-screenshots.ts
+ * 전제: 개발 서버가 127.0.0.1:5173에서 실행 중이어야 함
  */
 import { chromium, Page } from '@playwright/test';
 import sharp from 'sharp';
@@ -12,7 +12,7 @@ import path from 'path';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ICONS_DIR = path.resolve(__dirname, '..', 'public', 'icons');
-const BASE_URL = 'http://localhost:5173';
+const BASE_URL = 'http://127.0.0.1:5173';
 
 async function captureScreenshot(page: Page, viewport: { width: number; height: number }, outputName: string): Promise<void> {
   await page.setViewportSize(viewport);
@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
     console.error('❌ 스크린샷 생성 실패:', errorMsg);
-    console.error('   → 개발 서버가 http://localhost:5173 에서 실행 중인지 확인하세요.');
+    console.error('   → 개발 서버가 http://127.0.0.1:5173 에서 실행 중인지 확인하세요.');
     process.exit(1);
   } finally {
     await browser.close();

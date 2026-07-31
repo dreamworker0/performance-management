@@ -1,24 +1,6 @@
 # 운영 모니터링 가이드
 
-## 1. Firestore TTL 정책 설정 (Rate Limit 자동 정리)
-
-현재 `cleanupRateLimits` 스케줄러가 매일 05:00에 만료 문서를 삭제하고 있음.
-Firestore TTL 정책을 설정하면 이 스케줄러를 **제거하고 자동 삭제**로 전환 가능.
-
-### 설정 방법
-1. [GCP Console](https://console.cloud.google.com/firestore) → Firestore
-2. 좌측 메뉴 → **TTL (Time-to-Live)** 선택
-3. **정책 만들기** 클릭
-4. 설정:
-   - 컬렉션 그룹: `_rateLimits`
-   - TTL 필드: `expiresAt`
-5. **만들기** 클릭
-
-> TTL 활성화 후 `index.ts`에서 `cleanupRateLimits` export를 제거하고 재배포하면 됨.
-
----
-
-## 2. Cloud Monitoring 대시보드
+## 1. Cloud Monitoring 대시보드
 
 ### Google Cloud Console에서 설정
 1. [Cloud Monitoring](https://console.cloud.google.com/monitoring) 접속
@@ -52,7 +34,7 @@ Firestore TTL 정책을 설정하면 이 스케줄러를 **제거하고 자동 �
 ### Cloud Logging 필터
 ```
 resource.type="cloud_function"
-resource.labels.function_name="holidayProxy"
+resource.labels.function_name=("backupFirestore" OR "dailyNightlyBatch" OR "syncHolidaysScheduled")
 severity>=WARNING
 ```
 
@@ -70,7 +52,7 @@ severity>=WARNING
 #### (2) 높은 지연 시간
 - **조건**: p95 `execution_times` > **10초** (5분 윈도우)
 - **심각도**: Warning
-- **대상 함수**: `reservationTriggers`, `archiveDriveLogs`, `sendNotification`
+- **대상 함수**: `backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`
 
 #### (3) 함수 크래시
 - **조건**: `execution_count(status=crash)` > **0** (1분 윈도우)
@@ -133,8 +115,8 @@ severity>=ERROR
 # 최근 에러 로그 확인
 gcloud functions logs read --min-log-level=ERROR --limit=20
 
-# 특정 함수 로그
-gcloud functions logs read archiveDriveLogs --limit=50
+# 현재 배치 함수 로그
+gcloud functions logs read dailyNightlyBatch --limit=50
 
 # 함수 상태 확인
 gcloud functions list --format="table(name,status,runtime)"
