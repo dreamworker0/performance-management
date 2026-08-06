@@ -5,13 +5,23 @@ name: Deploy API — Cloud Run
 #  - API revision 배포와 Prisma 마이그레이션의 안전한 순서는 변경 종류에 따라 다르고,
 #  - 프론트 전용 push마다 컨테이너를 재빌드할 이유가 없다.
 #
-# 수동 트리거(workflow_dispatch)에서 한 번에 하나의 operation만 실행한다.
+# 한 run에 하나의 operation만 실행한다(CLAUDE.md 절대 규칙 2).
 # 파괴적 migration은 deploy_only 검증 후 별도 run의 migrate_only로 적용한다.
+#
+# 2026-08-06 추가 — api/ 변경이 master에 올라오면 deploy_only를 자동 수행한다.
+# 그전에는 수동 트리거뿐이라 "api를 고쳐 push했는데 API는 배포되지 않는" 조용한 실패가 있었다
+# (실제 발생: 날짜 검증·이용자 삭제 500 수정이 push로는 나가지 않아 수동 배포로 반영).
+# 마이그레이션 순서 제약은 그대로 지킨다 — 새 마이그레이션이 섞인 push는 자동 배포를
+# 중단시키고(migration-guard) 수동 순서를 요구한다.
 #
 # 필요한 저장소 시크릿:
 #  - GCP_SA_KEY         : Cloud Run 배포 권한을 가진 서비스 계정 JSON 키
 #  - API_DATABASE_URL   : 마이그레이션 적용 대상 운영 DB 접속 문자열(Neon)
 on:
+  push:
+    branches: [master]
+    paths:
+      - 'api/**'
   workflow_dispatch:
     inputs:
       operation:
@@ -32,8 +42,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 자동 배포(push) 전용 안전장치 — 새 Prisma 마이그레이션이 섞여 있으면 자동 경로를 끊는다.
+  # migration과 배포의 안전한 순서는 변경 종류(additive/파괴적)마다 달라 사람이 정해야 한다.
+  # 판정 불가(force push 등으로 이전 SHA를 못 찾는 경우)도 실패로 처리한다 — fail-closed.
+  migration-guard:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 새 마이그레이션 포함 여부 확인
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            echo "::error::push 이전 커밋(${BEFORE_SHA})을 찾을 수 없어 마이그레이션 포함 여부를 판정할 수 없습니다. 자동 배포를 중단합니다 — workflow_dispatch로 수동 실행하세요."
+            exit 1
+          fi
+
+          migrations="$(git diff --name-only "${BEFORE_SHA}" "${AFTER_SHA}" -- api/prisma/migrations)"
+
+          if [ -n "${migrations}" ]; then
+            echo "::error::새 Prisma 마이그레이션이 포함돼 자동 배포를 중단합니다. deploy_only와 migrate_only를 변경 종류에 맞는 순서로 수동 실행하세요 (CLAUDE.md 절대 규칙 2, .agent/workflows/cloud-run-deploy.md §6)."
+            echo "${migrations}"
+            exit 1
+          fi
+
+          echo "새 마이그레이션 없음 — 자동 deploy_only로 진행합니다."
+
   deploy-api:
-    if: ${{ inputs.operation == 'deploy_only' }}
+    needs: [migration-guard]
+    # migration-guard는 workflow_dispatch에서 skip된다 — skip은 통과로 보고 failure만 막는다.
+    if: >-
+      ${{ !cancelled()
+          && needs.migration-guard.result != 'failure'
+          && (github.event_name == 'push' || inputs.operation == 'deploy_only') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -120,8 +170,9 @@ jobs:
             --project performance-management-e52ed \
             --format='table(status.traffic.revisionName,status.traffic.percent,status.traffic.tag)'
 
+  # 마이그레이션은 자동화하지 않는다 — 항상 수동 트리거로만 실행한다.
   migrate-api:
-    if: ${{ inputs.operation == 'migrate_only' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'migrate_only' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

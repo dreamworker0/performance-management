@@ -6,7 +6,9 @@ description: master push 자동 배포 — 모니터링·실패 단계별 진단
 
 `master`에 push하면 GitHub Actions(저장소 `dreamworker0/performance-management`)가 **CI 검증 → Hosting + Functions + Rules 자동 배포**를 수행한다. 이 워크플로는 push 이후의 모니터링과 실패 대응 절차다. 파이프라인 구성은 [rules/ci-cd.md](../rules/ci-cd.md) 참고.
 
-> ⚠️ Cloud Run API(`api/`)와 Prisma 마이그레이션은 포함되지 않는다 — [cloud-run-deploy.md](cloud-run-deploy.md)로 별도.
+> Cloud Run API(`api/`)는 2026-08-06부터 **별도 워크플로(Deploy API)가 push로 자동 배포**된다 — `api/**` 변경이 있을 때만 돌고, CI와 병렬로 자체 테스트 게이트를 거친다.
+> ⚠️ **Prisma 마이그레이션은 여전히 자동화되지 않는다.** 새 마이그레이션이 섞인 push는 `migration-guard`가 자동 배포를 중단시키므로, [cloud-run-deploy.md §6](cloud-run-deploy.md)의 수동 순서를 따라야 한다.
+> 즉 push 후에는 CI·Deploy뿐 아니라 **Deploy API 런까지 세 개**를 확인한다.
 
 ## 1. push 후 모니터링
 
