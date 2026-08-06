@@ -10,10 +10,11 @@ import {
   getMembersDemographics,
   getActivityMonitor,
 } from '../services/statisticsService.js';
+import { DateParam } from '../lib/dateParam.js';
 
 const router = Router();
 
-const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const DateStr = DateParam; // 날짜 형식·실재 검증 공용 정본 (lib/dateParam.ts)
 
 // ── 1) 사업 분류별 통계 ─────────────────────────────────────────
 router.get('/by-category', async (req: Request, res: Response, next: NextFunction) => {

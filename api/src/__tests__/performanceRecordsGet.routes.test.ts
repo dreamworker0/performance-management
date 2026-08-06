@@ -153,6 +153,58 @@ describe('GET /api/performance-records — 조회', () => {
     });
   });
 
+  describe('쿼리 파라미터 검증 — 잘못된 값이 Prisma까지 닿지 않는다', () => {
+    it('연도가 4자리를 넘는 날짜는 400 (date 입력창 연도 오타)', async () => {
+      // <input type="date">는 5자리 이상 연도도 유효값으로 허용한다(연도에 숫자를 하나 더 입력한 경우).
+      // 검증이 없으면 new Date('202601-07-31')이 연도 202601 Date가 되어 Prisma가 500으로 터진다.
+      const res = await request(adminApp)
+        .get('/api/performance-records')
+        .query({ from: '2026-07-01', to: '202601-07-31' });
+
+      expect(res.status).toBe(400);
+      expect(vi.mocked(prisma.performanceRecord.findMany)).not.toHaveBeenCalled();
+    });
+
+    it('형식은 맞지만 존재하지 않는 날짜는 400 (2026-02-30)', async () => {
+      const res = await request(adminApp)
+        .get('/api/performance-records')
+        .query({ from: '2026-02-01', to: '2026-02-30' });
+
+      expect(res.status).toBe(400);
+      expect(vi.mocked(prisma.performanceRecord.findMany)).not.toHaveBeenCalled();
+    });
+
+    it('알 수 없는 recordType은 400', async () => {
+      const res = await request(adminApp)
+        .get('/api/performance-records')
+        .query({ recordType: 'FOO' });
+
+      expect(res.status).toBe(400);
+      expect(vi.mocked(prisma.performanceRecord.findMany)).not.toHaveBeenCalled();
+    });
+
+    it('숫자가 아닌 limit은 400', async () => {
+      const res = await request(adminApp)
+        .get('/api/performance-records')
+        .query({ limit: 'abc' });
+
+      expect(res.status).toBe(400);
+      expect(vi.mocked(prisma.performanceRecord.findMany)).not.toHaveBeenCalled();
+    });
+
+    it('빈 문자열 쿼리(?from=)는 기존처럼 미지정으로 취급한다', async () => {
+      const res = await request(adminApp)
+        .get('/api/performance-records')
+        .query({ from: '', to: '', recordType: '', limit: '' });
+
+      expect(res.status).toBe(200);
+      const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
+      expect(arg.where.date).toBeUndefined();
+      expect(arg.where.recordType).toBeUndefined();
+      expect(arg.take).toBe(1000);
+    });
+  });
+
   describe('정렬·페이지 제한', () => {
     it('1000건 take 제한이 적용된다', async () => {
       await request(adminApp).get('/api/performance-records');

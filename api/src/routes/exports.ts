@@ -4,11 +4,12 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { scopeCategoriesForRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
+import { DateParam } from '../lib/dateParam.js';
 
 const router = Router();
 
-// 내보내기 쿼리 검증 — 날짜는 YYYY-MM-DD(statistics 라우트와 동일 패턴), 잘못된 날짜는 400으로 차단
-const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+// 내보내기 쿼리 검증 — 날짜는 YYYY-MM-DD, 잘못된 날짜는 400으로 차단 (lib/dateParam.ts 공용)
+const DateStr = DateParam;
 const ExportQuerySchema = z.object({
   from: DateStr.optional(),
   to: DateStr.optional(),

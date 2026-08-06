@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { isHttpError } from '../lib/httpError.js';
+import { DateParam, blankToUndefined } from '../lib/dateParam.js';
 import {
   getPerformanceRecordsList,
   createPerformanceRecordSingle,
@@ -18,7 +19,21 @@ import {
 const router = Router();
 
 // ── Zod 스키마 (유형별 분기) ────────────────────────────────────
-const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const DateStr = DateParam;
+
+const RECORD_TYPES = ['INDIVIDUAL', 'ATTENDANCE', 'AGGREGATE', 'PARTNER', 'STAFF'] as const;
+
+// 목록 조회 쿼리 — 검증 없이 넘기면 잘못된 날짜·유형·숫자가 그대로 Prisma에 닿아 500이 된다.
+// categoryId·mode는 값이 틀려도 결과가 비거나 무시될 뿐이라 형식만 본다.
+const ListQuerySchema = z.object({
+  categoryId: z.string().optional(),
+  mode: z.string().optional(),
+  recordType: z.preprocess(blankToUndefined, z.enum(RECORD_TYPES).optional()),
+  from: z.preprocess(blankToUndefined, DateStr.optional()),
+  to: z.preprocess(blankToUndefined, DateStr.optional()),
+  limit: z.preprocess(blankToUndefined, z.string().regex(/^\d+$/, '숫자여야 합니다.').optional()),
+  offset: z.preprocess(blankToUndefined, z.string().regex(/^\d+$/, '숫자여야 합니다.').optional()),
+});
 
 const IndividualSchema = z.object({
   recordType: z.enum(['INDIVIDUAL', 'ATTENDANCE']),
@@ -139,14 +154,14 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const { categoryId, recordType, from, to, mode, limit, offset } = req.query as Record<string, string | undefined>;
+    const query = ListQuerySchema.parse(req.query);
 
     const records = await getPerformanceRecordsList(
       r.organizationId,
       r.role,
       r.uid,
       r.teamId,
-      { categoryId, recordType, from, to, mode, limit, offset }
+      query
     );
     res.json(records);
   } catch (err) { next(err); }

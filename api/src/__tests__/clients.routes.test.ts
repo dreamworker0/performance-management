@@ -14,7 +14,7 @@ vi.mock('../lib/prisma.js', () => ({
     },
     organization: { findUnique: vi.fn() },
     category: { findMany: vi.fn() },
-    performanceRecord: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
+    performanceRecord: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
     programEnrollment: { findMany: vi.fn(), findFirst: vi.fn() },
     counselingRecord: { count: vi.fn() },
     clientProfile: { upsert: vi.fn(), updateMany: vi.fn() },
@@ -241,6 +241,28 @@ describe('clients routes', () => {
       const res = await request(adminApp).delete('/api/clients/client-1');
       expect(res.status).toBe(200);
       expect(res.body.ok).toBe(true);
+    });
+
+    it('실적이 모두 soft delete된 이용자는 남은 실적 행까지 함께 지우고 삭제한다', async () => {
+      // soft delete 확장이 count에 deletedAt: null을 주입하므로 활성 실적은 0건으로 조회된다.
+      // 그러나 행 자체는 남아 복합 FK(onDelete: NoAction)가 client.delete를 막아 500이 났다.
+      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+        id: 'client-1',
+        organizationId: 'org1',
+      } as never);
+      vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(0);
+      vi.mocked(prisma.counselingRecord.count).mockResolvedValueOnce(0);
+      vi.mocked(prisma.$transaction).mockResolvedValueOnce([{ count: 2 }, {}]);
+
+      const res = await request(adminApp).delete('/api/clients/client-1');
+
+      expect(res.status).toBe(200);
+      // 실적 정리와 이용자 삭제는 한 트랜잭션이어야 한다(중간 실패 시 tombstone만 사라지는 것 방지)
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      // 삭제분 정리도 기관 스코프로 (organizationId 격리)
+      expect(prisma.performanceRecord.deleteMany).toHaveBeenCalledWith({
+        where: { organizationId: 'org1', clientId: 'client-1' },
+      });
     });
   });
 
