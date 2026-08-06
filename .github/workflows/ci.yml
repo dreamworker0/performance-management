@@ -15,7 +15,9 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 15분이면 Playwright 브라우저 설치가 늦어질 때 job이 취소되고, CI가 success로 끝나지
+    # 않아 deploy.yml(workflow_run)이 skip된다 — 2026-08-06 실제 발생. 여유를 둔다.
+    timeout-minutes: 25
     env:
       TZ: "Asia/Seoul"
 
@@ -120,8 +122,28 @@ jobs:
       - name: Storage rules tests
         run: npm run test:rules:storage
 
+      # 브라우저 바이너리를 매 런 새로 받으면 10분을 넘겨 job 타임아웃을 유발했다(2026-08-06).
+      # Playwright 버전을 키로 캐시한다. 버전이 바뀌면 키가 달라져 자동으로 새로 받는다.
+      - name: Playwright 버전 확인 (캐시 키)
+        id: playwright-version
+        run: |
+          echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
+
       - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+
+      # OS 의존 패키지(apt)는 캐시 대상이 아니라 캐시 히트 시에도 따로 깔아야 한다.
+      - name: Install Playwright OS deps (캐시 히트 시)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       - name: E2E tests
         run: npx playwright test
