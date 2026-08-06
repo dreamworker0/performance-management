@@ -48,6 +48,39 @@ describe('counseling routes', () => {
     vi.clearAllMocks();
   });
 
+  describe('GET / — 쿼리 파라미터 검증', () => {
+    it('연도가 4자리를 넘는 날짜는 400 — Prisma까지 닿지 않는다', async () => {
+      const res = await request(adminApp)
+        .get('/api/counseling')
+        .query({ from: '2026-07-01', to: '202601-07-31' });
+
+      expect(res.status).toBe(400);
+      expect(prisma.counselingRecord.findMany).not.toHaveBeenCalled();
+    });
+
+    it('알 수 없는 type은 400', async () => {
+      const res = await request(adminApp).get('/api/counseling').query({ type: 'FOO' });
+
+      expect(res.status).toBe(400);
+      expect(prisma.counselingRecord.findMany).not.toHaveBeenCalled();
+    });
+
+    it('정상 날짜는 date 범위 필터로 적용된다', async () => {
+      vi.mocked(prisma.counselingRecord.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(adminApp)
+        .get('/api/counseling')
+        .query({ from: '2026-07-01', to: '2026-07-31' });
+
+      expect(res.status).toBe(200);
+      const arg = vi.mocked(prisma.counselingRecord.findMany).mock.calls[0]?.[0] as {
+        where: { date?: { gte?: Date; lte?: Date } };
+      };
+      expect(arg.where.date?.gte).toEqual(new Date('2026-07-01'));
+      expect(arg.where.date?.lte).toEqual(new Date('2026-07-31'));
+    });
+  });
+
   describe('PATCH /:id — clientId 기관 검증', () => {
     it('타 기관 clientId로 변경 시도 시 404를 반환하고 update를 호출하지 않는다', async () => {
       vi.mocked(prisma.counselingRecord.findFirst).mockResolvedValueOnce(existingRecord);

@@ -266,9 +266,11 @@ export async function deleteClientSingle(organizationId: string, id: string) {
     throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
   }
 
+  // 살아 있는 실적·상담이 있으면 삭제를 막는다.
+  // (performanceRecord는 soft delete 모델이라 count에 deletedAt: null이 자동 주입된다 — 활성분만 센다)
   const [performanceCount, counselingCount] = await Promise.all([
-    prisma.performanceRecord.count({ where: { clientId: id } }),
-    prisma.counselingRecord.count({ where: { clientId: id } }),
+    prisma.performanceRecord.count({ where: { organizationId, clientId: id } }),
+    prisma.counselingRecord.count({ where: { organizationId, clientId: id } }),
   ]);
   if (performanceCount > 0 || counselingCount > 0) {
     throw Object.assign(new Error('실적 또는 상담 기록이 있어 삭제할 수 없습니다.'), {
@@ -278,7 +280,14 @@ export async function deleteClientSingle(organizationId: string, id: string) {
     });
   }
 
-  await prisma.client.delete({ where: { id } });
+  // soft delete된 실적은 위 count에 잡히지 않지만 행은 남아 있어, 복합 테넌트 FK
+  // (performance_records_organizationId_clientId_fkey, onDelete: NoAction)가 이용자 삭제를 막는다.
+  // 이용자 행 자체를 하드 삭제하는 자리라 남겨도 감사 가치가 없으므로 같은 트랜잭션에서 함께 정리한다.
+  // deleteMany는 soft delete 읽기 확장 대상이 아니므로 삭제분까지 실제로 지워진다.
+  await prisma.$transaction([
+    prisma.performanceRecord.deleteMany({ where: { organizationId, clientId: id } }),
+    prisma.client.delete({ where: { id } }),
+  ]);
 }
 
 export async function closeClient(

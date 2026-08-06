@@ -12,6 +12,7 @@ import {
   StaffRow,
 } from './RecordTableHelpers';
 import { useRecordEntry } from './hooks/useRecordEntry';
+import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
 
 const TABS: Array<{ type: RecordType | ''; label: string }> = [
   { type: '', label: '전체' },
@@ -164,8 +165,11 @@ export default function RecordEntryPage() {
           <p className="text-xs text-surface-500 mb-1">시작일</p>
           <input
             type="date"
+            max={DATE_INPUT_MAX}
             value={from}
-            onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
+            onChange={(e) => {
+              if (isSupportedDateInput(e.target.value)) setRange((r) => ({ ...r, from: e.target.value }));
+            }}
             className="px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </div>
@@ -173,8 +177,11 @@ export default function RecordEntryPage() {
           <p className="text-xs text-surface-500 mb-1">종료일</p>
           <input
             type="date"
+            max={DATE_INPUT_MAX}
             value={to}
-            onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
+            onChange={(e) => {
+              if (isSupportedDateInput(e.target.value)) setRange((r) => ({ ...r, to: e.target.value }));
+            }}
             className="px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </div>

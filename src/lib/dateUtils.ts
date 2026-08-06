@@ -83,6 +83,23 @@ export function formatTimestampFull(ts: TimestampLike) {
 }
 
 /**
+ * <input type="date">에 걸어줄 연도 상한.
+ * HTML 표준은 5자리 이상 연도도 유효값으로 허용해서, 연도 칸에 숫자를 하나 더 입력하면
+ * value가 '202601-07-31'이 된다. API(api/src/lib/dateParam.ts)는 4자리 연도만 받으므로
+ * UI도 같은 경계를 쓴다.
+ */
+export const DATE_INPUT_MAX = '9999-12-31';
+
+/**
+ * 날짜 입력값이 4자리 연도 형식인지 확인한다.
+ * max 속성은 rangeOverflow 표시만 할 뿐 value·onChange를 막지 않으므로, API 요청으로
+ * 나가는 날짜는 이 게이트로 상태 반영 자체를 걸러야 한다. 빈 문자열은 허용(지우는 중).
+ */
+export function isSupportedDateInput(value: string) {
+    return value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/**
  * 'YYYY-MM-DD' 문자열 → 'M월 D일 (요일)' 형식
  * useSettings의 공휴일 날짜 표시에 사용
  */

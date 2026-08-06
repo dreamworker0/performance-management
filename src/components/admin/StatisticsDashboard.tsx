@@ -8,6 +8,7 @@ import CategoryStatsTab from './statistics/CategoryStatsTab';
 import ClientStatsTab from './statistics/ClientStatsTab';
 import AgeStatsTab from './statistics/AgeStatsTab';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
+import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
 
 // 그래프 탭만 recharts(≈374KB)를 끌어온다. 그래프 탭을 열 때만 로드되도록 지연 import.
 const GraphStatsTab = lazyWithRetry(() => import('./statistics/GraphStatsTab'));
@@ -122,15 +123,21 @@ export default function StatisticsDashboard() {
             <div className="flex items-center gap-1">
               <input
                 type="date"
+                max={DATE_INPUT_MAX}
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => {
+                  if (isSupportedDateInput(e.target.value)) setStartDate(e.target.value);
+                }}
                 className="rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1 text-sm text-gray-900 dark:text-gray-100"
               />
               <span className="text-gray-500 text-sm">~</span>
               <input
                 type="date"
+                max={DATE_INPUT_MAX}
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={(e) => {
+                  if (isSupportedDateInput(e.target.value)) setEndDate(e.target.value);
+                }}
                 className="rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1 text-sm text-gray-900 dark:text-gray-100"
               />
             </div>
