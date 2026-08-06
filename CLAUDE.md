@@ -44,7 +44,7 @@
 | `npm test` | Vitest 단위 |
 | `npm run test:e2e` | Playwright |
 | `npm run audit` | 보안 감사 |
-| `git push origin master` | **프로덕션 배포 (1차 경로)** — CI 검증 후 Hosting+Functions+Rules 자동 배포. 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
+| `git push origin master` | **프로덕션 배포 (1차 경로)** — CI 검증 후 Hosting+Functions+Rules 자동 배포. `api/` 변경이 있으면 Cloud Run API도 자동 배포(deploy_only). 단 새 Prisma 마이그레이션이 섞이면 자동 배포가 중단되고 수동 순서를 요구한다(절대 규칙 2). 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
 | `firebase deploy --only hosting` | 프론트엔드 수동 배포 (비상용) |
 
 ### 로그인 환경 스위치

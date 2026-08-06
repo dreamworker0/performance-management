@@ -25,22 +25,51 @@ function extractJob(workflow: string, jobName: string, nextJobName?: string): st
 
 describe('Cloud Run API 배포 계약', () => {
   const workflow = read('.github/workflows/deploy-api.yml');
+  const guardJob = extractJob(workflow, 'migration-guard', 'deploy-api');
   const deployJob = extractJob(workflow, 'deploy-api', 'migrate-api');
   const migrateJob = extractJob(workflow, 'migrate-api');
 
-  it('배포와 마이그레이션을 상호 배타적인 수동 operation으로 실행한다', () => {
+  it('배포와 마이그레이션을 상호 배타적인 operation으로 실행한다', () => {
     expect(workflow).toMatch(/operation:\s*\r?\n(?: {8}.+\r?\n)* {8}type: choice/);
     expect(workflow).toContain('- deploy_only');
     expect(workflow).toContain('- migrate_only');
     expect(workflow).not.toContain('run_migration');
 
-    expect(deployJob).toContain("if: ${{ inputs.operation == 'deploy_only' }}");
+    // 한 job이 배포와 마이그레이션을 동시에 하지 않는다 — 순서를 운영자가 정할 수 있게 하는 핵심 불변식.
     expect(deployJob).toContain('gcloud run deploy performance-management-api');
     expect(deployJob).not.toContain('prisma migrate deploy');
-
-    expect(migrateJob).toContain("if: ${{ inputs.operation == 'migrate_only' }}");
     expect(migrateJob).toContain('npx prisma migrate deploy');
     expect(migrateJob).not.toContain('gcloud run deploy');
+  });
+
+  it('마이그레이션은 자동화하지 않고 수동 트리거로만 실행한다', () => {
+    expect(migrateJob).toContain(
+      "if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'migrate_only' }}",
+    );
+  });
+
+  it('자동 배포는 api/** push에만 걸리고 deploy_only 수동 실행도 유지한다', () => {
+    // 프론트 전용 push가 컨테이너를 재빌드하지 않도록 경로를 좁힌다.
+    expect(workflow).toMatch(/push:\s*\r?\n\s+branches: \[master\]\s*\r?\n\s+paths:\s*\r?\n\s+- 'api\/\*\*'/);
+
+    expect(deployJob).toContain('needs: [migration-guard]');
+    expect(deployJob).toContain(
+      "github.event_name == 'push' || inputs.operation == 'deploy_only'",
+    );
+    // 가드가 skip(수동 실행)인 경우는 통과, failure인 경우만 배포를 막는다.
+    expect(deployJob).toContain("needs.migration-guard.result != 'failure'");
+  });
+
+  it('새 마이그레이션이 섞인 push는 자동 배포를 중단시킨다 (판정 불가도 실패 처리)', () => {
+    expect(guardJob).toContain("if: ${{ github.event_name == 'push' }}");
+    // 마이그레이션 디렉토리 변경 여부로 판정한다.
+    expect(guardJob).toContain('api/prisma/migrations');
+    // 이전 SHA를 못 찾으면 통과시키지 않는다 — fail-closed.
+    expect(guardJob).toContain('git cat-file -e');
+    expect(guardJob).toMatch(/exit 1/);
+    // 가드 자신은 배포도 마이그레이션도 수행하지 않는다.
+    expect(guardJob).not.toContain('gcloud run deploy');
+    expect(guardJob).not.toContain('prisma migrate deploy');
   });
 
   it('deploy_only가 readiness와 최신 revision 트래픽을 검증한다', () => {
