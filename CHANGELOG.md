@@ -7,6 +7,26 @@
 
 ---
 
+## Phase 64 — 잘못된 날짜 쿼리 · 삭제분 실적 잔재로 인한 API 500 수정 🐛
+
+> 2026-08-06
+
+### Fixed
+- 조회 기간에 5자리 이상 연도가 섞이면 실적·상담 목록 조회가 500으로 실패하던 문제 (Sentry `PERFORMANCE-MANAGEMENT-API-6`) — `<input type="date">`가 HTML 표준상 5자리 이상 연도를 유효값으로 허용해 연도 오타가 섞인 `202601-07-31`이 그대로 전송되고, 검증 없이 `new Date()`를 거쳐 Prisma 인자 변환에서 터졌다. 날짜 형식(4자리 연도)과 실재 여부(`2026-02-30`처럼 굴러가는 날짜)를 함께 보는 공용 검증기를 두고 400으로 차단 (`api/src/lib/dateParam.ts`, `api/src/routes/performanceRecords.ts`, `api/src/routes/counseling.ts`)
+- 같은 조회 경로에서 `recordType`·`type`·`limit`·`offset`에 잘못된 값이 오면 500이 나던 문제 — 목록 쿼리 전체를 zod로 검증하고, 빈 문자열 쿼리(`?from=`)는 기존처럼 미지정으로 취급
+- 실적이 모두 삭제된 이용자를 지울 때 500으로 실패하던 문제 (Sentry `PERFORMANCE-MANAGEMENT-API-7`) — soft delete 확장이 `count()`에 `deletedAt: null`을 주입해 삭제 사전 체크가 0건으로 통과한 뒤, 남아 있는 행 때문에 복합 테넌트 FK(`performance_records_organizationId_clientId_fkey`, `onDelete: NoAction`)가 삭제를 막았다. 활성 실적·상담은 그대로 409로 차단하고, 남은 삭제분은 같은 트랜잭션에서 정리한 뒤 이용자를 삭제 (`api/src/services/clientService.ts`)
+- 이용자 삭제 사전 체크 `count`에 누락돼 있던 `organizationId` 조건 보강
+
+### Changed
+- 실적 조회·통계 기간 입력에 상한(`max=9999-12-31`)과 입력 게이트를 함께 적용 — `max` 속성만으로는 `value`·`onChange`가 막히지 않아 잘못된 값이 상태에 들어가므로, 4자리 연도가 아닌 입력은 상태 반영 자체를 차단 (`src/lib/dateUtils.ts`, `RecordEntryPage`, `StatisticsDashboard`)
+- `exports`·`statistics` 라우트에 흩어져 있던 날짜 정규식 사본 4벌을 공용 검증기로 통일
+
+### Tests
+- `api/src/__tests__/performanceRecordsGet.routes.test.ts` — 5자리 연도·존재하지 않는 날짜·알 수 없는 `recordType`·비숫자 `limit`의 400 처리와 빈 문자열 하위호환 (5케이스)
+- `api/src/__tests__/counseling.routes.test.ts` — 날짜·`type` 검증과 정상 범위 필터 적용 (3케이스)
+- `api/src/__tests__/clients.routes.test.ts` — soft delete 실적만 남은 이용자 삭제 시 트랜잭션 수행·기관 스코프 검증 (1케이스)
+- `src/__tests__/lib/dateUtils.test.ts` — 날짜 입력 게이트 (4케이스)
+
 ## Phase 63 — 출석부 명단 추가 패널: 액션 고정 · 서버 검색 전환 🧾
 
 > 2026-07-29
