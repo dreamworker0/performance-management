@@ -24,10 +24,20 @@ name: Deploy API — Cloud Run
 # 로컬 gcloud 수동 경로로 이뤄지고 있었다. 이미 있는 시크릿을 쓰도록 맞춘다.
 # 더 나은 형태는 Cloud Run 전용 최소 권한 SA 또는 Workload Identity Federation이다(후속 과제).
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'api/**'
+  # 자동 배포는 배포 전용 서비스 계정이 준비되면 아래 주석을 해제해 켠다.
+  # 배선(migration-guard → deploy-api)은 이미 완성돼 있고 계약 테스트가 지키고 있다.
+  #
+  # 보류 이유(2026-08-07): 현재 유일하게 쓸 수 있는 자격증명 FIREBASE_SERVICE_ACCOUNT는
+  # firebase-adminsdk-fbsvc SA인데 run.viewer뿐이라 소스 배포가 안 된다
+  # (PERMISSION_DENIED: cloudbuild.builds.create). 이 SA에 run.admin·cloudbuild·
+  # serviceAccountUser를 얹으면 firebaseauth.admin(인증 사용자 관리)과 임의 코드 배포
+  # 권한이 키 하나에 모여 위험하다. 최소 권한 배포 전용 SA를 만들어 GCP_SA_KEY로 등록하고,
+  # credentials_json을 그것으로 바꾼 뒤 켤 것.
+  #
+  # push:
+  #   branches: [master]
+  #   paths:
+  #     - 'api/**'
   workflow_dispatch:
     inputs:
       operation:

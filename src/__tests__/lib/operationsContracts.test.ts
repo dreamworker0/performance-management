@@ -48,10 +48,13 @@ describe('Cloud Run API 배포 계약', () => {
     );
   });
 
-  it('자동 배포는 api/** push에만 걸리고 deploy_only 수동 실행도 유지한다', () => {
-    // 프론트 전용 push가 컨테이너를 재빌드하지 않도록 경로를 좁힌다.
-    expect(workflow).toMatch(/push:\s*\r?\n\s+branches: \[master\]\s*\r?\n\s+paths:\s*\r?\n\s+- 'api\/\*\*'/);
+  it('자동 배포는 비활성이지만 재개 배선은 갖춰져 있다', () => {
+    // 배포 전용 SA가 없어 자동 트리거는 주석 상태다(README 아닌 워크플로 주석에 사유 기록).
+    // 경로는 api/**로 좁혀둔다 — 프론트 전용 push가 컨테이너를 재빌드하지 않게.
+    expect(workflow).toMatch(/#\s*push:/);
+    expect(workflow).toMatch(/#\s+- 'api\/\*\*'/);
 
+    // 재개 시 곧바로 동작하도록 배선은 유지한다.
     expect(deployJob).toContain('needs: [migration-guard]');
     expect(deployJob).toContain(
       "github.event_name == 'push' || inputs.operation == 'deploy_only'",
