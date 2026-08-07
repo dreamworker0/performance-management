@@ -15,8 +15,14 @@ name: Deploy API — Cloud Run
 # 중단시키고(migration-guard) 수동 순서를 요구한다.
 #
 # 필요한 저장소 시크릿:
-#  - GCP_SA_KEY         : Cloud Run 배포 권한을 가진 서비스 계정 JSON 키
-#  - API_DATABASE_URL   : 마이그레이션 적용 대상 운영 DB 접속 문자열(Neon)
+#  - FIREBASE_SERVICE_ACCOUNT : GCP 서비스 계정 JSON. deploy.yml(Hosting·Functions)과 공유한다.
+#  - DATABASE_URL             : 마이그레이션 적용 대상 운영 DB 접속 문자열(Neon)
+#
+# 2026-08-07 정정 — 이전에는 GCP_SA_KEY·API_DATABASE_URL을 참조했는데 둘 다 저장소에
+# 존재한 적이 없어, 이 워크플로는 만들어진 뒤 한 번도 인증에 성공하지 못했다("must specify
+# exactly one of workload_identity_provider or credentials_json"). 실제 배포는 계속
+# 로컬 gcloud 수동 경로로 이뤄지고 있었다. 이미 있는 시크릿을 쓰도록 맞춘다.
+# 더 나은 형태는 Cloud Run 전용 최소 권한 SA 또는 Workload Identity Federation이다(후속 과제).
 on:
   push:
     branches: [master]
@@ -119,7 +125,7 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
@@ -202,5 +208,5 @@ jobs:
 
       - name: Prisma migrate deploy
         env:
-          DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npx prisma migrate deploy
