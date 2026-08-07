@@ -54,6 +54,9 @@ tsc.log
 *-adminsdk-*.json
 firebase-service-account.json
 api/firebase-service-account.json
+
+# GCP 서비스 계정 키 — 저장소 안에서 키를 만들어도 커밋되지 않게 (2026-08-07 실제로 발생)
+*-key.json
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
