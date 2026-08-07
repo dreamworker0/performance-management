@@ -18,10 +18,10 @@ name: Deploy API — Cloud Run
 #  - GCP_SA_KEY   : 배포 전용 SA(api-deployer@) JSON 키. 2026-08-07 등록.
 #  - DATABASE_URL : 마이그레이션 적용 대상 운영 DB 접속 문자열(Neon)
 #
-# api-deployer SA의 권한은 소스 배포에 필요한 최소한으로 좁혀져 있다:
-#   프로젝트  — run.admin, cloudbuild.builds.editor, artifactregistry.writer
+# api-deployer SA에 필요한 권한(이미지 방식 기준):
+#   프로젝트  — run.admin, artifactregistry.writer
 #   런타임 SA — iam.serviceAccountUser (909413375963-compute@ 에만)
-#   버킷      — storage.objectAdmin (run-sources-...-asia-northeast3 에만)
+# cloudbuild·storage 권한은 --source 시절의 잔재이므로 회수해도 된다.
 #
 # 경위(2026-08-07): 이 워크플로는 오랫동안 존재하지 않는 시크릿을 참조해 한 번도 인증에
 # 성공한 적이 없었고, 아무도 호출하지 않아 깨진 사실조차 드러나지 않았다. 배포는 계속
@@ -144,10 +144,29 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
+      # --source가 아니라 러너에서 직접 빌드해 Artifact Registry로 올린다.
+      # --source는 Cloud Build와 GCS 스테이징 버킷을 거치느라 배포 SA에 cloudbuild·
+      # storage(프로젝트 레벨 buckets.list 포함) 권한까지 필요했다. 이 방식은
+      # artifactregistry.writer·run.admin·serviceAccountUser 셋으로 끝난다.
+      # 백업이 같은 프로젝트 GCS에 있어 storage 권한을 넓히지 않는 편이 낫다.
+      - name: Artifact Registry 인증
+        run: gcloud auth configure-docker asia-northeast3-docker.pkg.dev --quiet
+
+      - name: 이미지 빌드·푸시
+        env:
+          IMAGE: asia-northeast3-docker.pkg.dev/performance-management-e52ed/cloud-run-source-deploy/performance-management-api
+        run: |
+          set -euo pipefail
+          docker build -t "${IMAGE}:${GITHUB_SHA}" -t "${IMAGE}:latest" .
+          docker push "${IMAGE}:${GITHUB_SHA}"
+          docker push "${IMAGE}:latest"
+
       - name: Deploy to Cloud Run
+        env:
+          IMAGE: asia-northeast3-docker.pkg.dev/performance-management-e52ed/cloud-run-source-deploy/performance-management-api
         run: |
           gcloud run deploy performance-management-api \
-            --source . \
+            --image "${IMAGE}:${GITHUB_SHA}" \
             --region asia-northeast3 \
             --project performance-management-e52ed \
             --quiet
