@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   getClients,
@@ -7,7 +7,10 @@ import {
   reactivateClient,
   deleteClient,
   updateClientProfile,
+  bulkCloseClients,
+  bulkDeleteClients,
   type PaginatedClientsResult,
+  type BulkActionResult,
 } from '../../../lib/api/clients';
 import { ApiError } from '../../../lib/api';
 import type {
@@ -56,6 +59,10 @@ export function useClientManager() {
   const [currentPage, setCurrentPage] = useState(1);
   const [total, setTotal] = useState(0);
   const limit = 20;
+
+  // 체크박스 선택 — 페이지를 넘겨도 유지된다(선택 해제는 명시적으로만).
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkProcessing, setBulkProcessing] = useState(false);
 
   // 우측 패널
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -318,6 +325,104 @@ export function useClientManager() {
     }
   }
 
+  // ── 체크박스 선택 ─────────────────────────────────────────────
+  // 목록 행이 React.memo라 identity가 흔들리면 매 렌더마다 전 행이 다시 그려진다.
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  // "전체 선택"은 현재 페이지 한정 — 보이지 않는 이용자가 딸려 들어가면 위험하다.
+  const allOnPageSelected = clients.length > 0 && clients.every((c) => selectedIds.has(c.id));
+
+  function toggleSelectAll() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (clients.length > 0 && clients.every((c) => next.has(c.id))) {
+        clients.forEach((c) => next.delete(c.id));
+      } else {
+        clients.forEach((c) => next.add(c.id));
+      }
+      return next;
+    });
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set());
+  }
+
+  // 건별 결과를 요약해 알리고, 성공분만 선택에서 뺀다.
+  // 실패분을 남겨야 무엇이 왜 안 됐는지 확인하고 다시 처리할 수 있다.
+  function reportBulkResult(result: BulkActionResult, verb: string) {
+    if (result.ok.length > 0) toast.success(`${result.ok.length}명을 ${verb}했습니다.`);
+    if (result.failed.length > 0) {
+      const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? id;
+      const head = result.failed
+        .slice(0, 3)
+        .map((f) => `${nameOf(f.id)}(${f.error})`)
+        .join(', ');
+      const rest = result.failed.length > 3 ? ` 외 ${result.failed.length - 3}건` : '';
+      toast.error(`${result.failed.length}명은 처리하지 못했습니다 — ${head}${rest}`, {
+        duration: 8000,
+      });
+    }
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      result.ok.forEach((id) => next.delete(id));
+      return next;
+    });
+  }
+
+  async function handleBulkClose(reason: string): Promise<boolean> {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return false;
+    setBulkProcessing(true);
+    try {
+      const result = await bulkCloseClients(ids, reason);
+      reportBulkResult(result, '종결');
+      await load(currentPage);
+      if (selectedId && result.ok.includes(selectedId)) await loadDetail(selectedId);
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '일괄 종결에 실패했습니다.');
+      return false;
+    } finally {
+      setBulkProcessing(false);
+    }
+  }
+
+  async function handleBulkDelete() {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    const ok = await confirm({
+      title: '이용자 일괄 삭제',
+      message: `선택한 ${ids.length}명을 완전히 삭제합니다.\n\n실적·상담 기록이 있는 이용자는 삭제되지 않고, 건별로 사유가 표시됩니다.\n프로필·상태 변경 이력·사업 명단은 함께 제거됩니다.\n\n이 작업은 되돌릴 수 없습니다.`,
+      confirmText: '삭제',
+      cancelText: '취소',
+      confirmColor: 'danger',
+    });
+    if (ok !== true) return;
+
+    setBulkProcessing(true);
+    try {
+      const result = await bulkDeleteClients(ids);
+      reportBulkResult(result, '삭제');
+      if (selectedId && result.ok.includes(selectedId)) {
+        setSelectedId(null);
+        setDetail(null);
+      }
+      await load(currentPage);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '일괄 삭제에 실패했습니다.');
+    } finally {
+      setBulkProcessing(false);
+    }
+  }
+
   return {
     // 목록/쿼리
     clients,
@@ -333,6 +438,15 @@ export function useClientManager() {
     limit,
     load,
     handleSearchSubmit,
+    // 체크박스 선택·일괄 처리
+    selectedIds,
+    toggleSelect,
+    toggleSelectAll,
+    clearSelection,
+    allOnPageSelected,
+    bulkProcessing,
+    handleBulkClose,
+    handleBulkDelete,
     // 선택/상세
     selectedId,
     setSelectedId,

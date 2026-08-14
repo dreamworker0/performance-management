@@ -27,6 +27,14 @@ export default function ClientManager() {
     filters,
     applyFilter,
     clearFilters,
+    selectedIds,
+    toggleSelect,
+    toggleSelectAll,
+    clearSelection,
+    allOnPageSelected,
+    bulkProcessing,
+    handleBulkClose,
+    handleBulkDelete,
     currentPage,
     setCurrentPage,
     total,
@@ -61,8 +69,9 @@ export default function ClientManager() {
     setShowCreate(true);
   }
 
-  // 종결 모달
+  // 종결 모달 (단건 / 일괄)
   const [showCloseModal, setShowCloseModal] = useState(false);
+  const [showBulkCloseModal, setShowBulkCloseModal] = useState(false);
 
   // 일괄 등록 모달 — 표 입력 + 엑셀 붙여넣기 → 즉시 등록 (단일 화면)
   const [showBulkRegister, setShowBulkRegister] = useState(false);
@@ -84,6 +93,11 @@ export default function ClientManager() {
   async function onCloseConfirm(reason: string) {
     const ok = await handleCloseConfirm(reason);
     if (ok) setShowCloseModal(false);
+  }
+
+  async function onBulkCloseConfirm(reason: string) {
+    const ok = await handleBulkClose(reason);
+    if (ok) setShowBulkCloseModal(false);
   }
 
   return (
@@ -154,6 +168,43 @@ export default function ClientManager() {
         />
       </div>
 
+      {/* 선택 시에만 뜨는 일괄 액션 바 */}
+      {selectedIds.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-900/20">
+          <span className="text-sm font-medium text-primary-700 dark:text-primary-300">
+            {selectedIds.size}명 선택됨
+          </span>
+          <div className="flex-1" />
+          <button
+            type="button"
+            onClick={() => setShowBulkCloseModal(true)}
+            disabled={bulkProcessing}
+            className="px-3 py-2 min-h-[44px] bg-white dark:bg-surface-800 border border-surface-300 dark:border-surface-600 hover:bg-surface-50 dark:hover:bg-surface-700 disabled:opacity-50 text-sm font-medium rounded"
+          >
+            선택 종결
+          </button>
+          {/* 완전 삭제는 단건과 같이 관리자 전용 */}
+          {!isTeamLeader && (
+            <button
+              type="button"
+              onClick={() => void handleBulkDelete()}
+              disabled={bulkProcessing}
+              className="px-3 py-2 min-h-[44px] bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-medium rounded"
+            >
+              선택 삭제
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={clearSelection}
+            disabled={bulkProcessing}
+            className="px-3 py-2 min-h-[44px] text-sm text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-surface-100 disabled:opacity-50"
+          >
+            선택 해제
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4">
         {/* 좌측: 카드 리스트 */}
         <ClientListView
@@ -167,6 +218,10 @@ export default function ClientManager() {
           limit={limit}
           load={load}
           showClientNumber={showClientNumber}
+          selectedIds={selectedIds}
+          toggleSelect={toggleSelect}
+          allOnPageSelected={allOnPageSelected}
+          toggleSelectAll={toggleSelectAll}
         />
 
         {/* 우측: 상세 패널 */}
@@ -208,6 +263,14 @@ export default function ClientManager() {
         open={showCloseModal}
         onClose={() => setShowCloseModal(false)}
         onConfirm={onCloseConfirm}
+      />
+
+      <ClientCloseModal
+        open={showBulkCloseModal}
+        onClose={() => setShowBulkCloseModal(false)}
+        onConfirm={onBulkCloseConfirm}
+        title={`이용자 일괄 종결 (${selectedIds.size}명)`}
+        description="선택한 이용자를 같은 사유로 종결합니다. 이미 종결됐거나 담당 사업 밖인 이용자는 건별로 사유가 표시됩니다."
       />
 
       {/* 일괄 등록 모달 — 표 입력 + 엑셀 셀 단위 붙여넣기 (단일 화면) */}
