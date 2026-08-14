@@ -7,6 +7,26 @@
 
 ---
 
+## Phase 66 — 이용자 일괄 선택 · 종결 · 삭제 ☑️
+
+> 2026-08-14
+
+### Added
+- 이용자 목록에 체크박스 선택과 일괄 액션 — 선택하면 "N명 선택됨 · 선택 종결 · 선택 삭제 · 선택 해제" 액션 바가 뜬다. 체크박스는 행 버튼 바깥에 둬(중첩 인터랙티브 회피) 체크하려다 상세 패널이 열리지 않게 했고, "전체 선택"은 현재 페이지 한정이다. 선택은 페이지를 넘겨도 유지된다 (`src/components/admin/ClientListView.tsx`, `src/components/admin/ClientManager.tsx`)
+- `POST /api/clients/bulk-close`(관리자·팀장) · `POST /api/clients/bulk-delete`(관리자 전용) — 권한·검증은 단건(`/:id/close`, `DELETE /:id`)과 동일하게 **건별로** 적용하고 결과만 모아 `{ ok, failed[] }`로 돌려준다. 한 건이 막혀도 나머지는 진행하며, 타 기관 이용자가 섞여도 그 건만 실패로 남는다. 한 번에 최대 200명, 순차 처리 (`api/src/routes/clients.ts`, `api/src/services/clientService.ts`)
+
+### Changed
+- 일괄 종결은 기존 종결 모달을 재사용해 사유를 한 번만 받는다 — `ClientCloseModal`에 `title`·`description` 선택 props 추가 (`src/components/admin/ClientCloseModal.tsx`)
+- 일괄 처리 후 성공분만 선택에서 빠지고 **실패분은 체크된 채로 남는다**. 무엇이 왜 막혔는지 확인하고 다시 처리할 수 있도록, 이름과 사유를 최대 3건까지 토스트로 보여준다(초과분은 "외 N건")
+
+### Tests
+- `api/src/__tests__/clients.routes.test.ts` — 일괄 종결의 부분 성공·타 기관 건 차단·빈 ids 400, 일괄 삭제의 실적 보유 건 실패·비관리자 403 (5케이스)
+- `src/__tests__/hooks/useClientManager.test.ts` — 개별/전체 선택 토글, 일괄 종결 요청과 목록 재조회, 부분 실패 시 실패분 선택 유지, confirm 취소, 빈 선택 무시 (6케이스)
+
+### 비고
+- 삭제는 실적·상담 기록이 있으면 서버가 409로 막으므로 일괄 삭제에서는 부분 성공이 기본 동작이다
+- 프론트·Cloud Run API 양쪽에 걸친 변경 — API를 먼저 배포해야 일괄 처리가 동작한다
+
 ## Phase 65 — 모달 입력 중 포커스 튐 수정 · 이용자 목록 항목별 필터 🔍
 
 > 2026-08-14
