@@ -52,9 +52,21 @@ export default function Modal({
     const autoId = useId();
     const titleId = labelledById ?? autoId;
 
+    // 닫기 관련 props는 ref로 최신값만 들고 간다.
+    // requestClose가 props identity에 따라 새로 만들어지면 아래 effect들의 의존성이
+    // 매 렌더마다 바뀌어, 입력 도중 자동 포커스가 다시 돌아버린다.
+    const onCloseRef = useRef(onClose);
+    const disableCloseRef = useRef(disableClose);
+    const closeOnEscapeRef = useRef(closeOnEscape);
+    useEffect(() => {
+        onCloseRef.current = onClose;
+        disableCloseRef.current = disableClose;
+        closeOnEscapeRef.current = closeOnEscape;
+    });
+
     const requestClose = useCallback(() => {
-        if (!disableClose) onClose();
-    }, [disableClose, onClose]);
+        if (!disableCloseRef.current) onCloseRef.current();
+    }, []);
 
     // 포커스 트랩: Tab이 모달 내부에서만 순환
     const handleTrapFocus = useCallback((e: KeyboardEvent) => {
@@ -77,6 +89,9 @@ export default function Modal({
         }
     }, []);
 
+    // 자동 포커스 · 배경 스크롤 잠금 · 포커스 복원.
+    // 의존성은 open 하나뿐이어야 한다. props(onClose 등)를 넣으면 부모가 리렌더될 때마다
+    // 정리→재실행되면서 입력 도중 포커스가 첫 필드로 튄다(회귀 주의).
     useEffect(() => {
         if (!open) return;
         // 열기 직전 포커스를 저장했다가 닫을 때 복원
@@ -96,26 +111,30 @@ export default function Modal({
             el?.focus();
         }, 50);
 
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && closeOnEscape) {
-                requestClose();
-                return;
-            }
-            handleTrapFocus(e);
-        };
-        window.addEventListener('keydown', onKeyDown);
-
         // 배경 스크롤 잠금
         const prevOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
 
         return () => {
             clearTimeout(focusTimer);
-            window.removeEventListener('keydown', onKeyDown);
             document.body.style.overflow = prevOverflow;
             prevFocusRef.current?.focus?.();
         };
-    }, [open, closeOnEscape, requestClose, handleTrapFocus]);
+    }, [open]);
+
+    // 키보드 처리(Escape 닫기 · Tab 포커스 트랩)는 포커스 이동과 분리한다.
+    useEffect(() => {
+        if (!open) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && closeOnEscapeRef.current) {
+                requestClose();
+                return;
+            }
+            handleTrapFocus(e);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [open, requestClose, handleTrapFocus]);
 
     if (!open) return null;
 
