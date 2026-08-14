@@ -14,6 +14,11 @@ export interface ListClientsParams {
   search?: string;
   page?: number;
   limit?: number;
+  /** 행정동 마스터 ID */
+  adminDistrictId?: string;
+  /** 소득구분 마스터 ID */
+  incomeBracketId?: string;
+  gender?: Gender;
 }
 
 export interface PaginatedClientsResult {
@@ -31,6 +36,9 @@ export function getClients(params: ListClientsParams = {}): Promise<ClientListIt
   if (params.search) q.set('search', params.search);
   if (params.page !== undefined) q.set('page', String(params.page));
   if (params.limit !== undefined) q.set('limit', String(params.limit));
+  if (params.adminDistrictId) q.set('adminDistrictId', params.adminDistrictId);
+  if (params.incomeBracketId) q.set('incomeBracketId', params.incomeBracketId);
+  if (params.gender) q.set('gender', params.gender);
   const qs = q.toString();
   return apiFetch(`/clients${qs ? `?${qs}` : ''}`);
 }

@@ -17,6 +17,7 @@ import {
   reactivateClient,
   upsertClientProfile
 } from '../services/clientService.js';
+import type { ClientListFilters } from '../services/clientService.js';
 
 const router = Router();
 
@@ -100,6 +101,20 @@ router.get('/', requireAnyPagePermission(['clients', 'read'], ['records', 'read'
     const page = req.query.page ? parseInt(req.query.page as string, 10) : undefined;
     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
 
+    // 항목별 필터 — 값이 없거나 형식이 어긋나면 조용히 무시하고 전체를 돌려준다.
+    const genderQuery = req.query.gender as string | undefined;
+    const filters: ClientListFilters = {
+      ...(typeof req.query.adminDistrictId === 'string' && req.query.adminDistrictId
+        ? { adminDistrictId: req.query.adminDistrictId }
+        : {}),
+      ...(typeof req.query.incomeBracketId === 'string' && req.query.incomeBracketId
+        ? { incomeBracketId: req.query.incomeBracketId }
+        : {}),
+      ...(genderQuery === 'male' || genderQuery === 'female' || genderQuery === 'other'
+        ? { gender: genderQuery }
+        : {}),
+    };
+
     const result = await getClientsList(
       r.organizationId,
       r.role,
@@ -108,7 +123,8 @@ router.get('/', requireAnyPagePermission(['clients', 'read'], ['records', 'read'
       status,
       search,
       page,
-      limit
+      limit,
+      filters
     );
     res.json(result);
   } catch (err) { next(err); }

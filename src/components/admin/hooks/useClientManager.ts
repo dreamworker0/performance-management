@@ -14,13 +14,22 @@ import type {
   ClientListItem,
   ClientDetail,
   ProfileUpdateInput,
+  Gender,
 } from '../../../types/client';
 import { getMasterItems } from '../../../lib/api/master';
 import { lookupAdminDistrict } from '../../../lib/api/addressLookup';
-import type { IncomeBracket } from '../../../types/master';
+import type { AdminDistrict, IncomeBracket } from '../../../types/master';
 import { useConfirm } from '../../../hooks/useConfirm';
 
 export type EditMode = 'none' | 'edit';
+
+/** 목록 화면의 항목별 필터. 고른 항목은 AND로 누적된다. */
+export interface ClientFilters {
+  status?: 'active' | 'closed';
+  adminDistrictId?: string;
+  incomeBracketId?: string;
+  gender?: Gender;
+}
 
 function profileToForm(c: ClientDetail): ProfileUpdateInput {
   return {
@@ -43,6 +52,7 @@ export function useClientManager() {
   const [clients, setClients] = useState<ClientListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [filters, setFilters] = useState<ClientFilters>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [total, setTotal] = useState(0);
   const limit = 20;
@@ -61,15 +71,21 @@ export function useClientManager() {
   const districtConfigWarnedRef = useRef(false);
 
   const [incomes, setIncomes] = useState<IncomeBracket[]>([]);
+  const [districts, setDistricts] = useState<AdminDistrict[]>([]);
   const [mastersLoaded, setMastersLoaded] = useState(false);
 
-  async function load(pageToLoad = currentPage) {
+  // filtersToUse: 필터를 막 바꾼 직후에는 state 반영 전이라 새 값을 직접 넘긴다.
+  async function load(pageToLoad = currentPage, filtersToUse: ClientFilters = filters) {
     setLoading(true);
     try {
       const res = await getClients({
         search: search.trim() || undefined,
         page: pageToLoad,
         limit,
+        status: filtersToUse.status,
+        adminDistrictId: filtersToUse.adminDistrictId,
+        incomeBracketId: filtersToUse.incomeBracketId,
+        gender: filtersToUse.gender,
       });
       if (res && typeof res === 'object' && 'clients' in res) {
         const paginated = res as PaginatedClientsResult;
@@ -146,6 +162,37 @@ export function useClientManager() {
     }
   }
 
+  // 필터 바의 선택지(행정동·소득구분)는 화면 진입 시 바로 필요하다.
+  async function loadFilterMasters() {
+    try {
+      const [d, i] = await Promise.all([
+        getMasterItems<AdminDistrict>('districts'),
+        getMasterItems<IncomeBracket>('income-brackets'),
+      ]);
+      setDistricts(d);
+      setIncomes(i);
+      setMastersLoaded(true);
+    } catch {
+      // 필터 선택지가 없어도 목록 자체는 쓸 수 있으므로 조용히 넘어간다.
+    }
+  }
+
+  /** 항목 하나를 고른다. 빈 값이면 그 항목만 해제. 나머지 필터는 유지된다. */
+  function applyFilter<K extends keyof ClientFilters>(key: K, value: ClientFilters[K]) {
+    const next: ClientFilters = { ...filters };
+    if (value) next[key] = value;
+    else delete next[key];
+    setFilters(next);
+    setCurrentPage(1);
+    void load(1, next);
+  }
+
+  function clearFilters() {
+    setFilters({});
+    setCurrentPage(1);
+    void load(1, {});
+  }
+
   // 주소 → 행정동 자동 조회 (편집 모드용). form.adminDistrictName에 결과 채움.
   // silent=true 면 빈 주소나 실패에 대해 토스트를 띄우지 않음 (blur 트리거).
   async function handleLookupDistrict(silent = false) {
@@ -200,6 +247,7 @@ export function useClientManager() {
 
   useEffect(() => {
     load(1);
+    void loadFilterMasters();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -276,6 +324,9 @@ export function useClientManager() {
     loading,
     search,
     setSearch,
+    filters,
+    applyFilter,
+    clearFilters,
     currentPage,
     setCurrentPage,
     total,
@@ -300,6 +351,7 @@ export function useClientManager() {
     handleLookupDistrict,
     // 마스터
     incomes,
+    districts,
     ensureMastersLoaded,
     // 도메인 액션
     reactivate,

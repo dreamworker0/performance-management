@@ -6,6 +6,7 @@ import ClientBulkRegisterModal from './ClientBulkRegisterModal';
 import ClientBulkUploadModal from './ClientBulkUploadModal';
 import ClientCloseModal from './ClientCloseModal';
 import ClientCreateModal from './ClientCreateModal';
+import ClientFilterBar from './ClientFilterBar';
 import ClientListView from './ClientListView';
 import ClientDetailPanel from './ClientDetailPanel';
 import { useClientManager } from './hooks/useClientManager';
@@ -23,6 +24,9 @@ export default function ClientManager() {
     loading,
     search,
     setSearch,
+    filters,
+    applyFilter,
+    clearFilters,
     currentPage,
     setCurrentPage,
     total,
@@ -43,6 +47,7 @@ export default function ClientManager() {
     lookingUpDistrict,
     handleLookupDistrict,
     incomes,
+    districts,
     ensureMastersLoaded,
     reactivate,
     handleCloseConfirm,
@@ -87,7 +92,8 @@ export default function ClientManager() {
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">이용자 관리</h1>
           <span className="text-xs px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
-            전체: {clients.length}명
+            {/* 페이지 길이가 아니라 조건에 맞는 전체 건수를 보여준다 */}
+            {Object.keys(filters).length > 0 ? '조회' : '전체'}: {total}명
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -127,16 +133,26 @@ export default function ClientManager() {
         등록된 이용자를 조회하고 새 이용자를 등록합니다.
       </p>
 
-      <form onSubmit={handleSearchSubmit}>
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onBlur={() => { setCurrentPage(1); load(1); }}
-          placeholder={showClientNumber ? '이름 또는 이용자번호로 검색' : '이름으로 검색'}
-          className="w-full px-4 py-2.5 border border-surface-300 dark:border-surface-600 rounded-lg bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+      <div className="space-y-2">
+        <form onSubmit={handleSearchSubmit}>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onBlur={() => { setCurrentPage(1); load(1); }}
+            placeholder={showClientNumber ? '이름 또는 이용자번호로 검색' : '이름으로 검색'}
+            className="w-full px-4 py-2.5 border border-surface-300 dark:border-surface-600 rounded-lg bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+          />
+        </form>
+
+        <ClientFilterBar
+          filters={filters}
+          applyFilter={applyFilter}
+          clearFilters={clearFilters}
+          districts={districts}
+          incomes={incomes}
         />
-      </form>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4">
         {/* 좌측: 카드 리스트 */}
