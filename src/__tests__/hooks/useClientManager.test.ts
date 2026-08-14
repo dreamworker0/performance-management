@@ -331,6 +331,104 @@ describe('useClientManager', () => {
     expect(toast.success).toHaveBeenCalledWith('행정동: 간석1동');
   });
 
+  it('필터를 고르면 페이지를 1로 리셋하고 필터를 붙여 재조회한다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setCurrentPage(3));
+    mockGetClients.mockClear();
+
+    await act(async () => {
+      result.current.applyFilter('adminDistrictId', 'd1');
+    });
+
+    expect(result.current.currentPage).toBe(1);
+    expect(result.current.filters.adminDistrictId).toBe('d1');
+    await waitFor(() =>
+      expect(mockGetClients).toHaveBeenCalledWith(
+        expect.objectContaining({ adminDistrictId: 'd1', page: 1, limit: 20 }),
+      ),
+    );
+  });
+
+  it('필터는 항목별로 누적되고, 빈 값으로 고르면 해당 항목만 해제된다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => { result.current.applyFilter('adminDistrictId', 'd1'); });
+    await act(async () => { result.current.applyFilter('gender', 'female'); });
+    await act(async () => { result.current.applyFilter('status', 'active'); });
+
+    expect(result.current.filters).toEqual({
+      adminDistrictId: 'd1',
+      gender: 'female',
+      status: 'active',
+    });
+
+    mockGetClients.mockClear();
+    await act(async () => { result.current.applyFilter('gender', undefined); });
+
+    expect(result.current.filters).toEqual({ adminDistrictId: 'd1', status: 'active' });
+    await waitFor(() =>
+      expect(mockGetClients).toHaveBeenCalledWith(
+        expect.objectContaining({ adminDistrictId: 'd1', status: 'active', gender: undefined }),
+      ),
+    );
+  });
+
+  it('clearFilters는 모든 필터를 비우고 첫 페이지를 재조회한다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => { result.current.applyFilter('adminDistrictId', 'd1'); });
+    mockGetClients.mockClear();
+
+    await act(async () => { result.current.clearFilters(); });
+
+    expect(result.current.filters).toEqual({});
+    await waitFor(() =>
+      expect(mockGetClients).toHaveBeenCalledWith(
+        expect.objectContaining({ adminDistrictId: undefined, page: 1 }),
+      ),
+    );
+  });
+
+  it('검색 제출 시에도 적용된 필터가 함께 전달된다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => { result.current.applyFilter('incomeBracketId', 'i1'); });
+    act(() => result.current.setSearch('홍'));
+    mockGetClients.mockClear();
+
+    await act(async () => {
+      result.current.handleSearchSubmit({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+    });
+
+    await waitFor(() =>
+      expect(mockGetClients).toHaveBeenCalledWith(
+        expect.objectContaining({ search: '홍', incomeBracketId: 'i1', page: 1 }),
+      ),
+    );
+  });
+
+  it('마운트 시 필터용 마스터(행정동·소득구분)를 불러온다', async () => {
+    mockGetMasterItems.mockImplementation((kind: string) =>
+      Promise.resolve(
+        kind === 'districts'
+          ? [{ id: 'd1', name: '구월3동' }]
+          : [{ id: 'i1', name: '기초생활수급' }],
+      ),
+    );
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.districts).toHaveLength(1));
+
+    expect(mockGetMasterItems).toHaveBeenCalledWith('districts');
+    expect(mockGetMasterItems).toHaveBeenCalledWith('income-brackets');
+    expect(result.current.incomes).toHaveLength(1);
+  });
+
   it('handleSearchSubmit — 페이지를 1로 리셋하고 재조회한다', async () => {
     const { result } = renderHook(() => useClientManager());
     await waitFor(() => expect(result.current.loading).toBe(false));

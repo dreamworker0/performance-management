@@ -102,6 +102,56 @@ describe('clients routes', () => {
       // Set으로 중복 제거된 배열 반환
       expect(arg.where.id.in).toEqual(expect.arrayContaining(['client-1', 'client-2']));
     });
+
+    it('행정동·소득구분·성별·상태 필터를 where에 AND로 누적한다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+      vi.mocked(prisma.client.count).mockResolvedValueOnce(0);
+
+      const res = await request(adminApp).get(
+        '/api/clients?status=active&adminDistrictId=d1&incomeBracketId=i1&gender=female&page=1&limit=20',
+      );
+
+      expect(res.status).toBe(200);
+      const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as {
+        where: {
+          organizationId: string;
+          status?: string;
+          profile?: { is: { adminDistrictId?: string; incomeBracketId?: string; gender?: string } };
+        };
+      };
+      expect(arg.where.organizationId).toBe('org1');
+      expect(arg.where.status).toBe('active');
+      expect(arg.where.profile?.is).toEqual({
+        adminDistrictId: 'd1',
+        incomeBracketId: 'i1',
+        gender: 'female',
+      });
+    });
+
+    it('필터 하나만 줘도 해당 조건만 적용된다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(adminApp).get('/api/clients?adminDistrictId=d1');
+
+      expect(res.status).toBe(200);
+      const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as {
+        where: { status?: string; profile?: { is: Record<string, unknown> } };
+      };
+      expect(arg.where.status).toBeUndefined();
+      expect(arg.where.profile?.is).toEqual({ adminDistrictId: 'd1' });
+    });
+
+    it('허용되지 않은 gender 값은 무시한다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(adminApp).get('/api/clients?gender=xxx');
+
+      expect(res.status).toBe(200);
+      const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as {
+        where: { profile?: unknown };
+      };
+      expect(arg.where.profile).toBeUndefined();
+    });
   });
 
   describe('GET /:id', () => {

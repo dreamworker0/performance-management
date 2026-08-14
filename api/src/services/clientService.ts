@@ -19,6 +19,14 @@ export type {
 export { upsertClientProfile } from './clientProfileService.js';
 export type { ClientProfileInput } from './clientProfileService.js';
 
+// 목록 화면의 항목별 필터. 프로필에 걸리는 조건이라 profile.is로 묶어 AND로 누적한다.
+// 주소·연락처는 암호문 저장(lib/pii.ts)이라 필터 대상이 될 수 없다.
+export interface ClientListFilters {
+  adminDistrictId?: string;
+  incomeBracketId?: string;
+  gender?: 'male' | 'female' | 'other';
+}
+
 export async function getClientsList(
   organizationId: string,
   role: Role,
@@ -27,14 +35,22 @@ export async function getClientsList(
   status?: 'active' | 'closed',
   search?: string,
   page?: number,
-  limit?: number
+  limit?: number,
+  filters?: ClientListFilters
 ) {
   const scopedClientIds = await teamScopedClientIds(organizationId, role, uid, teamId);
+
+  const profileWhere = {
+    ...(filters?.adminDistrictId ? { adminDistrictId: filters.adminDistrictId } : {}),
+    ...(filters?.incomeBracketId ? { incomeBracketId: filters.incomeBracketId } : {}),
+    ...(filters?.gender ? { gender: filters.gender } : {}),
+  };
 
   const where = {
     organizationId,
     ...(scopedClientIds !== null ? { id: { in: scopedClientIds } } : {}),
     ...(status ? { status } : {}),
+    ...(Object.keys(profileWhere).length > 0 ? { profile: { is: profileWhere } } : {}),
     ...(search
       ? {
           OR: [
