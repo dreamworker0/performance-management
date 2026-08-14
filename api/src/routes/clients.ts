@@ -13,6 +13,8 @@ import {
   createClientSingle,
   updateClientName,
   deleteClientSingle,
+  bulkCloseClients,
+  bulkDeleteClients,
   closeClient,
   reactivateClient,
   upsertClientProfile
@@ -76,6 +78,14 @@ const BulkRowSchema = z.object({
 
 const BulkCreateSchema = z.object({
   rows: z.array(BulkRowSchema).min(1).max(500),
+});
+
+// 일괄 종결·삭제 — 화면에서 체크한 이용자 ID 목록
+const BulkIdsSchema = z.object({
+  ids: z.array(z.string().trim().min(1)).min(1).max(200),
+});
+const BulkCloseSchema = BulkIdsSchema.extend({
+  closureReason: z.string().trim().max(200),
 });
 
 const BulkPreviewRowSchema = BulkRowSchema.omit({ action: true, existingClientId: true });
@@ -185,6 +195,32 @@ router.post('/bulk', requireAdmin, async (req: Request, res: Response, next: Nex
 
     const { rows } = BulkCreateSchema.parse(req.body);
     const result = await bulkUpsertClients(r.organizationId, rows);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+// ── 일괄 종결 ────────────────────────────────────────────────────
+// 권한·검증은 단건(/:id/close)과 동일하게 건별로 적용하고, 결과만 모아서 돌려준다.
+router.post('/bulk-close', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const { ids, closureReason } = BulkCloseSchema.parse(req.body);
+    const result = await bulkCloseClients(r.organizationId, ids, r.role, r.uid, r.teamId, closureReason);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+// ── 일괄 삭제 ────────────────────────────────────────────────────
+// 단건 삭제와 같이 admin 이상만. 실적·상담이 있는 이용자는 건별로 실패한다.
+router.post('/bulk-delete', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const { ids } = BulkIdsSchema.parse(req.body);
+    const result = await bulkDeleteClients(r.organizationId, ids);
     res.json(result);
   } catch (err) { next(err); }
 });

@@ -13,6 +13,11 @@ interface ClientListViewProps {
   limit: number;
   load: (page?: number) => void;
   showClientNumber: boolean;
+  /** 일괄 처리용 체크 선택 */
+  selectedIds: Set<string>;
+  toggleSelect: (id: string) => void;
+  allOnPageSelected: boolean;
+  toggleSelectAll: () => void;
 }
 
 const ClientListItem = React.memo(({
@@ -23,6 +28,8 @@ const ClientListItem = React.memo(({
   selectedId,
   setSelectedId,
   showClientNumber,
+  checked,
+  toggleSelect,
 }: {
   c: ClientListItemType;
   idx: number;
@@ -31,20 +38,38 @@ const ClientListItem = React.memo(({
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
   showClientNumber: boolean;
+  checked: boolean;
+  toggleSelect: (id: string) => void;
 }) => {
   const age = computeAge(c.profile?.birthDate);
   const emoji = clientEmoji(c.profile?.gender, c.profile?.birthDate);
   const isSelected = c.id === selectedId;
   const rowNumber = (currentPage - 1) * limit + idx + 1;
   return (
-    <button
-      onClick={() => setSelectedId(c.id)}
-      className={`w-full text-left px-4 py-3 rounded-lg border transition-colors ${
+    // 체크박스는 행 버튼 바깥에 둔다 — 버튼 안에 넣으면 중첩 인터랙티브가 되고,
+    // 체크하려다 상세 패널이 열린다.
+    <div
+      className={`w-full flex items-center rounded-lg border transition-colors ${
         isSelected
           ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-          : 'border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800/50'
+          : checked
+            ? 'border-primary-300 dark:border-primary-700 bg-white dark:bg-surface-900'
+            : 'border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800/50'
       }`}
     >
+      <label className="flex items-center justify-center w-11 h-11 shrink-0 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={() => toggleSelect(c.id)}
+          aria-label={`${c.name} 선택`}
+          className="w-4 h-4 accent-primary-600 cursor-pointer"
+        />
+      </label>
+      <button
+        onClick={() => setSelectedId(c.id)}
+        className="flex-1 min-w-0 text-left pr-4 py-3"
+      >
       <div className="flex items-center gap-3">
         <span className="text-xs font-medium text-surface-400 dark:text-surface-500 tabular-nums w-6 text-right shrink-0">
           {rowNumber}
@@ -76,7 +101,8 @@ const ClientListItem = React.memo(({
           {c.status === 'active' ? '활성' : '종결'}
         </span>
       </div>
-    </button>
+      </button>
+    </div>
   );
 });
 
@@ -91,9 +117,27 @@ export default function ClientListView({
   limit,
   load,
   showClientNumber,
+  selectedIds,
+  toggleSelect,
+  allOnPageSelected,
+  toggleSelectAll,
 }: ClientListViewProps) {
   return (
     <div className="space-y-2">
+      {!loading && clients.length > 0 && (
+        <label className="flex items-center gap-2 pl-3 py-1 cursor-pointer w-fit">
+          <input
+            type="checkbox"
+            checked={allOnPageSelected}
+            onChange={toggleSelectAll}
+            className="w-4 h-4 accent-primary-600 cursor-pointer"
+          />
+          <span className="text-xs font-medium text-surface-500 dark:text-surface-400">
+            이 페이지 전체 선택
+          </span>
+        </label>
+      )}
+
       {loading ? (
         <p className="text-sm text-surface-500">불러오는 중...</p>
       ) : clients.length === 0 ? (
@@ -109,6 +153,8 @@ export default function ClientListView({
             selectedId={selectedId}
             setSelectedId={setSelectedId}
             showClientNumber={showClientNumber}
+            checked={selectedIds.has(c.id)}
+            toggleSelect={toggleSelect}
           />
         ))
       )}

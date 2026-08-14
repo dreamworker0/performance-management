@@ -154,6 +154,84 @@ describe('clients routes', () => {
     });
   });
 
+  describe('POST /bulk-close', () => {
+    it('건별로 처리하고 성공·실패를 나눠 돌려준다', async () => {
+      // c1은 활성, c2는 이미 종결 → c2만 실패
+      vi.mocked(prisma.client.findUnique)
+        .mockResolvedValueOnce({ id: 'c1', organizationId: 'org1', status: 'active' } as never)
+        .mockResolvedValueOnce({ id: 'c2', organizationId: 'org1', status: 'closed' } as never);
+      vi.mocked(prisma.$transaction).mockResolvedValue([null, { id: 'c1', status: 'closed' }] as never);
+
+      const res = await request(adminApp)
+        .post('/api/clients/bulk-close')
+        .send({ ids: ['c1', 'c2'], closureReason: '이사' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.ok).toEqual(['c1']);
+      expect(res.body.failed).toHaveLength(1);
+      expect(res.body.failed[0].id).toBe('c2');
+      expect(res.body.failed[0].error).toContain('이미 종결');
+    });
+
+    it('타 기관 이용자가 섞여 있어도 그 건만 실패로 남는다', async () => {
+      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+        id: 'x1', organizationId: 'other-org', status: 'active',
+      } as never);
+
+      const res = await request(adminApp)
+        .post('/api/clients/bulk-close')
+        .send({ ids: ['x1'], closureReason: '이사' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.ok).toEqual([]);
+      expect(res.body.failed[0].id).toBe('x1');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('ids가 비어 있으면 400을 반환한다', async () => {
+      const res = await request(adminApp)
+        .post('/api/clients/bulk-close')
+        .send({ ids: [], closureReason: '이사' });
+
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe('POST /bulk-delete', () => {
+    it('실적이 있는 이용자는 사유와 함께 실패로 남는다', async () => {
+      vi.mocked(prisma.client.findUnique)
+        .mockResolvedValueOnce({ id: 'c1', organizationId: 'org1' } as never)
+        .mockResolvedValueOnce({ id: 'c2', organizationId: 'org1' } as never);
+      // c1: 실적·상담 0건 → 삭제, c2: 실적 2건 → 409
+      vi.mocked(prisma.performanceRecord.count)
+        .mockResolvedValueOnce(0 as never)
+        .mockResolvedValueOnce(2 as never);
+      vi.mocked(prisma.counselingRecord.count)
+        .mockResolvedValueOnce(0 as never)
+        .mockResolvedValueOnce(0 as never);
+      vi.mocked(prisma.$transaction).mockResolvedValue([] as never);
+
+      const res = await request(adminApp)
+        .post('/api/clients/bulk-delete')
+        .send({ ids: ['c1', 'c2'] });
+
+      expect(res.status).toBe(200);
+      expect(res.body.ok).toEqual(['c1']);
+      expect(res.body.failed[0].id).toBe('c2');
+      expect(res.body.failed[0].error).toContain('삭제할 수 없습니다');
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('admin이 아니면 403이다 (단건 삭제와 같은 규칙)', async () => {
+      const res = await request(instructorApp)
+        .post('/api/clients/bulk-delete')
+        .send({ ids: ['c1'] });
+
+      expect(res.status).toBe(403);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
   describe('GET /:id', () => {
     it('타 기관 리소스 접근 시도 시 404를 반환한다', async () => {
       vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({

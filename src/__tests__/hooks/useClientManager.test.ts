@@ -8,6 +8,8 @@ const mockCloseClient = vi.fn();
 const mockReactivateClient = vi.fn();
 const mockDeleteClient = vi.fn();
 const mockUpdateClientProfile = vi.fn();
+const mockBulkCloseClients = vi.fn();
+const mockBulkDeleteClients = vi.fn();
 
 vi.mock('../../lib/api/clients', () => ({
   getClients: (...args: unknown[]) => mockGetClients(...args),
@@ -16,6 +18,8 @@ vi.mock('../../lib/api/clients', () => ({
   reactivateClient: (...args: unknown[]) => mockReactivateClient(...args),
   deleteClient: (...args: unknown[]) => mockDeleteClient(...args),
   updateClientProfile: (...args: unknown[]) => mockUpdateClientProfile(...args),
+  bulkCloseClients: (...args: unknown[]) => mockBulkCloseClients(...args),
+  bulkDeleteClients: (...args: unknown[]) => mockBulkDeleteClients(...args),
 }));
 
 // ApiError는 실제 클래스와 동일한 instanceof 판정이 되도록 목 모듈에서 정의해 재사용한다.
@@ -114,6 +118,8 @@ describe('useClientManager', () => {
     mockDeleteClient.mockResolvedValue({ ok: true });
     mockUpdateClientProfile.mockResolvedValue(healedDetail().profile);
     mockGetMasterItems.mockResolvedValue([{ id: 'i1', name: '기초생활수급' }]);
+    mockBulkCloseClients.mockResolvedValue({ ok: ['c1', 'c2'], failed: [] });
+    mockBulkDeleteClients.mockResolvedValue({ ok: ['c1', 'c2'], failed: [] });
     mockLookupAdminDistrict.mockResolvedValue({ kakao: null, masterMatch: null });
     mockConfirm.mockResolvedValue(true);
   });
@@ -427,6 +433,105 @@ describe('useClientManager', () => {
     expect(mockGetMasterItems).toHaveBeenCalledWith('districts');
     expect(mockGetMasterItems).toHaveBeenCalledWith('income-brackets');
     expect(result.current.incomes).toHaveLength(1);
+  });
+
+  describe('일괄 선택·종결·삭제', () => {
+    it('toggleSelect로 개별 선택·해제하고 clearSelection으로 비운다', async () => {
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.toggleSelect('c1'));
+      act(() => result.current.toggleSelect('c2'));
+      expect([...result.current.selectedIds].sort()).toEqual(['c1', 'c2']);
+
+      act(() => result.current.toggleSelect('c1'));
+      expect([...result.current.selectedIds]).toEqual(['c2']);
+
+      act(() => result.current.clearSelection());
+      expect(result.current.selectedIds.size).toBe(0);
+    });
+
+    it('toggleSelectAll은 현재 페이지 전체를 선택하고, 다시 누르면 해제한다', async () => {
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.toggleSelectAll());
+      expect([...result.current.selectedIds].sort()).toEqual(['c1', 'c2']);
+
+      act(() => result.current.toggleSelectAll());
+      expect(result.current.selectedIds.size).toBe(0);
+    });
+
+    it('handleBulkClose — 선택분을 사유와 함께 보내고 목록을 재조회한다', async () => {
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.toggleSelectAll());
+      mockGetClients.mockClear();
+
+      let ret: boolean | undefined;
+      await act(async () => {
+        ret = await result.current.handleBulkClose('이사');
+      });
+
+      expect(mockBulkCloseClients).toHaveBeenCalledWith(['c1', 'c2'], '이사');
+      expect(ret).toBe(true);
+      expect(result.current.selectedIds.size).toBe(0);
+      expect(mockGetClients).toHaveBeenCalled();
+      expect(toast.success).toHaveBeenCalledWith('2명을 종결했습니다.');
+    });
+
+    it('일괄 처리에서 일부가 실패하면 실패분만 선택에 남고 사유를 알린다', async () => {
+      mockBulkDeleteClients.mockResolvedValue({
+        ok: ['c1'],
+        failed: [{ id: 'c2', error: '실적 또는 상담 기록이 있어 삭제할 수 없습니다.' }],
+      });
+
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.toggleSelectAll());
+
+      await act(async () => {
+        await result.current.handleBulkDelete();
+      });
+
+      expect(mockBulkDeleteClients).toHaveBeenCalledWith(['c1', 'c2']);
+      // 성공분만 빠지고 실패분은 남아 재시도·확인이 가능해야 한다
+      expect([...result.current.selectedIds]).toEqual(['c2']);
+      const errorCalls = (toast.error as ReturnType<typeof vi.fn>).mock.calls;
+      const errorMsg = errorCalls[errorCalls.length - 1]?.[0] as string;
+      expect(errorMsg).toContain('김철수');
+      expect(errorMsg).toContain('삭제할 수 없습니다');
+    });
+
+    it('handleBulkDelete — confirm을 취소하면 아무것도 보내지 않는다', async () => {
+      mockConfirm.mockResolvedValue(false);
+
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.toggleSelectAll());
+      await act(async () => {
+        await result.current.handleBulkDelete();
+      });
+
+      expect(mockBulkDeleteClients).not.toHaveBeenCalled();
+      expect(result.current.selectedIds.size).toBe(2);
+    });
+
+    it('선택이 없으면 일괄 처리를 시도하지 않는다', async () => {
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await act(async () => {
+        await result.current.handleBulkDelete();
+        await result.current.handleBulkClose('이사');
+      });
+
+      expect(mockBulkDeleteClients).not.toHaveBeenCalled();
+      expect(mockBulkCloseClients).not.toHaveBeenCalled();
+    });
   });
 
   it('handleSearchSubmit — 페이지를 1로 리셋하고 재조회한다', async () => {

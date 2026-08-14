@@ -347,6 +347,55 @@ export async function closeClient(
   return updated;
 }
 
+// ── 일괄 종결·삭제 ───────────────────────────────────────────────
+// 단건 처리를 그대로 돌려 쓴다. 이용자마다 막히는 사유가 다르므로(이미 종결,
+// 실적 보유, 팀 스코프 밖) 하나가 실패해도 나머지는 진행하고 건별 결과를 돌려준다.
+export interface BulkActionResult {
+  ok: string[];
+  failed: { id: string; error: string }[];
+}
+
+function toFailure(id: string, err: unknown): { id: string; error: string } {
+  return { id, error: err instanceof Error ? err.message : '처리하지 못했습니다.' };
+}
+
+export async function bulkCloseClients(
+  organizationId: string,
+  ids: string[],
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  closureReason: string
+): Promise<BulkActionResult> {
+  const result: BulkActionResult = { ok: [], failed: [] };
+  // 순차 처리 — 동시에 던지면 커넥션 풀을 밀어내고, 부분 실패 원인도 뒤섞인다.
+  for (const id of ids) {
+    try {
+      await closeClient(organizationId, id, role, uid, teamId, closureReason);
+      result.ok.push(id);
+    } catch (err) {
+      result.failed.push(toFailure(id, err));
+    }
+  }
+  return result;
+}
+
+export async function bulkDeleteClients(
+  organizationId: string,
+  ids: string[]
+): Promise<BulkActionResult> {
+  const result: BulkActionResult = { ok: [], failed: [] };
+  for (const id of ids) {
+    try {
+      await deleteClientSingle(organizationId, id);
+      result.ok.push(id);
+    } catch (err) {
+      result.failed.push(toFailure(id, err));
+    }
+  }
+  return result;
+}
+
 export async function reactivateClient(
   organizationId: string,
   id: string,

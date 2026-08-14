@@ -113,6 +113,24 @@ export function reactivateClient(id: string): Promise<ClientDetail> {
   return apiFetch(`/clients/${id}/reactivate`, { method: 'POST' });
 }
 
+// 일괄 종결·삭제 — 서버가 건별로 처리하고 성공·실패를 나눠 돌려준다.
+// (이미 종결·실적 보유·팀 스코프 밖 등 막히는 사유가 이용자마다 다르다)
+export interface BulkActionResult {
+  ok: string[];
+  failed: { id: string; error: string }[];
+}
+
+export function bulkCloseClients(ids: string[], closureReason: string): Promise<BulkActionResult> {
+  return apiFetch('/clients/bulk-close', {
+    method: 'POST',
+    body: JSON.stringify({ ids, closureReason }),
+  });
+}
+
+export function bulkDeleteClients(ids: string[]): Promise<BulkActionResult> {
+  return apiFetch('/clients/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) });
+}
+
 export function updateClientProfile(id: string, data: ProfileUpdateInput): Promise<ClientProfile> {
   return apiFetch(`/clients/${id}/profile`, { method: 'PATCH', body: JSON.stringify(data) });
 }

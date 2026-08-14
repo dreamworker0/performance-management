@@ -6,9 +6,18 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onConfirm: (reason: string) => Promise<void>;
+  /** 일괄 종결 등 대상이 여러 명일 때 제목·안내를 바꿔 쓴다. */
+  title?: string;
+  description?: string;
 };
 
-export default function ClientCloseModal({ open, onClose, onConfirm }: Props) {
+export default function ClientCloseModal({
+  open,
+  onClose,
+  onConfirm,
+  title = '이용자 종결',
+  description = '종결된 이용자는 새 출석부에 노출되지 않지만, 과거 실적은 그대로 보존됩니다.',
+}: Props) {
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -37,11 +46,9 @@ export default function ClientCloseModal({ open, onClose, onConfirm }: Props) {
   }
 
   return (
-    <Modal open={open} onClose={close} title="이용자 종결" size="md" disableClose={submitting}>
+    <Modal open={open} onClose={close} title={title} size="md" disableClose={submitting}>
       <div className="p-6">
-        <p className="text-sm text-surface-600 dark:text-surface-400 mb-4">
-          종결된 이용자는 새 출석부에 노출되지 않지만, 과거 실적은 그대로 보존됩니다.
-        </p>
+        <p className="text-sm text-surface-600 dark:text-surface-400 mb-4">{description}</p>
         <div>
           <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
             종결 사유 *
