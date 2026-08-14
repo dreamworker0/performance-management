@@ -7,6 +7,29 @@
 
 ---
 
+## Phase 65 — 모달 입력 중 포커스 튐 수정 · 이용자 목록 항목별 필터 🔍
+
+> 2026-08-14
+
+### Fixed
+- 모달에서 생년월일·연락처를 입력하면 커서가 첫 입력 필드(이름)로 튀던 문제 — 공용 `Modal`의 자동 포커스 effect가 `onClose` prop identity에 의존해, 모달 내부 입력으로 리렌더될 때마다 정리·재실행되면서 50ms 뒤 첫 필드를 다시 포커스했다. 닫기 관련 props를 ref로 옮겨 `requestClose`를 안정화하고 포커스·스크롤 잠금 effect 의존성을 `[open]`만 남긴 뒤, 키보드(Escape·Tab 트랩) 처리는 별도 effect로 분리 (`src/components/common/Modal.tsx`). 공용 프리미티브라 이용자 등록·단체 등록·종결 모달이 함께 해소됨
+
+### Added
+- 이용자 목록에 항목별 필터 — 행정동·성별·소득구분·상태를 고르면 AND로 누적되고, 고른 조건은 칩으로 남아 하나씩 해제 가능. 검색창 아래 상시 노출되는 필터 바(모바일 2열·터치 타겟 44px)이며 선택된 항목은 테두리로 강조 (`src/components/admin/ClientFilterBar.tsx`)
+- `GET /api/clients`에 `adminDistrictId`·`incomeBracketId`·`gender` 쿼리 파라미터 — 프로필 조건은 `profile.is`로 묶어 누적하고, 허용되지 않은 값은 조용히 무시한다. 페이지네이션과 맞물리도록 화면단이 아닌 서버 필터로 구현 (`api/src/routes/clients.ts`, `api/src/services/clientService.ts`)
+
+### Changed
+- 이용자 관리 상단 배지 인원수를 현재 페이지 길이(`clients.length`, 최대 20)가 아닌 조건에 맞는 전체 건수(`total`)로 수정. 필터가 걸리면 "조회: N명"으로 표기 (`src/components/admin/ClientManager.tsx`)
+
+### Tests
+- `src/__tests__/components/Modal.test.tsx` — 입력 중 부모 리렌더가 포커스를 첫 필드로 되돌리지 않는지 (1케이스)
+- `api/src/__tests__/clients.routes.test.ts` — 필터 누적·단일 적용·잘못된 `gender` 무시 (3케이스)
+- `src/__tests__/hooks/useClientManager.test.ts` — 필터 적용 시 페이지 리셋·항목별 누적과 해제·초기화·검색과 병용·필터용 마스터 로딩 (5케이스)
+
+### 비고
+- 주소·연락처는 AES-256-GCM 암호문 저장이라 DB 부분 일치 검색이 불가능해 필터 대상에서 제외했다. 거주지 조건은 행정동 마스터로 고른다
+- 프론트·Cloud Run API 양쪽에 걸친 변경 — API를 먼저 배포해야 필터가 실제로 동작한다
+
 ## Phase 64 — 잘못된 날짜 쿼리 · 삭제분 실적 잔재로 인한 API 500 수정 🐛
 
 > 2026-08-06
