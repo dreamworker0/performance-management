@@ -1,4 +1,5 @@
 import { orgMemberRoleLabel, type OrgMember } from '../../lib/api/users';
+import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
@@ -244,9 +245,11 @@ export function UnifiedSearchView({
           사업 ({categories.length}개)
         </p>
         {categories.length === 0 ? (
-          <p className="text-sm text-surface-500 py-4 text-center">
-            {totalCategories === 0 ? '활성 사업이 없습니다.' : '검색 결과가 없습니다.'}
-          </p>
+          totalCategories === 0 ? (
+            <NoAssignedCategoriesNotice />
+          ) : (
+            <p className="text-sm text-surface-500 py-4 text-center">검색 결과가 없습니다.</p>
+          )
         ) : (
           <div className="space-y-2">
             {categories.map((c) => (
