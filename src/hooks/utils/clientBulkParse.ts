@@ -29,6 +29,20 @@ function ymd(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+// 달력에 실제로 있는 날짜인지 — 2월 30일·6월 31일 같은 값을 걸러낸다.
+// JS Date는 없는 날짜를 다음 달로 굴려버리므로(2025-02-30 → 3월 2일) 되돌려 비교한다.
+function isRealDate(year: number, month: number, day: number): boolean {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return (
+    d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day
+  );
+}
+
+// 달력에 있는 날짜면 YYYY-MM-DD로, 없으면 null.
+function ymdIfReal(year: number, month: number, day: number): string | null {
+  return isRealDate(year, month, day) ? ymd(year, month, day) : null;
+}
+
 // xlsx 셀 값을 YYYY-MM-DD 문자열로 정규화.
 // Date 객체(cellDates), Excel serial number, 다양한 한국식·서양식 문자열을 모두 처리.
 export function parseBirthDate(v: unknown): string | null {
@@ -53,7 +67,11 @@ export function parseBirthDate(v: unknown): string | null {
   if (!s) return null;
   // YYYYMMDD (8자리 숫자)
   if (/^\d{8}$/.test(s)) {
-    return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+    return ymdIfReal(
+      parseInt(s.slice(0, 4), 10),
+      parseInt(s.slice(4, 6), 10),
+      parseInt(s.slice(6, 8), 10),
+    );
   }
   // 한국식·점·슬래시·하이픈·공백 통일
   const cleaned = s
@@ -68,7 +86,7 @@ export function parseBirthDate(v: unknown): string | null {
     const month = parseInt(m[2]!, 10);
     const day = parseInt(m[3]!, 10);
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return ymd(parseInt(m[1]!, 10), month, day);
+      return ymdIfReal(parseInt(m[1]!, 10), month, day);
     }
   }
   // M-D-YYYY / D-M-YYYY (연도 4자리 마지막)
@@ -80,7 +98,7 @@ export function parseBirthDate(v: unknown): string | null {
     const month = isMonthFirst ? a : b;
     const day = isMonthFirst ? b : a;
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return ymd(parseInt(m2[3]!, 10), month, day);
+      return ymdIfReal(parseInt(m2[3]!, 10), month, day);
     }
   }
   // 세 자리수 모두 1~2자리 → 2자리 연도로 간주.
@@ -92,14 +110,15 @@ export function parseBirthDate(v: unknown): string | null {
     const c = parseInt(m3[3]!, 10);
     // YY-MM-DD: 첫 그룹이 연도 (월·일이 유효할 때)
     if (b >= 1 && b <= 12 && c >= 1 && c <= 31) {
-      return ymd(expandTwoDigitYear(a), b, c);
+      const korean = ymdIfReal(expandTwoDigitYear(a), b, c);
+      if (korean) return korean;
     }
     // M-D-YY / D-M-YY: 마지막 그룹이 연도
     const isMonthFirst = a >= 1 && a <= 12;
     const month = isMonthFirst ? a : b;
     const day = isMonthFirst ? b : a;
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return ymd(expandTwoDigitYear(c), month, day);
+      return ymdIfReal(expandTwoDigitYear(c), month, day);
     }
   }
   return null;
@@ -150,4 +169,30 @@ export function mergeRowsForGroup(
   }
   merged.extraValues = Object.keys(mergedExtra).length > 0 ? mergedExtra : null;
   return merged;
+}
+
+// ── 서버 스키마 상한 사전 검사 ────────────────────────────────────
+// api/src/routes/clients.ts의 BulkRowSchema와 같은 상한. 한 행이라도 어기면
+// 서버는 요청 전체를 400으로 되돌리므로(= 파일 전체가 등록되지 않는다),
+// 업로드 전에 프론트에서 걸러 어느 행·어느 칸이 문제인지 알려준다.
+// 값을 잘라 보내지는 않는다 — 이름·주소가 잘린 이용자가 등록되면 더 나쁘다.
+const BULK_TEXT_LIMITS: Array<{ field: keyof BulkClientRow; label: string; max: number }> = [
+  { field: 'name', label: '이름', max: 50 },
+  { field: 'clientId', label: '고유번호', max: 40 },
+  { field: 'clientNumber', label: '이용자번호', max: 20 },
+  { field: 'phone', label: '연락처', max: 20 },
+  { field: 'address', label: '주소', max: 200 },
+  { field: 'adminDistrictName', label: '행정동', max: 50 },
+  { field: 'incomeBracketName', label: '소득구분', max: 50 },
+  { field: 'note', label: '메모', max: 500 },
+];
+
+/** 상한을 넘은 첫 칸의 사유 문구. 문제가 없으면 null. */
+export function findBulkRowIssue(row: BulkClientRow): string | null {
+  for (const { field, label, max } of BULK_TEXT_LIMITS) {
+    const v = row[field];
+    if (typeof v !== 'string') continue;
+    if (v.length > max) return `${label}이 너무 깁니다 (${max}자 이하, 현재 ${v.length}자)`;
+  }
+  return null;
 }

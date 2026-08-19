@@ -76,10 +76,6 @@ const BulkRowSchema = z.object({
   existingClientId: z.string().optional(),
 });
 
-const BulkCreateSchema = z.object({
-  rows: z.array(BulkRowSchema).min(1).max(500),
-});
-
 // 일괄 종결·삭제 — 화면에서 체크한 이용자 ID 목록
 const BulkIdsSchema = z.object({
   ids: z.array(z.string().trim().min(1)).min(1).max(200),
@@ -89,9 +85,39 @@ const BulkCloseSchema = BulkIdsSchema.extend({
 });
 
 const BulkPreviewRowSchema = BulkRowSchema.omit({ action: true, existingClientId: true });
-const BulkPreviewSchema = z.object({
-  rows: z.array(BulkPreviewRowSchema).min(1).max(500),
+
+// 일괄 요청 봉투 — 행 내용은 아래 parseBulkRows가 행 단위로 검증한다.
+const BulkRowsEnvelopeSchema = z.object({
+  rows: z.array(z.unknown()).min(1).max(500),
 });
+
+// 행 하나가 어긋나면 요청 전체가 막히므로(= 엑셀 전체가 등록되지 않는다),
+// 스키마 전체 parse 대신 행 단위로 검증해 "2번째 행 note: ..." 형태로 사유를 돌려준다.
+function parseBulkRows<S extends z.ZodType<unknown>>(schema: S, body: unknown): z.infer<S>[] {
+  const { rows } = BulkRowsEnvelopeSchema.parse(body);
+  const parsed: z.infer<S>[] = [];
+  const reasons: string[] = [];
+
+  rows.forEach((raw, i) => {
+    const result = schema.safeParse(raw);
+    if (result.success) {
+      parsed.push(result.data as z.infer<S>);
+      return;
+    }
+    const issue = result.error.issues[0];
+    const field = issue?.path.join('.') || '값';
+    reasons.push(`${i + 1}번째 행 ${field}: ${issue?.message ?? '형식이 올바르지 않습니다.'}`);
+  });
+
+  if (reasons.length > 0) {
+    const rest = reasons.length > 3 ? ` 외 ${reasons.length - 3}건` : '';
+    throw Object.assign(
+      new Error(`입력값이 올바르지 않습니다. ${reasons.slice(0, 3).join(' / ')}${rest}`),
+      { status: 400 },
+    );
+  }
+  return parsed;
+}
 
 const CheckDuplicateSchema = z.object({
   name: z.string().trim().min(1).max(50),
@@ -182,7 +208,7 @@ router.post('/bulk/preview', requireAdmin, async (req: Request, res: Response, n
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const { rows } = BulkPreviewSchema.parse(req.body);
+    const rows = parseBulkRows(BulkPreviewRowSchema, req.body);
     const result = await previewBulkClients(r.organizationId, rows);
     res.json(result);
   } catch (err) { next(err); }
@@ -193,7 +219,7 @@ router.post('/bulk', requireAdmin, async (req: Request, res: Response, next: Nex
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const { rows } = BulkCreateSchema.parse(req.body);
+    const rows = parseBulkRows(BulkRowSchema, req.body);
     const result = await bulkUpsertClients(r.organizationId, rows);
     res.json(result);
   } catch (err) { next(err); }
