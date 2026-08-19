@@ -1,5 +1,6 @@
 import React from 'react';
 import type { BulkClientRow, BulkPreviewResult } from '../../lib/api/clients';
+import type { BulkRowIssue } from '../../hooks/useClientBulkUpload';
 import { ID_COLUMN_HEADER } from '../../hooks/utils/clientBulkParse';
 
 export function BulkPreviewView({
@@ -11,6 +12,7 @@ export function BulkPreviewView({
   setGroupDecisions,
   submitting,
   progress,
+  issues = [],
   onBack,
   onConfirm,
 }: {
@@ -25,6 +27,8 @@ export function BulkPreviewView({
   submitting: boolean;
   /** 자동 분할 등록 진행 상황. 없으면 표시하지 않는다. */
   progress?: { done: number; total: number } | null;
+  /** 엑셀 파싱 단계에서 제외·정리한 행. 없으면 표시하지 않는다. */
+  issues?: BulkRowIssue[];
   onBack: () => void;
   onConfirm: () => void;
 }) {
@@ -122,6 +126,30 @@ export function BulkPreviewView({
   return (
     <>
       <div className="overflow-y-auto p-5 space-y-5">
+        {/* 값 문제로 제외·정리한 행 — 어느 행·어느 칸을 고쳐야 하는지 그대로 보여준다 */}
+        {issues.length > 0 && (
+          <section className="border border-red-200 dark:border-red-800/50 rounded-lg bg-red-50/60 dark:bg-red-900/15 p-3 space-y-1.5">
+            <p className="text-sm font-semibold text-red-700 dark:text-red-300">
+              고칠 값이 있는 행 {issues.length}개
+            </p>
+            <p className="text-xs text-red-700/80 dark:text-red-300/80">
+              제외된 행은 등록되지 않습니다. 엑셀에서 해당 행을 고친 뒤 다시 올려주세요.
+            </p>
+            <ul className="max-h-32 overflow-y-auto space-y-0.5 text-xs text-surface-700 dark:text-surface-300">
+              {issues.map((x) => (
+                <li key={`${x.excelRow}-${x.reason}`}>
+                  <span className="font-medium">{x.excelRow}행 {x.name || '(이름 없음)'}</span>
+                  {' · '}
+                  {x.reason}
+                  <span className={`ml-1 ${x.kind === 'excluded' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                    ({x.kind === 'excluded' ? '제외' : '값만 비움'})
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <div className="grid grid-cols-4 gap-2 text-center">
           <div className="bg-surface-100 dark:bg-surface-800 rounded px-2 py-2">
             <p className="text-xs text-surface-500">엑셀 총</p>

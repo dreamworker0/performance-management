@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseBirthDate, parseGender } from '../../hooks/utils/clientBulkParse';
+import { parseBirthDate, parseGender, findBulkRowIssue } from '../../hooks/utils/clientBulkParse';
 
 describe('parseBirthDate', () => {
   describe('정상 형식(연도 4자리)', () => {
@@ -67,5 +67,50 @@ describe('parseGender', () => {
     expect(parseGender('F')).toBe('female');
     expect(parseGender('기타')).toBe('other');
     expect(parseGender('')).toBeNull();
+  });
+});
+
+describe('parseBirthDate — 존재하지 않는 날짜', () => {
+  it('2월 30일은 null (달력에 없는 날짜)', () => {
+    expect(parseBirthDate('2025-02-30')).toBeNull();
+    expect(parseBirthDate('20250230')).toBeNull();
+  });
+  it('13월·32일은 null', () => {
+    expect(parseBirthDate('19501345')).toBeNull();
+    expect(parseBirthDate('1950-06-31')).toBeNull();
+  });
+  it('윤년 2월 29일은 통과', () => {
+    expect(parseBirthDate('2024-02-29')).toBe('2024-02-29');
+    expect(parseBirthDate('20240229')).toBe('2024-02-29');
+  });
+});
+
+describe('findBulkRowIssue — 서버 스키마 상한 사전 검사', () => {
+  const base = { name: '홍길동' };
+
+  it('문제가 없으면 null', () => {
+    expect(findBulkRowIssue({ ...base, note: '메모', address: '서울시 강남구' })).toBeNull();
+  });
+
+  it('이름이 50자를 넘으면 사유를 돌려준다', () => {
+    const issue = findBulkRowIssue({ name: '가'.repeat(51) });
+    expect(issue).toContain('이름');
+    expect(issue).toContain('50');
+  });
+
+  it('메모가 500자를 넘으면 사유를 돌려준다', () => {
+    const issue = findBulkRowIssue({ ...base, note: '메'.repeat(501) });
+    expect(issue).toContain('메모');
+    expect(issue).toContain('500');
+  });
+
+  it('주소 200자·소득구분 50자·이용자번호 20자 초과를 잡는다', () => {
+    expect(findBulkRowIssue({ ...base, address: '주'.repeat(201) })).toContain('주소');
+    expect(findBulkRowIssue({ ...base, incomeBracketName: '소'.repeat(51) })).toContain('소득구분');
+    expect(findBulkRowIssue({ ...base, clientNumber: '1'.repeat(21) })).toContain('이용자번호');
+  });
+
+  it('상한과 같은 길이는 통과', () => {
+    expect(findBulkRowIssue({ name: '가'.repeat(50), note: '메'.repeat(500) })).toBeNull();
   });
 });

@@ -206,3 +206,20 @@ describe('bulkCreateClients — 자동 분할 + 결과 병합', () => {
     ]);
   });
 });
+
+describe('서버 400 상세(details) 노출', () => {
+  it('Zod details를 에러 메시지에 붙여 무엇이 틀렸는지 알린다', async () => {
+    mockApiFetch.mockRejectedValue(
+      Object.assign(new Error('입력값이 올바르지 않습니다.'), {
+        status: 400,
+        body: { details: { rows: ['String must contain at most 500 character(s)'] } },
+      }),
+    );
+    await expect(previewBulkClients(makeRows(1))).rejects.toThrow(/500 character/);
+  });
+
+  it('details가 없는 에러는 그대로 통과시킨다', async () => {
+    mockApiFetch.mockRejectedValue(new Error('서버 오류가 발생했습니다.'));
+    await expect(previewBulkClients(makeRows(1))).rejects.toThrow('서버 오류가 발생했습니다.');
+  });
+});
