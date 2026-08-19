@@ -4,6 +4,7 @@ import { createPerformanceRecord } from '../../lib/api/performance';
 import type { CategoryNode } from '../../types/category';
 import type { Partner } from '../../types/partner';
 import { Section, EditField } from './RecordEntryForms';
+import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 
 // 단체가 먼저 선택된 상태에서 사업을 고르는 단계
 export function PartnerCategoryPickView({
@@ -43,9 +44,13 @@ export function PartnerCategoryPickView({
       />
       <div className="space-y-2">
         {filtered.length === 0 ? (
-          <p className="text-sm text-surface-500 py-4 text-center">
-            검색 결과가 없습니다.
-          </p>
+          categories.length === 0 ? (
+            <NoAssignedCategoriesNotice />
+          ) : (
+            <p className="text-sm text-surface-500 py-4 text-center">
+              검색 결과가 없습니다.
+            </p>
+          )
         ) : (
           filtered.map((c) => (
             <button
