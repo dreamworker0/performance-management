@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { Section, EditField, IndividualForm } from './RecordEntryForms';
+import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 
 // 이용자가 먼저 선택된 상태에서 사업을 고르는 단계.
 // 직원 전용 사업은 INDIVIDUAL 대상이 아니므로 숨긴다.
@@ -42,9 +43,13 @@ export function ClientCategoryPickView({
       />
       <div className="space-y-2">
         {filtered.length === 0 ? (
-          <p className="text-sm text-surface-500 py-4 text-center">
-            검색 결과가 없습니다.
-          </p>
+          categories.length === 0 ? (
+            <NoAssignedCategoriesNotice />
+          ) : (
+            <p className="text-sm text-surface-500 py-4 text-center">
+              검색 결과가 없습니다.
+            </p>
+          )
         ) : (
           filtered.map((c) => (
             <button
