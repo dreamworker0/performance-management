@@ -13,10 +13,26 @@ import {
   type BulkCreateResult,
 } from '../lib/api/clients';
 import { formatPhoneNumber } from './useOrgApplication';
-import { parseGender, parseBirthDate, mergeRowsForGroup, ID_COLUMN_HEADER } from './utils/clientBulkParse';
+import {
+  parseGender,
+  parseBirthDate,
+  mergeRowsForGroup,
+  findBulkRowIssue,
+  ID_COLUMN_HEADER,
+} from './utils/clientBulkParse';
 import type { ClientExtraFieldDef } from '../types/client';
 
 export type BulkStep = 'upload' | 'preview' | 'result';
+
+// 업로드 전 걸러낸 행. 'excluded'는 서버가 거부하는 값이라 행 자체를 뺐고,
+// 'cleared'는 그 칸만 비우고 등록은 진행한다.
+export interface BulkRowIssue {
+  /** 엑셀 실제 행 번호 (헤더 1행 기준) */
+  excelRow: number;
+  name: string;
+  reason: string;
+  kind: 'excluded' | 'cleared';
+}
 
 // 자동 분할 전송 중 진행 상황 (예: 1200/1900).
 export interface BulkProgressState {
@@ -43,6 +59,8 @@ export interface UseClientBulkUploadResult {
   /** 자동 분할 전송 진행 상황. 분할이 없거나 진행 중이 아니면 null. */
   bulkProgress: BulkProgressState | null;
   bulkRows: BulkClientRow[];
+  /** 엑셀 파싱 단계에서 제외·정리한 행 목록 (사용자에게 사유를 보여준다) */
+  bulkIssues: BulkRowIssue[];
   bulkPreview: BulkPreviewResult | null;
   bulkResult: BulkCreateResult | null;
   // 행별 결정
@@ -66,6 +84,13 @@ export interface UseClientBulkUploadResult {
   handleBulkConfirm: () => Promise<void>;
 }
 
+// 제외 사유를 토스트 한 줄로 — 앞 3건만 보여주고 나머지는 개수로 줄인다.
+function describeIssues(issues: BulkRowIssue[]): string {
+  const head = issues.slice(0, 3).map((x) => `${x.excelRow}행 ${x.name || '(이름없음)'}: ${x.reason}`);
+  const rest = issues.length - head.length;
+  return head.join(' / ') + (rest > 0 ? ` 외 ${rest}건` : '');
+}
+
 export function useClientBulkUpload(
   opts: UseClientBulkUploadOptions,
 ): UseClientBulkUploadResult {
@@ -77,6 +102,7 @@ export function useClientBulkUpload(
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<BulkProgressState | null>(null);
   const [bulkRows, setBulkRows] = useState<BulkClientRow[]>([]);
+  const [bulkIssues, setBulkIssues] = useState<BulkRowIssue[]>([]);
   const [bulkPreview, setBulkPreview] = useState<BulkPreviewResult | null>(null);
   const [bulkResult, setBulkResult] = useState<BulkCreateResult | null>(null);
   const [dbDecisions, setDbDecisions] = useState<
@@ -93,6 +119,7 @@ export function useClientBulkUpload(
     setBulkSubmitting(false);
     setBulkProgress(null);
     setBulkRows([]);
+    setBulkIssues([]);
     setBulkPreview(null);
     setBulkResult(null);
     setDbDecisions({});
@@ -105,6 +132,7 @@ export function useClientBulkUpload(
     setBulkUploading(true);
     setBulkResult(null);
     setBulkPreview(null);
+    setBulkIssues([]);
     setDbDecisions({});
     setGroupDecisions({});
     try {
@@ -130,6 +158,8 @@ export function useClientBulkUpload(
       });
 
       const rows: BulkClientRow[] = [];
+      // 값 문제로 제외·정리한 행 — 엑셀 행 번호와 사유를 남겨 그대로 안내한다.
+      const issues: BulkRowIssue[] = [];
       for (let i = 0; i < json.length; i++) {
         const r = json[i]!;
         const rRaw = jsonRaw[i];
@@ -146,6 +176,16 @@ export function useClientBulkUpload(
 
         const birthRaw = rRaw?.['생년월일'];
         const birthDate = parseBirthDate(birthRaw) ?? parseBirthDate(r['생년월일']);
+        // 값은 있는데 날짜로 못 읽으면(예: '미상', '2025-02-30') 생년월일만 비우고 행은 살린다.
+        const birthCellFilled = String(r['생년월일'] ?? '').trim() !== '';
+        if (birthCellFilled && !birthDate) {
+          issues.push({
+            excelRow: i + 2,
+            name,
+            reason: '생년월일을 날짜로 읽을 수 없어 비워둡니다 (예: 1950-03-15)',
+            kind: 'cleared',
+          });
+        }
 
         // 기관 커스텀 필드: 엑셀의 라벨 열을 읽어 key로 매핑. 빈 값은 제외.
         // 타입 검증·옵션 일치는 서버 normalizeExtraValues가 최종 처리.
@@ -159,7 +199,7 @@ export function useClientBulkUpload(
           (extraValues ??= {})[def.key] = value;
         }
 
-        rows.push({
+        const row: BulkClientRow = {
           name,
           clientId: clientId || undefined,
           clientNumber: clientNumber || undefined,
@@ -171,13 +211,39 @@ export function useClientBulkUpload(
           incomeBracketName: incomeBracketName || null,
           note: note || null,
           extraValues,
-        });
+        };
+
+        // 서버 스키마 상한을 넘는 행이 하나라도 섞이면 요청 전체가 400으로 되돌아온다.
+        // 그 행만 빼고 나머지는 그대로 올린 뒤, 어느 행·어느 칸이 문제인지 알려준다.
+        const issue = findBulkRowIssue(row);
+        if (issue) {
+          issues.push({ excelRow: i + 2, name, reason: issue, kind: 'excluded' });
+          continue;
+        }
+        rows.push(row);
       }
 
+      setBulkIssues(issues);
+      const excluded = issues.filter((x) => x.kind === 'excluded');
+
       if (rows.length === 0) {
-        console.warn('[bulk upload] no valid rows', { rawCount: json.length, sample: json[0] });
-        toast.error('업로드할 유효한 행이 없습니다. "이름" 열 헤더와 값을 확인해주세요.');
+        console.warn('[bulk upload] no valid rows', {
+          rawCount: json.length,
+          sample: json[0],
+          excluded: excluded.length,
+        });
+        if (excluded.length > 0) {
+          toast.error(`모든 행에 고칠 값이 있습니다. ${describeIssues(excluded)}`);
+        } else {
+          toast.error('업로드할 유효한 행이 없습니다. "이름" 열 헤더와 값을 확인해주세요.');
+        }
         return;
+      }
+
+      if (excluded.length > 0) {
+        toast.error(`${excluded.length}개 행을 제외했습니다. ${describeIssues(excluded)}`, {
+          duration: 8000,
+        });
       }
 
       console.log('[bulk upload] preview request', { rows: rows.length });
@@ -325,6 +391,7 @@ export function useClientBulkUpload(
     bulkSubmitting,
     bulkProgress,
     bulkRows,
+    bulkIssues,
     bulkPreview,
     bulkResult,
     dbDecisions,

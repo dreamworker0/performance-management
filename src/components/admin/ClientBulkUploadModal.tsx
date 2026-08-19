@@ -104,6 +104,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
     bulkSubmitting,
     bulkProgress,
     bulkRows,
+    bulkIssues,
     bulkPreview,
     bulkResult,
     dbDecisions,
@@ -308,6 +309,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
             setGroupDecisions={setGroupDecisions}
             submitting={bulkSubmitting}
             progress={bulkProgress}
+            issues={bulkIssues}
             onBack={() => setBulkStep('upload')}
             onConfirm={handleBulkConfirm}
           />

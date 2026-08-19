@@ -154,6 +154,62 @@ describe('useClientBulkUpload — handleBulkUpload', () => {
     expect(result.current.bulkStep).toBe('upload');
   });
 
+  it('서버 상한을 넘는 행은 제외하고 나머지만 전송한다', async () => {
+    setSheetRows([
+      { 이름: '홍길동' },
+      { 이름: '김철수', 메모: '메'.repeat(501) }, // 메모 500자 초과 → 제외
+      { 이름: '이영희' },
+    ]);
+    vi.mocked(clientsApi.previewBulkClients).mockResolvedValue({
+      totalRows: 2, newCount: 2, intraGroupCount: 0, dbMatchCount: 0, rows: [
+        { index: 0, rowNo: 2, name: '홍길동', birthDate: null, phone: null },
+        { index: 1, rowNo: 3, name: '이영희', birthDate: null, phone: null },
+      ], intraGroups: [],
+    });
+
+    const { result } = renderHook(() => useClientBulkUpload({ onSuccess: vi.fn() }));
+    await act(async () => { await result.current.handleBulkUpload(makeFile()); });
+
+    const sent = vi.mocked(clientsApi.previewBulkClients).mock.calls[0]![0];
+    expect(sent.map((r) => r.name)).toEqual(['홍길동', '이영희']);
+    expect(result.current.bulkRows).toHaveLength(2);
+    expect(result.current.bulkStep).toBe('preview');
+
+    // 제외 사유는 엑셀 행 번호(헤더 1행 기준)와 함께 남는다 — 2번째 데이터 행 = 3행
+    expect(result.current.bulkIssues).toEqual([
+      { excelRow: 3, name: '김철수', reason: expect.stringContaining('메모'), kind: 'excluded' },
+    ]);
+  });
+
+  it('모든 행이 상한을 넘으면 preview를 호출하지 않고 사유를 알려준다', async () => {
+    setSheetRows([{ 이름: '가'.repeat(51) }]);
+    const { result } = renderHook(() => useClientBulkUpload({ onSuccess: vi.fn() }));
+    await act(async () => { await result.current.handleBulkUpload(makeFile()); });
+
+    expect(clientsApi.previewBulkClients).not.toHaveBeenCalled();
+    expect(result.current.bulkStep).toBe('upload');
+    expect(result.current.bulkIssues).toHaveLength(1);
+    expect(vi.mocked(toast.error).mock.calls.flat().join(' ')).toContain('이름');
+  });
+
+  it('생년월일을 해석할 수 없으면 값만 비우고 행은 살린다', async () => {
+    setSheetRows([{ 이름: '홍길동', 생년월일: '미상' }]);
+    vi.mocked(clientsApi.previewBulkClients).mockResolvedValue({
+      totalRows: 1, newCount: 1, intraGroupCount: 0, dbMatchCount: 0, rows: [
+        { index: 0, rowNo: 2, name: '홍길동', birthDate: null, phone: null },
+      ], intraGroups: [],
+    });
+
+    const { result } = renderHook(() => useClientBulkUpload({ onSuccess: vi.fn() }));
+    await act(async () => { await result.current.handleBulkUpload(makeFile()); });
+
+    expect(result.current.bulkRows).toHaveLength(1);
+    expect(result.current.bulkRows[0]!.birthDate).toBeNull();
+    expect(result.current.bulkIssues).toEqual([
+      { excelRow: 2, name: '홍길동', reason: expect.stringContaining('생년월일'), kind: 'cleared' },
+    ]);
+  });
+
   it('preview 실패 시 toast.error로 처리한다', async () => {
     setSheetRows([{ 이름: '홍길동' }]);
     vi.mocked(clientsApi.previewBulkClients).mockRejectedValue(new Error('서버 오류'));

@@ -266,13 +266,38 @@ function computeIntraDuplicateGroups(rows: BulkClientRow[]): {
   return { groupIdByIndex, intraGroups };
 }
 
-// 서버 엔드포인트 원자 호출 (한 청크). 스키마 상한 이하 크기로만 부른다.
-function previewBulkClientsChunk(rows: BulkClientRow[]): Promise<BulkPreviewResult> {
-  return apiFetch('/clients/bulk/preview', { method: 'POST', body: JSON.stringify({ rows }) });
+// 서버 400(Zod)은 어느 필드가 왜 틀렸는지 details에 담아 보낸다. 그대로 버리면 화면에는
+// "입력값이 올바르지 않습니다."만 남아 무엇을 고쳐야 하는지 알 수 없으므로 메시지에 붙인다.
+function withValidationDetail(err: unknown): unknown {
+  const e = err as {
+    status?: number;
+    message?: string;
+    body?: { details?: Record<string, string[] | undefined> };
+  } | null;
+  const details = e?.status === 400 ? e.body?.details : undefined;
+  if (!details) return err;
+  const parts = Object.entries(details).flatMap(([field, msgs]) =>
+    (msgs ?? []).map((m) => `${field}: ${m}`),
+  );
+  if (parts.length === 0) return err;
+  return new Error(`${e?.message ?? '요청에 실패했습니다.'} (${parts.slice(0, 3).join(', ')})`);
 }
 
-function bulkCreateClientsChunk(rows: BulkClientRow[]): Promise<BulkCreateResult> {
-  return apiFetch('/clients/bulk', { method: 'POST', body: JSON.stringify({ rows }) });
+// 서버 엔드포인트 원자 호출 (한 청크). 스키마 상한 이하 크기로만 부른다.
+async function previewBulkClientsChunk(rows: BulkClientRow[]): Promise<BulkPreviewResult> {
+  try {
+    return await apiFetch('/clients/bulk/preview', { method: 'POST', body: JSON.stringify({ rows }) });
+  } catch (err) {
+    throw withValidationDetail(err);
+  }
+}
+
+async function bulkCreateClientsChunk(rows: BulkClientRow[]): Promise<BulkCreateResult> {
+  try {
+    return await apiFetch('/clients/bulk', { method: 'POST', body: JSON.stringify({ rows }) });
+  } catch (err) {
+    throw withValidationDetail(err);
+  }
 }
 
 // 일괄 등록 미리보기 — 엑셀 내부 중복 + 기존 DB 중복 후보 탐지.

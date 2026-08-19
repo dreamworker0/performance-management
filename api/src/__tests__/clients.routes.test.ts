@@ -154,6 +154,22 @@ describe('clients routes', () => {
     });
   });
 
+  describe('POST /bulk/preview — 행 단위 검증', () => {
+    it('상한을 넘긴 행이 있으면 몇 번째 행·어느 칸이 문제인지 알려준다', async () => {
+      const res = await request(adminApp)
+        .post('/api/clients/bulk/preview')
+        .send({ rows: [{ name: '홍길동' }, { name: '김철수', note: '메'.repeat(501) }] });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('2번째 행');
+      expect(res.body.error).toContain('note');
+    });
+
+    it('rows가 비어 있으면 400을 반환한다', async () => {
+      const res = await request(adminApp).post('/api/clients/bulk/preview').send({ rows: [] });
+      expect(res.status).toBe(400);
+    });
+  });
+
   describe('POST /bulk-close', () => {
     it('건별로 처리하고 성공·실패를 나눠 돌려준다', async () => {
       // c1은 활성, c2는 이미 종결 → c2만 실패
