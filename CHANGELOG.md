@@ -7,6 +7,33 @@
 
 ---
 
+## Phase 67 — 이용자 일괄 업로드 400 원인 표시 · 담당 사업 없을 때 안내 🧭
+
+> 2026-08-19
+
+### Fixed
+- 엑셀 일괄 업로드가 아무 반응 없이 멈추던 문제 — `/clients/bulk/preview`는 400행을 한 요청으로 보내는데 서버가 배열 전체를 한 번에 검증해, **한 행이라도** 상한(이름 50·이용자번호 20·주소 200·행정동/소득구분 50·메모 500자)을 넘기면 요청 전체가 400으로 되돌아왔다. 프론트는 Zod `details`를 버려 "입력값이 올바르지 않습니다."만 남았다. 업로드 전에 행별로 상한을 검사해(`findBulkRowIssue`) **문제 행만 제외하고 나머지는 그대로 등록**하며, 제외된 행은 엑셀 행 번호와 사유를 토스트·미리보기 배너에 표시한다 (`src/hooks/utils/clientBulkParse.ts`, `src/hooks/useClientBulkUpload.ts`, `src/components/admin/ClientBulkUploadPreview.tsx`)
+- `parseBirthDate`가 달력에 없는 날짜를 통과시키던 문제 — `2025-02-30`·`19501345`가 그대로 저장되면 Date 롤오버로 엉뚱한 날짜가 된다. 실제 존재하는 날짜만 통과시키고, YY-MM-DD 해석이 실패하면 서양식(M-D-YY) 해석으로 넘어간다 (`src/hooks/utils/clientBulkParse.ts`)
+
+### Changed
+- 일괄 등록·미리보기 API를 **행 단위 검증**으로 전환 — 스키마 전체 `parse` 대신 행별 `safeParse`로 `"2번째 행 note: ..."` 형태의 사유를 400 메시지에 담아 돌려준다(최대 3건 + "외 N건") (`api/src/routes/clients.ts`)
+- 서버 400의 `details`를 프론트 에러 메시지에 붙여 원인을 감추지 않게 했다 — 앞으로 스키마가 어긋나도 어느 필드가 왜 막혔는지 화면에 남는다 (`src/lib/api/clients.ts`)
+- 생년월일을 날짜로 읽을 수 없으면 그 칸만 비우고 행은 살린다 — '미상' 같은 값 때문에 행 전체가 빠지지 않게 하고, 대신 "값만 비움"으로 사유를 표시한다
+
+### Added
+- 담당 사업이 0개일 때의 안내 `NoAssignedCategoriesNotice` — 실적 입력의 사업 목록은 담당(팀) 기준으로 좁혀 내려오므로 담당 지정이 없으면 "활성 사업이 없습니다."만 남아 다음 행동을 알 수 없었다. 사업관리 쓰기 권한이 있으면 `사업 관리로 이동` 버튼, 없으면 기관 관리자·팀장에게 담당 사업 지정을 요청하라는 안내를 보여준다. 통합 검색과 이용자·단체·직원 사업 선택 네 단계에 함께 적용하고 "검색 결과 없음"과 구분한다 (`src/components/admin/NoAssignedCategoriesNotice.tsx`, `RecordEntryUnifiedSearchView.tsx`, `RecordEntryClientViews.tsx`, `RecordEntryPartnerViews.tsx`, `RecordEntryStaffViews.tsx`)
+
+### Tests
+- `src/__tests__/hooks/clientBulkParse.test.ts` — 존재하지 않는 날짜(2월 30일·13월·6월 31일) 차단과 윤년 통과, 상한 초과 사유 문구 (7케이스)
+- `src/__tests__/hooks/useClientBulkUpload.test.ts` — 상한 초과 행만 제외하고 전송, 전 행이 초과면 미리보기 미호출, 생년월일 해석 실패 시 값만 비움 (3케이스)
+- `src/__tests__/lib/clientsBulkChunk.test.ts` — 서버 400 `details`를 메시지에 노출, details 없는 에러는 그대로 통과 (2케이스)
+- `src/__tests__/components/RecordEntryUnifiedSearchView.test.tsx` — 권한별 안내 분기와 사업관리 이동, 검색 결과 없음과의 구분 (3케이스)
+- `api/src/__tests__/clients.routes.test.ts` — 행 번호·필드가 담긴 400 메시지, 빈 rows 400 (2케이스)
+
+### 비고
+- 프론트·Cloud Run API 양쪽 변경이지만 **의존 관계는 없다** — 프론트만 배포해도 400은 해소되고, API 배포는 서버 메시지 품질 개선분이다
+- 상한 자체(메모 500·주소 200자)는 DB 컬럼 길이라 이번 범위에서 건드리지 않았다. 실무에서 짧다고 판단되면 마이그레이션이 필요한 별도 작업이다
+
 ## Phase 66 — 이용자 일괄 선택 · 종결 · 삭제 ☑️
 
 > 2026-08-14
