@@ -7,6 +7,26 @@
 
 ---
 
+## Phase 68 — 실적·출석부 명단이 걸린 사업 삭제 시 500 대신 409 안내 🗑️
+
+> 2026-08-21
+
+### Fixed
+- 사업(카테고리) 단건 삭제가 500으로 떨어지던 문제 — `deleteCategoryNode`가 **하위 항목만** 검사하고 바로 `category.deleteMany`를 실행했다. `Category`를 참조하는 FK는 세 개(`categories.parentId`·`performance_records.categoryId`·`program_enrollments.categoryId`)인데 나머지 둘을 보지 않아, 실적이나 출석부 등록 명단이 남은 사업을 지우면 FK 위반으로 요청 전체가 500이 됐다(Sentry `PERFORMANCE-MANAGEMENT-API-8`). 삭제 전에 실적·명단 수를 세고 있으면 사유를 담아 **409**로 되돌린다. 같은 검사가 일괄 삭제(`bulkDeleteCategories`)에는 이미 있었고 단건 경로에만 빠져 있었다 (`api/src/services/categoryService.ts`)
+- soft delete된 실적만 남은 사업도 삭제가 막히던 문제 — `lib/prisma.ts`의 soft delete 확장이 `count`·`groupBy`에 `deletedAt: null`을 자동 주입하므로 삭제분은 검사에 잡히지 않지만 행은 남아 FK가 걸린다. 이용자 단건 삭제(`clientService.deleteClientSingle`)와 같이 삭제 트랜잭션에서 잔여 행을 함께 정리한다. 단건·일괄 두 경로에 모두 적용 (`api/src/services/categoryService.ts`, `api/src/services/categoryBulkService.ts`)
+
+### Changed
+- 검사와 삭제 사이 경합으로 FK(P2003)가 걸리면 500이 아니라 **재시도 가능한 409**로 변환한다 — Sentry는 5xx만 capture하므로 이 경로가 다시 노이즈로 올라오지 않는다
+- 삭제 확인 문구에 실적·출석부 명단 조건을 함께 표시 — "하위 항목이 있으면"만 적혀 있어 실제로 막히는 조건 두 개가 안내에서 빠져 있었다 (`src/hooks/useCategoryTree.ts`)
+
+### Tests
+- `api/src/__tests__/categories.routes.test.ts` — 실적 보유 시 409, 출석부 명단 보유 시 409, P2003 → 409 변환, 단건·일괄 삭제의 soft delete 잔여 정리 (5케이스). 수정 전 4건이 실패하는 것(FK 검사 없이 `deleteMany` 호출)을 먼저 확인했다
+
+### 비고
+- 실질 변경은 Cloud Run API 쪽이라 **`Deploy API — Cloud Run` 수동 실행이 실제 반영 경로**다. master push 자동 배포는 Hosting·Functions·Rules만 나가므로 머지만으로는 500이 그대로 남는다(CLAUDE.md 명령 표 참고). 이번 건은 `deploy_only`로 반영 완료
+- 스키마·마이그레이션 변경 없음 — 배포 순서 제약(절대 규칙 2)에 해당하지 않는다
+- 실적이 있는 사업은 여전히 지울 수 없다. 목록에서 감추려면 삭제가 아니라 비활성(`isActive`) 처리가 맞는 방향이다
+
 ## Phase 67 — 이용자 일괄 업로드 400 원인 표시 · 담당 사업 없을 때 안내 🧭
 
 > 2026-08-19
