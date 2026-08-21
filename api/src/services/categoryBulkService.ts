@@ -319,6 +319,11 @@ export async function bulkDeleteCategories(
     );
 
     await prisma.$transaction(async (tx) => {
+      // soft delete된 실적은 위 groupBy(deletedAt: null 자동 주입)에 잡히지 않지만 행은 남아 있어
+      // categoryId FK가 사업 삭제를 막는다. 단일 삭제(categoryService)와 같이 함께 하드 삭제한다.
+      await tx.performanceRecord.deleteMany({
+        where: { organizationId, categoryId: { in: deletable } },
+      });
       await tx.category.deleteMany({ where: { id: { in: deletable }, organizationId } });
 
       if (parentIds.length > 0) {

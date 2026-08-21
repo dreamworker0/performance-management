@@ -19,8 +19,8 @@ vi.mock('../lib/prisma.js', () => ({
     },
     user: { findUnique: vi.fn() },
     categoryYearPolicy: { findUnique: vi.fn() },
-    programEnrollment: { findMany: vi.fn(), groupBy: vi.fn() },
-    performanceRecord: { findMany: vi.fn(), groupBy: vi.fn() },
+    programEnrollment: { findMany: vi.fn(), groupBy: vi.fn(), count: vi.fn() },
+    performanceRecord: { findMany: vi.fn(), groupBy: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
     $transaction: vi.fn(),
     $executeRaw: vi.fn(),
   },
@@ -93,8 +93,11 @@ beforeEach(() => {
   vi.mocked(prisma.$executeRaw).mockReset();
   vi.mocked(prisma.programEnrollment.findMany).mockReset();
   vi.mocked(prisma.programEnrollment.groupBy).mockReset();
+  vi.mocked(prisma.programEnrollment.count).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.groupBy).mockReset();
+  vi.mocked(prisma.performanceRecord.count).mockReset();
+  vi.mocked(prisma.performanceRecord.deleteMany).mockReset();
   vi.mocked(computeProgress).mockReset();
 
   // 트랜잭션은 콜백을 동일 prisma mock으로 실행
@@ -326,13 +329,59 @@ describe('DELETE /api/categories/:id', () => {
     expect(res.body.error).toContain('하위 항목이 있어 삭제할 수 없습니다');
   });
 
+  it('등록된 실적이 있으면 삭제를 거부한다 (409)', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ id: 'cat1', organizationId: 'org1' } as never);
+    vi.mocked(prisma.category.count).mockResolvedValueOnce(0); // childCount
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(3);
+    vi.mocked(prisma.programEnrollment.count).mockResolvedValueOnce(0);
+
+    const res = await request(adminApp).delete('/api/categories/cat1');
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain('실적');
+    expect(vi.mocked(prisma.category.deleteMany)).not.toHaveBeenCalled();
+  });
+
+  it('출석부 등록 명단이 있으면 삭제를 거부한다 (409)', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ id: 'cat1', organizationId: 'org1' } as never);
+    vi.mocked(prisma.category.count).mockResolvedValueOnce(0); // childCount
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.programEnrollment.count).mockResolvedValueOnce(5);
+
+    const res = await request(adminApp).delete('/api/categories/cat1');
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain('출석부 등록 명단');
+    expect(vi.mocked(prisma.category.deleteMany)).not.toHaveBeenCalled();
+  });
+
+  it('검사 통과 후 FK 위반(P2003)이 나면 500이 아니라 409로 돌려준다', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ id: 'cat1', organizationId: 'org1' } as never);
+    vi.mocked(prisma.category.count).mockResolvedValueOnce(0); // childCount
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.programEnrollment.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce(
+      Object.assign(new Error('Foreign key constraint violated: `program_enrollments_categoryId_fkey`'), {
+        code: 'P2003',
+      }) as never,
+    );
+
+    const res = await request(adminApp).delete('/api/categories/cat1');
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain('다시 시도해 주세요');
+  });
+
   it('관리자는 성공적으로 삭제할 수 있다', async () => {
     vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ id: 'cat1', organizationId: 'org1', parentId: 'parent-id' } as never);
     vi.mocked(prisma.category.count).mockResolvedValueOnce(0); // childCount
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.programEnrollment.count).mockResolvedValueOnce(0);
     vi.mocked(prisma.category.count).mockResolvedValueOnce(0); // siblings
 
     const res = await request(adminApp).delete('/api/categories/cat1');
     expect(res.status).toBe(204);
+    // soft delete로 남은 실적 행은 FK를 잡으므로 같은 트랜잭션에서 하드 삭제한다
+    expect(vi.mocked(prisma.performanceRecord.deleteMany)).toHaveBeenCalledWith({
+      where: { organizationId: 'org1', categoryId: 'cat1' }
+    });
     expect(vi.mocked(prisma.category.deleteMany)).toHaveBeenCalledWith({
       where: { id: 'cat1', organizationId: 'org1' }
     });
@@ -389,6 +438,10 @@ describe('POST /api/categories/bulk-delete (일괄 삭제)', () => {
     // a만 삭제
     expect(vi.mocked(prisma.category.deleteMany)).toHaveBeenCalledWith({
       where: { id: { in: ['a'] }, organizationId: 'org1' },
+    });
+    // soft delete로 남은 실적 행은 FK를 잡으므로 같은 트랜잭션에서 하드 삭제한다
+    expect(vi.mocked(prisma.performanceRecord.deleteMany)).toHaveBeenCalledWith({
+      where: { organizationId: 'org1', categoryId: { in: ['a'] } },
     });
     // 자식이 모두 사라진 부모 pa는 isLeaf=true로 재계산
     expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({

@@ -206,21 +206,60 @@ export async function deleteCategoryNode(organizationId: string, id: string) {
     throw Object.assign(new Error('하위 항목이 있어 삭제할 수 없습니다.'), { status: 409 });
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.category.deleteMany({
-      where: { id, organizationId }
+  // 실적·출석부 등록 명단이 걸린 사업은 삭제하지 않는다.
+  // FK(performance_records_categoryId_fkey / program_enrollments_categoryId_fkey)가 막아
+  // 그냥 지우면 500이 나므로, 실적 유실 방지 겸 409로 미리 되돌린다.
+  // (performanceRecord는 soft delete 모델이라 count에 deletedAt: null이 자동 주입된다 — 활성분만 센다)
+  const [performanceCount, enrollmentCount] = await Promise.all([
+    prisma.performanceRecord.count({ where: { organizationId, categoryId: id } }),
+    prisma.programEnrollment.count({ where: { organizationId, categoryId: id } }),
+  ]);
+  if (performanceCount > 0) {
+    throw Object.assign(new Error('등록된 실적이 있어 삭제할 수 없습니다. 실적을 먼저 삭제해 주세요.'), {
+      status: 409,
+      performanceCount,
     });
-    if (existing.parentId) {
-      const parentId: string = existing.parentId!;
-      const siblings = await tx.category.count({ where: { parentId, organizationId } });
-      if (siblings === 0) {
-        await tx.category.updateMany({
-          where: { id: parentId, organizationId },
-          data: { isLeaf: true }
-        });
+  }
+  if (enrollmentCount > 0) {
+    throw Object.assign(new Error('출석부 등록 명단이 있어 삭제할 수 없습니다. 명단을 먼저 비워 주세요.'), {
+      status: 409,
+      enrollmentCount,
+    });
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      // soft delete된 실적은 위 count에 잡히지 않지만 행은 남아 있어 categoryId FK가 사업 삭제를 막는다.
+      // 사업 자체를 하드 삭제하는 자리라 남겨도 감사 가치가 없으므로 같은 트랜잭션에서 함께 정리한다.
+      // deleteMany는 soft delete 읽기 확장 대상이 아니므로 삭제분까지 실제로 지워진다.
+      await tx.performanceRecord.deleteMany({
+        where: { organizationId, categoryId: id }
+      });
+      await tx.category.deleteMany({
+        where: { id, organizationId }
+      });
+      if (existing.parentId) {
+        const parentId: string = existing.parentId!;
+        const siblings = await tx.category.count({ where: { parentId, organizationId } });
+        if (siblings === 0) {
+          await tx.category.updateMany({
+            where: { id: parentId, organizationId },
+            data: { isLeaf: true }
+          });
+        }
       }
+    });
+  } catch (err: unknown) {
+    // 위 검사와 삭제 사이에 다른 사용자가 실적·명단을 넣으면 FK가 걸린다(P2003).
+    // 500(Sentry)으로 새지 않게 재시도 가능한 409로 바꾼다.
+    if (err && typeof err === 'object' && 'code' in err && (err as { code: unknown }).code === 'P2003') {
+      throw Object.assign(
+        new Error('방금 실적 또는 출석부 명단이 등록돼 삭제할 수 없습니다. 새로고침 후 다시 시도해 주세요.'),
+        { status: 409 }
+      );
     }
-  });
+    throw err;
+  }
 }
 
 export async function getAttendanceMatrix(
