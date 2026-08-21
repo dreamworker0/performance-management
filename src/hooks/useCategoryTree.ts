@@ -326,7 +326,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
 
   const handleDelete = useCallback(async (node: CategoryNode) => {
     const ok = await confirm({
-      message: `"${node.name}" 항목을 삭제하시겠습니까?\n하위 항목이 있으면 삭제할 수 없습니다.`,
+      message: `"${node.name}" 항목을 삭제하시겠습니까?\n하위 항목·실적·출석부 명단이 있으면 삭제할 수 없습니다.`,
       confirmColor: 'danger',
     });
     if (!ok) return;
