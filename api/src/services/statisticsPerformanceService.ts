@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { scopeCategoriesForRole } from '../middleware/auth.js';
 import type { Role } from '../middleware/auth.js';
+import { assertStatsScope } from '../lib/statsGuard.js';
 import {
   parseCategoryIds,
   ageBandLabel,
@@ -94,12 +95,15 @@ export async function getStatisticsByCategory(
   }
   const leafIds = leaves.map((l) => l.id);
 
+  const recordWhere = {
+    organizationId,
+    categoryId: { in: leafIds },
+    date: { gte: from, lte: to },
+  };
+  await assertStatsScope(recordWhere);
+
   const records = await prisma.performanceRecord.findMany({
-    where: {
-      organizationId,
-      categoryId: { in: leafIds },
-      date: { gte: from, lte: to },
-    },
+    where: recordWhere,
     select: {
       categoryId: true,
       recordType: true,
@@ -260,13 +264,16 @@ export async function getStatisticsByAge(
   }
   const leafIds = leaves.map((l) => l.id);
 
+  const recordWhere = {
+    organizationId,
+    categoryId: { in: leafIds },
+    recordType: { in: ['INDIVIDUAL' as const, 'ATTENDANCE' as const] },
+    date: { gte: from, lte: to },
+  };
+  await assertStatsScope(recordWhere);
+
   const records = await prisma.performanceRecord.findMany({
-    where: {
-      organizationId,
-      categoryId: { in: leafIds },
-      recordType: { in: ['INDIVIDUAL', 'ATTENDANCE'] },
-      date: { gte: from, lte: to },
-    },
+    where: recordWhere,
     select: {
       categoryId: true,
       clientId: true,
@@ -380,12 +387,15 @@ export async function getPerformanceOverview(
   });
   const analyzeFields = loadAnalyzeFields(org?.clientExtraFieldsDef);
 
+  const recordWhere = {
+    organizationId,
+    categoryId: { in: leafIds },
+    date: { gte: from, lte: to },
+  };
+  await assertStatsScope(recordWhere);
+
   const records = await prisma.performanceRecord.findMany({
-    where: {
-      organizationId,
-      categoryId: { in: leafIds },
-      date: { gte: from, lte: to },
-    },
+    where: recordWhere,
     select: {
       categoryId: true,
       recordType: true,
