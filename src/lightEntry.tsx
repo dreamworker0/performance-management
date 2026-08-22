@@ -23,6 +23,9 @@ const TermsPage = lazyWithRetry(() => import('./components/auth/TermsPage'));
 const PrivacyPage = lazyWithRetry(() => import('./components/auth/PrivacyPage'));
 const ReleaseNotesPage = lazyWithRetry(() => import('./components/auth/ReleaseNotesPage'));
 const FAQPage = lazyWithRetry(() => import('./components/auth/FAQPage'));
+// 토스트 렌더러는 지연 로드하지 않는다 — 렌더 전에 발생한 toast 호출을 놓친다.
+import AppToaster from './components/common/AppToaster';
+
 const InstallPrompt = lazyWithRetry(() => import('./components/common/InstallPrompt'));
 const IOSInstallPrompt = lazyWithRetry(() => import('./components/common/IOSInstallPrompt'));
 
@@ -48,6 +51,7 @@ export function renderLightApp() {
         <StrictMode>
             <BrowserRouter>
                 <div className="flex flex-col min-h-dvh">
+                    <AppToaster />
                     <Suspense fallback={null}>
                         <IOSInstallPrompt />
                     </Suspense>
