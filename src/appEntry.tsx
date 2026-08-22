@@ -8,7 +8,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
-import { QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './hooks/useAuth';
 import { ToastProviderWrapper } from './hooks/ToastProvider';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -16,7 +15,6 @@ import OfflineBanner from './components/common/OfflineBanner';
 import App from './App';
 import UpdatePrompt from './components/common/UpdatePrompt';
 import InstallPrompt from './components/common/InstallPrompt';
-import { queryClient } from './lib/queryClient';
 
 // Sentry 지연 초기화
 import('./lib/sentry').then(m => m.initSentry()).catch(() => { });
@@ -26,20 +24,18 @@ export function renderFullApp() {
     createRoot(root).render(
         <StrictMode>
             <HelmetProvider>
-                <QueryClientProvider client={queryClient}>
-                    <BrowserRouter>
-                        <ErrorBoundary>
-                            <ToastProviderWrapper>
-                                <AuthProvider>
-                                    <OfflineBanner />
-                                    <App />
-                                    <UpdatePrompt />
-                                    <InstallPrompt />
-                                </AuthProvider>
-                            </ToastProviderWrapper>
-                        </ErrorBoundary>
-                    </BrowserRouter>
-                </QueryClientProvider>
+                <BrowserRouter>
+                    <ErrorBoundary>
+                        <ToastProviderWrapper>
+                            <AuthProvider>
+                                <OfflineBanner />
+                                <App />
+                                <UpdatePrompt />
+                                <InstallPrompt />
+                            </AuthProvider>
+                        </ToastProviderWrapper>
+                    </ErrorBoundary>
+                </BrowserRouter>
             </HelmetProvider>
         </StrictMode>,
     );

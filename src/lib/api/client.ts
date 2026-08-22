@@ -15,6 +15,11 @@ interface CacheEntry<T> {
 const cacheStore = new Map<string, CacheEntry<unknown>>();
 const CACHE_TTL = 5 * 60 * 1000; // 5분
 
+// 진행 중인 GET 요청 — 같은 경로를 동시에 요청하면 하나로 합친다.
+// 여러 컴포넌트가 마운트되며 같은 목록을 각자 요청하던 것(캐시가 아직 비어 있는 첫 렌더에서
+// 캐시가 막아 주지 못하는 구간)을 제거한다. 응답이 오면 항상 지운다.
+const inFlightGets = new Map<string, Promise<unknown>>();
+
 // 무효화 시퀀스 — mutation이 캐시를 지울 때마다 증가한다.
 // 진행 중이던 GET/revalidate가 자신이 시작된 뒤 일어난 무효화(삭제)를 stale 값으로
 // 캐시에 채워 넣는 레이스를 막기 위해, 요청 시작 시점의 시퀀스와 해당 경로가 마지막으로
@@ -50,6 +55,7 @@ let lastClearSeq = 0;
 export function clearApiCache() {
   cacheStore.clear();
   invalidatedSeqByBase.clear();
+  inFlightGets.clear();
   // 진행 중이던 revalidate가 clear 이후 완료되며 이전 사용자의 데이터를
   // 캐시에 되살리지 못하도록 무효화 시퀀스를 올려 기록한다.
   lastClearSeq = ++invalidationSeq;
@@ -177,6 +183,20 @@ function invalidateRelatedCache(mutationPath: string) {
   }
 }
 
+/**
+ * 특정 경로의 캐시를 버린다 — 훅의 refresh() 구현용.
+ *
+ * 진행 중이던 GET/revalidate가 이 시점 이후에 응답해도 캐시에 쓰지 못하도록
+ * 무효화 시퀀스를 함께 올린다(mutation 경로와 동일한 보호).
+ */
+export function invalidateApiPath(path: string): void {
+  const seq = ++invalidationSeq;
+  const base = baseSegmentOf(path);
+  if (base) invalidatedSeqByBase.set(base, seq);
+  cacheStore.delete(path);
+  inFlightGets.delete(path);
+}
+
 export async function apiFetch<T>(
   path: string,
   options: FetchOptions = {},
@@ -202,7 +222,24 @@ export async function apiFetch<T>(
   // mutation 이전 스냅샷일 수 있으므로 캐시에 쓰지 않는다.
   const startSeq = invalidationSeq;
 
-  const freshData = await executeFetch<T>(path, options);
+  let freshData: T;
+  // network-only는 "지금 서버 값을 다시 받아라"는 뜻이므로 합치지 않는다 —
+  // mutation 직후의 refresh가 mutation 이전에 시작된 요청에 합쳐지면 옛 데이터를 받는다.
+  if (method === 'GET' && policy !== 'network-only') {
+    // 같은 경로의 GET이 이미 날아가 있으면 그 약속을 함께 기다린다(중복 요청 제거).
+    // 캐시가 아직 비어 있는 첫 렌더에서 여러 컴포넌트가 같은 목록을 각자 요청하던 구간을 없앤다.
+    const pending = inFlightGets.get(path) as Promise<T> | undefined;
+    if (pending) {
+      return await pending;
+    }
+    const p = executeFetch<T>(path, options).finally(() => {
+      inFlightGets.delete(path);
+    });
+    inFlightGets.set(path, p as Promise<unknown>);
+    freshData = await p;
+  } else {
+    freshData = await executeFetch<T>(path, options);
+  }
 
   if (method !== 'GET') {
     // mutation은 성공한 뒤에 관련 캐시를 무효화한다. (성공 전에 지우면 그 사이 진행 중이던
