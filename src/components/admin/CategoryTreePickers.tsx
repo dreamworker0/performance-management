@@ -161,6 +161,7 @@ export const AssigneePicker = memo(function AssigneePicker({
               <button
                 type="button"
                 onClick={() => removeUser(id)}
+                aria-label="담당자 제외"
                 className="hover:bg-primary-200 dark:hover:bg-primary-800 rounded-full p-0.5"
               >
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">

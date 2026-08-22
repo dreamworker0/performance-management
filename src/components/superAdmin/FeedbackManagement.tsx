@@ -255,6 +255,7 @@ export default function FeedbackManagement() {
                 >
                     <div className="relative max-w-3xl max-h-[90vh] mx-4 animate-scale-in">
                         <button
+                            aria-label="이미지 닫기"
                             onClick={() => setSelectedImage(null)}
                             className="absolute -top-3 -right-3 w-8 h-8 bg-white dark:bg-surface-800 rounded-full shadow-lg flex items-center justify-center text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:text-surface-300 transition-colors z-10"
                         >

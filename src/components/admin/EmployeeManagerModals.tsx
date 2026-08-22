@@ -99,6 +99,7 @@ export function TeamManageModal({
                         부서/팀 관리
                     </h3>
                     <button
+                        aria-label="닫기"
                         type="button"
                         onClick={onClose}
                         className="p-1.5 rounded-lg text-surface-400 hover:text-surface-600 dark:hover:text-surface-300 transition-colors"
