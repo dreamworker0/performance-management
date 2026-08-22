@@ -33,7 +33,7 @@
 
 ### Performance
 - **복호화 전수 순회 범위 축소**: `decryptResultDeep`이 모든 모델·모든 쿼리 결과 트리를 완주했다. 암호화 대상은 `ClientProfile`의 연락처·주소뿐인데 `Category`·`User`·master 조회에도 붙었다 → soft delete와 같은 방식으로 `PII_MODELS` 집합 도입(암호문 누출 방향으로 실패하지 않도록 보수적으로 잡음)
-- **초기 페이로드에서 analytics 제거**: `lib/firebase.ts`가 동적 import로 미뤄 둔 analytics가 `manualChunks` 전용 청크로 묶여 엔트리 정적 그래프에 걸리고, `index.html`의 `modulepreload`에 올라와 첫 페인트에 그대로 받아왔다 → 청크 고정 해제. react-query 제거분 포함 **초기 로드 150.5 → 134.8KB(gzip)**
+- **초기 페이로드에서 analytics 제거**: `lib/firebase.ts`가 동적 import로 미뤄 둔 analytics가 `manualChunks` 전용 청크로 묶여 엔트리 정적 그래프에 걸리고, `index.html`의 `modulepreload`에 올라와 첫 페인트에 그대로 받아왔다 → 청크 고정 해제. react-query 제거분과 합쳐 초기 프리로드에서 청크 2개가 빠졌고 **CI 실측 총 JS 2860.5 → 2828.2KB**가 됐다 (초기 페이로드 실측 167.2KB — 이 수치는 반드시 CI 빌드로 잡아야 한다. 로컬에서 의존성이 다르면 Rolldown 청크 배치가 달라져 크게 어긋난다)
 - **번들 예산을 체감 기준으로 전환**: 기존 예산은 비압축 총량뿐이라 "청크를 더 쪼개도 총량은 그대로"인 변화 — 초기 로드가 무거워지는 변화를 잡지 못했다 → `index.html`이 실제로 참조하는 자산의 gzip 합계에 예산 추가 (`scripts/check-bundle-size.ts`)
 - `checkCategoryAccess`가 `authenticate`가 이미 읽어 둔 `teamId`를 재조회하던 것을 선택 인자로 전달해 실적 수정·삭제 경로에서 요청당 쿼리 1회 절약. `scopeCategoriesForRole`의 `fiscalYear` 이중 대입 오타 제거
 
@@ -66,6 +66,7 @@
 - **CI 구조가 바뀌어 첫 런 관찰이 필요하다.** 7잡 분리와 `frontend → browser`의 dist 아티팩트 배선은 GitHub Actions를 실행할 수 없는 환경에서 작성돼 검증되지 않았다. 실패하면 `browser` 잡이 배포까지 막는다
 - **`.env` 없이는 빌드·푸시가 막힌다** (sw config fail-closed의 부수효과). pre-push 훅이 `npm run build`를 돌리기 때문 — 애초에 그 훅이 설정값을 비우던 주체였다. 빌드하는 워크플로 3개(ci·deploy·preview)는 모두 앞 단계에서 `secrets.ENV_FILE`로 `.env`를 만들므로 영향 없음
 - **통합 테스트는 아직 한 번도 실행되지 않았다.** Neon 테스트 브랜치를 만들어 `TEST_DATABASE_URL`을 주기 전까지 10건 전부 skip이다. 이것이 서면 `core-workflows.spec.ts`의 핵심 업무 E2E 4건(현재 전부 `test.fixme`)과 자동 배포 활성화도 함께 풀린다
+- **번들 예산 기준선은 CI 실측으로 잡아야 한다.** 초기 페이로드 예산을 처음 넣을 때 로컬 실측(134.8KB)에 맞췄다가 CI에서 false failure가 났다 — 이 환경에서 `xlsx`를 설치할 수 없어(`cdn.sheetjs.com` 차단) 스텁으로 대체한 상태였고, 의존성이 다르면 Rolldown의 청크 배치가 달라진다. CI 실측 167.2KB 기준으로 180KB로 재보정했다
 - **미반영 2건**: 액션 SHA 고정 — 잘못된 SHA는 CI 전체를 멈추므로 릴리스 SHA 확인 후 일괄 변경(방법은 `ci.yml` 상단 후속 과제). 통계 집계 SQL 이관 — 실인원·성별 집계는 정산 산출물이라 동등성을 증명할 통합 테스트를 갖춘 뒤가 안전하다(현재는 건수 가드만)
 - **후속 과제**: 토스트 시스템 단일화(react-hot-toast 250건 vs 자체 `useToast` 17건 — 자체 쪽에만 있는 액션 버튼 이관 필요), `PerformanceRecord.participantUserId` 복합 테넌트 FK 승격(무소속 사용자 표현 결정 필요)
 
