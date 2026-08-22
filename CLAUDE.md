@@ -147,6 +147,8 @@
 - Cloud Functions Sentry: [functions/src/sentry.ts](functions/src/sentry.ts) — `@sentry/node` 사용.
 - Cloud Run API Sentry: [api/src/lib/sentry.ts](api/src/lib/sentry.ts) — `SENTRY_DSN_API` 환경변수로 활성화(운영 설정 완료), 미설정 시 no-op. 5xx만 capture.
 - 사용자 메시지 출력은 `react-hot-toast`. `alert()` 금지.
+  - 렌더러는 [src/components/common/AppToaster.tsx](src/components/common/AppToaster.tsx)이고 `appEntry.tsx`·`lightEntry.tsx` **양쪽에** 마운트돼야 한다. 하나라도 빠지면 그 경로의 `toast.*` 호출이 화면에 아무것도 띄우지 않고 조용히 사라진다 — 실제로 오랫동안 그 상태였다. 마운트는 계약 테스트가 지킨다.
+  - 자체 `useToast()`(Zustand)도 아직 17곳에서 쓰인다. 액션 버튼이 필요한 알림 전용이며, 신규 코드는 `react-hot-toast`를 쓴다.
 
 ## 작업 스타일
 

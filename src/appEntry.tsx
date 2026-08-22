@@ -14,6 +14,7 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import OfflineBanner from './components/common/OfflineBanner';
 import App from './App';
 import UpdatePrompt from './components/common/UpdatePrompt';
+import AppToaster from './components/common/AppToaster';
 import InstallPrompt from './components/common/InstallPrompt';
 
 // Sentry 지연 초기화
@@ -29,6 +30,7 @@ export function renderFullApp() {
                         <ToastProviderWrapper>
                             <AuthProvider>
                                 <OfflineBanner />
+                                <AppToaster />
                                 <App />
                                 <UpdatePrompt />
                                 <InstallPrompt />
