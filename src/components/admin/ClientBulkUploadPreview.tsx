@@ -1,7 +1,6 @@
 import React from 'react';
 import type { BulkClientRow, BulkPreviewResult } from '../../lib/api/clients';
 import type { BulkRowIssue } from '../../hooks/useClientBulkUpload';
-import { ID_COLUMN_HEADER } from '../../hooks/utils/clientBulkParse';
 
 export function BulkPreviewView({
   preview,

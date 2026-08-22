@@ -1,8 +1,6 @@
 import { apiFetch } from './client';
-import type { Feedback } from '@/types/feedback'; // Check if this type exists or needs update
 
-// 타입 정의를 로컬에서 하거나 임포트한다.
-// 피드백 데이터 타입
+// 피드백 데이터 타입 (API 응답 형태)
 export interface ApiFeedback {
   id: string;
   organizationId: string | null;
