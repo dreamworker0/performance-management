@@ -102,11 +102,12 @@ service cloud.firestore {
     }
 
     // === 피드백 ===
+    // 피드백 정본은 PostgreSQL로 이관됐다(Feedback 모델 + /api/feedbacks + lib/api/feedback.ts).
+    // 과거 규칙은 allow create: if isSignedIn() 이라, 이관 후에도 인증된 사용자가 필드 검증·
+    // 크기 제한 없이 문서를 무한히 쓸 수 있는 경로가 남아 있었다(아무도 읽지 않는 저장 비용).
+    // users·organizations와 같은 방식으로 전면 차단한다 — 조회·작성은 REST 경유.
     match /feedbacks/{feedbackId} {
-      allow read: if isSuperAdmin();
-      allow create: if isSignedIn();
-      allow update: if isSuperAdmin();
-      allow delete: if isSuperAdmin();
+      allow read, write: if false;
     }
 
     // === 기관 신청 ===
