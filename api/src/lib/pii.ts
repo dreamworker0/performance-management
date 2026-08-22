@@ -38,6 +38,29 @@ function getKey(): Buffer | null {
   return key;
 }
 
+/**
+ * 키 회전용 구(舊) 키. 미설정이면 null.
+ *
+ * 회전 절차: PII_ENCRYPTION_KEY_OLD에 기존 키를 옮기고 PII_ENCRYPTION_KEY에 새 키를 넣는다.
+ * 그 상태로 배포하면 쓰기는 새 키, 읽기는 새 키 실패 시 구키로 폴백하므로 서비스가 끊기지 않는다.
+ * 재암호화 배치(scripts/reencrypt-pii.ts)를 완주한 뒤 PII_ENCRYPTION_KEY_OLD를 제거한다.
+ * 이 폴백이 없으면 회전 시 선택지가 "서비스 중단"뿐이 된다.
+ */
+let warnedBadOldKey = false;
+function getOldKey(): Buffer | null {
+  const raw = process.env.PII_ENCRYPTION_KEY_OLD;
+  if (!raw) return null;
+  const key = Buffer.from(raw, 'base64');
+  if (key.length !== 32) {
+    if (!warnedBadOldKey) {
+      warnedBadOldKey = true;
+      console.error('[PII] PII_ENCRYPTION_KEY_OLD가 base64 인코딩 32바이트가 아님 — 폴백 비활성');
+    }
+    return null;
+  }
+  return key;
+}
+
 // 운영 환경에서 PII 암호화 키가 올바르게 설정됐는지 검증한다.
 // production에서 키가 없거나 base64 32바이트가 아니면 throw — 개인정보가 조용히 평문으로
 // 저장되는 fail-open을 막고, 잘못된 배포가 평문으로 뜨는 대신 부팅 단계에서 즉시 실패시킨다(fail-closed).
@@ -132,14 +155,8 @@ export function decryptResultDeep(node: unknown): void {
   }
 }
 
-export function decryptPII(value: string | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  if (!isEncryptedPII(value)) return value; // 키 도입 전 저장된 평문
-  const key = getKey();
-  if (!key) {
-    console.error('[PII] 암호문이 존재하나 PII_ENCRYPTION_KEY 미설정 — 복호화 불가');
-    return null;
-  }
+/** 주어진 키로 한 번 복호화를 시도한다. 실패하면 null. */
+function tryDecrypt(value: string, key: Buffer): string | null {
   try {
     const [ivB64, tagB64, dataB64] = value.slice(PREFIX.length).split(':');
     if (!ivB64 || !tagB64 || !dataB64) return null;
@@ -149,9 +166,33 @@ export function decryptPII(value: string | null | undefined): string | null {
       decipher.update(Buffer.from(dataB64, 'base64')),
       decipher.final(),
     ]).toString('utf8');
-  } catch (err) {
-    // 키 불일치·데이터 손상 — 깨진 암호문을 그대로 노출하느니 null을 돌려준다
-    console.error('[PII] 복호화 실패:', err instanceof Error ? err.message : err);
+  } catch {
     return null;
   }
+}
+
+export function decryptPII(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  if (!isEncryptedPII(value)) return value; // 키 도입 전 저장된 평문
+  const key = getKey();
+  if (!key) {
+    console.error('[PII] 암호문이 존재하나 PII_ENCRYPTION_KEY 미설정 — 복호화 불가');
+    return null;
+  }
+
+  const withCurrent = tryDecrypt(value, key);
+  if (withCurrent !== null) return withCurrent;
+
+  // 키 회전 중이라면 구키로 저장된 암호문이 섞여 있다. 신키 실패 시 구키로 재시도해
+  // 재암호화 배치가 도는 동안에도 읽기가 끊기지 않게 한다(회전 절차는 OPERATIONS.md).
+  const oldKey = getOldKey();
+  if (oldKey) {
+    const withOld = tryDecrypt(value, oldKey);
+    if (withOld !== null) return withOld;
+  }
+
+  // 키 불일치·데이터 손상 — 깨진 암호문을 그대로 노출하느니 null을 돌려준다
+  console.error('[PII] 복호화 실패 — 현재 키'
+    + (oldKey ? '·구키' : '') + '로 모두 복호화되지 않았습니다.');
+  return null;
 }
