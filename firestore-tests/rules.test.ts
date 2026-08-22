@@ -173,11 +173,16 @@ describe('시스템 컬렉션 & 기본 거부', () => {
 });
 
 describe('피드백 & 기관 신청', () => {
-  it('피드백은 로그인 사용자가 생성하되 superAdmin만 읽는다', async () => {
-    await assertSucceeds(setDoc(doc(db('ua', orgAMember), 'feedbacks/f1'), { text: 'hi' }));
+  it('피드백 컬렉션은 전면 차단된다 — 정본이 PG로 이관됐다', async () => {
+    // 이관 후에도 allow create: if isSignedIn()이 남아, 아무도 읽지 않는 문서를
+    // 인증된 사용자가 무한히 쓸 수 있는 경로가 열려 있었다. 읽기·쓰기 모두 막는다.
+    // (조회·작성은 /api/feedbacks 경유)
+    await assertFails(setDoc(doc(db('ua', orgAMember), 'feedbacks/f1'), { text: 'hi' }));
     await seed('feedbacks/f2', { text: 'x' });
     await assertFails(getDoc(doc(db('ua', orgAMember), 'feedbacks/f2')));
-    await assertSucceeds(getDoc(doc(db('sa', superAdmin), 'feedbacks/f2')));
+    // superAdmin도 예외가 아니다 — 클라이언트 경로를 완전히 닫는다
+    await assertFails(getDoc(doc(db('sa', superAdmin), 'feedbacks/f2')));
+    await assertFails(setDoc(doc(db('sa', superAdmin), 'feedbacks/f3'), { text: 'y' }));
   });
 
   it('기관 신청은 본인 이메일로만 생성/조회할 수 있다', async () => {
