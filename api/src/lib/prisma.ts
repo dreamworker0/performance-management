@@ -9,6 +9,30 @@ const SOFT_DELETE_READ_OPS = new Set([
   'findMany', 'findFirst', 'findFirstOrThrow', 'count', 'aggregate', 'groupBy',
 ]);
 
+// ── 복호화 순회 대상 모델 ────────────────────────────────────────────
+// 암호화 대상은 ClientProfile의 phone/address뿐이므로, 결과에 프로필이 섞일 수 있는
+// 모델만 순회한다. 과거에는 모든 모델·모든 쿼리 결과를 전수 순회해서, 통계 조회처럼
+// 수십만 행을 읽는 경로에서 한 건도 복호화하지 않으면서 전체 트리를 훑는 비용을 냈다.
+//
+// 목록 기준 — ClientProfile을 직접 조회하거나 relation으로 닿을 수 있는 모델.
+// 누락 시 암호문이 그대로 응답에 나가는 방향으로 실패하므로 넉넉하게(보수적으로) 잡는다.
+// Client를 include할 수 있는 모델은 전부 포함하고, 확실히 닿을 수 없는 것만 제외한다
+// (User·Team·Organization·AdminDistrict·IncomeBracket·PartnerType·PartnerOrganization·
+//  Payment·Feedback·CategoryYearPolicy — 여기에는 PII relation 경로가 없다).
+//
+// 새로 Client(또는 ClientProfile)를 include하는 모델이 생기면 여기에 추가해야 한다.
+// 중첩 경유 복호화는 통합 테스트가 검증한다
+// (__tests__/integration/dbConstraints.integration.test.ts).
+const PII_MODELS = new Set([
+  'ClientProfile',
+  'Client',
+  'PerformanceRecord',
+  'ProgramEnrollment',
+  'CounselingRecord',
+  'ClientStatusChange',
+  'Category',
+]);
+
 // ── ClientProfile 개인정보(연락처·주소) 투명 암·복호화 ──────────────
 // 쓰기: clientProfile 직접 쓰기 + client 경유 중첩 쓰기의 PII 필드를 암호화.
 // 읽기: 쿼리 결과 트리를 순회하며 enc:v1: 접두사 문자열만 복호화.
@@ -56,8 +80,11 @@ function createPrismaClient() {
 
           const result = await query(args);
 
-          // 읽기 경로 복호화 — 중첩 include/select 어디에 있든 결과 트리에서 치환
-          decryptResultDeep(result);
+          // 읽기 경로 복호화 — 중첩 include/select 어디에 있든 결과 트리에서 치환.
+          // PII가 닿을 수 없는 모델(Category·User·Organization 등)은 순회를 건너뛴다.
+          if (!model || PII_MODELS.has(model)) {
+            decryptResultDeep(result);
+          }
           return result;
         },
       },

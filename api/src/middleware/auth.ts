@@ -297,7 +297,7 @@ export async function scopeCategoriesForRole(
     isLeaf: true,
     OR: orConditions,
   };
-  if (fiscalYear !== undefined) leafWhere.fiscalYear = leafWhere.fiscalYear = fiscalYear;
+  if (fiscalYear !== undefined) leafWhere.fiscalYear = fiscalYear;
 
   const leaves = await prisma.category.findMany({
     where: leafWhere as never,
@@ -361,7 +361,13 @@ export async function checkCategoryAccess(
   categoryId: string,
   organizationId: string,
   role: Role,
-  uid: string
+  uid: string,
+  /**
+   * 호출자가 이미 알고 있는 teamId. authenticate가 요청마다 채워 두므로 넘겨주면
+   * 아래의 users 재조회를 건너뛴다. undefined면 "모름"이라 직접 조회한다
+   * (null은 "팀 없음"이라는 확정된 값이므로 조회하지 않는다).
+   */
+  teamId?: string | null,
 ): Promise<Category> {
   const category = await prisma.category.findFirst({
     where: { id: categoryId, organizationId }
@@ -380,12 +386,15 @@ export async function checkCategoryAccess(
       category.instructorUserIds.length === 0;
 
     if (!isPersonalAssignee && !isInstructor && !isUnassigned) {
-      const user = await prisma.user.findUnique({
-        where: { id: uid },
-        select: { teamId: true }
-      });
-      const teamId = user?.teamId ?? null;
-      if (!teamId || !category.assignedTeamIds.includes(teamId)) {
+      let resolvedTeamId = teamId;
+      if (resolvedTeamId === undefined) {
+        const user = await prisma.user.findUnique({
+          where: { id: uid },
+          select: { teamId: true }
+        });
+        resolvedTeamId = user?.teamId ?? null;
+      }
+      if (!resolvedTeamId || !category.assignedTeamIds.includes(resolvedTeamId)) {
         throw Object.assign(new Error('담당 사업이 아닙니다.'), { status: 403 });
       }
     }
