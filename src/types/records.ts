@@ -1,4 +1,9 @@
-// ── 공통 ─────────────────────────────────────────────────────────
+// 상담(Counseling) 도메인 타입.
+//
+// M3(20260523053452_m3_drop_legacy_models)에서 Program·Meal·Visit 모델이 DB에서 제거되면서
+// 해당 타입과 API 클라이언트(lib/api/{programs,meals,visits}.ts)도 함께 정리했다.
+// 실적 5유형은 types/performance.ts, 이 파일은 살아 있는 상담 도메인 전용이다.
+
 export interface BaseRecord {
   id: string;
   organizationId: string;
@@ -8,40 +13,6 @@ export interface BaseRecord {
   createdAt: string;
   updatedAt: string;
   user?: { name: string };
-}
-
-// ── 프로그램 ─────────────────────────────────────────────────────
-export type ProgramCategory =
-  | 'EDUCATION'
-  | 'LEISURE'
-  | 'REHABILITATION'
-  | 'COUNSELING_GROUP'
-  | 'OTHER';
-
-export const PROGRAM_CATEGORY_LABEL: Record<ProgramCategory, string> = {
-  EDUCATION: '교육',
-  LEISURE: '여가·문화',
-  REHABILITATION: '재활·치료',
-  COUNSELING_GROUP: '집단상담',
-  OTHER: '기타',
-};
-
-export interface Program {
-  id: string;
-  organizationId: string;
-  name: string;
-  category: ProgramCategory;
-  targetGroup?: string;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ProgramRecord extends BaseRecord {
-  programId: string;
-  participantCount: number;
-  sessionCount: number;
-  program?: { name: string; category: ProgramCategory };
 }
 
 // ── 상담 ─────────────────────────────────────────────────────────
@@ -69,41 +40,6 @@ export interface CounselingRecord extends BaseRecord {
   durationMinutes?: number;
   content?: string;
   followUpRequired: boolean;
-}
-
-// ── 급식·식사 ────────────────────────────────────────────────────
-export type MealType = 'DINING_HALL' | 'HOME_DELIVERY' | 'EMERGENCY';
-
-export const MEAL_TYPE_LABEL: Record<MealType, string> = {
-  DINING_HALL: '경로식당',
-  HOME_DELIVERY: '도시락 배달',
-  EMERGENCY: '긴급 식품 지원',
-};
-
-export interface MealRecord extends BaseRecord {
-  type: MealType;
-  count: number;
-}
-
-// ── 방문·재가 서비스 ─────────────────────────────────────────────
-export type VisitServiceType =
-  | 'HOME_CARE'
-  | 'HOME_VISIT'
-  | 'EMERGENCY_VISIT'
-  | 'WELFARE_VISIT';
-
-export const VISIT_SERVICE_LABEL: Record<VisitServiceType, string> = {
-  HOME_CARE: '재가 돌봄',
-  HOME_VISIT: '가정 방문',
-  EMERGENCY_VISIT: '위기 가정 방문',
-  WELFARE_VISIT: '복지관 방문',
-};
-
-export interface VisitRecord extends BaseRecord {
-  serviceType: VisitServiceType;
-  clientCount: number;
-  visitCount: number;
-  durationMinutes?: number;
 }
 
 // ── 조회 파라미터 ────────────────────────────────────────────────

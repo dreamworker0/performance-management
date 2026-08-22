@@ -24,7 +24,10 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      // varsIgnorePattern은 "전부 대문자" 상수만 봐준다.
+      // 과거 '^[A-Z_]'는 PascalCase 전체(타입·컴포넌트 import 대부분)를 예외로 만들어
+      // 미사용 검사가 사실상 꺼져 있었다. 의도적 미사용은 밑줄 접두사(_x)로 표시한다.
+      'no-unused-vars': ['error', { varsIgnorePattern: '^(_|[A-Z][A-Z0-9_]*$)' }],
       'no-restricted-globals': ['error',
         { name: 'confirm', message: 'window.confirm 금지 → useConfirm() 훅을 사용하세요.' },
         { name: 'alert', message: 'window.alert 금지 → useToast() 훅을 사용하세요.' },
@@ -53,7 +56,7 @@ export default defineConfig([
       },
     },
     rules: {
-      '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^(_|[A-Z][A-Z0-9_]*$)', argsIgnorePattern: '^_' }],
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-empty-object-type': 'off',
       'no-unused-vars': 'off',
