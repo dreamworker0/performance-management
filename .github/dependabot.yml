@@ -33,3 +33,15 @@ updates:
     labels:
       - dependencies
       - api
+
+  # GitHub Actions 버전 갱신. 액션을 커밋 SHA로 고정한 뒤에도 dependabot이
+  # SHA를 갱신해 주므로 공급망 하드닝의 유지 부담이 줄어든다 (ci.yml 상단 후속 과제 참고).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - ci
