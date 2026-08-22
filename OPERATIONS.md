@@ -207,6 +207,37 @@ additive 변경도 자동으로 두 작업을 묶지 않는다. 운영자가 각
 | `VITE_SENTRY_DSN` | 프로젝트 변경 시 | Sentry 대시보드 → `.env` 수정 → 빌드+배포 |
 | `SENTRY_DSN_API` | Cloud Run API용 — 프로젝트 변경 시 | Sentry → `performance-management-api` 프로젝트 → Cloud Run 콘솔 → 서비스 → 새 버전 수정 및 배포 → 변수 및 보안 비밀 |
 
+### 5.1-1 PII 암호화 키 회전
+
+이용자 연락처·주소는 `PII_ENCRYPTION_KEY`로 AES-256-GCM 암호화된다
+(`api/src/lib/pii.ts`). 키를 교체할 때 **서비스를 멈추지 않고** 진행하는 절차:
+
+```bash
+# 1) 새 키 생성
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+
+# 2) Secret Manager에 두 값을 함께 올린다
+#    PII_ENCRYPTION_KEY     = 새 키
+#    PII_ENCRYPTION_KEY_OLD = 기존 키
+#    → 이 상태에서 쓰기는 새 키, 읽기는 "새 키 실패 시 구키" 폴백으로 동작한다.
+#      (구키 폴백이 없으면 회전 중 기존 데이터를 읽을 수 없어 선택지가 서비스 중단뿐이다)
+
+# 3) 새 리비전 배포 후 /health/ready 확인
+
+# 4) 기존 암호문을 새 키로 다시 저장 (먼저 dry-run으로 규모·실패 건수 확인)
+cd api
+DATABASE_URL=... PII_ENCRYPTION_KEY=<신키> PII_ENCRYPTION_KEY_OLD=<구키> \
+  npx tsx scripts/reencrypt-pii.ts --dry-run
+DATABASE_URL=... PII_ENCRYPTION_KEY=<신키> PII_ENCRYPTION_KEY_OLD=<구키> \
+  npx tsx scripts/reencrypt-pii.ts
+
+# 5) "건너뜀 0건"으로 완주했으면 PII_ENCRYPTION_KEY_OLD를 제거하고 재배포
+```
+
+**주의**
+- 4단계에서 건너뛴 행이 있으면 구키를 제거하지 말 것 — 그 행은 이후 복호화 불가가 된다.
+- 구키는 배치 완주 확인 후에만 폐기한다. 두 키 모두 분실하면 암호문 복구가 불가능하다.
+
 ### 5.2 Firebase 보안 규칙
 
 ```bash
