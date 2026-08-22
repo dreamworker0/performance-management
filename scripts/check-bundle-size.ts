@@ -6,6 +6,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { gzipSync } from 'zlib';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -13,9 +14,29 @@ const DIST_DIR = path.resolve(__dirname, '..', 'dist', 'assets');
 
 // 예산 설정 (바이트)
 const BUDGETS = {
-    js: 3000 * 1024,  // JS 전체: 3000KB (code-split 청크 포함)
+    js: 3000 * 1024,  // JS 전체: 3000KB (code-split 청크 포함) — 총량 상한
     css: 250 * 1024,  // CSS 전체: 250KB
+
+    // 초기 페이로드(gzip): index.html이 직접 참조하는 스크립트·프리로드·스타일의 합.
+    // 사용자가 첫 화면에서 실제로 내려받는 양이라 총량보다 체감에 직결된다.
+    // 총량 예산만으로는 "청크를 더 쪼개도 총량은 그대로"라서 초기 로드가 무거워지는 변화를
+    // 잡지 못했다 (실측 2026-08-22: 134.5KB. 여유 25KB).
+    initialGzip: 160 * 1024,
 };
+
+const DIST_ROOT = path.resolve(__dirname, '..', 'dist');
+
+/** index.html이 첫 화면에서 받아오는 자산 파일명 목록 (script src + modulepreload + stylesheet) */
+function getInitialAssets(): string[] {
+    const indexPath = path.join(DIST_ROOT, 'index.html');
+    if (!fs.existsSync(indexPath)) return [];
+    const html = fs.readFileSync(indexPath, 'utf8');
+    const names = new Set<string>();
+    for (const m of html.matchAll(/(?:src|href)="\/assets\/([^"]+)"/g)) {
+        names.add(m[1]!);
+    }
+    return [...names];
+}
 
 interface FileInfo {
     name: string;
@@ -91,6 +112,33 @@ function main(): void {
         hasWarning = true;
     } else {
         console.log(`   ✅ CSS 예산 이내 (${formatSize(cssTotal)} / ${formatSize(BUDGETS.css)})`);
+    }
+
+    // 초기 페이로드(gzip) — 사용자가 첫 화면에서 실제로 받는 양
+    const initialAssets = getInitialAssets();
+    if (initialAssets.length > 0) {
+        console.log(`\n🚀 초기 페이로드 (${initialAssets.length}개, gzip 기준)`);
+        let initialGzip = 0;
+        const rows: { name: string; gz: number }[] = [];
+        for (const name of initialAssets) {
+            const p = path.join(DIST_DIR, name);
+            if (!fs.existsSync(p)) continue;
+            const gz = gzipSync(fs.readFileSync(p)).length;
+            initialGzip += gz;
+            rows.push({ name, gz });
+        }
+        rows.sort((a, b) => b.gz - a.gz)
+            .forEach(r => console.log(`   ${formatSize(r.gz).padStart(8)}  ${r.name}`));
+        console.log(`   ${'─'.repeat(10)}`);
+        console.log(`   ${formatSize(initialGzip).padStart(8)}     Total (gzip)`);
+
+        if (initialGzip > BUDGETS.initialGzip) {
+            console.log(`   ⚠️  초기 페이로드 예산 초과! (${formatSize(initialGzip)} / ${formatSize(BUDGETS.initialGzip)})`);
+            console.log('      첫 화면에 필요 없는 청크가 modulepreload에 올라왔는지 확인하세요.');
+            hasWarning = true;
+        } else {
+            console.log(`   ✅ 초기 페이로드 예산 이내 (${formatSize(initialGzip)} / ${formatSize(BUDGETS.initialGzip)})`);
+        }
     }
 
     // 합계
