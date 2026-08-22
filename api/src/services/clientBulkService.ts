@@ -12,6 +12,7 @@ import {
   resolveAddressToAdminDong,
 } from '../lib/kakaoAddress.js';
 import { normalizeExtraValues, type ClientExtraFieldDef } from './clientShared.js';
+import { assertBulkRowLimit } from '../lib/bulkLimits.js';
 
 // 일괄 등록 1행의 런타임 표현 (라우트의 Zod 스키마 출력과 구조 호환)
 export interface ClientBulkRow {
@@ -78,6 +79,7 @@ export async function previewBulkClients(
   organizationId: string,
   rows: ClientPreviewRow[],
 ): Promise<BulkPreviewResult> {
+  assertBulkRowLimit(rows.length, '이용자');
   // 기관 내 모든 이용자(활성/종결 모두 — 종결자에게 다시 등록되는 사례도 차단) 로드.
   const existing = await prisma.client.findMany({
     where: { organizationId },
@@ -227,6 +229,7 @@ export async function bulkUpsertClients(
   organizationId: string,
   rows: ClientBulkRow[],
 ): Promise<BulkUpsertResult> {
+  assertBulkRowLimit(rows.length, '이용자');
   // 마스터 데이터 + 기관 정책 미리 로드
   const [org, districts, incomes] = await Promise.all([
     prisma.organization.findUnique({ where: { id: organizationId }, select: { clientNumberPolicy: true, clientExtraFieldsDef: true } }),

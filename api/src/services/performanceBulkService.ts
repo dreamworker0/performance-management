@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
+import { assertBulkRowLimit, chunk } from '../lib/bulkLimits.js';
 
 // 일괄 등록 호출자 컨텍스트 — 라우트의 AuthenticatedRequest에서 필요한 필드만 추린다.
 export interface BulkContext {
@@ -111,6 +112,7 @@ async function loadCategoryMap(organizationId: string, categoryIds: string[]) {
  * 1행이라도 검증 실패 시 전체 거부.
  */
 export async function bulkCreateAggregate(ctx: BulkContext, rows: AggregateRow[]): Promise<BulkCreateResult> {
+  assertBulkRowLimit(rows.length, '실적');
   const categoryMap = await loadCategoryMap(ctx.organizationId, rows.map((row) => row.categoryId));
 
   const errors: RowError[] = [];
@@ -141,8 +143,14 @@ export async function bulkCreateAggregate(ctx: BulkContext, rows: AggregateRow[]
     createdById: ctx.uid,
   }));
 
-  const result = await prisma.performanceRecord.createMany({ data: records });
-  return { ok: true, added: result.count, requested: rows.length };
+  // 청크로 나눠 INSERT — 상한(2,000행)에 가까운 배치를 단일 INSERT로 보내면
+  // 파라미터 수가 커져 드라이버·DB 양쪽에서 불리하다.
+  let added = 0;
+  for (const part of chunk(records)) {
+    const result = await prisma.performanceRecord.createMany({ data: part });
+    added += result.count;
+  }
+  return { ok: true, added, requested: rows.length };
 }
 
 /**
@@ -150,6 +158,7 @@ export async function bulkCreateAggregate(ctx: BulkContext, rows: AggregateRow[]
  * 1행이라도 검증·매칭 실패 시 전체 거부.
  */
 export async function bulkCreateIndividual(ctx: BulkContext, rows: IndividualRow[]): Promise<BulkCreateResult> {
+  assertBulkRowLimit(rows.length, '실적');
   const categoryMap = await loadCategoryMap(ctx.organizationId, rows.map((row) => row.categoryId));
 
   // 이용자 일괄 조회: 사용 후보(번호 + 이름) 모두 한 번에 끌어옴
@@ -235,8 +244,12 @@ export async function bulkCreateIndividual(ctx: BulkContext, rows: IndividualRow
     createdById: ctx.uid,
   }));
 
-  const result = await prisma.performanceRecord.createMany({ data: records, skipDuplicates: true });
-  return { ok: true, added: result.count, requested: rows.length };
+  let added = 0;
+  for (const part of chunk(records)) {
+    const result = await prisma.performanceRecord.createMany({ data: part, skipDuplicates: true });
+    added += result.count;
+  }
+  return { ok: true, added, requested: rows.length };
 }
 
 /**
@@ -244,6 +257,7 @@ export async function bulkCreateIndividual(ctx: BulkContext, rows: IndividualRow
  * 1행이라도 검증·매칭 실패 시 전체 거부.
  */
 export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): Promise<BulkCreateResult> {
+  assertBulkRowLimit(rows.length, '실적');
   const categoryMap = await loadCategoryMap(ctx.organizationId, rows.map((row) => row.categoryId));
 
   const partnerNames = Array.from(new Set(rows.map((row) => row.partnerName)));
@@ -284,6 +298,10 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
     createdById: ctx.uid,
   }));
 
-  const result = await prisma.performanceRecord.createMany({ data: records, skipDuplicates: true });
-  return { ok: true, added: result.count, requested: rows.length };
+  let added = 0;
+  for (const part of chunk(records)) {
+    const result = await prisma.performanceRecord.createMany({ data: part, skipDuplicates: true });
+    added += result.count;
+  }
+  return { ok: true, added, requested: rows.length };
 }

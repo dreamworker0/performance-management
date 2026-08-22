@@ -6,7 +6,7 @@ vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     client: { findFirst: vi.fn(), findMany: vi.fn() },
-    performanceRecord: { findMany: vi.fn(), findFirst: vi.fn() },
+    performanceRecord: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
     programEnrollment: { findFirst: vi.fn() },
     organization: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
@@ -40,6 +40,9 @@ beforeEach(() => {
   vi.mocked(prisma.client.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findFirst).mockReset();
+  // 통계 규모 가드(lib/statsGuard.ts)가 집계 전에 건수를 센다 — 기본은 임계값 이내.
+  vi.mocked(prisma.performanceRecord.count).mockReset();
+  vi.mocked(prisma.performanceRecord.count).mockResolvedValue(0 as never);
   vi.mocked(prisma.programEnrollment.findFirst).mockReset();
   vi.mocked(prisma.user.findUnique).mockReset();
   vi.mocked(prisma.organization.findUnique).mockReset();
