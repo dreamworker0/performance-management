@@ -109,6 +109,13 @@ cd api && npm install && cd ..
 cd functions && npm install && cd ..
 ```
 
+> **네트워크 요구사항** — 루트 `npm install`은 `registry.npmjs.org` 외에
+> **`cdn.sheetjs.com`** 에도 접근할 수 있어야 합니다. SheetJS가 npm 배포를 중단해
+> `xlsx`를 CDN tarball로 직접 참조하기 때문입니다(`package.json` 참고).
+> 사내망·프록시 허용목록 환경에서는 이 호스트가 막혀 설치 전체가 `403`으로 실패합니다.
+> 그런 환경에서는 tarball을 사내 레지스트리에 미러링하거나 `vendor/`에 두고
+> `file:` 참조로 바꾸세요. (URL에 버전이 박혀 있어 dependabot 갱신 대상도 아닙니다.)
+
 ### 환경변수
 
 **루트 `.env`** (프론트엔드 빌드용)
@@ -280,7 +287,7 @@ firebase deploy --only firestore:rules,storage
 | [OPERATIONS.md](OPERATIONS.md) | 운영 매뉴얼 (백업, 장애 대응, 기관 관리) |
 | [docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md) | Firestore 잔존 모듈 종착지 결정표 |
 | [docs/FUNCTIONS_REFERENCE.md](docs/FUNCTIONS_REFERENCE.md) | Cloud Functions API Reference (자동 생성) |
-| [docs/구현계획서.md](docs/구현계획서.md) | 전체 설계 문서 |
+| [docs/walkthrough.md](docs/walkthrough.md) | 화면·기능 둘러보기 |
 | [CHANGELOG.md](CHANGELOG.md) | Phase별 변경 이력 |
 
 ---

@@ -25,18 +25,22 @@ name: Deploy API — Cloud Run
 #
 # 경위(2026-08-07): 이 워크플로는 오랫동안 존재하지 않는 시크릿을 참조해 한 번도 인증에
 # 성공한 적이 없었고, 아무도 호출하지 않아 깨진 사실조차 드러나지 않았다. 배포는 계속
-# 로컬 gcloud 수동 경로로 이뤄지고 있었다.
-# 후속 과제: 장기 유효 키를 없애는 Workload Identity Federation 전환.
+# 로컬 gcloud 수동 경로로 이뤄지고 있었다. 이후 GCP_SA_KEY가 등록되어 자격증명 문제는
+# 해소됐다 — 현재 상태와 자동 배포를 켜는 조건은 아래 on: 블록 주석 참고.
 on:
-  # 자동 배포는 배포 전용 서비스 계정이 준비되면 아래 주석을 해제해 켠다.
-  # 배선(migration-guard → deploy-api)은 이미 완성돼 있고 계약 테스트가 지키고 있다.
+  # 자동 배포를 켜려면 아래 push 블록의 주석을 해제하면 된다.
   #
-  # 보류 이유(2026-08-07): 현재 유일하게 쓸 수 있는 자격증명 FIREBASE_SERVICE_ACCOUNT는
-  # firebase-adminsdk-fbsvc SA인데 run.viewer뿐이라 소스 배포가 안 된다
-  # (PERMISSION_DENIED: cloudbuild.builds.create). 이 SA에 run.admin·cloudbuild·
-  # serviceAccountUser를 얹으면 firebaseauth.admin(인증 사용자 관리)과 임의 코드 배포
-  # 권한이 키 하나에 모여 위험하다. 최소 권한 배포 전용 SA를 만들어 GCP_SA_KEY로 등록하고,
-  # credentials_json을 그것으로 바꾼 뒤 켤 것.
+  # 준비 상태(2026-08-22 확인):
+  #   ✅ 배포 전용 SA(api-deployer@) 키가 GCP_SA_KEY로 등록됨 (2026-08-07)
+  #   ✅ deploy-api 잡이 credentials_json으로 그 키를 사용 중
+  #   ✅ migration-guard → deploy-api 배선 완성, 계약 테스트가 지키고 있음
+  # 즉 원래의 보류 이유(최소 권한 SA 미비)는 해소됐고, 남은 것은 이 주석 해제뿐이다.
+  #
+  # 그래도 아직 켜지 않은 이유: api/의 회귀를 잡아 줄 DB 통합 테스트가 이제 막 하네스만
+  # 올라온 상태다(api/src/__tests__/integration/ — TEST_DATABASE_URL 필요). 자동 배포는
+  # 안전망이 있을 때 가치가 있으므로, 그 테스트가 CI에서 실제로 도는 시점에 켠다.
+  #
+  # 후속 과제: 장기 유효 키를 없애는 Workload Identity Federation 전환.
   #
   # push:
   #   branches: [master]
