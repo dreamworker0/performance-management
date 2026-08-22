@@ -209,6 +209,7 @@ export default function FeedbackForm({ onClose }: FeedbackFormProps) {
                                 <div key={idx} className="relative w-20 h-20 rounded-xl overflow-hidden border border-surface-200 dark:border-surface-600 group">
                                     <img src={img.preview} alt={`첨부 ${idx + 1}`} className="w-full h-full object-cover" />
                                     <button
+                                        aria-label="첨부 이미지 삭제"
                                         type="button"
                                         onClick={() => removeImage(idx)}
                                         className="absolute top-0.5 right-0.5 w-5 h-5 bg-red-500 dark:bg-red-600 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"

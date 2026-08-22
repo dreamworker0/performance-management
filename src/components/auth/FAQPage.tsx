@@ -153,6 +153,7 @@ export default function FAQPage() {
                             />
                             {search && (
                                 <button
+                                    aria-label="검색어 지우기"
                                     onClick={() => { setSearch(''); setOpenIndex(null); }}
                                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors"
                                 >

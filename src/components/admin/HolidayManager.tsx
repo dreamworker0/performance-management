@@ -82,6 +82,7 @@ export default function HolidayManager({
                 <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-100">공휴일 관리</h2>
                 <div className="flex items-center justify-center gap-2">
                     <button
+                        aria-label="이전 연도"
                         onClick={() => setHolidayYear(y => y - 1)}
                         className="btn-icon btn-ghost text-sm"
                     >
@@ -91,6 +92,7 @@ export default function HolidayManager({
                     </button>
                     <span className="text-sm font-semibold text-surface-700 dark:text-surface-300 min-w-[4rem] text-center">{holidayYear}년</span>
                     <button
+                        aria-label="다음 연도"
                         onClick={() => setHolidayYear(y => y + 1)}
                         className="btn-icon btn-ghost text-sm"
                     >

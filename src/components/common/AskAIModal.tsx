@@ -174,7 +174,7 @@ const AskAIModal: React.FC<AskAIModalProps> = ({ isOpen, onClose }) => {
                         <span className="text-xl">🤖</span>
                         <h2 className="text-lg font-bold text-surface-900 dark:text-surface-100">AI에게 물어보기</h2>
                     </div>
-                    <button onClick={onClose} className="btn-icon text-surface-400 hover:text-surface-600 dark:text-surface-400">
+                    <button aria-label="닫기" onClick={onClose} className="btn-icon text-surface-400 hover:text-surface-600 dark:text-surface-400">
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
                         </svg>
@@ -248,6 +248,7 @@ const AskAIModal: React.FC<AskAIModalProps> = ({ isOpen, onClose }) => {
                             disabled={loading}
                         />
                         <button
+                            aria-label="질문 보내기"
                             type="submit"
                             disabled={!question.trim() || loading}
                             className="shrink-0 w-10 h-10 rounded-xl bg-primary-500 text-white flex items-center justify-center disabled:opacity-40 hover:bg-primary-600 transition-colors"
