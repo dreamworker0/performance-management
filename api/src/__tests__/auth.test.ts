@@ -24,7 +24,6 @@ import {
   canEditRecord,
   checkCategoryAccess,
   AuthenticatedRequest,
-  Role,
 } from '../middleware/auth.js';
 
 describe('Auth Middleware', () => {
