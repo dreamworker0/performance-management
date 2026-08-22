@@ -73,9 +73,11 @@ export default defineConfig({
           if (id.includes('/firebase/firestore') || id.includes('/firebase/storage') || id.includes('/@firebase/firestore') || id.includes('/@firebase/storage')) return 'firebase-db';
           if (id.includes('/firebase/functions') || id.includes('/firebase/app-check') || id.includes('/@firebase/functions') || id.includes('/@firebase/app-check')) return 'firebase-ext';
           if (id.includes('/firebase/messaging') || id.includes('/@firebase/messaging')) return 'firebase-messaging';
-          if (id.includes('/firebase/analytics') || id.includes('/@firebase/analytics')) return 'firebase-analytics';
+          // firebase/analytics는 manualChunks로 고정하지 않는다 — 전용 청크로 묶으면
+          // 그 청크가 엔트리의 정적 그래프에 걸려 index.html의 modulepreload에 올라간다.
+          // lib/firebase.ts가 동적 import로 미뤄 둔 의도가 무력화되고, 첫 페인트에
+          // analytics(gzip 약 15KB)를 그대로 받아 오게 된다. 자동 분할에 맡긴다.
           if (id.includes('/react-router') || id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) return 'react-vendor';
-          if (id.includes('/@tanstack/')) return 'react-query';
           if (id.includes('/xlsx/')) return 'xlsx';
           if (id.includes('/@sentry')) return 'sentry';
           if (id.includes('/date-fns/')) return 'date-fns';
