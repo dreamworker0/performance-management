@@ -31,14 +31,15 @@ export default defineConfig({
             provider: 'v8',
             reporter: ['text', 'text-summary', 'json', 'lcov'],
             thresholds: {
-                // 래칫(ratchet) 기준선 — 현재 실측(2026-07-12: lines 29.98 / stmts 29.11 /
-                // funcs 21.97 / branches 20.68)보다 약간 낮게 잡아 커버리지 "하락"을 CI에서 차단한다.
-                // 개선 보고서 1차 목표(line 25 / branch 20) 달성·유지. 테스트를 추가할 때마다
-                // 이 값을 실측치까지 끌어올려 단계적으로 상향한다(중기 목표 40~45%).
-                lines: 29,
-                statements: 28,
-                functions: 21,
-                branches: 20
+                // 래칫(ratchet) 기준선 — 실측보다 1pt 아래로 잡아 커버리지 "하락"을 CI에서 차단한다.
+                // 실측 2026-08-22: lines 33.30 / stmts 32.34 / funcs 24.45 / branches 22.92.
+                // (직전 기준선은 2026-07-12 실측에 맞춰 둔 뒤 갱신되지 않아 실측과 3~4pt 벌어져
+                //  있었다 — 그 폭만큼은 하락해도 CI가 잡지 못했다.)
+                // 테스트를 추가하면 이 값도 함께 올린다. 중기 목표 40~45%.
+                lines: 32,
+                statements: 31,
+                functions: 23,
+                branches: 21
             },
             include: ['src/**/*.{ts,tsx}'],
             exclude: [

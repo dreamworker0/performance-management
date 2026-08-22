@@ -8,14 +8,16 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'text-summary', 'json', 'lcov'],
-      // 래칫 기준선 — src 전체(테스트 미접촉 파일 포함) 실측(2026-07: lines 45.5 /
-      // stmts 44.6 / funcs 55.9 / branches 38.8)보다 약간 낮게 잡아 하락을 차단.
+      // 래칫 기준선 — src 전체(테스트 미접촉 파일 포함) 실측보다 1pt 아래로 잡아 하락을 차단.
+      // 실측 2026-08-22: lines 59.73 / stmts 57.97 / funcs 65.45 / branches 50.78.
+      // (직전 기준선은 2026-07 실측 기준이라 실측과 13~15pt 벌어져 있었다 — 그 폭만큼은
+      //  커버리지가 떨어져도 CI가 통과했다.)
       // 새 파일을 무테스트로 추가하면 커버리지가 떨어져 CI가 잡는다. 테스트 추가 시 상향.
       thresholds: {
-        lines: 44,
-        statements: 43,
-        functions: 54,
-        branches: 37,
+        lines: 58,
+        statements: 56,
+        functions: 64,
+        branches: 49,
       },
       include: ['src/**/*.ts'],
       exclude: [
