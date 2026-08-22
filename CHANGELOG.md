@@ -7,6 +7,70 @@
 
 ---
 
+## Phase 69 — 코드베이스 감사 리포트 일괄 반영 🔍
+
+> 2026-08-22
+
+전체 소스 72,721줄을 9개 항목으로 평가한 감사 결과 23건 중 21건을 반영하고, 작업 중 새로
+발견한 3건(토스트 렌더러 미마운트 · 서비스 워커 설정 초기화 · 토스트 접근성)을 함께 고쳤다.
+리포트 주장은 코드·테스트·빌드를 실제로 돌려 확인했고, 근거가 틀린 항목(아이콘 버튼 라벨
+7건 → 실제 10건)은 재검증해 바로잡았다. 총평 7.3/10 — 설계는 상급, 검증은 중하급으로
+약점이 "검증과 배포" 한 축에 몰려 있었다.
+
+### Fixed
+- **삭제한 실적을 같은 조건으로 다시 입력하면 409로 막히던 문제**: 중복 방지 부분 UNIQUE 인덱스 3개(`perf_individual`·`partner`·`staff_unique`)가 `recordType`만 조건으로 걸려 soft delete된 행까지 유일성을 점유했다. 소프트 삭제(`20260703120000`)가 인덱스(M2, `20260523051522`)보다 6주 뒤에 추가되며 인덱스를 함께 손보지 않은 결과. "실수로 넣은 실적을 지우고 올바른 값으로 다시 넣는" 가장 흔한 정정 작업이 거부되고, 화면에는 중복될 행이 보이지 않아 사용자는 원인을 알 수 없었다 → 세 인덱스 `WHERE`에 `deletedAt IS NULL` 추가 (`20260822000000_perf_unique_exclude_soft_deleted`)
+- **사용자 메시지 252건이 화면에 뜨지 않던 문제**: `react-hot-toast`는 `<Toaster />`가 마운트돼야 렌더하는데 저장소 이력 내내 한 번도 없었다. 52개 파일의 `toast.*` 호출 252건(에러 179 · 성공 71)이 전부 삼켜졌고, 그중 상당수가 입력 검증이라 필수 항목을 비운 채 저장을 눌러도 화면이 가만히 있었다 → `AppToaster` 신설, `appEntry`·`lightEntry` 양쪽 마운트(공개 화면 7개도 toast를 쓴다). 위치·다크모드를 자체 토스트와 맞춤 (`src/components/common/AppToaster.tsx`)
+- **토스트가 스크린 리더에 전달되지 않던 문제**: 자체 토스트 컨테이너에 `aria-live`가 없었고 `{toasts.length > 0 && ...}`로 조건부 렌더됐다. live region은 미리 존재해야 삽입된 내용이 읽히므로 알림이 아무에게도 전달되지 않았다 → 컨테이너 상시 렌더 + `role="status"`·`aria-live="polite"` (`src/hooks/ToastProvider.tsx`)
+- **빌드가 FCM 서비스 워커 설정을 비우던 문제**: `public/firebase-messaging-sw.js`는 커밋돼 있으면서 동시에 prebuild가 생성하는데, 값이 없으면 `|| ''`로 빈 문자열을 채웠다. `.env` 없이 빌드하면 설정이 조용히 비워지고 그대로 커밋되면 운영 푸시 알림이 죽는다(Phase 이력의 `7ee4859`가 같은 사고) → fail-closed 전환. 누락 변수를 모아 보고하고 파일을 건드리지 않은 채 중단 (`scripts/generate-sw-config.ts`)
+- **일괄 업로드·통계 조회의 원인 불명 실패**: 행 수 상한이 프론트·백엔드 어디에도 없어 큰 엑셀이 `express.json` 1MB 한도에 먼저 걸렸고, 카테고리 일괄은 인터랙티브 트랜잭션 기본 타임아웃(5초)을 넘겨 P2028로 끊겼다 → `MAX_BULK_ROWS`(2,000) 상한·`createMany` 청크·트랜잭션 타임아웃 명시·413 안내 메시지. 통계는 집계 전 건수를 세어 30만 건 초과 시 범위 축소를 안내 (`api/src/lib/bulkLimits.ts`, `api/src/lib/statsGuard.ts`)
+- **아이콘 전용 버튼 10곳의 접근 이름 누락**: 스크린 리더가 "버튼"으로만 읽던 컨트롤(닫기·검색어 지우기·연도 이동·첨부 삭제 등)에 `aria-label` 추가
+
+### Security
+- **rate limit이 주석과 다르게 동작**: "기관당 분당 300"으로 적혀 있었으나 `keyGenerator` 미지정으로 기본값 `req.ip`가 쓰였다. 복지관은 사무실 한 회선을 공유하므로 실제로는 기관 전체가 한 버킷에 묶여 월말 마감 때 정상 사용자끼리 서로를 막았고, 공격자는 IP만 바꾸면 새 버킷을 받았다 → 인증 요청은 토큰 해시로 키 분리 (`api/src/index.ts`)
+- **CORS localhost 예외가 운영에도 열려 있던 문제**: Vite 포트 변동을 감안한 개발 편의 분기에 `NODE_ENV` 조건이 없었다 → 운영에서는 닫는다
+- **PG 이관 후 남은 feedbacks Firestore 쓰기 창구 차단**: 정본은 PostgreSQL인데 규칙에 `allow create: if isSignedIn()`이 남아, 아무도 읽지 않는 문서를 인증 사용자가 무한히 쓸 수 있었다 → `users`·`organizations`와 같이 전면 차단 + 규칙 테스트 갱신 (`firestore.rules`)
+- **개인정보 암호화 키 회전 경로 추가**: `enc:v1:` 버전 접두사는 있었으나 키가 하나뿐이라 회전 시 전수 재암호화 동안 읽기가 깨졌다 — 키 유출 대응의 선택지가 "서비스 중단"뿐이었다 → 복호화에 `PII_ENCRYPTION_KEY_OLD` 폴백 + 재암호화 배치. 무중단 절차 5단계는 OPERATIONS.md (`api/src/lib/pii.ts`, `api/scripts/reencrypt-pii.ts`)
+
+### Performance
+- **복호화 전수 순회 범위 축소**: `decryptResultDeep`이 모든 모델·모든 쿼리 결과 트리를 완주했다. 암호화 대상은 `ClientProfile`의 연락처·주소뿐인데 `Category`·`User`·master 조회에도 붙었다 → soft delete와 같은 방식으로 `PII_MODELS` 집합 도입(암호문 누출 방향으로 실패하지 않도록 보수적으로 잡음)
+- **초기 페이로드에서 analytics 제거**: `lib/firebase.ts`가 동적 import로 미뤄 둔 analytics가 `manualChunks` 전용 청크로 묶여 엔트리 정적 그래프에 걸리고, `index.html`의 `modulepreload`에 올라와 첫 페인트에 그대로 받아왔다 → 청크 고정 해제. react-query 제거분 포함 **초기 로드 150.5 → 134.8KB(gzip)**
+- **번들 예산을 체감 기준으로 전환**: 기존 예산은 비압축 총량뿐이라 "청크를 더 쪼개도 총량은 그대로"인 변화 — 초기 로드가 무거워지는 변화를 잡지 못했다 → `index.html`이 실제로 참조하는 자산의 gzip 합계에 예산 추가 (`scripts/check-bundle-size.ts`)
+- `checkCategoryAccess`가 `authenticate`가 이미 읽어 둔 `teamId`를 재조회하던 것을 선택 인자로 전달해 실적 수정·삭제 경로에서 요청당 쿼리 1회 절약. `scopeCategoriesForRole`의 `fiscalYear` 이중 대입 오타 제거
+
+### Changed
+- **캐시 계층 단일화 (react-query 제거)**: `queryClient.ts` 주석의 의도대로 시작한 이관이 `useMyOrganization` 하나에서 멈춘 채 두 캐시가 서로의 무효화를 전달하지 않는 상태로 병존했다 — 같은 데이터가 화면에 따라 다르게 보일 구조적 여지 → 수제 캐시로 통일. react-query가 해 주던 in-flight 중복 제거는 `apiFetch`로 옮겨 기능 후퇴를 막았다(`network-only`는 합치지 않는다 — mutation 직후 refresh가 옛 값을 받으면 안 된다)
+- **죽은 레거시 코드 제거**: M3에서 모델이 삭제된 `lib/api/{meals,visits,programs}.ts`(서버 라우트·배럴 export·참조 모두 없음)와 `types/records.ts`의 관련 타입 정리. CLAUDE.md가 "새 실적 필드 추가 → `types/records.ts`"로 이 죽은 파일을 가리킨 것이 드리프트의 원인이었다
+- **eslint 미사용 검사 복구**: `varsIgnorePattern: '^[A-Z_]'`가 PascalCase 전체 — 타입·컴포넌트 import 대부분 — 를 예외로 만들어 검사가 사실상 꺼져 있었다 → `'^(_|[A-Z][A-Z0-9_]*$)'`로 좁히고 드러난 미사용 6건 정리
+
+### CI/CD
+- **단일 잡 25분 순차 실행 → 7개 잡 병렬**: 린트가 5초에 깨질 일도 Playwright·Lighthouse까지 끝나야 결과를 알 수 있었고 타임아웃을 15 → 25분으로 늘려 온 이력이 있다 → static·frontend·api·functions·rules·browser·audit로 분리. `frontend`가 dist를 아티팩트로 넘겨 `browser`가 다시 빌드하지 않는다. `concurrency` 그룹 추가(master는 취소하지 않는다 — deploy가 CI 성공을 기다리므로 중간 런 취소는 그 커밋의 배포를 없앤다). dependabot에 `github-actions` 추가
+- **커버리지 래칫 상향**: 실측과 벌어진 채 방치돼 프론트는 3~4pt, API는 13~15pt만큼 하락해도 CI가 통과했다 → 실측 1pt 아래로 재설정(프론트 lines 29 → 32, API 44 → 58)
+
+### Tests
+- **DB 통합 테스트 하네스 신설** (`api/src/__tests__/integration/`): 라우트 테스트 43개 파일이 전부 Prisma를 모킹해 복합 테넌트 FK·부분 UNIQUE·CHECK 제약·soft delete 확장·PII 암복호화가 한 줄도 실행되지 않았다. 위 409 버그가 CI를 통과한 이유다. `TEST_DATABASE_URL` 미설정 시 전부 skip
+- **마이그레이션 계약 테스트**: DB 없이 SQL을 검사해 부분 UNIQUE의 `deletedAt` 조건·CHECK 제약·복합 테넌트 FK가 사라지는 회귀를 CI에서 즉시 잡는다. 마이그레이션을 치우면 3건 실패하는 것을 먼저 확인했다
+- **항상 통과하던 E2E 단정 2건 교체**: `expect(count).toBeGreaterThanOrEqual(0)`은 어떤 상황에서도 통과해 검증됐다는 착각만 만들었다 → 실제로 검증하는 단위 테스트로 이관. `ConfirmModal` 포커스 트랩은 구현만 있고 테스트가 없어 순환·경계·비활성 4건 추가
+- **CI 검사 스크립트 2종 신설**: 아이콘 전용 컨트롤 접근 이름(`check-a11y-labels.ts` — `eslint-plugin-jsx-a11y`가 ESLint 10 peer 미선언으로 설치 불가), 문서 내부 링크 유효성(`check-doc-links.ts`)
+- 신규 검증 합계 프론트 +36건(608 → 644) · API +18건(481 → 499, skip 10)
+
+### Docs
+- **CLAUDE.md 사실 불일치 5건 정정**: 존재하지 않는 Cloud Function 3개(`autoVerifyDocument`·`joinOrganization`·`setCustomClaims` — 전부 Cloud Run 이관), 새 실적 필드 안내가 폐기된 `types/records.ts`를 지목, 저장소 경계에서 피드백을 Firestore로 표기(실제 PG)·급식 운영일지 누락, 배포 표의 "배포 전용 SA 미비"(실제로는 등록 완료)
+- `docs/FIRESTORE_BOUNDARY.md`의 없는 파일 링크 2건 정정 + 급식 운영일지 행 추가
+- `api/.env.example`: 로컬 개발에 운영 DB를 쓰지 말라는 경고와 Neon 브랜치 안내, `TEST_DATABASE_URL`·`PII_ENCRYPTION_KEY_OLD` 항목
+- `README`: 루트 `npm install`이 `cdn.sheetjs.com`에 접근해야 한다는 요구사항 명시 — 사내망·프록시 허용목록 환경에서 설치 전체가 403으로 실패한다(감사 중 실제 발생)
+- `deploy-api.yml`: 낡은 보류 사유 갱신 — 자격증명·배선은 준비 완료이고 남은 것은 `push` 트리거 주석 해제뿐이라는 현재 상태 기록
+
+### 비고
+- **⚠️ 마이그레이션이 포함된다 — 절대 규칙 2 적용.** additive이므로 **`migrate_only` 먼저** → `/health/ready`·트래픽 확인 → 별도 런으로 **`deploy_only`**. Phase 68과 달리 스키마 변경이 있으므로 순서를 지켜야 한다
+- **머지만으로는 409 버그가 그대로 남는다.** master push 자동 배포는 Hosting·Rules만 나가고 Cloud Run API는 여전히 수동이다(`deploy-api.yml`의 `push` 트리거 주석 유지). 이번 변경의 실질은 API 쪽이 크다
+- **CI 구조가 바뀌어 첫 런 관찰이 필요하다.** 7잡 분리와 `frontend → browser`의 dist 아티팩트 배선은 GitHub Actions를 실행할 수 없는 환경에서 작성돼 검증되지 않았다. 실패하면 `browser` 잡이 배포까지 막는다
+- **`.env` 없이는 빌드·푸시가 막힌다** (sw config fail-closed의 부수효과). pre-push 훅이 `npm run build`를 돌리기 때문 — 애초에 그 훅이 설정값을 비우던 주체였다. 빌드하는 워크플로 3개(ci·deploy·preview)는 모두 앞 단계에서 `secrets.ENV_FILE`로 `.env`를 만들므로 영향 없음
+- **통합 테스트는 아직 한 번도 실행되지 않았다.** Neon 테스트 브랜치를 만들어 `TEST_DATABASE_URL`을 주기 전까지 10건 전부 skip이다. 이것이 서면 `core-workflows.spec.ts`의 핵심 업무 E2E 4건(현재 전부 `test.fixme`)과 자동 배포 활성화도 함께 풀린다
+- **미반영 2건**: 액션 SHA 고정 — 잘못된 SHA는 CI 전체를 멈추므로 릴리스 SHA 확인 후 일괄 변경(방법은 `ci.yml` 상단 후속 과제). 통계 집계 SQL 이관 — 실인원·성별 집계는 정산 산출물이라 동등성을 증명할 통합 테스트를 갖춘 뒤가 안전하다(현재는 건수 가드만)
+- **후속 과제**: 토스트 시스템 단일화(react-hot-toast 250건 vs 자체 `useToast` 17건 — 자체 쪽에만 있는 액션 버튼 이관 필요), `PerformanceRecord.participantUserId` 복합 테넌트 FK 승격(무소속 사용자 표현 결정 필요)
+
+---
+
 ## Phase 68 — 실적·출석부 명단이 걸린 사업 삭제 시 500 대신 409 안내 🗑️
 
 > 2026-08-21
