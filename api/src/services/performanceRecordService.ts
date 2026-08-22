@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { canEditRecord, scopeCategoriesForRole, checkCategoryAccess } from '../middleware/auth.js';
 import type { Role } from '../middleware/auth.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
+import { assertBulkRowLimit } from '../lib/bulkLimits.js';
 import {
   bulkCreateAggregate,
   bulkCreateIndividual,
@@ -287,6 +288,7 @@ export async function createBulkAttendance(
   teamId: string | null,
   body: { categoryId: string; recordType: string; date: string; session: number; entries: Record<string, unknown>[] }
 ) {
+  assertBulkRowLimit(body.entries.length, '출석');
   await assertValidCategory(organizationId, role, uid, teamId, body.categoryId, body.recordType, body.date);
 
   let validEntries = body.entries;
@@ -351,7 +353,7 @@ export async function updatePerformanceRecord(
 
   if (role === 'instructor' || role === 'teamLeader') {
     try {
-      await checkCategoryAccess(existing.categoryId, organizationId, role, uid);
+      await checkCategoryAccess(existing.categoryId, organizationId, role, uid, teamId);
     } catch {
       throw Object.assign(new Error('담당 사업의 실적만 수정할 수 있습니다.'), { status: 403 });
     }
@@ -379,7 +381,7 @@ export async function deletePerformanceRecord(
 
   if (role === 'instructor' || role === 'teamLeader') {
     try {
-      await checkCategoryAccess(existing.categoryId, organizationId, role, uid);
+      await checkCategoryAccess(existing.categoryId, organizationId, role, uid, teamId);
     } catch {
       throw Object.assign(new Error('담당 사업의 실적만 삭제할 수 있습니다.'), { status: 403 });
     }

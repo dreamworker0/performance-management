@@ -4,6 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 {
   const here = dirname(fileURLToPath(import.meta.url));
   // 개발: src/index.ts → api/.env. 빌드 후: dist/index.js → api/.env. 두 경로 모두 ../.env.
@@ -81,8 +82,13 @@ app.use(cors({
     if (!origin) { cb(null, true); return; }
     // 명시적 허용 목록
     if (allowedOrigins.includes(origin)) { cb(null, true); return; }
-    // 개발 편의: localhost는 포트 무관 허용 (Vite가 5173→5174→... 로 자동 변경할 수 있음)
-    if (/^http:\/\/localhost(:\d+)?$/.test(origin)) { cb(null, true); return; }
+    // 개발 편의: localhost는 포트 무관 허용 (Vite가 5173→5174→... 로 자동 변경할 수 있음).
+    // 운영에서는 열지 않는다 — 사용자 기기의 localhost에서 서비스되는 페이지가 그 사용자의
+    // 토큰으로 운영 API를 호출하는 경로를 만들지 않기 위해서다(다른 검사와 동일하게 fail-closed).
+    if (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost(:\d+)?$/.test(origin)) {
+      cb(null, true);
+      return;
+    }
     cb(new Error('CORS 허용되지 않는 출처입니다.'));
   },
   credentials: true,
@@ -90,14 +96,46 @@ app.use(cors({
 
 // ── 기본 미들웨어 ────────────────────────────────────────────────
 app.use(compression());
-app.use(express.json({ limit: '1mb' }));
+// 일괄 업로드가 가장 큰 본문을 보낸다. 라우트 쪽 행 수 상한(routes/imports.ts의 MAX_BULK_ROWS)이
+// 실질적인 방어선이고, 여기 크기 제한은 그보다 넉넉해야 "행 수는 통과했는데 바이트로 막히는"
+// 이해 불가한 실패가 생기지 않는다.
+app.use(express.json({ limit: '4mb' }));
 
-// ── Rate Limit (기관당 분당 300 요청) ───────────────────────────
+// 본문 크기 초과(413)를 사용자가 읽을 수 있는 메시지로 바꾼다.
+// express.json이 던지는 raw 에러는 프론트에 정체불명의 실패로 보였다.
+app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const e = err as { type?: string; status?: number };
+  if (e?.type === 'entity.too.large' || e?.status === 413) {
+    res.status(413).json({
+      error: '한 번에 보낼 수 있는 데이터 크기를 넘었습니다. 파일을 나눠서 올려주세요.',
+    });
+    return;
+  }
+  next(err);
+});
+
+// ── Rate Limit (사용자당 분당 300 요청) ─────────────────────────
+// keyGenerator를 명시하지 않으면 기본값이 req.ip다. 복지관은 사무실 한 회선을 여러 직원이
+// 공유하므로 IP 키는 "기관 전체가 한 버킷"으로 묶여, 월말 마감처럼 다수가 동시에 일괄 업로드를
+// 돌리는 시점에 정상 사용자끼리 서로를 막는다. 반대로 공격자는 IP만 바꾸면 새 버킷을 받는다.
+// → 인증된 요청은 uid로 구분한다. 토큰이 아직 검증되지 않은 시점이라 authenticate가 채우는
+//   req.uid는 쓸 수 없으므로, Authorization 토큰의 해시를 키로 삼는다(서명 검증 전이지만
+//   같은 사용자는 같은 토큰을 반복 사용하므로 버킷 분리 목적에는 충분하다). 토큰 원문을
+//   메모리에 키로 남기지 않도록 sha256으로 줄인다. 토큰 갱신 시 버킷이 새로 생기는데,
+//   창이 1분이라 실질적인 우회 여지는 없다.
+//   토큰이 없는 요청(퍼블릭 피드백 등)만 IP로 떨어진다.
 app.use('/api', rateLimit({
   windowMs: 60_000,
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader?.startsWith('Bearer ')) {
+      return `t:${createHash('sha256').update(authHeader.slice(7)).digest('base64url').slice(0, 22)}`;
+    }
+    return `ip:${req.ip ?? 'unknown'}`;
+  },
   message: { error: '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.' },
 }));
 

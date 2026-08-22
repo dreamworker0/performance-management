@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { createId } from '@paralleldrive/cuid2';
 import type { Prisma } from '@prisma/client';
+import { assertBulkRowLimit, BULK_TX_OPTIONS } from '../lib/bulkLimits.js';
 
 export interface BulkRow {
   names: string[];
@@ -35,6 +36,7 @@ export async function bulkRegisterCategories(
   maxLevel: number,
   mode: 'create' | 'upsert' = 'create'
 ): Promise<BulkResult> {
+  assertBulkRowLimit(rows.length, '사업');
   // 1. 해당 연도의 모든 기존 카테고리 일괄 로드 (단 1회의 쿼리)
   const existingList = await prisma.category.findMany({
     where: { organizationId, fiscalYear: year }
@@ -213,7 +215,7 @@ export async function bulkRegisterCategories(
           data: u.data
         });
       }
-    });
+    }, BULK_TX_OPTIONS);
   }
 
   return {
@@ -344,7 +346,7 @@ export async function bulkDeleteCategories(
           });
         }
       }
-    });
+    }, BULK_TX_OPTIONS);
   }
 
   return {
