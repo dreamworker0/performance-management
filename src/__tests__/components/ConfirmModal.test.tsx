@@ -93,4 +93,67 @@ describe('ConfirmModal Component', () => {
 
         expect(resolveFn).toHaveBeenCalledWith('일정 중복');
     });
+
+    // ── 포커스 트랩 ────────────────────────────────────────────────
+    // 구현(handleTrapFocus)은 있었지만 검증하는 테스트가 없었다. E2E에는
+    // "expect(count).toBeGreaterThanOrEqual(0)" 처럼 항상 통과하는 단정만 있어
+    // 이 항목이 검증됐다고 착각하게 만들었다. 여기서 실제로 확인한다.
+    describe('포커스 트랩', () => {
+        it('마지막 요소에서 Tab을 누르면 첫 요소로 순환한다', () => {
+            render(<TestConfirmModal />);
+            const dialog = screen.getByRole('dialog');
+            const focusable = dialog.querySelectorAll<HTMLElement>(
+                'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+            );
+            expect(focusable.length).toBeGreaterThan(1);
+
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+
+            last.focus();
+            expect(document.activeElement).toBe(last);
+
+            fireEvent.keyDown(window, { key: 'Tab' });
+            expect(document.activeElement).toBe(first);
+        });
+
+        it('첫 요소에서 Shift+Tab을 누르면 마지막 요소로 순환한다', () => {
+            render(<TestConfirmModal />);
+            const dialog = screen.getByRole('dialog');
+            const focusable = dialog.querySelectorAll<HTMLElement>(
+                'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+            );
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+
+            first.focus();
+            fireEvent.keyDown(window, { key: 'Shift', shiftKey: true });
+            fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+            expect(document.activeElement).toBe(last);
+        });
+
+        it('중간 요소에서는 Tab을 가로채지 않는다 (브라우저 기본 이동 유지)', () => {
+            render(<TestConfirmModal />);
+            const dialog = screen.getByRole('dialog');
+            const focusable = dialog.querySelectorAll<HTMLElement>(
+                'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+            );
+            const first = focusable[0];
+            first.focus();
+
+            // 첫 요소는 "마지막"이 아니므로 preventDefault되지 않아야 한다
+            const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+            window.dispatchEvent(ev);
+            expect(ev.defaultPrevented).toBe(false);
+        });
+
+        it('모달이 닫히면 Tab 키를 가로채지 않는다', () => {
+            useConfirmStore.setState({ open: false });
+            render(<TestConfirmModal />);
+
+            const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+            window.dispatchEvent(ev);
+            expect(ev.defaultPrevented).toBe(false);
+        });
+    });
 });
