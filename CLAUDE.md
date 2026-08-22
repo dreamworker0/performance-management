@@ -15,7 +15,8 @@
    - 기관 가입·승인 흐름, Auth Custom Claims 동기화, OCR, 이메일·알림톡·FCM, Firestore 백업·아카이브 배치
 3. **저장소**
    - PostgreSQL (Neon, ap-southeast-1): 신규 도메인(실적·이용자·사업·단체)
-   - Firestore: 기관 신청서·승인 워크플로, 피드백, 공휴일 캐시, 알림 토큰, 슈퍼관리자 대시보드 캐시
+   - Firestore: 기관 신청서·승인 워크플로(서버 미러), 공휴일 캐시, 알림·FCM 토큰, 급식 운영일지(`mealServiceLogs`), 직원 사전 등록
+     — 피드백·슈퍼관리자 대시보드 집계는 PG로 이관 완료([docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md))
 
 **배포**
 - Firebase Hosting → `/api/*` 요청은 Cloud Run `performance-management-api` 서비스로 rewrite
@@ -44,7 +45,7 @@
 | `npm test` | Vitest 단위 |
 | `npm run test:e2e` | Playwright |
 | `npm run audit` | 보안 감사 |
-| `git push origin master` | **프로덕션 배포 (1차 경로)** — CI 검증 후 Hosting+Functions+Rules 자동 배포. **Cloud Run API는 포함되지 않는다** — 배포 전용 SA 미비로 자동화가 보류돼 있어 `.agent/workflows/cloud-run-deploy.md`의 수동 경로를 쓴다. 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
+| `git push origin master` | **프로덕션 배포 (1차 경로)** — CI 검증 후 Hosting+Functions+Rules 자동 배포. **Cloud Run API는 포함되지 않는다** — `deploy-api.yml`의 `push` 트리거가 아직 주석 처리되어 있어 `.agent/workflows/cloud-run-deploy.md`의 수동 경로를 쓴다. (배포 전용 SA·배선은 준비 완료 — 주석만 해제하면 켜진다. 통합 테스트가 서고 난 뒤가 안전하다.) 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
 | `firebase deploy --only hosting` | 프론트엔드 수동 배포 (비상용) |
 
 ### 로그인 환경 스위치
@@ -56,8 +57,8 @@
 **프론트엔드**
 - `src/components/` — 역할별 분리: `auth/`, `superAdmin/`, `admin/`, `employee/`, `common/`
 - `src/lib/api/` — Cloud Run API 클라이언트. `index.ts`를 통해 export. 신규 도메인(실적·이용자·사업)은 **반드시 여기**를 통한다.
-- `src/lib/firestore/` — Firestore 직접 접근 모듈. **레거시 도메인 전용**(기관 신청, 피드백, 공휴일, 알림, 슈퍼관리자 대시보드). 신규 도메인 코드에서는 import 금지.
-- `src/types/` — 도메인별 타입. 신규 5유형 실적은 `types/performance.ts`, 레거시 4유형(Program/Counseling/Meal/Visit)은 `types/records.ts`(API는 counseling만 살아있음, 나머지는 deprecated).
+- `src/lib/firestore/` — Firestore 직접 접근 모듈. **레거시 도메인 전용**(공휴일, 알림, 급식 운영일지, 직원 사전 등록). 신규 도메인 코드에서는 import 금지.
+- `src/types/` — 도메인별 타입. 신규 5유형 실적은 `types/performance.ts`, 상담은 `types/records.ts`. (Program/Meal/Visit 타입과 그 API 클라이언트는 M3에서 모델이 삭제되며 함께 제거됐다.)
 - `src/hooks/` — 비즈니스 로직을 컴포넌트에서 분리
 - `src/store/` — Zustand 글로벌 UI 상태 (테마, Toast, 모달). 도메인 데이터는 Zustand에 넣지 않는다.
 - `scripts/` — 일회성/운영 스크립트 (`tsx`로 실행)
@@ -70,7 +71,8 @@
 
 **백엔드 — Cloud Functions (`functions/`)**
 - `functions/src/index.ts` — 모든 함수 export 진입점. 신규 함수는 여기 등록 필수.
-- 사이드이펙트성 작업 전용: OCR(`ocrDocument`, `autoVerifyDocument`), 가입 흐름(`joinOrganization`, `setCustomClaims`, `notifyNewApplication`), 알림(`sendApprovalEmail`, `sendManualApprovalAlimtalk`), 배치(`backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`).
+- 사이드이펙트성 작업 전용: OCR(`ocrDocument`), 신청 알림(`notifyNewApplication`), 알림(`sendApprovalEmail`, `sendRejectionEmail`, `sendManualApprovalAlimtalk`, `sendBulkReminder`), 배치(`backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`, `scheduledDiscordBriefing`), 기타(`askAI`, `apiHealthCheck`, `holidayProxy`).
+- 가입 흐름은 Cloud Run으로 이관됐다 — `joinOrganization`·`setCustomClaims`·`autoVerifyDocument` 함수는 존재하지 않는다(클레임은 API가 쓰기 시점에 직접 설정). 실제 목록은 항상 `functions/src/index.ts`가 정본.
 - 비즈니스 CRUD는 Cloud Run으로 보낸다. 새 도메인 데이터를 Functions에서 직접 다루지 않는다.
 
 ## 절대 규칙
@@ -110,7 +112,7 @@
 
 | 작업 | 참고 |
 |---|---|
-| 새 실적 필드 추가 | `api/prisma/schema.prisma` 수정 → 마이그레이션 → `src/types/records.ts` 타입 업데이트 → API 라우트 수정 |
+| 새 실적 필드 추가 | `api/prisma/schema.prisma` 수정 → 마이그레이션 → `src/types/performance.ts` 타입 업데이트 → API 라우트 수정 |
 | 새 API 엔드포인트 추가 | [.agent/skills/add-api-route/SKILL.md](.agent/skills/add-api-route/SKILL.md) |
 | 커스텀 훅 추가 | [.agent/skills/add-hook/SKILL.md](.agent/skills/add-hook/SKILL.md) |
 | 컴포넌트 추가 | [.agent/skills/add-component/SKILL.md](.agent/skills/add-component/SKILL.md) |

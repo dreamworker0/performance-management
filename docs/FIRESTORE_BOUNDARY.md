@@ -28,10 +28,11 @@
 |---|---|---|---|
 | ~~기관 신청·승인 워크플로~~ | `organizations/*` | (모듈 삭제됨) | **PG 이관 완료 (2026-07-06)** — 정본은 PostgreSQL `Organization`(status·초대코드·신청 메타 포함). Firestore 문서는 **API가 유지하는 서버 미러**로 잔존 — `notifyNewApplication`·알림톡·배치 스케줄러가 읽는 호환층. 클라이언트 접근은 rules로 전면 차단. §7-2 참고. |
 | ~~사용자 ↔ Auth 매핑~~ | ~~`users/*`~~ | (모듈 삭제됨) | **컬렉션 제거 완료 (2026-07-06)** — 정본은 PostgreSQL `User` 단독. 가입=`POST /api/users/join`, 클레임은 API가 쓰기 시점에 직접 설정(`setCustomClaims` 트리거 폐기), fcmToken도 PG로 이관. rules는 users 경로 전면 deny. §7 참고. |
-| 피드백 | `feedbacks/*` | [src/lib/firestore/feedbacks.ts](../src/lib/firestore/feedbacks.ts) | `generateFeedbackDraft` 함수가 트리거됨. 트래픽 적고 관계형 무결성 불필요. |
+| ~~피드백~~ | ~~`feedbacks/*`~~ | (모듈 삭제됨) | **PG 이관 완료** — 정본은 PostgreSQL `Feedback`. 조회·작성은 `/api/feedbacks`([src/lib/api/feedback.ts](../src/lib/api/feedback.ts)). 이관 후에도 rules에 `allow create: if isSignedIn()`이 남아 있어 아무도 읽지 않는 문서를 계속 쓸 수 있었다 — 2026-08-22 전면 차단. |
+| 급식 운영일지 | `mealServiceLogs/*` | [src/lib/firestore/mealServiceLogs.ts](../src/lib/firestore/mealServiceLogs.ts) | 영양사 일일 식단 기록. 실적 5유형과 별개 도메인이고 관계형 조회 요구가 없어 Firestore 유지. |
 | 알림 (FCM 이력 + 토큰) | `notifications/*` | [src/lib/firestore/notifications.ts](../src/lib/firestore/notifications.ts) | FCM 토큰·발송 이력. 이벤트성·캐시성. |
 | 공휴일 캐시 | `system/holidays`, `organizations/{id}/customHolidays/*` | [src/lib/firestore/holidays.ts](../src/lib/firestore/holidays.ts), [src/lib/holidayApi.ts](../src/lib/holidayApi.ts) | `syncHolidaysScheduled` 함수가 매월 1일 06:00 KST에 갱신. 외부 API 폴백 캐시 역할. |
-| 슈퍼관리자 대시보드 캐시 | `system/dashboardStats*`, `system/timeSeriesStats*`, `system/orgRankings*` | [src/lib/firestore/superAdmin.ts](../src/lib/firestore/superAdmin.ts) | `computeDashboardStats` 스케줄 함수가 1시간마다 집계 후 저장. 읽기 전용 캐시. |
+| ~~슈퍼관리자 대시보드 캐시~~ | ~~`system/dashboardStats*` 등~~ | (모듈 삭제됨) | **PG 이관 완료** — 크로스-기관 집계는 `/api/platform-stats`([src/lib/api/platformStats.ts](../src/lib/api/platformStats.ts), 서버 [api/src/routes/platformStats.ts](../api/src/routes/platformStats.ts))가 실시간으로 계산한다. Firestore 캐시 문서·집계 스케줄 함수 모두 폐기. |
 | 기관 좌표 (지도) | `organizations/{id}.{lat,lng}` | (현재 컴포넌트에서 직접 업데이트) | 기관 메타 일부. Cloud Run `/api/organizations` 마이그레이션 대상 후보. |
 | 사전 등록 직원 명단 | `organizations/{orgId}/preRegistered/*` | (현재 훅에서 직접) | 가입 전 직원 사전 등록. 사용자가 가입하면 PostgreSQL `User`로 승격. 캡슐화 필요. |
 
