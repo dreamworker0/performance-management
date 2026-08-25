@@ -31,6 +31,16 @@ vi.mock('../../lib/api/categories', () => ({
 }));
 
 import { UnifiedSearchView } from '../../components/admin/RecordEntryUnifiedSearchView';
+import type { CategoryNode } from '../../types/category';
+
+// 목록 자르기 테스트용 — 화면이 쓰는 필드만 채운다
+function categories(n: number): CategoryNode[] {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `cat-${i + 1}`,
+    name: `사업${i + 1}`,
+    path: `/사업${i + 1}`,
+  })) as unknown as CategoryNode[];
+}
 
 function renderView(totalCategories = 0, search = '') {
   return render(
@@ -150,5 +160,65 @@ describe('UnifiedSearchView — 사업 0개 안내', () => {
     expect(screen.getByText('검색 결과가 없습니다.')).toBeInTheDocument();
     await waitFor(() => expect(mockGetCategoryYears).not.toHaveBeenCalled());
     expect(screen.queryByText(/담당으로 지정된 사업이 없습니다/)).not.toBeInTheDocument();
+  });
+
+  it('사업이 많으면 20개만 그리고 나머지 개수를 알려 검색으로 유도한다', () => {
+    // 관리자는 배정과 무관하게 전체를 받으므로 수백 개도 가능하다 — 통째로 그리면 패널이 끝없이 길어진다
+    mockGetPagePermission.mockReturnValue('write');
+    const list = categories(25);
+    render(
+      <UnifiedSearchView
+        search=""
+        setSearch={vi.fn()}
+        categories={list}
+        totalCategories={list.length}
+        clientResults={[]}
+        searchingClients={false}
+        partnerResults={[]}
+        searchingPartners={false}
+        staffResults={[]}
+        onPickCategory={vi.fn()}
+        onPickPartner={vi.fn()}
+        onPickStaff={vi.fn()}
+        selectedClients={[]}
+        onAddClient={vi.fn()}
+        onRemoveClient={vi.fn()}
+        onGoToPickCategory={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('사업20')).toBeInTheDocument();
+    expect(screen.queryByText('사업21')).not.toBeInTheDocument();
+    expect(screen.getByText(/5개가 더 있습니다/)).toBeInTheDocument();
+    // 머리글의 개수는 전체를 그대로 보여준다
+    expect(screen.getByText('사업 (25개)')).toBeInTheDocument();
+  });
+
+  it('20개 이하면 자르지 않고 안내도 띄우지 않는다', () => {
+    mockGetPagePermission.mockReturnValue('write');
+    const list = categories(20);
+    render(
+      <UnifiedSearchView
+        search=""
+        setSearch={vi.fn()}
+        categories={list}
+        totalCategories={list.length}
+        clientResults={[]}
+        searchingClients={false}
+        partnerResults={[]}
+        searchingPartners={false}
+        staffResults={[]}
+        onPickCategory={vi.fn()}
+        onPickPartner={vi.fn()}
+        onPickStaff={vi.fn()}
+        selectedClients={[]}
+        onAddClient={vi.fn()}
+        onRemoveClient={vi.fn()}
+        onGoToPickCategory={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('사업20')).toBeInTheDocument();
+    expect(screen.queryByText(/더 있습니다/)).not.toBeInTheDocument();
   });
 });
