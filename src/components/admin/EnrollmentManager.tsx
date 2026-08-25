@@ -10,6 +10,7 @@ import { useConfirm } from '../../hooks/useConfirm';
 import { useAuth } from '../../hooks/useAuth';
 import { useFiscalYear } from '../../hooks/useFiscalYear';
 import { MatrixPanel } from './EnrollmentMatrixPanel';
+import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 import {
   EnrollmentAddPanel,
   EnrollmentDetailPanel,
@@ -59,7 +60,7 @@ export default function EnrollmentManager() {
           onChange={(e) => setCategoryId(e.target.value)}
           className="px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm min-w-[280px]"
         >
-          {categories.length === 0 && <option value="">활성 사업이 없습니다</option>}
+          {categories.length === 0 && <option value="">선택할 수 있는 사업이 없습니다</option>}
           {categories.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
@@ -73,6 +74,9 @@ export default function EnrollmentManager() {
           </button>
         </div>
       </div>
+
+      {/* 사업이 0개면 여기서 막힌다 — 원인(연도·미등록·담당)을 갈라 안내한다 */}
+      {categories.length === 0 && <NoAssignedCategoriesNotice />}
 
       {categoryId && tab === 'enrollment' && <EnrollmentPanel key={`enr-${categoryId}`} categoryId={categoryId} />}
       {categoryId && tab === 'matrix' && <MatrixPanel key={`mtx-${categoryId}`} categoryId={categoryId} />}
