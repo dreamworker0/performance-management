@@ -65,6 +65,41 @@ export function suggestionsForLevel(
   );
 }
 
+/**
+ * 사업 목록 행·헤더가 공유하는 그리드 열 구성.
+ * 헤더(CategoryTreeManager)와 행(FlatRow)이 각자 문자열을 갖고 있으면 열을 하나
+ * 추가할 때 한쪽만 고쳐 어긋난다 — 정본을 여기 하나로 둔다.
+ * 열 구성: [체크박스] 단계별 컬럼... 이름 담당 상태
+ */
+export function categoryRowGridTemplate(maxLevel: number, selectable: boolean): string {
+  const levels = Array.from({ length: maxLevel }, () => '1fr').join(' ');
+  return `${selectable ? '32px ' : ''}${levels} 1.2fr 1.2fr 70px`;
+}
+
+/**
+ * 사업의 담당(개인·팀·강사) ID를 사람이 읽는 라벨로 바꾼다.
+ * 셋 다 비어 있으면 미지정 — 이 상태는 "전원 입력 가능"을 뜻하므로 목록에서 드러내야 한다.
+ * 이름을 못 찾은 ID는 cuid를 그대로 노출하지 않고 '이름 미확인'으로 둔다.
+ */
+export function assigneeLabelsOf(
+  node: Pick<CategoryNode, 'assignedUserIds' | 'assignedTeamIds' | 'instructorUserIds'>,
+  memberNameById: Map<string, string>,
+  teamNameById: Map<string, string>,
+): { labels: string[]; unassigned: boolean } {
+  const users = node.assignedUserIds ?? [];
+  const teams = node.assignedTeamIds ?? [];
+  const instructors = node.instructorUserIds ?? [];
+
+  return {
+    labels: [
+      ...users.map((id) => memberNameById.get(id) ?? '이름 미확인'),
+      ...teams.map((id) => `${teamNameById.get(id) ?? '이름 미확인'} (팀)`),
+      ...instructors.map((id) => `${memberNameById.get(id) ?? '이름 미확인'} (강사)`),
+    ],
+    unassigned: users.length === 0 && teams.length === 0 && instructors.length === 0,
+  };
+}
+
 export function findInTree(tree: CategoryTreeItem[], id: string): CategoryTreeItem | null {
   for (const n of tree) {
     if (n.id === id) return n;

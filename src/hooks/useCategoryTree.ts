@@ -13,12 +13,15 @@ import {
   type BulkDeleteCategoriesResult,
   type CategoryMetaPatch,
 } from '../lib/api/categories';
+import { getOrgMembers } from '../lib/api/users';
+import { getMasterItems } from '../lib/api/master';
 import type { CategoryNode, CategoryTreeItem, CategoryYearPolicy } from '../types/category';
 import { DEFAULT_LEVEL_LABELS, buildCategoryTree } from '../types/category';
 import { useConfirm } from './useConfirm';
 import { useFiscalYear } from './useFiscalYear';
 import { useCategoryBulkUpload } from './useCategoryBulkUpload';
 import type { FullCreatePayload } from '../components/admin/CategoryTreeHelpers';
+import { assigneeLabelsOf } from '../components/admin/CategoryTreeShared';
 
 export interface UseCategoryTreeResult {
   year: number;
@@ -49,6 +52,8 @@ export interface UseCategoryTreeResult {
   filteredLeafs: CategoryNode[];
   nodeIdByPath: Map<string, string>;
   leafCount: number;
+  /** 사업의 담당(개인·팀·강사)을 사람이 읽는 이름으로 — 목록에 그대로 뿌린다 */
+  assigneeOf: (node: CategoryNode) => { labels: string[]; unassigned: boolean };
   selectedNode: CategoryTreeItem | null;
   selectedAncestors: CategoryNode[];
   pathDescription: string;
@@ -162,6 +167,30 @@ export function useCategoryTree(): UseCategoryTreeResult {
   }, [flatNodes]);
 
   const leafCount = flatNodes.filter((n) => n.isLeaf).length;
+
+  // ── 담당(개인·팀·강사) 이름 해석 ─────────────────────────────
+  // 노드에는 ID만 들어 있어 목록에 그대로 뿌릴 수 없다. 이름을 붙여야 관리자가
+  // "누가 담당인지 / 어디가 비었는지"를 목록에서 바로 본다.
+  // /users/members·/master/teams는 조회에 관리자 권한이 필요 없다(팀장도 이 화면을 본다).
+  const [memberNameById, setMemberNameById] = useState<Map<string, string>>(new Map());
+  const [teamNameById, setTeamNameById] = useState<Map<string, string>>(new Map());
+
+  useEffect(() => {
+    getOrgMembers()
+      .then((rows) => setMemberNameById(new Map(rows.map((u) => [u.id, u.name]))))
+      .catch(() => {
+        /* 이름을 못 받으면 아래에서 ID 대신 '담당 1명'처럼 표기한다 */
+      });
+    getMasterItems('teams')
+      .then((rows) => setTeamNameById(new Map(rows.map((t) => [t.id, t.name]))))
+      .catch(() => {});
+  }, []);
+
+  const assigneeOf = useCallback(
+    (node: CategoryNode) => assigneeLabelsOf(node, memberNameById, teamNameById),
+    [memberNameById, teamNameById],
+  );
+
   const selectedNode = useMemo(() => selectedId ? findInTree(tree, selectedId) : null, [tree, selectedId]);
 
   const selectedAncestors = useMemo<CategoryNode[]>(() => {
@@ -442,6 +471,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
     filteredLeafs,
     nodeIdByPath,
     leafCount,
+    assigneeOf,
     selectedNode,
     selectedAncestors,
     pathDescription,
