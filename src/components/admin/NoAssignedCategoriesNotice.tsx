@@ -11,12 +11,16 @@ import { getCategoryYears } from '../../lib/api/categories';
 //   1. 기관에 사업이 아예 없다        → 사업 등록
 //   2. 이 연도에만 없다(다른 연도에 있다) → 활성 회계연도 확인 또는 이 연도 사업 등록
 //   3. 이 연도에 사업은 있다          → 담당 배정 또는 비활성 상태
+//                                       (관리자는 배정과 무관하게 전체를 보므로 담당 문제가 아니다)
 //
 // 판정은 /categories/years(기관 전체, 역할 스코프 없음)로 한다. 강사도 정확한 연도 정보를 받는다.
 export function NoAssignedCategoriesNotice() {
   const navigate = useNavigate();
-  const { getPagePermission } = useAuth();
+  const { getPagePermission, userData } = useAuth();
   const canManageCategories = getPagePermission('categories') === 'write';
+  // 관리자는 배정과 무관하게 전체 사업을 받는다(api/src/services/categoryService.ts) —
+  // 그래도 0개면 담당 문제가 아니라 활성 여부 문제다. 역할에 따라 원인을 다르게 짚는다.
+  const isOrgAdmin = userData?.role === 'admin' || userData?.role === 'superAdmin';
   const { year } = useFiscalYear();
 
   // null = 아직 확인 중
@@ -58,6 +62,9 @@ export function NoAssignedCategoriesNotice() {
     body = canManageCategories
       ? `사업이 등록된 연도는 ${otherYears.map((y) => `${y}년`).join(', ')}입니다. 기관 설정에서 활성 회계연도를 바꾸거나, 사업 관리에서 ${year}년도 사업을 등록해 주세요.`
       : `사업이 등록된 연도는 ${otherYears.map((y) => `${y}년`).join(', ')}입니다. 기관 관리자에게 활성 회계연도 확인을 요청해 주세요.`;
+  } else if (isOrgAdmin) {
+    title = '입력할 수 있는 사업이 없습니다';
+    body = `${year}년도 사업은 등록돼 있지만, 활성 상태인 사업 단위(최하위 항목)가 없습니다. 사업 관리에서 활성 여부를 확인해 주세요.`;
   } else {
     title = '담당으로 지정된 사업이 없습니다';
     body = canManageCategories

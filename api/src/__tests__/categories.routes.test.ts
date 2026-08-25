@@ -134,6 +134,55 @@ describe('GET /api/categories (전체 트리 조회)', () => {
   });
 });
 
+describe('GET /api/categories?myScope=true (담당 기준 조회)', () => {
+  it('관리자는 배정과 무관하게 전체를 본다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'cat1', name: '사업1', path: '/사업1', level: 1 } as never,
+    ]);
+
+    const res = await request(adminApp).get('/api/categories?year=2026&myScope=true');
+
+    expect(res.status).toBe(200);
+    // 스코프 선행 쿼리 없이 메인 쿼리 1번만 — 배정 필터를 걸지 않는다는 뜻
+    expect(vi.mocked(prisma.category.findMany)).toHaveBeenCalledTimes(1);
+    const where = vi.mocked(prisma.category.findMany).mock.calls[0]![0]!.where as Record<string, unknown>;
+    // 회귀 지점: 예전에는 myScope면 역할을 instructor로 강등해, 남에게 배정한 사업이
+    // 관리자 본인의 실적 입력 목록에서 사라졌다(쓰기는 허용되는데 고를 수 없었다).
+    expect(where.id).toBeUndefined();
+    expect(where).toMatchObject({ organizationId: 'org1', fiscalYear: 2026 });
+  });
+
+  it('instructor는 myScope에서도 담당·미지정만 본다', async () => {
+    vi.mocked(prisma.category.findMany)
+      .mockResolvedValueOnce([{ id: 'leaf-A', path: '/사업1/leaf-A', fiscalYear: 2026 }] as never)
+      .mockResolvedValueOnce([{ id: 'anc-1' }] as never)
+      .mockResolvedValueOnce([{ id: 'anc-1' }, { id: 'leaf-A' }] as never);
+
+    const res = await request(instructorApp).get('/api/categories?year=2026&myScope=true');
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.category.findMany)).toHaveBeenCalledTimes(3);
+    const where = vi.mocked(prisma.category.findMany).mock.calls[2]![0]!.where as Record<string, unknown>;
+    expect(where.id).toEqual({ in: ['leaf-A', 'anc-1'] });
+  });
+
+  it('팀장은 myScope에서 팀 범위를 유지한다', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ teamId: 'team-1' } as never);
+    vi.mocked(prisma.category.findMany)
+      .mockResolvedValueOnce([{ id: 'leaf-A', path: '/사업1/leaf-A', fiscalYear: 2026 }] as never)
+      .mockResolvedValueOnce([{ id: 'anc-1' }] as never)
+      .mockResolvedValueOnce([{ id: 'anc-1' }, { id: 'leaf-A' }] as never);
+
+    const res = await request(teamLeaderApp).get('/api/categories?year=2026&myScope=true');
+
+    expect(res.status).toBe(200);
+    // 관리자만 넓힌다 — 팀장은 그대로 좁은 스코프
+    expect(vi.mocked(prisma.category.findMany)).toHaveBeenCalledTimes(3);
+    const where = vi.mocked(prisma.category.findMany).mock.calls[2]![0]!.where as Record<string, unknown>;
+    expect(where.id).toEqual({ in: ['leaf-A', 'anc-1'] });
+  });
+});
+
 describe('GET /api/categories/:id/progress', () => {
   it('정상 접근 시 진척률을 반환한다', async () => {
     vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leaf());
