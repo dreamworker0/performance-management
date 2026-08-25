@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories } from '../../../lib/api/categories';
+import { useFiscalYear } from '../../../hooks/useFiscalYear';
 import { getAttendanceMatrix } from '../../../lib/api/performance';
 import type { CategoryNode } from '../../../types/category';
 import type { AttendanceMatrix } from '../../../types/performance';
@@ -8,9 +9,12 @@ import { fetchPublicHolidays } from '../../../lib/holidayApi';
 
 export function useInstructorMonthlyAttendance() {
   const now = new Date();
+  // 담당 수업 목록은 기관이 선언한 활성 회계연도를 따른다 (사업 관리·실적 입력과 같은 기준)
+  const { year: activeYear } = useFiscalYear();
   const [categories, setCategories] = useState<CategoryNode[]>([]);
   const [categoryId, setCategoryId] = useState('');
-  const [year, setYear] = useState(now.getFullYear());
+  // 조회 연도는 활성 회계연도로 시작한다 — 다른 연도 사업에 올해 매트릭스를 붙이면 늘 빈 표가 나온다
+  const [year, setYear] = useState(activeYear);
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [matrix, setMatrix] = useState<AttendanceMatrix | null>(null);
   const [catLoading, setCatLoading] = useState(true);
@@ -20,7 +24,7 @@ export function useInstructorMonthlyAttendance() {
 
   useEffect(() => {
     setCatLoading(true);
-    getCategories(undefined, true)
+    getCategories(activeYear, true)
       .then((rows) => {
         const leafs = rows.filter((c) => c.isLeaf && c.isActive);
         leafs.sort((a, b) => a.path.localeCompare(b.path, 'ko'));
@@ -29,7 +33,12 @@ export function useInstructorMonthlyAttendance() {
       })
       .catch(() => toast.error('담당 수업을 불러오지 못했습니다.'))
       .finally(() => setCatLoading(false));
-  }, []);
+  }, [activeYear]);
+
+  // 활성 회계연도는 기관 설정을 읽어온 뒤 확정되므로(초기값은 올해) 확정 시점에 조회 연도를 옮긴다
+  useEffect(() => {
+    setYear(activeYear);
+  }, [activeYear]);
 
   const loadMatrix = useCallback(async () => {
     if (!categoryId) return;

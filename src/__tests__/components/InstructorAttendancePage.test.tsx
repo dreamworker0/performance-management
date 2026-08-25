@@ -7,6 +7,18 @@ vi.mock('../../lib/api/categories', () => ({
   getCategories: (...args: unknown[]) => mockGetCategories(...args),
 }));
 
+// 담당 수업 목록은 활성 회계연도로 조회한다 — 연도 해석은 useFiscalYear가 하므로 여기선 고정한다
+const CURRENT_YEAR = new Date().getFullYear();
+let mockActiveYear = CURRENT_YEAR;
+vi.mock('../../hooks/useFiscalYear', () => ({
+  useFiscalYear: () => ({
+    year: mockActiveYear,
+    setYear: vi.fn(),
+    currentYear: CURRENT_YEAR,
+    availableYears: [CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1],
+  }),
+}));
+
 const mockGetEnrollments = vi.fn();
 const mockGetPerformanceRecords = vi.fn();
 const mockCreateBulkRecords = vi.fn();
@@ -43,7 +55,7 @@ function todayStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const CATEGORY = { id: 'cat-1', name: '한글교실', path: '/2026/한글교실', isLeaf: true, isActive: true };
+const CATEGORY = { id: 'cat-1', name: '한글교실', path: '/한글교실', isLeaf: true, isActive: true, fiscalYear: CURRENT_YEAR };
 
 function enrollment(clientId: string, name: string) {
   return {
@@ -61,6 +73,7 @@ function enrollment(clientId: string, name: string) {
 describe('InstructorAttendancePage — 오프라인 출석 체크', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockActiveYear = CURRENT_YEAR;
     useOfflineQueueStore.getState().setOwner('test-uid');
     useOfflineQueueStore.getState().clearQueue();
     setOnline(true);
@@ -164,5 +177,16 @@ describe('InstructorAttendancePage — 오프라인 출석 체크', () => {
     setOnline(false);
     render(<InstructorAttendancePage />);
     expect(await screen.findByText(/오프라인 상태입니다\. 출석 체크는 기기에 임시 보관됩니다\./)).toBeInTheDocument();
+  });
+
+  it('담당 수업을 활성 회계연도로 조회한다', async () => {
+    mockActiveYear = CURRENT_YEAR - 1; // 기관이 지난 연도를 활성으로 선언한 상태
+    render(<InstructorAttendancePage />);
+
+    // 회귀 지점: 예전에는 year를 안 넘겨(undefined) 서버가 항상 올해로 채웠다 →
+    // 다른 연도로 등록한 사업을 담당한 강사에게 "담당 수업이 없습니다"만 떴다.
+    await waitFor(() =>
+      expect(mockGetCategories).toHaveBeenCalledWith(CURRENT_YEAR - 1, true),
+    );
   });
 });
