@@ -47,6 +47,7 @@ function makeApp(opts: { role: Role; uid: string; organizationId: string | null;
 const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' });
 const instructorApp = makeApp({ role: 'instructor', uid: 'inst-uid', organizationId: 'org1' });
 const teamLeaderApp = makeApp({ role: 'teamLeader', uid: 'tl-uid', organizationId: 'org1', teamId: 'team-1' });
+const employeeApp = makeApp({ role: 'employee', uid: 'emp-uid', organizationId: 'org1' });
 
 // 카테고리 mock 데이터 — 실제 Prisma Category 형태와 호환되는 부분 객체.
 const leafCategory = {
@@ -247,6 +248,82 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
       expect(res.status).toBe(403);
       expect(vi.mocked(prisma.performanceRecord.create)).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('employee 권한 격리', () => {
+    // 회귀 지점: employee는 담당 검사에서 아예 빠져 있어, 화면에는 안 보이는(myScope로 좁혀진)
+    // 남의 담당 사업에도 API로는 실적을 넣을 수 있었다.
+    it('남에게 배정된 사업에 입력 시도 — 403', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafCategory,
+        assignedUserIds: ['other-uid'],
+      } as never);
+
+      const res = await request(employeeApp)
+        .post('/api/performance-records')
+        .send({ recordType: 'INDIVIDUAL', categoryId: leafCategory.id, date: '2026-01-01', clientId: 'c1' });
+
+      expect(res.status).toBe(403);
+    });
+
+    it('다른 팀에 배정된 사업도 403', async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ teamId: null } as never);
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafCategory,
+        assignedTeamIds: ['team-9'],
+      } as never);
+
+      const res = await request(employeeApp)
+        .post('/api/performance-records')
+        .send({ recordType: 'INDIVIDUAL', categoryId: leafCategory.id, date: '2026-01-01', clientId: 'c1' });
+
+      expect(res.status).toBe(403);
+    });
+
+    it('담당 미지정 사업은 그대로 입력된다 (미지정 = 전원 허용)', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory } as never);
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({ id: 'c1' } as never);
+      vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec1' } as never);
+      vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(null as never);
+
+      const res = await request(employeeApp)
+        .post('/api/performance-records')
+        .send({ recordType: 'INDIVIDUAL', categoryId: leafCategory.id, date: '2026-01-01', clientId: 'c1' });
+
+      expect(res.status).toBe(201);
+    });
+
+    it('본인이 담당인 사업은 정상 입력', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafCategory,
+        assignedUserIds: ['emp-uid'],
+      } as never);
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({ id: 'c1' } as never);
+      vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec1' } as never);
+      vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(null as never);
+
+      const res = await request(employeeApp)
+        .post('/api/performance-records')
+        .send({ recordType: 'INDIVIDUAL', categoryId: leafCategory.id, date: '2026-01-01', clientId: 'c1' });
+
+      expect(res.status).toBe(201);
+    });
+
+    it('관리자는 남에게 배정된 사업에도 그대로 입력할 수 있다', async () => {
+      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+        ...leafCategory,
+        assignedUserIds: ['other-uid'],
+      } as never);
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({ id: 'c1' } as never);
+      vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec1' } as never);
+      vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(null as never);
+
+      const res = await request(adminApp)
+        .post('/api/performance-records')
+        .send({ recordType: 'INDIVIDUAL', categoryId: leafCategory.id, date: '2026-01-01', clientId: 'c1' });
+
+      expect(res.status).toBe(201);
     });
   });
 
