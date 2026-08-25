@@ -5,6 +5,7 @@ import { storage } from '../../../lib/firebase';
 import imageCompression from 'browser-image-compression';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../../hooks/useAuth';
+import { useFiscalYear } from '../../../hooks/useFiscalYear';
 import { createMealServiceLog, updateMealServiceLog, findExistingLog } from '../../../lib/firestore/mealServiceLogs';
 import { getCategories } from '../../../lib/api/categories';
 import { toLocalDateStr } from '../../../lib/dateUtils';
@@ -15,6 +16,7 @@ export interface ImageFile { file: File; preview: string }
 
 export function useNutritionistDailyLog() {
     const { user, userData } = useAuth();
+    const { year: activeYear } = useFiscalYear();
     const navigate = useNavigate();
     const location = useLocation();
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -42,11 +44,12 @@ export function useNutritionistDailyLog() {
         notes: editLog?.notes ?? '',
     });
 
+    // 급식 사업 목록도 활성 회계연도를 따른다 (다른 연도를 선언한 기관에서 목록이 비어 일지를 못 썼다)
     useEffect(() => {
-        getCategories()
+        getCategories(activeYear)
             .then(cats => setCategories(cats.filter(c => c.isMealService && c.isLeaf && c.isActive)))
             .catch(() => toast.error('사업 목록을 불러오지 못했습니다.'));
-    }, []);
+    }, [activeYear]);
 
     useEffect(() => {
         if (!isEditMode && categories.length === 1 && !form.categoryId) {

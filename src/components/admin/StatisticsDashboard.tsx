@@ -8,6 +8,7 @@ import CategoryStatsTab from './statistics/CategoryStatsTab';
 import ClientStatsTab from './statistics/ClientStatsTab';
 import AgeStatsTab from './statistics/AgeStatsTab';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
+import { useFiscalYear } from '../../hooks/useFiscalYear';
 import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
 
 // 그래프 탭만 recharts(≈374KB)를 끌어온다. 그래프 탭을 열 때만 로드되도록 지연 import.
@@ -23,9 +24,10 @@ const TABS: Array<{ key: TabKey; label: string }> = [
 ];
 
 export default function StatisticsDashboard() {
-  const currentYear = new Date().getFullYear();
-  const [startDate, setStartDate] = useState(`${currentYear}-01-01`);
-  const [endDate, setEndDate] = useState(`${currentYear}-12-31`);
+  // 조회 구간 기본값은 기관이 선언한 활성 회계연도를 따른다 (사업 관리·실적 입력과 같은 기준)
+  const { year: activeYear } = useFiscalYear();
+  const [startDate, setStartDate] = useState(`${activeYear}-01-01`);
+  const [endDate, setEndDate] = useState(`${activeYear}-12-31`);
   const [activeTab, setActiveTab] = useState<TabKey>('category');
   const [tree, setTree] = useState<CategoryTreeItem[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -34,21 +36,37 @@ export default function StatisticsDashboard() {
   // 집계 기준·열 머리글에 쓰는 단계명. 회계연도(시작일 연도) 정책을 따른다.
   const [levelLabels, setLevelLabels] = useState<string[]>([...DEFAULT_LEVEL_LABELS]);
 
+  // 활성 회계연도는 기관 설정을 읽어온 뒤 확정된다(초기값은 올해). 확정 시점에 구간을 옮긴다.
   useEffect(() => {
-    (async () => {
-      try {
-        const rows = await getCategories();
-        setTree(buildCategoryTree(rows));
-      } catch {
-        toast.error('사업 트리를 불러오지 못했습니다.');
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+    setStartDate(`${activeYear}-01-01`);
+    setEndDate(`${activeYear}-12-31`);
+  }, [activeYear]);
 
   // 회계연도 = 시작일 연도 (서버 getStatisticsByCategory의 from.getUTCFullYear()와 일치)
   const fiscalYear = Number(startDate.slice(0, 4));
+
+  // 사업 트리도 조회 구간의 회계연도로 맞춘다.
+  // 예전에는 year를 안 넘겨 늘 올해 트리를 받아, 다른 연도를 조회하면 실적은 나오는데
+  // 트리가 비어(또는 엉뚱한 연도로) 집계 행이 사라졌다.
+  useEffect(() => {
+    if (!Number.isFinite(fiscalYear)) return;
+    let cancelled = false;
+    // 여기서 setLoading(true)를 하면 안 된다 — loading은 화면 전체를 "불러오는 중"으로
+    // 갈아치우므로 연도를 바꾸는 순간 날짜 입력까지 사라진다. 첫 로드만 스피너를 쓴다.
+    (async () => {
+      try {
+        const rows = await getCategories(fiscalYear);
+        if (cancelled) return;
+        setTree(buildCategoryTree(rows));
+      } catch {
+        if (!cancelled) toast.error('사업 트리를 불러오지 못했습니다.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [fiscalYear]);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
