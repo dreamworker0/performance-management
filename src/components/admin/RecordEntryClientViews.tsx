@@ -3,6 +3,7 @@ import { dateInFiscalYear } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { Section, EditField, IndividualForm } from './RecordEntryForms';
+import { capCategoryList, CategoryListMoreHint } from './RecordEntryFormHelpers';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 
 // 이용자가 먼저 선택된 상태에서 사업을 고르는 단계.
@@ -52,7 +53,7 @@ export function ClientCategoryPickView({
             </p>
           )
         ) : (
-          filtered.map((c) => (
+          capCategoryList(filtered).shown.map((c) => (
             <button
               key={c.id}
               onClick={() => onPick(c.id)}
@@ -72,6 +73,7 @@ export function ClientCategoryPickView({
             </button>
           ))
         )}
+        <CategoryListMoreHint hidden={capCategoryList(filtered).hidden} />
       </div>
     </div>
   );

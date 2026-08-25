@@ -5,6 +5,7 @@ import { orgMemberRoleLabel, type OrgMember } from '../../lib/api/users';
 import { dateInFiscalYear } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import { Section, EditField } from './RecordEntryForms';
+import { capCategoryList, CategoryListMoreHint } from './RecordEntryFormHelpers';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 
 // 직원이 먼저 선택된 상태에서 사업을 고르는 단계.
@@ -52,7 +53,7 @@ export function StaffCategoryPickView({
             </p>
           )
         ) : (
-          filtered.map((c) => (
+          capCategoryList(filtered).shown.map((c) => (
             <button
               key={c.id}
               onClick={() => onPick(c.id)}
@@ -72,6 +73,7 @@ export function StaffCategoryPickView({
             </button>
           ))
         )}
+        <CategoryListMoreHint hidden={capCategoryList(filtered).hidden} />
       </div>
     </div>
   );

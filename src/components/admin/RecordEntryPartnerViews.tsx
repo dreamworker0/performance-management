@@ -5,6 +5,7 @@ import { dateInFiscalYear } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import type { Partner } from '../../types/partner';
 import { Section, EditField } from './RecordEntryForms';
+import { capCategoryList, CategoryListMoreHint } from './RecordEntryFormHelpers';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 
 // 단체가 먼저 선택된 상태에서 사업을 고르는 단계
@@ -53,7 +54,7 @@ export function PartnerCategoryPickView({
             </p>
           )
         ) : (
-          filtered.map((c) => (
+          capCategoryList(filtered).shown.map((c) => (
             <button
               key={c.id}
               onClick={() => onPick(c.id)}
@@ -73,6 +74,7 @@ export function PartnerCategoryPickView({
             </button>
           ))
         )}
+        <CategoryListMoreHint hidden={capCategoryList(filtered).hidden} />
       </div>
     </div>
   );
