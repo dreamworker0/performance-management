@@ -10,8 +10,9 @@ vi.mock('react-router-dom', () => ({
 }));
 
 const mockGetPagePermission = vi.fn();
+let mockRole: string | undefined = 'employee';
 vi.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({ getPagePermission: mockGetPagePermission }),
+  useAuth: () => ({ getPagePermission: mockGetPagePermission, userData: { role: mockRole } }),
 }));
 
 const ACTIVE_YEAR = 2026;
@@ -56,6 +57,7 @@ function renderView(totalCategories = 0, search = '') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockRole = 'employee';
   mockGetCategoryYears.mockResolvedValue([ACTIVE_YEAR]);
 });
 
@@ -117,6 +119,18 @@ describe('UnifiedSearchView — 사업 0개 안내', () => {
     expect(await screen.findByText(/담당으로 지정된 사업이 없습니다/)).toBeInTheDocument();
     expect(screen.getByText(/기관 관리자/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /사업 관리로 이동/ })).not.toBeInTheDocument();
+  });
+
+  it('관리자에게는 담당 문제로 짚지 않고 활성 여부를 짚는다', async () => {
+    // 관리자는 배정과 무관하게 전체를 받으므로, 0개라면 담당 지정 문제일 수 없다
+    mockGetPagePermission.mockReturnValue('write');
+    mockRole = 'admin';
+    mockGetCategoryYears.mockResolvedValue([ACTIVE_YEAR]);
+    renderView();
+
+    expect(await screen.findByText(/입력할 수 있는 사업이 없습니다/)).toBeInTheDocument();
+    expect(screen.getByText(/활성 상태인 사업 단위/)).toBeInTheDocument();
+    expect(screen.queryByText(/담당으로 지정된 사업이 없습니다/)).not.toBeInTheDocument();
   });
 
   it('연도 조회가 실패하면 원인을 단정하지 않고 확인할 것만 알려준다', async () => {

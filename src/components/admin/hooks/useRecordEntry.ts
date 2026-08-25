@@ -30,7 +30,7 @@ export function useRecordEntry() {
 
   useEffect(() => {
     setLoadingCats(true);
-    // myScope=true: 내 담당 또는 팀 담당 사업만
+    // myScope=true: 강사·팀장은 담당(팀) 사업만, 관리자는 배정과 무관하게 전체
     getCategories(year, true)
       .then((rows) => setCategories(rows.filter((c) => c.isLeaf && c.isActive)))
       .catch(() => toast.error('사업 목록을 불러오지 못했습니다.'))
