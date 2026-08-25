@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../../../hooks/useAuth';
 import { createMealServiceLog, updateMealServiceLog, findExistingLog } from '../../../lib/firestore/mealServiceLogs';
 import { getCategories } from '../../../lib/api/categories';
+import { toLocalDateStr } from '../../../lib/dateUtils';
 import type { CategoryNode } from '../../../types/category';
 import type { MealServiceLog } from '../../../types/mealServiceLog';
 
@@ -29,7 +30,7 @@ export function useNutritionistDailyLog() {
         editLog?.photoUrls?.[0] ?? null
     );
 
-    const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+    const today = useMemo(() => toLocalDateStr(), []);
 
     const [form, setForm] = useState({
         date: editLog?.date ?? today,
