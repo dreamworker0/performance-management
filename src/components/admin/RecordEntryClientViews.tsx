@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { toLocalDateStr } from '../../lib/dateUtils';
+import { dateInFiscalYear } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { Section, EditField, IndividualForm } from './RecordEntryForms';
@@ -88,7 +88,7 @@ export function ClientIndividualPanel({
   category: CategoryNode;
   onSaved: (shouldClose?: boolean) => void;
 }) {
-  const [date, setDate] = useState(() => toLocalDateStr());
+  const [date, setDate] = useState(() => dateInFiscalYear(category.fiscalYear));
   const [session, setSession] = useState(1);
 
   return (
