@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { toLocalDateStr } from '../../lib/dateUtils';
+import { dateInFiscalYear } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import type { RecordType } from '../../types/performance';
 import { RECORD_TYPE_LABEL, RECORD_TYPE_DESC } from '../../types/performance';
@@ -24,7 +24,7 @@ export function RecordEntryPanel({
   category: CategoryNode;
   onSaved: (shouldClose?: boolean) => void;
 }) {
-  const [date, setDate] = useState(() => toLocalDateStr());
+  const [date, setDate] = useState(() => dateInFiscalYear(category.fiscalYear));
   const [session, setSession] = useState(1);
   const [recordType, setRecordType] = useState<RecordType>('INDIVIDUAL');
 

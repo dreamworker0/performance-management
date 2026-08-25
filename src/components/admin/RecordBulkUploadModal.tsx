@@ -9,7 +9,7 @@
  * UI는 이용자 일괄 업로드와 동일한 3단계 (템플릿 다운로드 → 정보 추가 → 파일 업로드).
  * 유형별로 컬럼 구성과 템플릿 파일이 다르다.
  */
-import { toLocalDateStr } from '../../lib/dateUtils';
+import { dateInFiscalYear, toLocalDateStr } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import { type UploadType } from '../../hooks/utils/recordBulkParse';
 import { useRecordBulkUpload } from '../../hooks/useRecordBulkUpload';
@@ -63,12 +63,15 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
     submit,
   } = useRecordBulkUpload({ categories, onClose, onCompleted });
 
+  // 예시 행의 날짜 — 사업의 회계연도를 벗어나면 그대로 올렸을 때 서버가 400으로 막는다.
+  const sampleDate = leaves[0] ? dateInFiscalYear(leaves[0].fiscalYear) : todayStr();
+
   async function downloadTemplate() {
     const meta = TYPE_META[uploadType];
     const sample = leaves[0]?.name ?? '세부사업명-예시';
     const data: Array<Array<string | number>> = [
       meta.headers,
-      meta.sample(sample, todayStr()),
+      meta.sample(sample, sampleDate),
     ];
     const XLSX = await import('xlsx');
     const ws = XLSX.utils.aoa_to_sheet(data);
@@ -171,7 +174,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
                   </thead>
                   <tbody className="text-surface-700 dark:text-surface-300">
                     <tr>
-                      {meta.sample(leaves[0]?.name ?? '세부사업명-예시', todayStr()).map((v, i) => (
+                      {meta.sample(leaves[0]?.name ?? '세부사업명-예시', sampleDate).map((v, i) => (
                         <td key={i} className="px-2 py-1.5 whitespace-nowrap">{v}</td>
                       ))}
                     </tr>

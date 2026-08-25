@@ -1,5 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { toLocalDateStr, toLocalMonthStr, monthRangeStr, isSupportedDateInput, DATE_INPUT_MAX } from '../../lib/dateUtils';
+import {
+    toLocalDateStr,
+    toLocalMonthStr,
+    monthRangeStr,
+    fiscalYearRangeStr,
+    dateInFiscalYear,
+    isSupportedDateInput,
+    DATE_INPUT_MAX,
+} from '../../lib/dateUtils';
 
 describe('dateUtils', () => {
     describe('toLocalDateStr', () => {
@@ -99,6 +107,48 @@ describe('dateUtils', () => {
                 from: '2026-12-01',
                 to: '2026-12-31',
             });
+        });
+    });
+
+    describe('fiscalYearRangeStr', () => {
+        const now = new Date(2026, 7, 25); // 2026-08-25
+
+        it('활성 회계연도가 올해면 이번 달을 잡는다', () => {
+            expect(fiscalYearRangeStr(2026, now)).toEqual({
+                from: '2026-08-01',
+                to: '2026-08-31',
+            });
+        });
+
+        it('지난 회계연도면 그 연도 전체를 잡는다', () => {
+            expect(fiscalYearRangeStr(2025, now)).toEqual({
+                from: '2025-01-01',
+                to: '2025-12-31',
+            });
+        });
+
+        it('다가올 회계연도면 그 연도 전체를 잡는다', () => {
+            expect(fiscalYearRangeStr(2027, now)).toEqual({
+                from: '2027-01-01',
+                to: '2027-12-31',
+            });
+        });
+    });
+
+    describe('dateInFiscalYear', () => {
+        const now = new Date(2026, 7, 25); // 2026-08-25
+
+        it('사업이 올해 회계연도면 오늘을 그대로 쓴다', () => {
+            expect(dateInFiscalYear(2026, now)).toBe('2026-08-25');
+        });
+
+        it('지난 연도 사업이면 그 연도 말일로 맞춘다', () => {
+            // 서버가 "사업 회계연도 ≠ 일자 연도"를 400으로 막으므로 연도를 넘기면 안 된다
+            expect(dateInFiscalYear(2025, now)).toBe('2025-12-31');
+        });
+
+        it('다가올 연도 사업이면 그 연도 첫날로 맞춘다', () => {
+            expect(dateInFiscalYear(2027, now)).toBe('2027-01-01');
         });
     });
 });

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { createPerformanceRecord } from '../../lib/api/performance';
 import { orgMemberRoleLabel, type OrgMember } from '../../lib/api/users';
-import { toLocalDateStr } from '../../lib/dateUtils';
+import { dateInFiscalYear } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import { Section, EditField } from './RecordEntryForms';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
@@ -87,7 +87,7 @@ export function StaffSingleRecordPanel({
   category: CategoryNode;
   onSaved: (shouldClose?: boolean) => void;
 }) {
-  const [date, setDate] = useState(() => toLocalDateStr());
+  const [date, setDate] = useState(() => dateInFiscalYear(category.fiscalYear));
   const [session, setSession] = useState(1);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);

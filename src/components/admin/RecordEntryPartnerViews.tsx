@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { createPerformanceRecord } from '../../lib/api/performance';
-import { toLocalDateStr } from '../../lib/dateUtils';
+import { dateInFiscalYear } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import type { Partner } from '../../types/partner';
 import { Section, EditField } from './RecordEntryForms';
@@ -88,7 +88,7 @@ export function PartnerRecordPanel({
   category: CategoryNode;
   onSaved: (shouldClose?: boolean) => void;
 }) {
-  const [date, setDate] = useState(() => toLocalDateStr());
+  const [date, setDate] = useState(() => dateInFiscalYear(category.fiscalYear));
   const [session, setSession] = useState(1);
   const [headCount, setHeadCount] = useState(1);
   const [isPaid, setIsPaid] = useState<'null' | 'true' | 'false'>('null');
