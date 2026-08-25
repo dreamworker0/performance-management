@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma.js';
-import { canEditRecord, scopeCategoriesForRole, checkCategoryAccess } from '../middleware/auth.js';
+import { canEditRecord, scopeCategoriesForRole, checkCategoryAccess, isCategoryScopedRole } from '../middleware/auth.js';
 import type { Role } from '../middleware/auth.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
 import { assertBulkRowLimit } from '../lib/bulkLimits.js';
@@ -22,7 +22,7 @@ function canAccessScopedCategory(
   uid: string,
   teamId: string | null,
 ): boolean {
-  if (role !== 'instructor' && role !== 'teamLeader') return true;
+  if (!isCategoryScopedRole(role)) return true;
 
   const assignedUserIds = category.assignedUserIds ?? [];
   const assignedTeamIds = category.assignedTeamIds ?? [];
@@ -351,7 +351,7 @@ export async function updatePerformanceRecord(
     throw Object.assign(new Error('실적을 찾을 수 없습니다.'), { status: 404 });
   }
 
-  if (role === 'instructor' || role === 'teamLeader') {
+  if (isCategoryScopedRole(role)) {
     try {
       await checkCategoryAccess(existing.categoryId, organizationId, role, uid, teamId);
     } catch {
@@ -379,7 +379,7 @@ export async function deletePerformanceRecord(
     throw Object.assign(new Error('실적을 찾을 수 없습니다.'), { status: 404 });
   }
 
-  if (role === 'instructor' || role === 'teamLeader') {
+  if (isCategoryScopedRole(role)) {
     try {
       await checkCategoryAccess(existing.categoryId, organizationId, role, uid, teamId);
     } catch {
