@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
+import { toLocalDateStr } from '../lib/dateUtils';
 // xlsx는 사용 시점에 동적 import한다(초기 번들에서 제외 — excelExport.ts 패턴).
 import {
   getCategories,
@@ -223,7 +224,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
     ws['!cols'] = header.map(() => ({ wch: 14 }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '사업');
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalDateStr();
     XLSX.writeFile(wb, `사업_일괄등록_${fileNameSuffix}_${year}년_${today}.xlsx`);
   }, [levelLabels, maxLevel, flatNodes, year]);
 

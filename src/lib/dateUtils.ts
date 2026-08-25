@@ -68,6 +68,26 @@ export function toLocalMonthStr(date?: Date) {
 }
 
 /**
+ * 로컬(KST) 기준 해당 월의 1일·말일을 'YYYY-MM-DD'로 반환
+ *
+ * 로컬 자정을 toISOString()으로 찍으면 UTC로 9시간 밀려 하루씩 어긋난다
+ * (8월 → '2026-07-31'~'2026-08-30'). 조회 구간이 밀리면 월말 실적이
+ * 기본 화면에서 빠지므로 반드시 로컬 기준으로 만든다.
+ *
+ * @param {Date} [date] - 기준 날짜 (기본: 현재 시각)
+ * @returns {{ from: string, to: string }} 그 달 1일 ~ 말일
+ */
+export function monthRangeStr(date?: Date): { from: string; to: string } {
+    const d = date || new Date();
+    const y = d.getFullYear();
+    const m = d.getMonth();
+    return {
+        from: toLocalDateStr(new Date(y, m, 1)),
+        to: toLocalDateStr(new Date(y, m + 1, 0)),
+    };
+}
+
+/**
  * Firestore Timestamp 또는 Date → 'YYYY.MM.DD HH:MM' 형식
  * OrgCard, FeedbackManagement 등에서 사용
  */

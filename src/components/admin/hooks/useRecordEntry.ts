@@ -9,16 +9,7 @@ import {
 } from '../../../lib/api/performance';
 import type { CategoryNode } from '../../../types/category';
 import type { RecordType, PerformanceRecord } from '../../../types/performance';
-
-// 이번 달의 1일·말일을 YYYY-MM-DD로 반환
-function defaultRange(): { from: string; to: string } {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const from = new Date(y, m, 1).toISOString().slice(0, 10);
-  const to = new Date(y, m + 1, 0).toISOString().slice(0, 10);
-  return { from, to };
-}
+import { monthRangeStr } from '../../../lib/dateUtils';
 
 export function useRecordEntry() {
   const { confirm } = useConfirm();
@@ -28,7 +19,7 @@ export function useRecordEntry() {
   const [loadingCats, setLoadingCats] = useState(true);
   const [loadingRecs, setLoadingRecs] = useState(true);
 
-  const [{ from, to }, setRange] = useState(defaultRange());
+  const [{ from, to }, setRange] = useState(monthRangeStr());
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<RecordType | ''>('');
   const [search, setSearch] = useState('');

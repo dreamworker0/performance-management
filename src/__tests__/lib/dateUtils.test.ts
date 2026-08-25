@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { toLocalDateStr, toLocalMonthStr, isSupportedDateInput, DATE_INPUT_MAX } from '../../lib/dateUtils';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { toLocalDateStr, toLocalMonthStr, monthRangeStr, isSupportedDateInput, DATE_INPUT_MAX } from '../../lib/dateUtils';
 
 describe('dateUtils', () => {
     describe('toLocalDateStr', () => {
@@ -48,6 +48,57 @@ describe('dateUtils', () => {
         it('상한은 4자리 연도의 마지막 날이다', () => {
             expect(DATE_INPUT_MAX).toBe('9999-12-31');
             expect(isSupportedDateInput(DATE_INPUT_MAX)).toBe(true);
+        });
+    });
+
+    // 이 회귀는 UTC+9에서만 재현된다 — UTC로 돌리면 버그 있는 구현도 통과하므로
+    // 이 블록 안에서만 타임존을 KST로 고정한다. (운영 환경은 항상 KST)
+    describe('KST 기준 날짜 밀림 (실적 입력 회귀)', () => {
+        const originalTZ = process.env.TZ;
+
+        beforeAll(() => {
+            process.env.TZ = 'Asia/Seoul';
+        });
+
+        afterAll(() => {
+            if (originalTZ === undefined) delete process.env.TZ;
+            else process.env.TZ = originalTZ;
+            vi.useRealTimers();
+        });
+
+        it('오전 9시 이전에도 오늘 날짜를 반환한다', () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(new Date('2026-08-25T00:30:00+09:00')); // KST 8/25 00:30
+            // 밀림의 기준점 — 옛 구현(toISOString)은 이 시각에 8/24를 냈다
+            expect(new Date().toISOString().slice(0, 10)).toBe('2026-08-24');
+            expect(toLocalDateStr()).toBe('2026-08-25');
+            vi.useRealTimers();
+        });
+
+        it('monthRangeStr은 그 달의 1일과 말일을 낸다', () => {
+            // 옛 구현은 8월에 '2026-07-31'~'2026-08-30'을 냈다 — 월말 실적이 빠졌다
+            expect(monthRangeStr(new Date(2026, 7, 15))).toEqual({
+                from: '2026-08-01',
+                to: '2026-08-31',
+            });
+        });
+
+        it('30일·28일로 끝나는 달의 말일도 정확히 잡는다', () => {
+            expect(monthRangeStr(new Date(2026, 3, 10))).toEqual({
+                from: '2026-04-01',
+                to: '2026-04-30',
+            });
+            expect(monthRangeStr(new Date(2026, 1, 10))).toEqual({
+                from: '2026-02-01',
+                to: '2026-02-28',
+            });
+        });
+
+        it('연말에도 연도를 넘겨 밀리지 않는다', () => {
+            expect(monthRangeStr(new Date(2026, 11, 20))).toEqual({
+                from: '2026-12-01',
+                to: '2026-12-31',
+            });
         });
     });
 });

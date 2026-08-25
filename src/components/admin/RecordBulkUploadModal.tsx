@@ -9,6 +9,7 @@
  * UI는 이용자 일괄 업로드와 동일한 3단계 (템플릿 다운로드 → 정보 추가 → 파일 업로드).
  * 유형별로 컬럼 구성과 템플릿 파일이 다르다.
  */
+import { toLocalDateStr } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import { type UploadType } from '../../hooks/utils/recordBulkParse';
 import { useRecordBulkUpload } from '../../hooks/useRecordBulkUpload';
@@ -42,7 +43,7 @@ const TYPE_META: Record<UploadType, { label: string; sub: string; headers: strin
 };
 
 function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toLocalDateStr();
 }
 
 export default function RecordBulkUploadModal({ open, onClose, categories, onCompleted }: Props) {
