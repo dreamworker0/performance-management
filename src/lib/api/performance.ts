@@ -209,6 +209,23 @@ export function createBulkPartner(rows: BulkPartnerRow[]): Promise<BulkAggregate
   });
 }
 
+export interface BulkDeleteRecordsResult {
+  /** 실제로 삭제된 건수 */
+  deleted: number;
+  /** 요청 건수(중복 id 제거 후) */
+  requested: number;
+  /** 삭제하지 못한 건과 사유 */
+  skipped: Array<{ id: string; reason: string }>;
+}
+
+/** 체크한 실적을 한 번에 삭제한다. 권한 밖 건은 서버가 skipped로 돌려준다. */
+export function bulkDeletePerformanceRecords(ids: string[]): Promise<BulkDeleteRecordsResult> {
+  return apiFetch('/performance-records/bulk-delete', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
+}
+
 export function deletePerformanceRecord(id: string): Promise<void> {
   return apiFetch(`/performance-records/${id}`, { method: 'DELETE' });
 }
