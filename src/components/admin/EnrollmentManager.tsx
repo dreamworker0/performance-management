@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories, getCategory, updateCategory } from '../../lib/api/categories';
 import { getOrgMembers, type OrgMember } from '../../lib/api/users';
+import { getMasterItems } from '../../lib/api/master';
+import type { MasterItem } from '../../types/master';
 import { getEnrollments, deleteEnrollment } from '../../lib/api/performance';
 import type { CategoryNode } from '../../types/category';
 import { GENDER_LABEL, computeAge } from '../../types/client';
@@ -9,6 +11,7 @@ import type { Enrollment } from '../../types/performance';
 import { useConfirm } from '../../hooks/useConfirm';
 import { useAuth } from '../../hooks/useAuth';
 import { useFiscalYear } from '../../hooks/useFiscalYear';
+import CategoryCascadePicker from './CategoryCascadePicker';
 import { MatrixPanel } from './EnrollmentMatrixPanel';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 import {
@@ -25,6 +28,12 @@ export default function EnrollmentManager() {
   const [categories, setCategories] = useState<CategoryNode[]>([]);
   const [categoryId, setCategoryId] = useState('');
   const [tab, setTab] = useState<'enrollment' | 'matrix'>('enrollment');
+  // 담당 → 상위 사업 → 세부 프로그램 순으로 좁혀 고른다.
+  // (팀 담당 사업까지 한 목록에 다 나와 원하는 사업을 찾기 어려웠다)
+  const [owner, setOwner] = useState('');
+  const [parentPath, setParentPath] = useState('');
+  const [members, setMembers] = useState<OrgMember[]>([]);
+  const [teams, setTeams] = useState<MasterItem[]>([]);
 
   useEffect(() => {
     getCategories(year, true).then((rows) => {
@@ -32,9 +41,16 @@ export default function EnrollmentManager() {
       const leafs = rows.filter((c) => c.isLeaf && c.isActive);
       leafs.sort((a, b) => a.path.localeCompare(b.path, 'ko'));
       setCategories(leafs);
-      if (leafs.length > 0) setCategoryId(leafs[0].id);
+      // 사업이 하나뿐이면 선택기가 자동으로 고른다. 여럿이면 직접 고르게 둔다 —
+      // 예전처럼 첫 사업을 자동 선택하면 "내 사업이 아닌 명단"을 보고 있게 된다.
     }).catch(() => toast.error('사업 목록을 불러오지 못했습니다.'));
   }, [year]);
+
+  // 담당 이름 표시용 — 직원·팀 목록. 실패해도 선택기는 id로 동작한다.
+  useEffect(() => {
+    getOrgMembers().then(setMembers).catch(() => {});
+    getMasterItems('teams').then(setTeams).catch(() => {});
+  }, []);
 
   return (
     <div className="p-4 space-y-4">
@@ -54,17 +70,19 @@ export default function EnrollmentManager() {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <select
-          value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
-          className="px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm min-w-[280px]"
-        >
-          {categories.length === 0 && <option value="">선택할 수 있는 사업이 없습니다</option>}
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
+      <div className="flex flex-wrap items-end gap-3">
+        <CategoryCascadePicker
+          categories={categories}
+          members={members}
+          teams={teams}
+          owner={owner}
+          onOwnerChange={setOwner}
+          parentPath={parentPath}
+          onParentPathChange={setParentPath}
+          categoryId={categoryId}
+          onCategoryChange={setCategoryId}
+          disabled={categories.length === 0}
+        />
         <div className="flex gap-1 bg-surface-100 dark:bg-surface-800 p-1 rounded">
           <button onClick={() => setTab('enrollment')} className={`px-3 py-1.5 text-xs font-medium rounded ${tab === 'enrollment' ? 'bg-white dark:bg-surface-700 text-surface-900 dark:text-surface-100 shadow-sm' : 'text-surface-600 dark:text-surface-400'}`}>
             명단 등록
@@ -77,6 +95,18 @@ export default function EnrollmentManager() {
 
       {/* 사업이 0개면 여기서 막힌다 — 원인(연도·미등록·담당)을 갈라 안내한다 */}
       {categories.length === 0 && <NoAssignedCategoriesNotice />}
+
+      {/* 아직 세부 프로그램을 안 골랐을 때 — 빈 화면 대신 다음에 할 일을 알려준다 */}
+      {categories.length > 0 && !categoryId && (
+        <div className="border border-dashed border-surface-300 dark:border-surface-700 rounded-lg p-8 text-center">
+          <p className="text-sm font-medium text-surface-700 dark:text-surface-300">
+            세부 프로그램을 선택하세요
+          </p>
+          <p className="text-xs text-surface-500 mt-1">
+            담당(직원·팀)과 사업을 고르면 세부 프로그램 목록이 좁혀집니다.
+          </p>
+        </div>
+      )}
 
       {categoryId && tab === 'enrollment' && <EnrollmentPanel key={`enr-${categoryId}`} categoryId={categoryId} />}
       {categoryId && tab === 'matrix' && <MatrixPanel key={`mtx-${categoryId}`} categoryId={categoryId} />}

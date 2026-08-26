@@ -10,6 +10,7 @@ import {
   createBulkAttendance,
   updatePerformanceRecord,
   deletePerformanceRecord,
+  bulkDeletePerformanceRecords,
   bulkCreateAggregate,
   bulkCreateIndividual,
   bulkCreatePartner,
@@ -148,6 +149,12 @@ const BulkPartnerSchema = z.object({
   ).min(1).max(500),
 });
 
+// 일괄 삭제: 화면에서 체크한 실적 id 묶음.
+// 상한은 한 화면에 뜨는 최대 건수(목록 take 1000)와 맞춘다 — 전체 선택 후 삭제가 막히면 안 된다.
+const BulkDeleteSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1, '삭제할 실적을 선택해주세요.').max(1000),
+});
+
 // ── 목록 조회 ──────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -246,7 +253,7 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
-    res.status(201).json({ added: result.added, requested: result.requested });
+    res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);
@@ -266,7 +273,7 @@ router.post('/bulk-individual', async (req: Request, res: Response, next: NextFu
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
-    res.status(201).json({ added: result.added, requested: result.requested });
+    res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);
@@ -286,7 +293,30 @@ router.post('/bulk-partner', async (req: Request, res: Response, next: NextFunct
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
-    res.status(201).json({ added: result.added, requested: result.requested });
+    res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
+  } catch (err) {
+    if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
+    next(err);
+  }
+});
+
+// ── 일괄 삭제 ───────────────────────────────────────────────────
+// 체크한 실적을 한 번에 지운다. 권한은 건마다 단건 삭제와 동일하게 보고,
+// 막힌 건은 전체를 되돌리는 대신 사유와 함께 돌려준다.
+router.post('/bulk-delete', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const { ids } = BulkDeleteSchema.parse(req.body);
+    const result = await bulkDeletePerformanceRecords(
+      r.organizationId,
+      r.role,
+      r.uid,
+      r.teamId,
+      ids,
+    );
+    res.json(result);
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);

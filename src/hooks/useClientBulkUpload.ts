@@ -247,10 +247,9 @@ export function useClientBulkUpload(
       }
 
       console.log('[bulk upload] preview request', { rows: rows.length });
-      // 400명 초과 파일은 자동 분할되므로, 분할이 실제로 일어날 때만 진행률을 표시한다.
-      const preview = await previewBulkClients(
-        rows,
-        rows.length > 400 ? (d, t) => setBulkProgress({ done: d, total: t }) : undefined,
+      // 진행률은 항상 넘긴다 — 분할이 없으면 한 번만 호출되고 화면에는 표시되지 않는다.
+      const preview = await previewBulkClients(rows, (d, t) =>
+        setBulkProgress({ done: d, total: t }),
       );
       console.log('[bulk upload] preview response', preview);
 
@@ -353,9 +352,10 @@ export function useClientBulkUpload(
         return;
       }
 
-      const result = await bulkCreateClients(
-        finalRows,
-        finalRows.length > 400 ? (d, t) => setBulkProgress({ done: d, total: t }) : undefined,
+      // 등록은 행 수에 비례해 시간이 드는 작업이라 진행 상황을 항상 보여준다.
+      // (예전에는 400행 초과일 때만 표시해, 200행 등록이 아무 반응 없이 멈춘 듯 보였다.)
+      const result = await bulkCreateClients(finalRows, (d, t) =>
+        setBulkProgress({ done: d, total: t }),
       );
       setBulkResult(result);
       setBulkStep('result');

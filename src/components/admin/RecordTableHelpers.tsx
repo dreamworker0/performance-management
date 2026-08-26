@@ -10,6 +10,57 @@ function rowClass(selected: boolean | undefined): string {
   }`;
 }
 
+// ── 선택 체크박스 ───────────────────────────────────────────────
+// 행 클릭(상세 열기)과 체크는 다른 동작이라 셀 전체에서 이벤트를 멈춘다.
+export function SelectCell({
+  checked,
+  onToggle,
+  label,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  label: string;
+}) {
+  return (
+    <td className="px-3 py-2 w-10" onClick={(e) => e.stopPropagation()}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={onToggle}
+        aria-label={label}
+        className="w-4 h-4 rounded border-surface-300 dark:border-surface-600 text-primary-600 focus:ring-primary-500 cursor-pointer"
+      />
+    </td>
+  );
+}
+
+/** 표 헤더의 전체 선택 체크박스. 일부만 선택된 상태는 indeterminate로 보여준다. */
+export function SelectAllHeaderCell({
+  allSelected,
+  someSelected,
+  onToggle,
+  disabled,
+}: {
+  allSelected: boolean;
+  someSelected: boolean;
+  onToggle: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <th className="px-3 py-2 w-10">
+      <input
+        type="checkbox"
+        checked={allSelected}
+        ref={(el) => { if (el) el.indeterminate = !allSelected && someSelected; }}
+        onChange={onToggle}
+        disabled={disabled}
+        aria-label="전체 선택"
+        className="w-4 h-4 rounded border-surface-300 dark:border-surface-600 text-primary-600 focus:ring-primary-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+      />
+    </th>
+  );
+}
+
 // ── 공통 삭제 버튼 ───────────────────────────────────────────────
 export function DeleteButton({ onDelete }: { onDelete: () => void }) {
   return (
@@ -39,11 +90,15 @@ export function RecordRow({
   onDelete,
   onClick,
   selected,
+  checked = false,
+  onToggleSelect,
 }: {
   record: PerformanceRecord;
   onDelete: () => void;
   onClick?: () => void;
   selected?: boolean;
+  checked?: boolean;
+  onToggleSelect?: () => void;
 }) {
   // 이름: 이용자/직원/단체 우선순위로 표시. 인원·건수는 유형 뱃지로 표시.
   let name: string;
@@ -82,6 +137,9 @@ export function RecordRow({
 
   return (
     <tr onClick={onClick} className={rowClass(selected)}>
+      {onToggleSelect && (
+        <SelectCell checked={checked} onToggle={onToggleSelect} label={`${record.date.slice(0, 10)} 실적 선택`} />
+      )}
       <td className="px-3 py-2">
         {isAggregate ? (
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -146,11 +204,15 @@ export function AggregateRow({
   onDelete,
   onClick,
   selected,
+  checked = false,
+  onToggleSelect,
 }: {
   record: PerformanceRecord;
   onDelete: () => void;
   onClick?: () => void;
   selected?: boolean;
+  checked?: boolean;
+  onToggleSelect?: () => void;
 }) {
   const fm = record.freeMaleCount ?? 0;
   const ff = record.freeFemaleCount ?? 0;
@@ -160,6 +222,9 @@ export function AggregateRow({
 
   return (
     <tr onClick={onClick} className={rowClass(selected)}>
+      {onToggleSelect && (
+        <SelectCell checked={checked} onToggle={onToggleSelect} label={`${record.date.slice(0, 10)} 실적 선택`} />
+      )}
       <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
         {record.date.slice(0, 10)}
       </td>
@@ -187,11 +252,15 @@ export function PartnerRow({
   onDelete,
   onClick,
   selected,
+  checked = false,
+  onToggleSelect,
 }: {
   record: PerformanceRecord;
   onDelete: () => void;
   onClick?: () => void;
   selected?: boolean;
+  checked?: boolean;
+  onToggleSelect?: () => void;
 }) {
   const isPaidLabel =
     record.isPaid === true ? '유료' : record.isPaid === false ? '무료' : '-';
@@ -204,6 +273,9 @@ export function PartnerRow({
 
   return (
     <tr onClick={onClick} className={rowClass(selected)}>
+      {onToggleSelect && (
+        <SelectCell checked={checked} onToggle={onToggleSelect} label={`${record.date.slice(0, 10)} 실적 선택`} />
+      )}
       <td className="px-3 py-2">
         <div className="text-surface-900 dark:text-surface-100">
           {record.partner?.name ?? '-'}
@@ -237,14 +309,21 @@ export function StaffRow({
   onDelete,
   onClick,
   selected,
+  checked = false,
+  onToggleSelect,
 }: {
   record: PerformanceRecord;
   onDelete: () => void;
   onClick?: () => void;
   selected?: boolean;
+  checked?: boolean;
+  onToggleSelect?: () => void;
 }) {
   return (
     <tr onClick={onClick} className={rowClass(selected)}>
+      {onToggleSelect && (
+        <SelectCell checked={checked} onToggle={onToggleSelect} label={`${record.date.slice(0, 10)} 실적 선택`} />
+      )}
       <td className="px-3 py-2">
         <div className="text-surface-900 dark:text-surface-100">
           {record.participant?.name ?? '-'}
