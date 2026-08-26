@@ -255,6 +255,22 @@ export function requireAnyPagePermission(...grants: [AdminPageKey, 'read' | 'wri
  *   const scope = await scopeCategoriesForRole(orgId, role, uid);
  *   prisma.category.findMany({ where: { organizationId: orgId, ...scope } });
  */
+/**
+ * 사업 단위 접근이 '담당(배정) 범위'로 제한되는 역할인가.
+ * 관리자·슈퍼관리자만 기관 전체 사업을 다룬다.
+ *
+ * 예전에는 담당 검사를 instructor·teamLeader에만 걸어, employee·nutritionist는
+ * 화면에 안 보이는(myScope로 좁혀진) 남의 담당 사업에도 API로 실적을 쓸 수 있었다.
+ * 목록(읽기)은 좁고 쓰기는 열린 불일치였다.
+ *
+ * 주의: 목록·집계 조회 범위를 정하는 scopeCategoriesForRole은 아직 instructor·teamLeader만
+ * 좁힌다. 그쪽을 같이 좁히면 직원이 보던 실적 목록·통계 숫자가 줄어드는 정책 변경이라
+ * 분리했다 — 필요해지면 따로 결정한다.
+ */
+export function isCategoryScopedRole(role: Role): boolean {
+  return role !== 'admin' && role !== 'superAdmin';
+}
+
 export async function scopeCategoriesForRole(
   organizationId: string,
   role: Role,
@@ -377,7 +393,7 @@ export async function checkCategoryAccess(
     throw Object.assign(new Error('사업을 찾을 수 없습니다.'), { status: 404 });
   }
 
-  if (role === 'instructor' || role === 'teamLeader') {
+  if (isCategoryScopedRole(role)) {
     const isPersonalAssignee = category.assignedUserIds.includes(uid);
     const isInstructor = category.instructorUserIds.includes(uid);
     const isUnassigned =

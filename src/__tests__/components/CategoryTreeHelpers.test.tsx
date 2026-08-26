@@ -13,6 +13,8 @@ import {
   sanitizeName,
   suggestionsForLevel,
   findInTree,
+  assigneeLabelsOf,
+  categoryRowGridTemplate,
   FlatRow,
   NumberField,
   ReadOnlyField,
@@ -151,6 +153,91 @@ describe('FlatRow', () => {
     );
     fireEvent.click(screen.getByLabelText('한글교실반 선택'));
     expect(onToggle).toHaveBeenCalledWith('n1');
+  });
+
+  it('담당이 없으면 미지정 배지를 보여준다', () => {
+    render(
+      <ul>
+        <FlatRow
+          node={n}
+          selectedId={null}
+          onSelect={vi.fn()}
+          maxLevel={3}
+          assignee={{ labels: [], unassigned: true }}
+        />
+      </ul>,
+    );
+    // 담당은 예전에 우측 패널을 열어야만 보였다 — 목록에서 바로 보이는지 확인
+    expect(screen.getByText('미지정')).toBeInTheDocument();
+  });
+
+  it('담당이 셋을 넘으면 앞 2개와 +N을 보여주고 전체는 title에 담는다', () => {
+    render(
+      <ul>
+        <FlatRow
+          node={n}
+          selectedId={null}
+          onSelect={vi.fn()}
+          maxLevel={3}
+          assignee={{ labels: ['김복지', '박행복', '복지1팀 (팀)', '이강사 (강사)'], unassigned: false }}
+        />
+      </ul>,
+    );
+    expect(screen.getByText(/김복지, 박행복/)).toBeInTheDocument();
+    expect(screen.getByText('+2')).toBeInTheDocument();
+    expect(screen.getByTitle('김복지, 박행복, 복지1팀 (팀), 이강사 (강사)')).toBeInTheDocument();
+    expect(screen.queryByText('미지정')).not.toBeInTheDocument();
+  });
+
+  it('담당 정보를 안 넘기면 담당 열은 비워 둔다', () => {
+    render(
+      <ul>
+        <FlatRow node={n} selectedId={null} onSelect={vi.fn()} maxLevel={3} />
+      </ul>,
+    );
+    expect(screen.queryByText('미지정')).not.toBeInTheDocument();
+  });
+});
+
+describe('assigneeLabelsOf', () => {
+  const members = new Map([['u1', '김복지'], ['u2', '이강사']]);
+  const teams = new Map([['t1', '복지1팀']]);
+
+  it('셋 다 비면 미지정', () => {
+    const r = assigneeLabelsOf({ assignedUserIds: [], assignedTeamIds: [], instructorUserIds: [] }, members, teams);
+    expect(r).toEqual({ labels: [], unassigned: true });
+  });
+
+  it('개인·팀·강사를 구분해 라벨을 만든다', () => {
+    const r = assigneeLabelsOf(
+      { assignedUserIds: ['u1'], assignedTeamIds: ['t1'], instructorUserIds: ['u2'] },
+      members,
+      teams,
+    );
+    expect(r.unassigned).toBe(false);
+    expect(r.labels).toEqual(['김복지', '복지1팀 (팀)', '이강사 (강사)']);
+  });
+
+  it('강사만 지정돼도 미지정이 아니다', () => {
+    // 강사 배정(출석부에서 지정)도 담당으로 취급한다 — 서버 스코프 판정과 같은 기준
+    const r = assigneeLabelsOf({ assignedUserIds: [], assignedTeamIds: [], instructorUserIds: ['u2'] }, members, teams);
+    expect(r.unassigned).toBe(false);
+    expect(r.labels).toEqual(['이강사 (강사)']);
+  });
+
+  it('이름을 못 찾은 ID는 cuid를 노출하지 않는다', () => {
+    const r = assigneeLabelsOf({ assignedUserIds: ['ckzz9'], assignedTeamIds: [], instructorUserIds: [] }, members, teams);
+    expect(r.labels).toEqual(['이름 미확인']);
+  });
+});
+
+describe('categoryRowGridTemplate', () => {
+  it('단계 수만큼 열을 만들고 이름·담당·상태 열을 붙인다', () => {
+    expect(categoryRowGridTemplate(3, false)).toBe('1fr 1fr 1fr 1.2fr 1.2fr 70px');
+  });
+
+  it('선택 가능하면 체크박스 열이 앞에 붙는다', () => {
+    expect(categoryRowGridTemplate(2, true)).toBe('32px 1fr 1fr 1.2fr 1.2fr 70px');
   });
 });
 

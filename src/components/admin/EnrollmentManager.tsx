@@ -8,7 +8,9 @@ import { GENDER_LABEL, computeAge } from '../../types/client';
 import type { Enrollment } from '../../types/performance';
 import { useConfirm } from '../../hooks/useConfirm';
 import { useAuth } from '../../hooks/useAuth';
+import { useFiscalYear } from '../../hooks/useFiscalYear';
 import { MatrixPanel } from './EnrollmentMatrixPanel';
+import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 import {
   EnrollmentAddPanel,
   EnrollmentDetailPanel,
@@ -18,26 +20,37 @@ import {
 
 
 export default function EnrollmentManager() {
+  // 사업 목록은 기관이 선언한 활성 회계연도를 따른다 (사업 관리·실적 입력과 같은 기준)
+  const { year, currentYear } = useFiscalYear();
   const [categories, setCategories] = useState<CategoryNode[]>([]);
   const [categoryId, setCategoryId] = useState('');
   const [tab, setTab] = useState<'enrollment' | 'matrix'>('enrollment');
 
   useEffect(() => {
-    getCategories(undefined, true).then((rows) => {
+    getCategories(year, true).then((rows) => {
       // leaf는 조직 단계 정책에 따라 level이 1~5로 다양하므로 isLeaf만 기준으로 한다.
       const leafs = rows.filter((c) => c.isLeaf && c.isActive);
       leafs.sort((a, b) => a.path.localeCompare(b.path, 'ko'));
       setCategories(leafs);
       if (leafs.length > 0) setCategoryId(leafs[0].id);
     }).catch(() => toast.error('사업 목록을 불러오지 못했습니다.'));
-  }, []);
+  }, [year]);
 
   return (
     <div className="p-4 space-y-4">
       <div>
-        <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">출석부 관리</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">출석부 관리</h1>
+          {/* 활성 회계연도가 올해가 아니면 어느 연도 사업을 보고 있는지 드러낸다 */}
+          {year !== currentYear && (
+            <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+              {year}년도
+            </span>
+          )}
+        </div>
         <p className="text-sm text-surface-600 dark:text-surface-400 mt-1">
           사업별 이용자 명단을 등록·관리하고, 월별 출석 매트릭스를 확인합니다.
+          {year !== currentYear && ` 기관 설정의 활성 회계연도(${year}년) 사업만 표시됩니다.`}
         </p>
       </div>
 
@@ -47,7 +60,7 @@ export default function EnrollmentManager() {
           onChange={(e) => setCategoryId(e.target.value)}
           className="px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm min-w-[280px]"
         >
-          {categories.length === 0 && <option value="">활성 사업이 없습니다</option>}
+          {categories.length === 0 && <option value="">선택할 수 있는 사업이 없습니다</option>}
           {categories.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
@@ -61,6 +74,9 @@ export default function EnrollmentManager() {
           </button>
         </div>
       </div>
+
+      {/* 사업이 0개면 여기서 막힌다 — 원인(연도·미등록·담당)을 갈라 안내한다 */}
+      {categories.length === 0 && <NoAssignedCategoriesNotice />}
 
       {categoryId && tab === 'enrollment' && <EnrollmentPanel key={`enr-${categoryId}`} categoryId={categoryId} />}
       {categoryId && tab === 'matrix' && <MatrixPanel key={`mtx-${categoryId}`} categoryId={categoryId} />}

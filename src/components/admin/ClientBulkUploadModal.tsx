@@ -1,6 +1,7 @@
 // xlsx는 사용 시점에 동적 import한다(초기 번들에서 제외 — excelExport.ts 패턴).
 import type { useClientBulkUpload } from '../../hooks/useClientBulkUpload';
 import { getClientsForExport } from '../../lib/api/clients';
+import { toLocalDateStr } from '../../lib/dateUtils';
 import type { ClientExtraFieldDef } from '../../types/client';
 import { GENDER_LABEL } from '../../types/client';
 import type { ClientNumberPolicy } from '../../lib/api/organizations';
@@ -89,7 +90,7 @@ async function downloadTemplate(
   ws['!cols'] = header.map(() => ({ wch: 14 }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '이용자');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toLocalDateStr();
   XLSX.writeFile(wb, `이용자_일괄등록_${fileNameSuffix}_${today}.xlsx`);
 }
 

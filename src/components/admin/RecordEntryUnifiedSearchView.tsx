@@ -1,5 +1,6 @@
 import { orgMemberRoleLabel, type OrgMember } from '../../lib/api/users';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
+import { capCategoryList, CategoryListMoreHint } from './RecordEntryFormHelpers';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
@@ -252,7 +253,7 @@ export function UnifiedSearchView({
           )
         ) : (
           <div className="space-y-2">
-            {categories.map((c) => (
+            {capCategoryList(categories).shown.map((c) => (
               <button
                 key={c.id}
                 onClick={() => onPickCategory(c.id)}
@@ -271,6 +272,7 @@ export function UnifiedSearchView({
                 </div>
               </button>
             ))}
+            <CategoryListMoreHint hidden={capCategoryList(categories).hidden} />
           </div>
         )}
       </div>

@@ -5,8 +5,35 @@ import React, { useMemo, useRef, useState, memo } from 'react';
 import type { CategoryNode } from '../../types/category';
 import type { ApiUser } from '../../lib/api/users';
 import type { MasterItem } from '../../types/master';
+import { categoryRowGridTemplate } from './CategoryTreeShared';
 
 // ─── FlatRow ───
+
+/** 담당 표시 — 이름이 길면 앞 2개만 보이고 나머지는 +N (전체는 title로) */
+function AssigneeCell({ assignee }: { assignee?: { labels: string[]; unassigned: boolean } }) {
+  if (!assignee) return <div />;
+  if (assignee.unassigned) {
+    return (
+      <div>
+        <span
+          className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+          title="담당 미지정 — 모든 강사가 이 사업에 실적을 입력할 수 있습니다"
+        >
+          미지정
+        </span>
+      </div>
+    );
+  }
+  const shown = assignee.labels.slice(0, 2).join(', ');
+  const rest = assignee.labels.length - 2;
+  return (
+    <div className="text-xs text-surface-600 dark:text-surface-400 truncate" title={assignee.labels.join(', ')}>
+      {shown}
+      {rest > 0 && <span className="text-surface-400"> +{rest}</span>}
+    </div>
+  );
+}
+
 interface FlatRowProps {
   node: CategoryNode;
   selectedId: string | null;
@@ -16,9 +43,11 @@ interface FlatRowProps {
   selectable?: boolean;
   checked?: boolean;
   onToggleCheck?: (id: string) => void;
+  // 담당(개인·팀·강사) 이름. 미전달 시 담당 열은 비워 둔다.
+  assignee?: { labels: string[]; unassigned: boolean };
 }
 
-export const FlatRow = memo(function FlatRow({ node, selectedId, onSelect, maxLevel, selectable, checked, onToggleCheck }: FlatRowProps) {
+export const FlatRow = memo(function FlatRow({ node, selectedId, onSelect, maxLevel, selectable, checked, onToggleCheck, assignee }: FlatRowProps) {
   const isSelected = selectedId === node.id;
   const parts = node.path.split('/').filter(Boolean);
 
@@ -32,9 +61,7 @@ export const FlatRow = memo(function FlatRow({ node, selectedId, onSelect, maxLe
               ? 'bg-primary-50/40 dark:bg-primary-900/10'
               : 'hover:bg-surface-50 dark:hover:bg-surface-800/40'
         }`}
-        style={{
-          gridTemplateColumns: `${selectable ? '32px ' : ''}${Array.from({ length: maxLevel }, () => '1fr').join(' ')} 1.2fr 70px`,
-        }}
+        style={{ gridTemplateColumns: categoryRowGridTemplate(maxLevel, !!selectable) }}
         onClick={() => onSelect(node.id)}
       >
         {selectable && (
@@ -64,6 +91,7 @@ export const FlatRow = memo(function FlatRow({ node, selectedId, onSelect, maxLe
         <div className={`text-sm font-medium truncate ${isSelected ? 'text-primary-700 dark:text-primary-300' : 'text-surface-900 dark:text-surface-100'}`}>
           {node.name}
         </div>
+        <AssigneeCell assignee={assignee} />
         <div className="text-center text-xs">
           <span
             className={`px-1.5 py-0.5 rounded ${
