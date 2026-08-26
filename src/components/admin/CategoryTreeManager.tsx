@@ -9,6 +9,7 @@ import {
   Modal,
   FullCreateForm,
   CreateForm,
+  categoryRowGridTemplate,
 } from './CategoryTreeHelpers';
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import NodeEditor from './NodeEditor';
@@ -21,8 +22,8 @@ export default function CategoryTreeManager() {
   const myUid = userData?.id;
   const myTeamId = userData?.teamId ?? null;
 
-  // 탭: 전체 사업 ↔ 내 담당·우리 팀
-  const [viewScope, setViewScope] = useState<'all' | 'mine'>('all');
+  // 탭: 전체 사업 ↔ 내 담당·우리 팀 ↔ 담당 미지정
+  const [viewScope, setViewScope] = useState<'all' | 'mine' | 'unassigned'>('all');
 
   const {
     year,
@@ -49,6 +50,7 @@ export default function CategoryTreeManager() {
     bulkUpload,
     filteredLeafs,
     leafCount,
+    assigneeOf,
     selectedNode,
     selectedAncestors,
     pathDescription,
@@ -92,9 +94,13 @@ export default function CategoryTreeManager() {
 
   // 검색 적용본(filteredLeafs) 위에 탭 필터를 한 겹 더 얹는다.
   const displayedLeafs = useMemo(
-    () => (viewScope === 'mine' ? filteredLeafs.filter(isMine) : filteredLeafs),
+    () => {
+      if (viewScope === 'mine') return filteredLeafs.filter(isMine);
+      if (viewScope === 'unassigned') return filteredLeafs.filter((n) => assigneeOf(n).unassigned);
+      return filteredLeafs;
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [viewScope, filteredLeafs, myUid, myTeamId],
+    [viewScope, filteredLeafs, myUid, myTeamId, assigneeOf],
   );
 
   // 헤더 뱃지용 — 검색과 무관한 "내 담당" leaf 총개수
@@ -103,6 +109,19 @@ export default function CategoryTreeManager() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [flatNodes, myUid, myTeamId],
   );
+
+  // 담당이 아무도 지정되지 않은 사업 수 — 탭 라벨에 띄워 "지정할 게 남았다"를 보이게 한다
+  const unassignedLeafCount = useMemo(
+    () => flatNodes.filter((n) => n.isLeaf && assigneeOf(n).unassigned).length,
+    [flatNodes, assigneeOf],
+  );
+
+  const scopeBadge =
+    viewScope === 'mine'
+      ? { label: '내 담당', count: myLeafCount }
+      : viewScope === 'unassigned'
+        ? { label: '담당 미지정', count: unassignedLeafCount }
+        : { label: '사업 단위', count: leafCount };
 
   // ── 일괄 삭제 선택 (관리자 전용) ──────────────────────────────
   // 현재 화면에 보이는(검색·탭 필터 적용된) 항목 기준으로 전체 선택을 판정한다.
@@ -139,7 +158,7 @@ export default function CategoryTreeManager() {
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">사업 관리</h1>
           <span className="text-xs px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
-            {viewScope === 'mine' ? '내 담당' : '사업 단위'}: {viewScope === 'mine' ? myLeafCount : leafCount}개
+            {scopeBadge.label}: {scopeBadge.count}개
           </span>
           <span className="text-xs text-surface-500">· {year}년도 기준</span>
         </div>
@@ -191,6 +210,10 @@ export default function CategoryTreeManager() {
         {([
           { key: 'all', label: '전체 사업' },
           { key: 'mine', label: '내 담당 · 우리 팀' },
+          {
+            key: 'unassigned',
+            label: unassignedLeafCount > 0 ? `담당 미지정 ${unassignedLeafCount}` : '담당 미지정',
+          },
         ] as const).map((t) => (
           <button
             key={t.key}
@@ -204,6 +227,15 @@ export default function CategoryTreeManager() {
           </button>
         ))}
       </nav>
+
+      {/* 담당 미지정 탭 — 미지정은 '전원 입력 가능'이라 잘못된 상태가 아니다.
+          고쳐야 할 것처럼 몰지 않고, 좁히고 싶을 때 어디를 누르면 되는지만 알려준다. */}
+      {viewScope === 'unassigned' && (
+        <div className="p-3 rounded-lg bg-surface-50 dark:bg-surface-800/50 border border-surface-200 dark:border-surface-700 text-xs text-surface-600 dark:text-surface-400 leading-relaxed">
+          담당이 지정되지 않은 사업입니다. 미지정은 <strong>모든 강사가 입력 가능</strong>을 뜻하므로 그대로 두어도
+          됩니다. 특정 직원·팀만 입력하게 하려면 사업을 클릭해 우측 패널에서 담당자 또는 담당 팀을 지정하세요.
+        </div>
+      )}
 
       <input
         type="text"
@@ -267,7 +299,7 @@ export default function CategoryTreeManager() {
           {/* 컬럼 헤더 — 단계별 컬럼 + 이름(leaf) */}
           <div
             className="grid gap-2 items-center px-3 py-2.5 bg-surface-50 dark:bg-surface-800/60 text-xs font-medium text-surface-600 dark:text-surface-400 border-b border-surface-200 dark:border-surface-700"
-            style={{ gridTemplateColumns: `${isAdmin ? '32px ' : ''}${levelLabels.map(() => '1fr').join(' ')} 1.2fr 70px` }}
+            style={{ gridTemplateColumns: categoryRowGridTemplate(maxLevel, isAdmin) }}
           >
             {isAdmin && (
               <div className="flex items-center justify-center">
@@ -283,6 +315,7 @@ export default function CategoryTreeManager() {
             )}
             {levelLabels.map((label, i) => <div key={i}>{label}</div>)}
             <div>이름(leaf)</div>
+            <div>담당</div>
             <div className="text-center">상태</div>
           </div>
 
@@ -294,7 +327,9 @@ export default function CategoryTreeManager() {
                 ? '검색 결과가 없습니다.'
                 : viewScope === 'mine'
                   ? '담당으로 지정된 사업이 없습니다.'
-                  : `${year}년도에 등록된 사업이 없습니다. ${labelOf(1)}을(를) 먼저 추가하거나, 마스터 데이터에서 직전 년도 트리를 복제하세요.`}
+                  : viewScope === 'unassigned'
+                    ? '모든 사업에 담당이 지정되어 있습니다.'
+                    : `${year}년도에 등록된 사업이 없습니다. ${labelOf(1)}을(를) 먼저 추가하거나, 마스터 데이터에서 직전 년도 트리를 복제하세요.`}
             </p>
           ) : (
             <ul className="divide-y divide-surface-100 dark:divide-surface-700">
@@ -308,6 +343,7 @@ export default function CategoryTreeManager() {
                   selectable={isAdmin}
                   checked={selectedForDelete.has(node.id)}
                   onToggleCheck={toggleDeleteSelect}
+                  assignee={assigneeOf(node)}
                 />
               ))}
             </ul>

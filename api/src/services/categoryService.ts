@@ -10,12 +10,14 @@ export async function getCategoryTree(
   uid: string,
   myScope: boolean
 ) {
-  let scope: Record<string, unknown>;
-  if (myScope) {
-    scope = await scopeCategoriesForRole(organizationId, 'instructor', uid, year);
-  } else {
-    scope = await scopeCategoriesForRole(organizationId, role, uid, year);
-  }
+  // myScope=true는 "내가 입력할 수 있는 사업"을 뜻한다. 관리자·슈퍼관리자는 배정과
+  // 무관하게 전체에 쓸 수 있으므로(canAccessScopedCategory가 admin을 통과시킨다)
+  // 목록도 좁히지 않는다. 예전에는 역할을 instructor로 강등해, 남에게 배정한 사업이
+  // 관리자 본인의 실적 입력 목록에서 사라졌다 — 저장은 되는데 고를 수 없는 상태였다.
+  // 팀장·강사는 그대로 담당(팀) 범위를 유지한다.
+  const isOrgAdmin = role === 'admin' || role === 'superAdmin';
+  const scopedRole: Role = myScope && !isOrgAdmin ? 'instructor' : role;
+  const scope = await scopeCategoriesForRole(organizationId, scopedRole, uid, year);
 
   return await prisma.category.findMany({
     where: { organizationId, fiscalYear: year, ...scope },

@@ -3,6 +3,7 @@
  * toISOString()은 UTC 기준이라 KST(UTC+9) 환경에서 자정~오전 9시 사이에
  * 전날 날짜가 반환되는 문제를 방지하기 위해 로컬 시간 기반 함수를 제공합니다.
  */
+import { fiscalYearOf } from './fiscalYear';
 
 /** Firestore Timestamp 호환 타입 */
 type TimestampLike = { toDate: () => Date } | { seconds: number } | Date | string | number | null | undefined | unknown;
@@ -65,6 +66,59 @@ export function toLocalMonthStr(date?: Date) {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     return `${y}-${m}`;
+}
+
+/**
+ * 로컬(KST) 기준 해당 월의 1일·말일을 'YYYY-MM-DD'로 반환
+ *
+ * 로컬 자정을 toISOString()으로 찍으면 UTC로 9시간 밀려 하루씩 어긋난다
+ * (8월 → '2026-07-31'~'2026-08-30'). 조회 구간이 밀리면 월말 실적이
+ * 기본 화면에서 빠지므로 반드시 로컬 기준으로 만든다.
+ *
+ * @param {Date} [date] - 기준 날짜 (기본: 현재 시각)
+ * @returns {{ from: string, to: string }} 그 달 1일 ~ 말일
+ */
+export function monthRangeStr(date?: Date): { from: string; to: string } {
+    const d = date || new Date();
+    const y = d.getFullYear();
+    const m = d.getMonth();
+    return {
+        from: toLocalDateStr(new Date(y, m, 1)),
+        to: toLocalDateStr(new Date(y, m + 1, 0)),
+    };
+}
+
+/**
+ * 회계연도 기준 기본 조회 구간을 'YYYY-MM-DD'로 반환
+ *
+ * 활성 회계연도가 올해면 이번 달, 다른 연도면 그 연도 전체를 잡는다.
+ * (지난 연도 마감·다음 연도 준비 중에는 "이번 달"이 그 연도 밖이라 아무것도 안 잡힌다)
+ *
+ * @param {number} fiscalYear - 기준 회계연도
+ * @param {Date} [now] - 현재 시각 (기본: 지금)
+ */
+export function fiscalYearRangeStr(fiscalYear: number, now?: Date): { from: string; to: string } {
+    const today = now || new Date();
+    if (fiscalYear === fiscalYearOf(today)) return monthRangeStr(today);
+    return { from: `${fiscalYear}-01-01`, to: `${fiscalYear}-12-31` };
+}
+
+/**
+ * 해당 회계연도 안에 들어가는 날짜를 'YYYY-MM-DD'로 반환
+ *
+ * 서버는 실적 일자의 연도와 사업의 회계연도가 다르면 400으로 막는다
+ * (api/src/services/performanceRecordService.ts). 그래서 다른 연도 사업을
+ * 고른 경우 날짜 기본값도 그 연도로 옮겨야 저장이 막히지 않는다.
+ * 지난 연도는 연말, 다가올 연도는 연초로 맞춘다.
+ *
+ * @param {number} fiscalYear - 사업이 속한 회계연도
+ * @param {Date} [now] - 현재 시각 (기본: 지금)
+ */
+export function dateInFiscalYear(fiscalYear: number, now?: Date): string {
+    const today = now || new Date();
+    const thisYear = fiscalYearOf(today);
+    if (fiscalYear === thisYear) return toLocalDateStr(today);
+    return fiscalYear < thisYear ? `${fiscalYear}-12-31` : `${fiscalYear}-01-01`;
 }
 
 /**

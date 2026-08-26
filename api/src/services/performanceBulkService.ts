@@ -1,11 +1,12 @@
 import { prisma } from '../lib/prisma.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
 import { assertBulkRowLimit, chunk } from '../lib/bulkLimits.js';
+import { isCategoryScopedRole, type Role } from '../middleware/auth.js';
 
 // 일괄 등록 호출자 컨텍스트 — 라우트의 AuthenticatedRequest에서 필요한 필드만 추린다.
 export interface BulkContext {
   organizationId: string;
-  role: string;
+  role: Role;
   uid: string;
   teamId?: string | null;
 }
@@ -59,7 +60,7 @@ type ScopedCategory = {
   fiscalYear: number;
 };
 
-// 행별 카테고리 검증 공통 — 존재·leaf·담당(instructor/teamLeader)·회계연도 일치를 순서대로 확인.
+// 행별 카테고리 검증 공통 — 존재·leaf·담당(관리자 외 전 역할)·회계연도 일치를 순서대로 확인.
 // 통과 시 null, 실패 시 사람이 읽을 메시지를 반환한다. (세 일괄 등록이 동일 규칙 공유)
 function categoryRowError(
   category: ScopedCategory | undefined,
@@ -69,7 +70,7 @@ function categoryRowError(
 ): string | null {
   if (!category) return `${rowNo}행: 사업을 찾을 수 없습니다.`;
   if (!category.isLeaf) return `${rowNo}행: 실적은 사업 단위(leaf)에만 입력할 수 있습니다. (${category.name})`;
-  if (ctx.role === 'instructor' || ctx.role === 'teamLeader') {
+  if (isCategoryScopedRole(ctx.role)) {
     const isPersonalAssignee = category.assignedUserIds.includes(ctx.uid);
     const isInstructor = category.instructorUserIds.includes(ctx.uid);
     const teamId = ctx.teamId ?? null;

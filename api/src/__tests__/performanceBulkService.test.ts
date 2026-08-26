@@ -24,6 +24,20 @@ const instructorCtx: BulkContext = {
   teamId: null,
 };
 
+const employeeCtx: BulkContext = {
+  organizationId: 'org1',
+  role: 'employee',
+  uid: 'emp-uid',
+  teamId: null,
+};
+
+const adminCtx: BulkContext = {
+  organizationId: 'org1',
+  role: 'admin',
+  uid: 'admin-uid',
+  teamId: null,
+};
+
 const categoryBase = {
   id: 'cat-leaf',
   name: '상담 사업',
@@ -134,5 +148,52 @@ describe('performanceBulkService — 강사 권한 격리', () => {
       expect(result.errors[0]?.message).toContain('담당 사업이 아닙니다');
     }
     expect(vi.mocked(prisma.performanceRecord.createMany)).not.toHaveBeenCalled();
+  });
+});
+
+describe('performanceBulkService — employee 권한 격리', () => {
+  const row = {
+    categoryId: 'cat-leaf',
+    date: '2026-01-01',
+    session: 1,
+    freeMaleCount: 1,
+    freeFemaleCount: 0,
+    paidMaleCount: 0,
+    paidFemaleCount: 0,
+  };
+
+  it('남에게 배정된 사업의 일괄 등록을 거부한다', async () => {
+    // 회귀 지점: 일괄 등록도 담당 검사를 instructor·teamLeader에만 걸어 employee는 그냥 통과했다
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { ...categoryBase, assignedUserIds: ['other-uid'] },
+    ] as never);
+
+    const result = await bulkCreateAggregate(employeeCtx, [row]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors[0]?.message).toContain('담당 사업이 아닙니다');
+    }
+    expect(vi.mocked(prisma.performanceRecord.createMany)).not.toHaveBeenCalled();
+  });
+
+  it('담당 미지정 사업은 그대로 허용한다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([{ ...categoryBase }] as never);
+    vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const result = await bulkCreateAggregate(employeeCtx, [row]);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it('관리자는 남에게 배정된 사업도 일괄 등록할 수 있다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { ...categoryBase, assignedUserIds: ['other-uid'] },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const result = await bulkCreateAggregate(adminCtx, [row]);
+
+    expect(result.ok).toBe(true);
   });
 });

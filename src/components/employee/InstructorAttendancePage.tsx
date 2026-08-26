@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { getCategories } from '../../lib/api/categories';
 import { getEnrollments, getPerformanceRecords, createBulkRecords, deletePerformanceRecord } from '../../lib/api/performance';
 import { useOfflineQueue } from '../../hooks/useOfflineQueue';
+import { useFiscalYear } from '../../hooks/useFiscalYear';
 import { useOfflineQueueStore } from '../../store/useOfflineQueueStore';
 import type { CategoryNode } from '../../types/category';
 import type { Enrollment, PerformanceRecord } from '../../types/performance';
@@ -32,8 +33,12 @@ function isToday(dateStr: string): boolean {
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────────
 export default function InstructorAttendancePage() {
+  // 담당 수업 목록은 기관이 선언한 활성 회계연도를 따른다 (사업 관리·실적 입력과 같은 기준)
+  const { year: activeYear } = useFiscalYear();
   const [categories, setCategories] = useState<CategoryNode[]>([]);
   const [categoryId, setCategoryId] = useState('');
+  // 날짜는 오늘 고정 — 이 화면은 오늘 출석만 체크한다(readOnly={!isToday(date)}).
+  // 활성 회계연도가 올해가 아니면 저장 단계에서 서버가 연도 불일치를 막고 그 사유를 그대로 띄운다.
   const [date, setDate] = useState(toDateStr(new Date()));
   const [catLoading, setCatLoading] = useState(true);
   // 오프라인 임시 보관 큐 — 신호가 끊겨도 출석 체크가 유실되지 않도록 한다
@@ -43,7 +48,7 @@ export default function InstructorAttendancePage() {
 
   useEffect(() => {
     setCatLoading(true);
-    getCategories(undefined, true)
+    getCategories(activeYear, true)
       .then((rows) => {
         const leafs = rows.filter((c) => c.isLeaf && c.isActive);
         leafs.sort((a, b) => a.path.localeCompare(b.path, 'ko'));
@@ -52,7 +57,7 @@ export default function InstructorAttendancePage() {
       })
       .catch(() => toast.error('담당 수업을 불러오지 못했습니다.'))
       .finally(() => setCatLoading(false));
-  }, []);
+  }, [activeYear]);
 
   if (catLoading) {
     return (

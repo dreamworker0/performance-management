@@ -30,6 +30,8 @@ type PanelMode =
 
 export default function RecordEntryPage() {
   const {
+    year,
+    currentYear,
     categories,
     records,
     loadingCats,
@@ -115,11 +117,28 @@ export default function RecordEntryPage() {
         </div>
       )}
 
+      {/* 활성 회계연도가 올해가 아닐 때 — 사업 목록·조회 구간·저장 가능 일자가 모두 그 연도 기준이다.
+          말없이 다른 연도를 보여주면 "사업이 안 보인다"로 돌아오므로 화면에 드러낸다. */}
+      {year !== currentYear && (
+        <div className="p-3.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-lg text-amber-800 dark:text-amber-300 text-sm flex items-start gap-2 shadow-sm">
+          <span className="text-base leading-none mt-0.5">📅</span>
+          <span>
+            기관 설정의 활성 회계연도가 <strong>{year}년</strong>입니다. 사업 목록·조회 구간·실적 일자가 모두{' '}
+            {year}년 기준입니다. {currentYear}년 실적을 입력하려면 기관 설정에서 활성 회계연도를 바꿔 주세요.
+          </span>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">
             실적 입력
           </h1>
+          {year !== currentYear && (
+            <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+              {year}년도
+            </span>
+          )}
           <span className="text-xs px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
             {filtered.length}건
           </span>

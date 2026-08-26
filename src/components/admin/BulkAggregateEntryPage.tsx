@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories } from '../../lib/api/categories';
 import { createBulkAggregate } from '../../lib/api/performance';
+import { toLocalDateStr } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import { useConfirm } from '../../hooks/useConfirm';
 
@@ -38,7 +39,7 @@ function makeEmptyRow(date: string, categoryId: string): DraftRow {
 }
 
 function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toLocalDateStr();
 }
 
 export default function BulkAggregateEntryPage() {

@@ -245,12 +245,61 @@ describe('Auth Middleware', () => {
       ).rejects.toMatchObject({ status: 404 });
     });
 
-    it('employee, admin은 추가 확인 없이 통과한다', async () => {
-      const mockCategory = { id: 'cat-1' };
+    it('admin은 배정과 무관하게 추가 확인 없이 통과한다', async () => {
+      const mockCategory = {
+        id: 'cat-1',
+        assignedUserIds: ['other-uid'],
+        instructorUserIds: [],
+        assignedTeamIds: [],
+      };
       vi.mocked(prisma.category.findFirst).mockResolvedValue(mockCategory as never);
-      
+
+      const result = await checkCategoryAccess('cat-1', 'org-1', 'admin', 'user-1');
+      expect(result).toEqual(mockCategory);
+    });
+
+    it('employee도 담당 검사를 받는다 — 미지정은 통과', async () => {
+      // 정책 변경: 예전에는 employee가 검사에서 아예 빠져 남의 담당 사업에도 쓸 수 있었다.
+      const mockCategory = {
+        id: 'cat-1',
+        assignedUserIds: [],
+        instructorUserIds: [],
+        assignedTeamIds: [],
+      };
+      vi.mocked(prisma.category.findFirst).mockResolvedValue(mockCategory as never);
+
       const result = await checkCategoryAccess('cat-1', 'org-1', 'employee', 'user-1');
       expect(result).toEqual(mockCategory);
+    });
+
+    it('employee가 남에게 배정된 사업에 접근하면 403', async () => {
+      const mockCategory = {
+        id: 'cat-1',
+        assignedUserIds: ['other-uid'],
+        instructorUserIds: [],
+        assignedTeamIds: [],
+      };
+      vi.mocked(prisma.category.findFirst).mockResolvedValue(mockCategory as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({ teamId: null } as never);
+
+      await expect(
+        checkCategoryAccess('cat-1', 'org-1', 'employee', 'user-1')
+      ).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('nutritionist도 같은 기준으로 막힌다', async () => {
+      const mockCategory = {
+        id: 'cat-1',
+        assignedUserIds: ['other-uid'],
+        instructorUserIds: [],
+        assignedTeamIds: [],
+      };
+      vi.mocked(prisma.category.findFirst).mockResolvedValue(mockCategory as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({ teamId: null } as never);
+
+      await expect(
+        checkCategoryAccess('cat-1', 'org-1', 'nutritionist', 'user-1')
+      ).rejects.toMatchObject({ status: 403 });
     });
 
     it('instructor: 본인이 담당자로 지정된 경우 통과한다', async () => {
