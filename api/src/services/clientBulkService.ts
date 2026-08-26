@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma.js';
-import { generateClientNumber } from '../lib/clientNumber.js';
+import { generateClientNumber, generateClientNumbers } from '../lib/clientNumber.js';
 import {
   birthDateToISO,
   exactMatchKey,
@@ -281,6 +281,25 @@ export async function bulkUpsertClients(
     }
   }
 
+  // 신규 등록 행이 쓸 이용자번호를 미리 한 번에 뽑아 둔다.
+  // 행마다 뽑으면 번호 중복 검사가 행 수만큼 DB를 왕복해, 200행쯤에서 요청이
+  // 게이트웨이 타임아웃(60초)을 넘겨 "등록은 됐는데 결과를 못 받는" 상태가 됐다.
+  const needsGeneratedNumber = (row: ClientBulkRow): boolean => {
+    const action = row.action ?? 'create';
+    if (action !== 'create') return false;
+    if (policy === 'MANUAL') return false;
+    if (policy === 'HYBRID') return !row.clientNumber;
+    return true; // AUTO / HIDDEN — 엑셀 값이 있어도 자동 생성
+  };
+  const numberPool = await generateClientNumbers(
+    organizationId,
+    rows.filter((row) => !!row && needsGeneratedNumber(row)).length,
+  );
+  let numberCursor = 0;
+  // 풀이 모자라면(계산과 실제가 어긋나는 예외적 경우) 기존 단건 생성으로 떨어진다.
+  const takeClientNumber = async (): Promise<string> =>
+    numberPool[numberCursor++] ?? (await generateClientNumber(organizationId));
+
   const success: BulkUpsertResult['success'] = [];
   const failed: BulkUpsertResult['failed'] = [];
   let skippedCount = 0;
@@ -352,10 +371,10 @@ export async function bulkUpsertClients(
         }
         clientNumber = row.clientNumber;
       } else if (policy === 'HYBRID') {
-        clientNumber = row.clientNumber ?? (await generateClientNumber(organizationId));
+        clientNumber = row.clientNumber ?? (await takeClientNumber());
       } else {
         // AUTO / HIDDEN — 엑셀에 값이 있어도 무시하고 자동 생성
-        clientNumber = await generateClientNumber(organizationId);
+        clientNumber = await takeClientNumber();
       }
 
       const created = await prisma.client.create({

@@ -253,7 +253,7 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
-    res.status(201).json({ added: result.added, requested: result.requested });
+    res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);
@@ -273,7 +273,7 @@ router.post('/bulk-individual', async (req: Request, res: Response, next: NextFu
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
-    res.status(201).json({ added: result.added, requested: result.requested });
+    res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);
@@ -293,7 +293,7 @@ router.post('/bulk-partner', async (req: Request, res: Response, next: NextFunct
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
-    res.status(201).json({ added: result.added, requested: result.requested });
+    res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);

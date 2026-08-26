@@ -13,8 +13,24 @@ export interface BulkContext {
 
 type RowError = { index: number; message: string };
 
+/**
+ * 중복이라 등록하지 않은 행.
+ *
+ * 예전에는 createMany(skipDuplicates)가 조용히 걸러내서, 60행을 올렸는데 55건만
+ * 등록돼도 어느 행이 빠졌는지 알 수 없었다. 어떤 행이 왜 빠졌는지 돌려준다.
+ */
+export type BulkSkippedRow = {
+  /** 0-based 행 인덱스 */
+  index: number;
+  /** 화면에 보여줄 행 번호(1-based) */
+  rowNo: number;
+  /** 어떤 실적인지 — "홍길동 · 2026-08-01 · 1회차" */
+  label: string;
+  reason: string;
+};
+
 export type BulkCreateResult =
-  | { ok: true; added: number; requested: number }
+  | { ok: true; added: number; requested: number; skipped: BulkSkippedRow[] }
   | { ok: false; errors: RowError[] };
 
 // 일괄 등록 공통 행 타입 (라우트 Zod 스키마 출력과 구조 호환)
@@ -108,6 +124,70 @@ async function loadCategoryMap(organizationId: string, categoryIds: string[]) {
   return new Map(categories.map((c) => [c.id, c]));
 }
 
+
+/**
+ * 이미 등록돼 있거나 파일 안에서 겹치는 행을 골라낸다.
+ *
+ * DB에는 (이용자/단체, 사업, 날짜, 회차) 부분 UNIQUE 인덱스가 걸려 있어 중복 INSERT가
+ * 조용히 무시된다. 무시되기 전에 어떤 행이 왜 빠지는지 알아내야 사용자에게 알려줄 수 있다.
+ *
+ * @param subjectField 대상 컬럼 — 개별/출석은 clientId, 단체는 partnerId
+ * @param recordTypes  같은 UNIQUE 인덱스를 공유하는 유형들
+ */
+async function findDuplicateRows<T extends { categoryId: string; date: string; session: number }>(
+  organizationId: string,
+  rows: T[],
+  subjectIds: string[],
+  subjectField: 'clientId' | 'partnerId',
+  recordTypes: Array<'INDIVIDUAL' | 'ATTENDANCE' | 'PARTNER'>,
+  labelOf: (row: T, index: number) => string,
+): Promise<{ skipped: BulkSkippedRow[]; skippedIndexes: Set<number> }> {
+  const keyOf = (subjectId: string, row: T) =>
+    `${subjectId}|${row.categoryId}|${row.date}|${row.session}`;
+
+  const existing = await prisma.performanceRecord.findMany({
+    where: {
+      organizationId,
+      recordType: { in: recordTypes as never },
+      categoryId: { in: Array.from(new Set(rows.map((r) => r.categoryId))) },
+      [subjectField]: { in: Array.from(new Set(subjectIds.filter(Boolean))) },
+      date: { in: Array.from(new Set(rows.map((r) => new Date(r.date)))) },
+    },
+    select: { categoryId: true, date: true, session: true, clientId: true, partnerId: true },
+  });
+
+  const existingKeys = new Set(
+    existing.map((e) => {
+      const subjectId = subjectField === 'clientId' ? e.clientId : e.partnerId;
+      const dateStr = e.date.toISOString().slice(0, 10);
+      return `${subjectId ?? ''}|${e.categoryId}|${dateStr}|${e.session}`;
+    }),
+  );
+
+  const skipped: BulkSkippedRow[] = [];
+  const skippedIndexes = new Set<number>();
+  const seenInFile = new Set<string>();
+
+  rows.forEach((row, i) => {
+    const subjectId = subjectIds[i];
+    if (!subjectId) return;
+    const key = keyOf(subjectId, row);
+    if (existingKeys.has(key)) {
+      skipped.push({ index: i, rowNo: i + 1, label: labelOf(row, i), reason: '이미 등록된 실적입니다.' });
+      skippedIndexes.add(i);
+      return;
+    }
+    if (seenInFile.has(key)) {
+      skipped.push({ index: i, rowNo: i + 1, label: labelOf(row, i), reason: '같은 파일 안에서 겹치는 행입니다.' });
+      skippedIndexes.add(i);
+      return;
+    }
+    seenInFile.add(key);
+  });
+
+  return { skipped, skippedIndexes };
+}
+
 /**
  * 일괄 등록 (대량 집계 AGGREGATE) — 행마다 사업·날짜·4칸·메모가 다를 수 있음.
  * 1행이라도 검증 실패 시 전체 거부.
@@ -151,7 +231,9 @@ export async function bulkCreateAggregate(ctx: BulkContext, rows: AggregateRow[]
     const result = await prisma.performanceRecord.createMany({ data: part });
     added += result.count;
   }
-  return { ok: true, added, requested: rows.length };
+  // 집계형은 유일성 제약이 없다 — 같은 (사업, 날짜)에 여러 행을 두는 것이 정상이므로
+  // 중복으로 걸러내지 않는다. (행 하나가 그날의 진행 1회를 뜻한다)
+  return { ok: true, added, requested: rows.length, skipped: [] };
 }
 
 /**
@@ -233,24 +315,44 @@ export async function bulkCreateIndividual(ctx: BulkContext, rows: IndividualRow
 
   if (errors.length > 0) return { ok: false, errors };
 
-  const records = rows.map((row, i) => ({
-    organizationId: ctx.organizationId,
-    categoryId: row.categoryId,
-    date: new Date(row.date),
-    session: row.session,
-    recordType: 'INDIVIDUAL' as const,
-    clientId: resolvedClientIds[i]!,
-    isPaid: row.isPaid ?? null,
-    note: row.note?.trim() || null,
-    createdById: ctx.uid,
-  }));
+  // 중복은 INSERT 전에 가려낸다 — 걸러진 뒤에는 어느 행이 빠졌는지 알 수 없다.
+  const clientNameById = new Map(candidates.map((c) => [c.id, c.name]));
+  const { skipped, skippedIndexes } = await findDuplicateRows(
+    ctx.organizationId,
+    rows,
+    resolvedClientIds,
+    'clientId',
+    ['INDIVIDUAL', 'ATTENDANCE'],
+    (row, i) => {
+      const name =
+        clientNameById.get(resolvedClientIds[i] ?? '') ?? row.clientName ?? row.clientNumber ?? '이용자';
+      const categoryName = categoryMap.get(row.categoryId)?.name ?? '사업';
+      return `${name} · ${categoryName} · ${row.date} ${row.session}회차`;
+    },
+  );
+
+  const records = rows
+    .map((row, i) => ({ row, i }))
+    .filter(({ i }) => !skippedIndexes.has(i))
+    .map(({ row, i }) => ({
+      organizationId: ctx.organizationId,
+      categoryId: row.categoryId,
+      date: new Date(row.date),
+      session: row.session,
+      recordType: 'INDIVIDUAL' as const,
+      clientId: resolvedClientIds[i]!,
+      isPaid: row.isPaid ?? null,
+      note: row.note?.trim() || null,
+      createdById: ctx.uid,
+    }));
 
   let added = 0;
   for (const part of chunk(records)) {
+    // skipDuplicates는 그대로 둔다 — 위 조회와 INSERT 사이에 끼어든 동시 등록의 최후 방어선.
     const result = await prisma.performanceRecord.createMany({ data: part, skipDuplicates: true });
     added += result.count;
   }
-  return { ok: true, added, requested: rows.length };
+  return { ok: true, added, requested: rows.length, skipped };
 }
 
 /**
@@ -286,23 +388,39 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
 
   if (errors.length > 0) return { ok: false, errors };
 
-  const records = rows.map((row, i) => ({
-    organizationId: ctx.organizationId,
-    categoryId: row.categoryId,
-    date: new Date(row.date),
-    session: row.session,
-    recordType: 'PARTNER' as const,
-    partnerId: resolvedPartnerIds[i]!,
-    headCount: row.headCount,
-    isPaid: row.isPaid ?? null,
-    note: row.note?.trim() || null,
-    createdById: ctx.uid,
-  }));
+  const { skipped, skippedIndexes } = await findDuplicateRows(
+    ctx.organizationId,
+    rows,
+    resolvedPartnerIds,
+    'partnerId',
+    ['PARTNER'],
+    (row) => {
+      const categoryName = categoryMap.get(row.categoryId)?.name ?? '사업';
+      return `${row.partnerName} · ${categoryName} · ${row.date} ${row.session}회차`;
+    },
+  );
+
+  const records = rows
+    .map((row, i) => ({ row, i }))
+    .filter(({ i }) => !skippedIndexes.has(i))
+    .map(({ row, i }) => ({
+      organizationId: ctx.organizationId,
+      categoryId: row.categoryId,
+      date: new Date(row.date),
+      session: row.session,
+      recordType: 'PARTNER' as const,
+      partnerId: resolvedPartnerIds[i]!,
+      headCount: row.headCount,
+      isPaid: row.isPaid ?? null,
+      note: row.note?.trim() || null,
+      createdById: ctx.uid,
+    }));
 
   let added = 0;
   for (const part of chunk(records)) {
+    // 조회와 INSERT 사이의 동시 등록 대비 — 위에서 이미 대부분 걸러진다.
     const result = await prisma.performanceRecord.createMany({ data: part, skipDuplicates: true });
     added += result.count;
   }
-  return { ok: true, added, requested: rows.length };
+  return { ok: true, added, requested: rows.length, skipped };
 }

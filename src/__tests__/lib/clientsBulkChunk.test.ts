@@ -10,6 +10,7 @@ import {
   previewBulkClients,
   bulkCreateClients,
   BULK_CHUNK_SIZE,
+  BULK_CREATE_CHUNK_SIZE,
   type BulkClientRow,
   type BulkPreviewResult,
   type BulkCreateResult,
@@ -143,12 +144,15 @@ describe('previewBulkClients — 자동 분할 + 병합', () => {
   });
 });
 
+// 등록은 행마다 INSERT(+주소가 있으면 행정동 조회)라 시간이 행 수에 비례한다.
+// 미리보기(400)와 같은 크기로 보내면 200행 안팎에서 게이트웨이 타임아웃(60초)에 걸려
+// "서버는 등록했는데 화면은 결과를 못 받는" 상태가 됐다. 등록만 더 잘게 나눈다.
 describe('bulkCreateClients — 자동 분할 + 결과 병합', () => {
   function mockCreateServer() {
     mockApiFetch.mockImplementation(async (path: string, opts: unknown) => {
       expect(path).toBe('/clients/bulk');
       const rows = parseRows(opts);
-      expect(rows.length).toBeLessThanOrEqual(BULK_CHUNK_SIZE);
+      expect(rows.length).toBeLessThanOrEqual(BULK_CREATE_CHUNK_SIZE);
       // 각 청크: 첫 행은 실패, 나머지는 성공으로 응답 (행 번호는 청크 내 1-based)
       const res: BulkCreateResult = {
         successCount: rows.length - 1,
@@ -167,24 +171,40 @@ describe('bulkCreateClients — 자동 분할 + 결과 병합', () => {
     });
   }
 
-  it('900명이면 3번 나눠 호출하고 카운트를 합산한다', async () => {
+  it('등록 청크는 미리보기 청크보다 작다', () => {
+    // 회귀 지점: 둘이 같으면(400) 200행 등록이 한 요청으로 나가 타임아웃에 걸렸다.
+    expect(BULK_CREATE_CHUNK_SIZE).toBeLessThan(BULK_CHUNK_SIZE);
+  });
+
+  it('200명도 여러 번 나눠 보낸다', async () => {
     mockCreateServer();
+    await bulkCreateClients(makeRows(200));
+    expect(mockApiFetch).toHaveBeenCalledTimes(Math.ceil(200 / BULK_CREATE_CHUNK_SIZE));
+  });
+
+  it('900명이면 나눠 호출하고 카운트를 합산한다', async () => {
+    mockCreateServer();
+    const chunks = Math.ceil(900 / BULK_CREATE_CHUNK_SIZE);
     const result = await bulkCreateClients(makeRows(900));
-    expect(mockApiFetch).toHaveBeenCalledTimes(3);
-    // 청크당 실패 1 → 총 3, 성공은 나머지
-    expect(result.failedCount).toBe(3);
-    expect(result.successCount).toBe(897);
-    expect(result.success).toHaveLength(897);
-    expect(result.failed).toHaveLength(3);
+    expect(mockApiFetch).toHaveBeenCalledTimes(chunks);
+    // 청크당 실패 1 → 총 chunks, 성공은 나머지
+    expect(result.failedCount).toBe(chunks);
+    expect(result.successCount).toBe(900 - chunks);
+    expect(result.success).toHaveLength(900 - chunks);
+    expect(result.failed).toHaveLength(chunks);
   });
 
   it('행 번호를 청크 오프셋만큼 더해 전역 번호로 만든다', async () => {
     mockCreateServer();
     const result = await bulkCreateClients(makeRows(900));
-    // 실패 행: 각 청크의 1번 → 전역 1, 401, 801
-    expect(result.failed.map((f) => f.row).sort((a, b) => a - b)).toEqual([1, 401, 801]);
-    // 두 번째 청크 첫 성공 행(청크 내 2번) → 전역 402
-    const secondChunkFirstSuccess = result.success.find((s) => s.row === 402);
+    // 실패 행: 각 청크의 1번 → 전역 1, 1+size, 1+2*size, ...
+    const expectedFailedRows = Array.from(
+      { length: Math.ceil(900 / BULK_CREATE_CHUNK_SIZE) },
+      (_, i) => i * BULK_CREATE_CHUNK_SIZE + 1,
+    );
+    expect(result.failed.map((f) => f.row).sort((a, b) => a - b)).toEqual(expectedFailedRows);
+    // 두 번째 청크 첫 성공 행(청크 내 2번) → 전역 size+2
+    const secondChunkFirstSuccess = result.success.find((s) => s.row === BULK_CREATE_CHUNK_SIZE + 2);
     expect(secondChunkFirstSuccess).toBeDefined();
   });
 
@@ -199,11 +219,13 @@ describe('bulkCreateClients — 자동 분할 + 결과 병합', () => {
     mockCreateServer();
     const progress: Array<[number, number]> = [];
     await bulkCreateClients(makeRows(900), (done, total) => progress.push([done, total]));
-    expect(progress).toEqual([
-      [400, 900],
-      [800, 900],
-      [900, 900],
-    ]);
+
+    const expected: Array<[number, number]> = [];
+    for (let done = BULK_CREATE_CHUNK_SIZE; done < 900; done += BULK_CREATE_CHUNK_SIZE) {
+      expected.push([done, 900]);
+    }
+    expected.push([900, 900]);
+    expect(progress).toEqual(expected);
   });
 });
 
