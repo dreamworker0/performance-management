@@ -65,6 +65,11 @@ export interface CategoryMetaPatch {
   targetCount?: number | null;
   targetUniquePeople?: number | null;
   targetTotalPeople?: number | null;
+  /** replace: 덮어쓰기 · add: 기존에 더하기 · clear: 모두 해제. 없으면 담당자는 그대로. */
+  assigneeMode?: 'replace' | 'add' | 'clear';
+  assignedUserIds?: string[];
+  assignedTeamIds?: string[];
+  instructorUserIds?: string[];
 }
 
 export function bulkUpdateCategories(
