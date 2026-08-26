@@ -13,6 +13,7 @@ import { dateInFiscalYear, toLocalDateStr } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import { type UploadType } from '../../hooks/utils/recordBulkParse';
 import { useRecordBulkUpload } from '../../hooks/useRecordBulkUpload';
+import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
 
 interface Props {
   open: boolean;
@@ -53,6 +54,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
     fileName,
     parsing,
     saving,
+    skipResult,
     leaves,
     errorCount,
     validCount,
@@ -114,6 +116,16 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
         </div>
 
         <div className="overflow-y-auto p-5 space-y-5">
+          {/* 중복으로 빠진 행 — 등록 직후 한 번 보여주고, 확인하면 닫는다 */}
+          {skipResult && (
+            <RecordBulkSkippedNotice
+              added={skipResult.added}
+              requested={skipResult.requested}
+              skipped={skipResult.skipped}
+              onClose={close}
+            />
+          )}
+
           {/* 유형 선택 */}
           <div className="flex flex-wrap gap-2">
             {(Object.keys(TYPE_META) as UploadType[]).map((t) => (

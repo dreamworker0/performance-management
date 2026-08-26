@@ -38,6 +38,13 @@ export function BulkPreviewView({
   const dbMatchRows = preview.rows.filter((p) => p.dbMatch && !groupedIndexes.has(p.index));
   const newRows = preview.rows.filter((p) => !p.dbMatch && !groupedIndexes.has(p.index));
 
+  // 생년월일·연락처가 모두 비어 있으면 동명이인 위험 때문에 중복 판정을 하지 않는다.
+  // 그 행들이 "신규(중복 없음)"에 섞여 있으면, 같은 파일을 다시 올렸을 때 같은 사람이
+  // 한 번 더 등록되는 이유를 화면에서 알 수 없다. 따로 세어 미리 알려준다.
+  const uncheckableRows = preview.rows.filter(
+    (p) => !p.dbMatch && !groupedIndexes.has(p.index) && !p.birthDate && !p.phone,
+  );
+
   // 최종 등록 예정 카운트 (현재 결정 기준)
   function estimateFinalCount(): { create: number; update: number; skip: number } {
     let create = 0;
@@ -155,7 +162,7 @@ export function BulkPreviewView({
             <p className="text-base font-semibold text-surface-900 dark:text-surface-100">{preview.totalRows}행</p>
           </div>
           <div className="bg-green-50 dark:bg-green-900/20 rounded px-2 py-2">
-            <p className="text-xs text-green-700 dark:text-green-300">신규 (중복 없음)</p>
+            <p className="text-xs text-green-700 dark:text-green-300">신규 등록 예정</p>
             <p className="text-base font-semibold text-green-700 dark:text-green-300">{newRows.length}건</p>
           </div>
           <div className="bg-amber-50 dark:bg-amber-900/20 rounded px-2 py-2">
@@ -167,6 +174,28 @@ export function BulkPreviewView({
             <p className="text-base font-semibold text-blue-700 dark:text-blue-300">{dbMatchRows.length}건</p>
           </div>
         </div>
+
+        {/* 중복 판정이 불가능한 행 — 다시 올렸을 때 같은 사람이 또 등록되는 원인 */}
+        {uncheckableRows.length > 0 && (
+          <section className="border border-amber-200 dark:border-amber-800/50 rounded-lg bg-amber-50/60 dark:bg-amber-900/15 p-3 space-y-1.5">
+            <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+              중복 확인이 안 되는 행 {uncheckableRows.length}개
+            </p>
+            <p className="text-xs text-amber-800/80 dark:text-amber-300/80">
+              생년월일·연락처가 모두 비어 있어 기존 이용자와 같은 사람인지 판단할 수 없습니다.
+              (이름만으로 묶으면 동명이인이 한 사람으로 합쳐집니다.)
+              이대로 등록하면 이미 등록된 이용자가 한 번 더 만들어질 수 있으니,
+              엑셀에 생년월일이나 연락처를 채워 다시 올리는 편이 안전합니다.
+            </p>
+            <ul className="max-h-32 overflow-y-auto space-y-0.5 text-xs text-surface-700 dark:text-surface-300">
+              {uncheckableRows.map((p) => (
+                <li key={p.index}>
+                  <span className="font-medium">{p.rowNo}행</span> · {p.name}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* 엑셀 내부 중복 그룹 */}
         {preview.intraGroups.length > 0 && (

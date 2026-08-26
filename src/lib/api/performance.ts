@@ -159,9 +159,20 @@ export interface BulkAggregateRow {
   note?: string | null;
 }
 
+/** 중복이라 등록하지 않은 행 — 어떤 실적이 왜 빠졌는지 화면에 그대로 보여준다. */
+export interface BulkSkippedRow {
+  index: number;
+  rowNo: number;
+  /** "홍길동 · 연중노노케어 · 2026-08-01 1회차" */
+  label: string;
+  reason: string;
+}
+
 export interface BulkAggregateResult {
   added: number;
   requested: number;
+  /** 예전 응답에는 없던 필드라 옵셔널로 둔다(배포 순서 무관하게 동작). */
+  skipped?: BulkSkippedRow[];
 }
 
 export function createBulkAggregate(rows: BulkAggregateRow[]): Promise<BulkAggregateResult> {

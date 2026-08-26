@@ -196,9 +196,17 @@ export interface BulkCreateResult {
   failed: Array<{ row: number; name: string; reason: string }>;
 }
 
-// 한 번에 서버로 보내는 최대 행 수. 서버 스키마 상한(500)·요청 크기(1MB)·타임아웃을
+// 미리보기 한 번에 보내는 최대 행 수. 서버 스키마 상한(500)·요청 크기(1MB)를
 // 넘지 않도록 400으로 잡고, 큰 파일은 화면에서 자동으로 이 크기씩 잘라 순차 전송한다.
+// 미리보기는 조회 한 번 + 메모리 대조라 행 수가 늘어도 시간이 거의 늘지 않는다.
 export const BULK_CHUNK_SIZE = 400;
+
+// 실제 등록은 행마다 INSERT(+주소가 있으면 행정동 조회)를 하므로 시간이 행 수에 비례한다.
+// 미리보기와 같은 400행으로 보내면 200행 안팎에서 Hosting→Cloud Run 게이트웨이
+// 타임아웃(60초)을 넘겨, 서버는 등록을 마쳤는데 화면은 결과를 못 받는 상태가 됐다.
+// (그 상태에서 사용자가 다시 올리면 같은 사람이 두 번 등록된다.)
+// 한 요청이 넉넉히 끝나는 크기로 잘라 보내고, 진행 상황을 화면에 보여준다.
+export const BULK_CREATE_CHUNK_SIZE = 50;
 
 // 큰 파일을 화면에서 자동 분할하므로, 사용자가 파일 크기를 신경 쓸 필요가 없다.
 export type BulkProgress = (done: number, total: number) => void;
@@ -349,13 +357,13 @@ export async function previewBulkClients(
   };
 }
 
-// 일괄 등록 확정 — BULK_CHUNK_SIZE씩 순차 전송하고 결과를 합산한다.
+// 일괄 등록 확정 — BULK_CREATE_CHUNK_SIZE씩 순차 전송하고 결과를 합산한다.
 // 행 번호는 청크 오프셋을 더해 전역(1-based)으로 맞춘다.
 export async function bulkCreateClients(
   rows: BulkClientRow[],
   onProgress?: BulkProgress,
 ): Promise<BulkCreateResult> {
-  const chunks = chunkArray(rows, BULK_CHUNK_SIZE);
+  const chunks = chunkArray(rows, BULK_CREATE_CHUNK_SIZE);
   const acc: BulkCreateResult = {
     successCount: 0,
     failedCount: 0,
@@ -366,7 +374,7 @@ export async function bulkCreateClients(
   let done = 0;
 
   for (let c = 0; c < chunks.length; c++) {
-    const start = c * BULK_CHUNK_SIZE;
+    const start = c * BULK_CREATE_CHUNK_SIZE;
     const chunk = chunks[c]!;
     const res = await bulkCreateClientsChunk(chunk);
     acc.successCount += res.successCount;
