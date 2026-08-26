@@ -12,7 +12,7 @@ vi.mock('../services/performanceBulkService.js', () => ({
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findUnique: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
-    performanceRecord: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    performanceRecord: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), delete: vi.fn() },
     programEnrollment: { findUnique: vi.fn(), findMany: vi.fn() },
     // 참조 엔티티 기관 소속 검증용
     // (user.findUnique는 scopeCategoriesForRole의 `&& prisma.user` 가드가 참이 되면 호출되므로 함께 제공)
@@ -70,6 +70,7 @@ beforeEach(() => {
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findFirst).mockReset();
   vi.mocked(prisma.performanceRecord.update).mockReset();
+  vi.mocked(prisma.performanceRecord.updateMany).mockReset();
   vi.mocked(prisma.performanceRecord.delete).mockReset();
   vi.mocked(prisma.programEnrollment.findUnique).mockReset();
   vi.mocked(prisma.programEnrollment.findMany).mockReset();
@@ -794,5 +795,114 @@ describe('DELETE /api/performance-records/:id', () => {
       expect.objectContaining({ data: expect.objectContaining({ deletedAt: expect.any(Date) }) }),
     );
     expect(vi.mocked(prisma.performanceRecord.delete)).not.toHaveBeenCalled();
+  });
+});
+
+// POST /bulk-delete
+describe('POST /api/performance-records/bulk-delete', () => {
+  const rows = [
+    { id: 'rec1', organizationId: 'org1', categoryId: 'cat-leaf', createdById: 'inst-uid' },
+    { id: 'rec2', organizationId: 'org1', categoryId: 'cat-leaf', createdById: 'other-uid' },
+  ];
+
+  it('ids가 비어 있으면 400', async () => {
+    const res = await request(adminApp).post('/api/performance-records/bulk-delete').send({ ids: [] });
+    expect(res.status).toBe(400);
+  });
+
+  it('선택한 실적을 soft delete하고 건수를 돌려준다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce(rows as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 2 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-delete')
+      .send({ ids: ['rec1', 'rec2'] });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ deleted: 2, requested: 2, skipped: [] });
+    // 하드 삭제가 아니라 deletedAt 갱신이어야 한다
+    expect(vi.mocked(prisma.performanceRecord.updateMany)).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ deletedAt: expect.any(Date) }) }),
+    );
+    expect(vi.mocked(prisma.performanceRecord.delete)).not.toHaveBeenCalled();
+  });
+
+  it('타 기관·이미 삭제된 id는 skipped로 돌려준다', async () => {
+    // 조회 결과에 없는 id = 내 기관에 없거나 이미 지워진 실적
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([rows[0]] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-delete')
+      .send({ ids: ['rec1', 'other-org-rec'] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.deleted).toBe(1);
+    expect(res.body.skipped).toEqual([
+      { id: 'other-org-rec', reason: '실적을 찾을 수 없습니다.' },
+    ]);
+    // 못 찾은 id가 updateMany 대상에 섞이면 타 기관 데이터를 지울 수 있다
+    expect(vi.mocked(prisma.performanceRecord.updateMany)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { in: ['rec1'] }, organizationId: 'org1' }),
+      }),
+    );
+  });
+
+  it('employee는 본인이 작성한 실적만 지워지고 나머지는 사유와 함께 남는다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      { id: 'rec1', organizationId: 'org1', categoryId: 'cat-leaf', createdById: 'emp-uid' },
+      { id: 'rec2', organizationId: 'org1', categoryId: 'cat-leaf', createdById: 'someone-else' },
+    ] as never);
+    // employee도 담당 사업 범위를 보므로 사업 조회가 따라온다. 미지정 사업은 누구나 접근 가능.
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'cat-leaf', assignedUserIds: [], assignedTeamIds: [], instructorUserIds: [] },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(employeeApp)
+      .post('/api/performance-records/bulk-delete')
+      .send({ ids: ['rec1', 'rec2'] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.deleted).toBe(1);
+    expect(res.body.skipped).toEqual([
+      { id: 'rec2', reason: '본인이 작성한 실적만 삭제할 수 있습니다.' },
+    ]);
+  });
+
+  it('instructor는 담당 사업이 아닌 실적을 건너뛴다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      { id: 'rec1', organizationId: 'org1', categoryId: 'cat-mine', createdById: 'inst-uid' },
+      { id: 'rec2', organizationId: 'org1', categoryId: 'cat-other', createdById: 'inst-uid' },
+    ] as never);
+    // cat-mine은 본인 담당, cat-other는 다른 사람 담당
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'cat-mine', assignedUserIds: ['inst-uid'], assignedTeamIds: [], instructorUserIds: [] },
+      { id: 'cat-other', assignedUserIds: ['someone'], assignedTeamIds: [], instructorUserIds: [] },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(instructorApp)
+      .post('/api/performance-records/bulk-delete')
+      .send({ ids: ['rec1', 'rec2'] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.deleted).toBe(1);
+    expect(res.body.skipped).toEqual([
+      { id: 'rec2', reason: '담당 사업의 실적만 삭제할 수 있습니다.' },
+    ]);
+  });
+
+  it('지울 수 있는 건이 하나도 없으면 updateMany를 부르지 않는다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-delete')
+      .send({ ids: ['nope'] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.deleted).toBe(0);
+    expect(vi.mocked(prisma.performanceRecord.updateMany)).not.toHaveBeenCalled();
   });
 });

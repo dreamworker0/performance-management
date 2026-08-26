@@ -396,5 +396,89 @@ export async function deletePerformanceRecord(
   await prisma.performanceRecord.update({ where: { id }, data: { deletedAt: new Date() } });
 }
 
+export interface BulkDeleteResult {
+  /** 실제로 삭제(soft delete)된 건수 */
+  deleted: number;
+  /** 요청에 담긴 건수(중복 id 제거 후) */
+  requested: number;
+  /** 삭제하지 못한 건 — 화면에서 "N건은 권한이 없어 건너뛰었습니다"로 알려준다 */
+  skipped: Array<{ id: string; reason: string }>;
+}
+
+/**
+ * 여러 실적을 한 번에 삭제한다.
+ *
+ * 단건 삭제와 같은 권한 규칙을 건마다 적용하되, 한 건이라도 막히면 전체를 되돌리는 대신
+ * 되는 것만 지우고 못 지운 건을 이유와 함께 돌려준다. 실수 입력을 되돌리는 화면이라
+ * "379건 중 한 건 때문에 아무것도 안 지워짐"이 더 나쁜 결과다.
+ */
+export async function bulkDeletePerformanceRecords(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  ids: string[],
+): Promise<BulkDeleteResult> {
+  const uniqueIds = [...new Set(ids)];
+
+  const records = await prisma.performanceRecord.findMany({
+    where: { id: { in: uniqueIds }, organizationId },
+    select: { id: true, categoryId: true, createdById: true },
+  });
+
+  const skipped: Array<{ id: string; reason: string }> = [];
+  const foundIds = new Set(records.map((r) => r.id));
+  for (const id of uniqueIds) {
+    // 타 기관 실적·이미 삭제된 실적은 여기서 걸러진다(soft delete 확장이 조회에서 제외).
+    if (!foundIds.has(id)) skipped.push({ id, reason: '실적을 찾을 수 없습니다.' });
+  }
+
+  // 담당 사업 판정은 사업 단위로 한 번만 한다 — 실적 수만큼 조회하면 N+1이 된다.
+  const categoryIds = [...new Set(records.map((r) => r.categoryId))];
+  const allowedCategoryIds = new Set<string>();
+  if (isCategoryScopedRole(role) && categoryIds.length > 0) {
+    const categories = await prisma.category.findMany({
+      where: { id: { in: categoryIds }, organizationId },
+      select: {
+        id: true,
+        assignedUserIds: true,
+        assignedTeamIds: true,
+        instructorUserIds: true,
+      },
+    });
+    for (const c of categories) {
+      if (canAccessScopedCategory(c, role, uid, teamId)) allowedCategoryIds.add(c.id);
+    }
+  } else {
+    for (const id of categoryIds) allowedCategoryIds.add(id);
+  }
+
+  const rMock = { role, uid, teamId };
+  const deletableIds: string[] = [];
+  for (const rec of records) {
+    if (!allowedCategoryIds.has(rec.categoryId)) {
+      skipped.push({ id: rec.id, reason: '담당 사업의 실적만 삭제할 수 있습니다.' });
+      continue;
+    }
+    if (!canEditRecord(rec, rMock as unknown as Parameters<typeof canEditRecord>[1])) {
+      skipped.push({ id: rec.id, reason: '본인이 작성한 실적만 삭제할 수 있습니다.' });
+      continue;
+    }
+    deletableIds.push(rec.id);
+  }
+
+  let deleted = 0;
+  if (deletableIds.length > 0) {
+    // 단건 삭제와 같은 soft delete. organizationId를 다시 걸어 타 기관 유출 경로를 남기지 않는다.
+    const result = await prisma.performanceRecord.updateMany({
+      where: { id: { in: deletableIds }, organizationId, deletedAt: null },
+      data: { deletedAt: new Date() },
+    });
+    deleted = result.count;
+  }
+
+  return { deleted, requested: uniqueIds.length, skipped };
+}
+
 export { bulkCreateAggregate, bulkCreateIndividual, bulkCreatePartner };
 export type { BulkContext };
