@@ -10,10 +10,12 @@
  */
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
 import {
   createBulkAggregate,
   createBulkIndividual,
   createBulkPartner,
+  type BulkSkippedRow,
   type BulkAggregateRow,
   type BulkIndividualRow,
   type BulkPartnerRow,
@@ -113,6 +115,10 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
   const [uploadType, setUploadType] = useState<UploadType>('INDIVIDUAL');
   const [rows, setRows] = useState<Row[]>(() => makeRows(DEFAULT_ROW_COUNT));
   const [saving, setSaving] = useState(false);
+  // 중복으로 빠진 행이 있으면 모달을 닫지 않고 여기에 보여준다.
+  const [skipResult, setSkipResult] = useState<
+    { added: number; requested: number; skipped: BulkSkippedRow[] } | null
+  >(null);
 
   const leaves = useMemo(
     () => categories.filter((c) => c.isLeaf && c.isActive).sort((a, b) => a.name.localeCompare(b.name, 'ko')),
@@ -151,6 +157,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
     if (saving) return;
     setRows(makeRows(DEFAULT_ROW_COUNT));
     setUploadType('INDIVIDUAL');
+    setSkipResult(null);
     onClose();
   }
 
@@ -194,8 +201,10 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
     }
 
     setSaving(true);
+    setSkipResult(null);
     try {
       let added = 0;
+      let skipped: BulkSkippedRow[] = [];
       if (uploadType === 'INDIVIDUAL') {
         const payload: BulkIndividualRow[] = candidates.map((r) => ({
           categoryId: nameToCategoryId.get(r.categoryName.trim())!,
@@ -209,6 +218,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
         }));
         const res = await createBulkIndividual(payload);
         added = res.added;
+        skipped = res.skipped ?? [];
       } else if (uploadType === 'AGGREGATE') {
         const payload: BulkAggregateRow[] = candidates.map((r) => ({
           categoryId: nameToCategoryId.get(r.categoryName.trim())!,
@@ -234,9 +244,17 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
         }));
         const res = await createBulkPartner(payload);
         added = res.added;
+        skipped = res.skipped ?? [];
+      }
+      onCompleted?.(added);
+      if (skipped.length > 0) {
+        // 무엇이 빠졌는지 읽을 시간을 준다 — 토스트로 흘려보내면 그대로 놓친다.
+        toast.success(`${added}건 등록 · ${skipped.length}건 중복 제외`);
+        setSkipResult({ added, requested: candidates.length, skipped });
+        setRows(makeRows(DEFAULT_ROW_COUNT));
+        return;
       }
       toast.success(`${added}건 일괄 등록 완료`);
-      onCompleted?.(added);
       setRows(makeRows(DEFAULT_ROW_COUNT));
       onClose();
     } catch (err) {
@@ -316,6 +334,18 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
             </svg>
           </button>
         </div>
+
+        {/* 중복으로 빠진 행 — 등록 직후 한 번 보여주고, 확인하면 닫는다 */}
+        {skipResult && (
+          <div className="px-5 pt-4">
+            <RecordBulkSkippedNotice
+              added={skipResult.added}
+              requested={skipResult.requested}
+              skipped={skipResult.skipped}
+              onClose={close}
+            />
+          </div>
+        )}
 
         {/* 유형 선택 + 가이드 */}
         <div className="px-5 pt-4 space-y-3">

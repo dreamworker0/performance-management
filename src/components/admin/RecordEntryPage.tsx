@@ -10,7 +10,9 @@ import {
   AggregateRow,
   PartnerRow,
   StaffRow,
+  SelectAllHeaderCell,
 } from './RecordTableHelpers';
+import SearchableSelect from '../common/SearchableSelect';
 import { useRecordEntry } from './hooks/useRecordEntry';
 import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
 
@@ -53,6 +55,14 @@ export default function RecordEntryPage() {
     syncAll,
     fetchRecords,
     handleDelete,
+    selectedIds,
+    selectedIdSet,
+    allSelected,
+    toggleSelect,
+    toggleSelectAll,
+    clearSelection,
+    bulkDeleting,
+    handleBulkDelete,
   } = useRecordEntry();
 
   const [showUpload, setShowUpload] = useState(false);
@@ -206,19 +216,15 @@ export default function RecordEntryPage() {
         </div>
         <div className="flex-1 min-w-[200px]">
           <p className="text-xs text-surface-500 mb-1">사업</p>
-          <select
+          <SearchableSelect
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={setCategoryFilter}
+            options={categoryOptions}
+            emptyOptionLabel="전체 사업"
+            placeholder="사업명·팀으로 검색"
             disabled={loadingCats}
-            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-          >
-            <option value="">전체 사업</option>
-            {categoryOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            aria-label="사업 선택"
+          />
         </div>
 
         <div className="flex-1 min-w-[200px]">
@@ -267,6 +273,50 @@ export default function RecordEntryPage() {
         })}
       </div>
 
+      {/* 선택 액션 바 — 체크된 실적이 있을 때만 나타난다 */}
+      {selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-primary-50 dark:bg-primary-950/20 border border-primary-200 dark:border-primary-900/50 rounded-lg">
+          <span className="text-sm text-primary-800 dark:text-primary-300">
+            <strong>{selectedIds.length}건</strong> 선택됨
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={clearSelection}
+              disabled={bulkDeleting}
+              className="px-3 py-1.5 text-xs font-medium rounded border border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-800 disabled:opacity-50"
+            >
+              선택 해제
+            </button>
+            <button
+              onClick={() => {
+                void handleBulkDelete().then((result) => {
+                  // 상세 패널이 방금 지운 실적을 보고 있으면 닫는다.
+                  if (
+                    result &&
+                    result.deleted > 0 &&
+                    panel.type === 'view' &&
+                    !result.skipped.some((x) => x.id === panel.record.id) &&
+                    selectedIdSet.has(panel.record.id)
+                  ) {
+                    setPanel({ type: 'empty' });
+                  }
+                });
+              }}
+              disabled={bulkDeleting}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
+            >
+              {bulkDeleting && (
+                <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                </svg>
+              )}
+              {bulkDeleting ? '삭제 중...' : `선택 ${selectedIds.length}건 삭제`}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 좌측 목록 + 우측 상세 패널 */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-4">
         {/* 데이터 테이블 */}
@@ -276,6 +326,12 @@ export default function RecordEntryPage() {
               <thead className="bg-surface-50 dark:bg-surface-800 border-b border-surface-200 dark:border-surface-700">
                 {typeFilter === 'AGGREGATE' ? (
                   <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
+                    <SelectAllHeaderCell
+                      allSelected={allSelected}
+                      someSelected={selectedIds.length > 0}
+                      onToggle={toggleSelectAll}
+                      disabled={filtered.length === 0}
+                    />
                     <th className="px-3 py-2 font-medium">날짜</th>
                     <th className="px-3 py-2 font-medium">사업</th>
                     <th className="px-3 py-2 font-medium text-right">무료(남)</th>
@@ -288,6 +344,12 @@ export default function RecordEntryPage() {
                   </tr>
                 ) : typeFilter === 'PARTNER' ? (
                   <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
+                    <SelectAllHeaderCell
+                      allSelected={allSelected}
+                      someSelected={selectedIds.length > 0}
+                      onToggle={toggleSelectAll}
+                      disabled={filtered.length === 0}
+                    />
                     <th className="px-3 py-2 font-medium">단체명</th>
                     <th className="px-3 py-2 font-medium">날짜</th>
                     <th className="px-3 py-2 font-medium">사업</th>
@@ -298,6 +360,12 @@ export default function RecordEntryPage() {
                   </tr>
                 ) : typeFilter === 'STAFF' ? (
                   <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
+                    <SelectAllHeaderCell
+                      allSelected={allSelected}
+                      someSelected={selectedIds.length > 0}
+                      onToggle={toggleSelectAll}
+                      disabled={filtered.length === 0}
+                    />
                     <th className="px-3 py-2 font-medium">직원명</th>
                     <th className="px-3 py-2 font-medium">날짜</th>
                     <th className="px-3 py-2 font-medium">사업</th>
@@ -306,6 +374,12 @@ export default function RecordEntryPage() {
                   </tr>
                 ) : (
                   <tr className="text-left text-xs text-surface-600 dark:text-surface-400">
+                    <SelectAllHeaderCell
+                      allSelected={allSelected}
+                      someSelected={selectedIds.length > 0}
+                      onToggle={toggleSelectAll}
+                      disabled={filtered.length === 0}
+                    />
                     <th className="px-3 py-2 font-medium">이름</th>
                     <th className="px-3 py-2 font-medium">성별</th>
                     <th className="px-3 py-2 font-medium">나이</th>
@@ -319,11 +393,12 @@ export default function RecordEntryPage() {
               </thead>
               <tbody>
                 {(() => {
+                  // 체크박스 열이 하나 더 있으므로 빈 상태 안내의 colSpan도 함께 늘린다.
                   const colSpan =
-                    typeFilter === 'AGGREGATE' ? 9
-                    : typeFilter === 'PARTNER' ? 7
-                    : typeFilter === 'STAFF' ? 5
-                    : 8;
+                    typeFilter === 'AGGREGATE' ? 10
+                    : typeFilter === 'PARTNER' ? 8
+                    : typeFilter === 'STAFF' ? 6
+                    : 9;
                   if (loadingRecs) {
                     return (
                       <tr>
@@ -350,6 +425,8 @@ export default function RecordEntryPage() {
                       onDelete: () => handleRowDelete(r.id),
                       onClick: () => selectRecord(r),
                       selected: isSelected(r.id),
+                      checked: selectedIdSet.has(r.id),
+                      onToggleSelect: () => toggleSelect(r.id),
                     };
                     if (typeFilter === 'AGGREGATE') return <AggregateRow key={r.id} {...rowProps} />;
                     if (typeFilter === 'PARTNER') return <PartnerRow key={r.id} {...rowProps} />;

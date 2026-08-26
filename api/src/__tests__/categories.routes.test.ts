@@ -649,6 +649,99 @@ describe('POST /api/categories/bulk-update (일괄 수정)', () => {
       data: { isActive: false },
     });
   });
+
+  // 담당자 일괄 지정 — 사업마다 상세로 들어가 지정하던 것을 한 번에 끝낸다.
+  describe('담당자 일괄 지정', () => {
+    it('replace는 선택한 담당자로 덮어쓴다', async () => {
+      vi.mocked(prisma.category.updateMany).mockResolvedValueOnce({ count: 2 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/categories/bulk-update')
+        .send({
+          ids: ['a', 'b'],
+          patch: {
+            assigneeMode: 'replace',
+            assignedUserIds: ['u1', 'u2'],
+            assignedTeamIds: ['t1'],
+          },
+        });
+
+      expect(res.status).toBe(200);
+      expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({
+        where: { id: { in: ['a', 'b'] }, organizationId: 'org1', isLeaf: true },
+        data: {
+          assignedUserIds: ['u1', 'u2'],
+          assignedTeamIds: ['t1'],
+          instructorUserIds: [],
+        },
+      });
+    });
+
+    it('clear는 담당자를 모두 비운다', async () => {
+      vi.mocked(prisma.category.updateMany).mockResolvedValueOnce({ count: 5 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/categories/bulk-update')
+        .send({ ids: ['a'], patch: { assigneeMode: 'clear' } });
+
+      expect(res.status).toBe(200);
+      expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({
+        where: { id: { in: ['a'] }, organizationId: 'org1', isLeaf: true },
+        data: { assignedUserIds: [], assignedTeamIds: [], instructorUserIds: [] },
+      });
+    });
+
+    it('add는 기존 담당자를 지우지 않도록 배열 합집합 한 번으로 처리한다', async () => {
+      vi.mocked(prisma.$executeRaw).mockResolvedValueOnce(3 as never);
+
+      const res = await request(adminApp)
+        .post('/api/categories/bulk-update')
+        .send({
+          ids: ['a', 'b', 'c'],
+          patch: { assigneeMode: 'add', assignedUserIds: ['u1'] },
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.updatedCount).toBe(3);
+      // 사업 수만큼 UPDATE를 보내면 DB 왕복이 그만큼 늘어난다 — 한 번으로 끝내야 한다.
+      expect(vi.mocked(prisma.$executeRaw)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(prisma.category.updateMany)).not.toHaveBeenCalled();
+    });
+
+    it('add와 다른 항목을 함께 바꾸면 나머지도 반영된다', async () => {
+      vi.mocked(prisma.$executeRaw).mockResolvedValueOnce(2 as never);
+      vi.mocked(prisma.category.updateMany).mockResolvedValueOnce({ count: 2 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/categories/bulk-update')
+        .send({
+          ids: ['a', 'b'],
+          patch: { assigneeMode: 'add', assignedTeamIds: ['t1'], isActive: false },
+        });
+
+      expect(res.status).toBe(200);
+      expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({
+        where: { id: { in: ['a', 'b'] }, organizationId: 'org1', isLeaf: true },
+        data: { isActive: false },
+      });
+    });
+
+    it('지정할 담당자가 하나도 없으면 400 — clear와 구분한다', async () => {
+      const res = await request(adminApp)
+        .post('/api/categories/bulk-update')
+        .send({ ids: ['a'], patch: { assigneeMode: 'replace', assignedUserIds: [] } });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('팀장은 담당자 일괄 지정도 차단된다 (403)', async () => {
+      const res = await request(teamLeaderApp)
+        .post('/api/categories/bulk-update')
+        .send({ ids: ['a'], patch: { assigneeMode: 'clear' } });
+
+      expect(res.status).toBe(403);
+    });
+  });
 });
 
 describe('카테고리 트리 골격 변경 — 팀장 차단', () => {

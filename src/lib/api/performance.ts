@@ -159,9 +159,20 @@ export interface BulkAggregateRow {
   note?: string | null;
 }
 
+/** 중복이라 등록하지 않은 행 — 어떤 실적이 왜 빠졌는지 화면에 그대로 보여준다. */
+export interface BulkSkippedRow {
+  index: number;
+  rowNo: number;
+  /** "홍길동 · 연중노노케어 · 2026-08-01 1회차" */
+  label: string;
+  reason: string;
+}
+
 export interface BulkAggregateResult {
   added: number;
   requested: number;
+  /** 예전 응답에는 없던 필드라 옵셔널로 둔다(배포 순서 무관하게 동작). */
+  skipped?: BulkSkippedRow[];
 }
 
 export function createBulkAggregate(rows: BulkAggregateRow[]): Promise<BulkAggregateResult> {
@@ -206,6 +217,23 @@ export function createBulkPartner(rows: BulkPartnerRow[]): Promise<BulkAggregate
   return apiFetch('/performance-records/bulk-partner', {
     method: 'POST',
     body: JSON.stringify({ rows }),
+  });
+}
+
+export interface BulkDeleteRecordsResult {
+  /** 실제로 삭제된 건수 */
+  deleted: number;
+  /** 요청 건수(중복 id 제거 후) */
+  requested: number;
+  /** 삭제하지 못한 건과 사유 */
+  skipped: Array<{ id: string; reason: string }>;
+}
+
+/** 체크한 실적을 한 번에 삭제한다. 권한 밖 건은 서버가 skipped로 돌려준다. */
+export function bulkDeletePerformanceRecords(ids: string[]): Promise<BulkDeleteRecordsResult> {
+  return apiFetch('/performance-records/bulk-delete', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
   });
 }
 

@@ -8,6 +8,7 @@ import {
   type BulkAggregateRow,
   type BulkIndividualRow,
   type BulkPartnerRow,
+  type BulkSkippedRow,
 } from '../lib/api/performance';
 import type { CategoryNode } from '../types/category';
 import { parseRow, type UploadType, type ParsedRow } from './utils/recordBulkParse';
@@ -31,6 +32,10 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   const [fileName, setFileName] = useState('');
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
+  // 중복으로 빠진 행 — 있으면 모달을 닫지 않고 무엇이 빠졌는지 보여준다.
+  const [skipResult, setSkipResult] = useState<
+    { added: number; requested: number; skipped: BulkSkippedRow[] } | null
+  >(null);
 
   const leaves = useMemo(
     () => categories.filter((c) => c.isLeaf && c.isActive),
@@ -51,6 +56,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   function reset() {
     setRows([]);
     setFileName('');
+    setSkipResult(null);
   }
 
   function close() {
@@ -110,8 +116,10 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   async function submit() {
     if (rows.length === 0 || errorCount > 0) return;
     setSaving(true);
+    setSkipResult(null);
     try {
       let added = 0;
+      let skipped: BulkSkippedRow[] = [];
       if (uploadType === 'AGGREGATE') {
         const payload: BulkAggregateRow[] = rows.map((r) => ({
           categoryId: r.categoryId as string,
@@ -138,6 +146,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
         }));
         const res = await createBulkIndividual(payload);
         added = res.added;
+        skipped = res.skipped ?? [];
       } else {
         const payload: BulkPartnerRow[] = rows.map((r) => ({
           categoryId: r.categoryId as string,
@@ -150,9 +159,18 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
         }));
         const res = await createBulkPartner(payload);
         added = res.added;
+        skipped = res.skipped ?? [];
+      }
+      onCompleted?.(added);
+      if (skipped.length > 0) {
+        // 어떤 행이 왜 빠졌는지 확인할 시간을 준다 — 토스트만 띄우고 닫으면 놓친다.
+        toast.success(`${added}건 등록 · ${skipped.length}건 중복 제외`);
+        setSkipResult({ added, requested: rows.length, skipped });
+        setRows([]);
+        setFileName('');
+        return;
       }
       toast.success(`${added}건 등록되었습니다.`);
-      onCompleted?.(added);
       reset();
       onClose();
     } catch (err) {
@@ -169,6 +187,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
     fileName,
     parsing,
     saving,
+    skipResult,
     leaves,
     errorCount,
     validCount,

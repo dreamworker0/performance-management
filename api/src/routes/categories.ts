@@ -146,8 +146,23 @@ const CategoryBulkUpdateSchema = z.object({
       targetCount: z.number().int().min(0).nullable().optional(),
       targetUniquePeople: z.number().int().min(0).nullable().optional(),
       targetTotalPeople: z.number().int().min(0).nullable().optional(),
+      // 담당자 일괄 지정 — 단건 수정(NodeEditor)과 같은 상한을 쓴다.
+      assigneeMode: z.enum(['replace', 'add', 'clear']).optional(),
+      assignedUserIds: z.array(z.string()).max(50).optional(),
+      assignedTeamIds: z.array(z.string()).max(20).optional(),
+      instructorUserIds: z.array(z.string()).max(50).optional(),
     })
-    .refine((p) => Object.keys(p).length > 0, { message: '수정할 항목이 없습니다.' }),
+    .refine((p) => Object.keys(p).length > 0, { message: '수정할 항목이 없습니다.' })
+    .refine(
+      (p) =>
+        p.assigneeMode !== 'replace' && p.assigneeMode !== 'add'
+          ? true
+          : (p.assignedUserIds?.length ?? 0) +
+              (p.assignedTeamIds?.length ?? 0) +
+              (p.instructorUserIds?.length ?? 0) >
+            0,
+      { message: '지정할 담당자를 한 명 이상 선택해주세요. (모두 비우려면 "담당 해제"를 쓰세요)' },
+    ),
 });
 
 const CopyFromYearSchema = z.object({

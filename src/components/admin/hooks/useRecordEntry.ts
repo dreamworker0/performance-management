@@ -5,6 +5,7 @@ import { useFiscalYear } from '../../../hooks/useFiscalYear';
 import { useOfflineQueue } from '../../../hooks/useOfflineQueue';
 import { getCategories } from '../../../lib/api/categories';
 import {
+  bulkDeletePerformanceRecords,
   deletePerformanceRecord,
   getPerformanceRecords,
 } from '../../../lib/api/performance';
@@ -27,6 +28,9 @@ export function useRecordEntry() {
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<RecordType | ''>('');
   const [search, setSearch] = useState('');
+  // 체크박스로 고른 실적 id. 화면에서 사라진 행(필터 변경·삭제 후)은 아래 effect가 정리한다.
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   useEffect(() => {
     setLoadingCats(true);
@@ -61,17 +65,16 @@ export function useRecordEntry() {
     fetchRecords();
   }, [fetchRecords]);
 
-  // 사업 드롭다운 라벨: 사업명이 유일하면 이름만, 중복이면 path를 덧붙여 구분.
-  const categoryOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    categories.forEach((c) => counts.set(c.name, (counts.get(c.name) ?? 0) + 1));
-    return categories
-      .map((c) => ({
-        id: c.id,
-        label: (counts.get(c.name) ?? 0) > 1 ? `${c.name} — ${c.path}` : c.name,
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label, 'ko'));
-  }, [categories]);
+  // 사업 드롭다운: 이름을 라벨로, 상위 경로를 보조 설명으로 둔다.
+  // 동명 사업은 경로 없이는 구분이 안 되고, 경로가 있으면 팀 이름으로도 검색된다
+  // (실적 입력 패널의 사업 검색과 같은 표기).
+  const categoryOptions = useMemo(
+    () =>
+      categories
+        .map((c) => ({ id: c.id, label: c.name, sublabel: c.path }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'ko')),
+    [categories],
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -89,6 +92,34 @@ export function useRecordEntry() {
     });
   }, [records, search]);
 
+  // 목록에 없는 id가 선택에 남아 있으면 "3건 선택"인데 화면에는 1건만 체크돼 보인다.
+  // 필터·검색·삭제로 목록이 바뀔 때마다 보이는 행만 남긴다.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.length === 0) return prev;
+      const visible = new Set(filtered.map((r) => r.id));
+      const next = prev.filter((id) => visible.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [filtered]);
+
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }, []);
+
+  /** 헤더 체크박스 — 화면에 보이는 행 전체를 켜거나 끈다. */
+  const toggleSelectAll = useCallback(() => {
+    setSelectedIds((prev) => (prev.length === filtered.length ? [] : filtered.map((r) => r.id)));
+  }, [filtered]);
+
+  const clearSelection = useCallback(() => setSelectedIds([]), []);
+
+  const allSelected = filtered.length > 0 && selectedIds.length === filtered.length;
+
   const { isOnline, queue, syncing, syncAll } = useOfflineQueue();
 
   async function handleDelete(id: string) {
@@ -103,6 +134,37 @@ export function useRecordEntry() {
       fetchRecords();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : '삭제에 실패했습니다.');
+    }
+  }
+
+  /** 체크한 실적을 한 번에 삭제한다. 권한 밖 건은 서버가 건너뛰고 사유를 돌려준다. */
+  async function handleBulkDelete() {
+    if (selectedIds.length === 0) return;
+    const ok = await confirm({
+      message: `선택한 실적 ${selectedIds.length}건을 삭제하시겠습니까?`,
+      confirmColor: 'danger',
+    });
+    if (ok !== true) return;
+
+    setBulkDeleting(true);
+    try {
+      const result = await bulkDeletePerformanceRecords(selectedIds);
+      if (result.deleted > 0) {
+        toast.success(`${result.deleted}건을 삭제했습니다.`);
+      }
+      if (result.skipped.length > 0) {
+        // 왜 덜 지워졌는지 모르면 사용자는 같은 시도를 반복한다. 사유를 그대로 보여준다.
+        const reasons = [...new Set(result.skipped.map((s) => s.reason))].join(' / ');
+        toast.error(`${result.skipped.length}건은 삭제하지 못했습니다. ${reasons}`, { duration: 6000 });
+      }
+      setSelectedIds([]);
+      await fetchRecords();
+      return result;
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : '일괄 삭제에 실패했습니다.');
+      return undefined;
+    } finally {
+      setBulkDeleting(false);
     }
   }
 
@@ -130,5 +192,13 @@ export function useRecordEntry() {
     syncAll,
     fetchRecords,
     handleDelete,
+    selectedIds,
+    selectedIdSet,
+    allSelected,
+    toggleSelect,
+    toggleSelectAll,
+    clearSelection,
+    bulkDeleting,
+    handleBulkDelete,
   };
 }

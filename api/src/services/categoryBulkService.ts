@@ -364,6 +364,17 @@ export interface CategoryMetaPatch {
   targetCount?: number | null;
   targetUniquePeople?: number | null;
   targetTotalPeople?: number | null;
+  /**
+   * 담당자 일괄 지정 방식.
+   * - replace: 선택한 담당자로 덮어쓴다
+   * - add: 기존 담당자에 더한다(중복 제거)
+   * - clear: 담당자를 모두 비운다(= 전원 입력 가능)
+   * 지정하지 않으면 담당자는 건드리지 않는다.
+   */
+  assigneeMode?: 'replace' | 'add' | 'clear';
+  assignedUserIds?: string[];
+  assignedTeamIds?: string[];
+  instructorUserIds?: string[];
 }
 
 /**
@@ -386,8 +397,49 @@ export async function bulkUpdateCategoryMeta(
   if (patch.targetUniquePeople !== undefined) data.targetUniquePeople = patch.targetUniquePeople;
   if (patch.targetTotalPeople !== undefined) data.targetTotalPeople = patch.targetTotalPeople;
 
-  if (uniqueIds.length === 0 || Object.keys(data).length === 0) {
+  // 담당자 — 방식에 따라 덮어쓰기/비우기는 data에 싣고, 더하기는 아래에서 따로 처리한다.
+  const mode = patch.assigneeMode;
+  if (mode === 'replace') {
+    data.assignedUserIds = patch.assignedUserIds ?? [];
+    data.assignedTeamIds = patch.assignedTeamIds ?? [];
+    data.instructorUserIds = patch.instructorUserIds ?? [];
+  } else if (mode === 'clear') {
+    data.assignedUserIds = [];
+    data.assignedTeamIds = [];
+    data.instructorUserIds = [];
+  }
+
+  const isAddMode = mode === 'add';
+  if (uniqueIds.length === 0 || (Object.keys(data).length === 0 && !isAddMode)) {
     return { updatedCount: 0 };
+  }
+
+  if (isAddMode) {
+    // 기존 담당자에 더하는 방식은 행마다 결과가 달라 updateMany로는 표현할 수 없다.
+    // 사업 수만큼 UPDATE를 보내면(수백 건) DB 왕복이 그만큼 늘어나므로,
+    // PostgreSQL 배열 합집합으로 한 번에 처리한다.
+    const addUsers = patch.assignedUserIds ?? [];
+    const addTeams = patch.assignedTeamIds ?? [];
+    const addInstructors = patch.instructorUserIds ?? [];
+    const result = await prisma.$executeRaw`
+      UPDATE "categories"
+      SET
+        "assignedUserIds" = ARRAY(SELECT DISTINCT unnest("assignedUserIds" || ${addUsers}::text[])),
+        "assignedTeamIds" = ARRAY(SELECT DISTINCT unnest("assignedTeamIds" || ${addTeams}::text[])),
+        "instructorUserIds" = ARRAY(SELECT DISTINCT unnest("instructorUserIds" || ${addInstructors}::text[]))
+      WHERE "id" = ANY(${uniqueIds}::text[])
+        AND "organizationId" = ${organizationId}
+        AND "isLeaf" = true
+    `;
+
+    // 담당자 외 항목(목표치·활성 등)을 같이 바꾸는 경우 한 번 더 태운다.
+    if (Object.keys(data).length > 0) {
+      await prisma.category.updateMany({
+        where: { id: { in: uniqueIds }, organizationId, isLeaf: true },
+        data,
+      });
+    }
+    return { updatedCount: result };
   }
 
   const result = await prisma.category.updateMany({
