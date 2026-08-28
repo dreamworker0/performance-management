@@ -82,7 +82,7 @@ describe('matchesOwner', () => {
     expect(matchesOwner(CATEGORIES[3]!, 'team:t-dap')).toBe(false);
   });
 
-  it('담당 미지정은 개인·팀·강사가 모두 비어 있는 사업만', () => {
+  it('담당 없음은 개인·팀·강사가 모두 비어 있는 사업만', () => {
     expect(matchesOwner(CATEGORIES[4]!, 'unassigned')).toBe(true);
     expect(matchesOwner(CATEGORIES[0]!, 'unassigned')).toBe(false);
   });
@@ -138,7 +138,7 @@ describe('CategoryCascadePicker', () => {
     expect(labels.some((l) => l?.includes('김효진'))).toBe(true);
     expect(labels.some((l) => l?.includes('한구희'))).toBe(true);
     expect(labels.some((l) => l?.includes('답십리/전농동팀'))).toBe(true);
-    expect(labels.some((l) => l?.includes('담당 미지정'))).toBe(true);
+    expect(labels.some((l) => l?.includes('담당 없음'))).toBe(true);
   });
 
   it('담당을 고르면 세부 프로그램이 그 담당 것만 남는다', () => {

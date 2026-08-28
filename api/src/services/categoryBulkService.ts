@@ -10,6 +10,8 @@ export interface BulkRow {
   targetCount?: number | null;
   targetUniquePeople?: number | null;
   targetTotalPeople?: number | null;
+  assignedUserIds?: string[];
+  assignedTeamIds?: string[];
 }
 
 export interface BulkResult {
@@ -113,6 +115,8 @@ export async function bulkRegisterCategories(
           if (row.targetCount !== undefined) data.targetCount = row.targetCount;
           if (row.targetUniquePeople !== undefined) data.targetUniquePeople = row.targetUniquePeople;
           if (row.targetTotalPeople !== undefined) data.targetTotalPeople = row.targetTotalPeople;
+          if (row.assignedUserIds !== undefined) data.assignedUserIds = row.assignedUserIds;
+          if (row.assignedTeamIds !== undefined) data.assignedTeamIds = row.assignedTeamIds;
           if (Object.keys(data).length > 0) {
             updatesToApply.push({ id: existingInMap.id, data });
             success.push({ row: rowNo, id: existingInMap.id, name: existingInMap.name, path: existingInMap.path, action: 'update' });
@@ -169,6 +173,9 @@ export async function bulkRegisterCategories(
           targetCount: isLeafLevel ? row.targetCount ?? null : null,
           targetUniquePeople: isLeafLevel ? row.targetUniquePeople ?? null : null,
           targetTotalPeople: isLeafLevel ? row.targetTotalPeople ?? null : null,
+          // 담당은 실제 사업 단위(leaf)에만 붙인다 — 경로 중간 노드는 비워 둔다.
+          assignedUserIds: isLeafLevel ? row.assignedUserIds ?? [] : [],
+          assignedTeamIds: isLeafLevel ? row.assignedTeamIds ?? [] : [],
           createdAt: new Date(),
           updatedAt: new Date()
         };

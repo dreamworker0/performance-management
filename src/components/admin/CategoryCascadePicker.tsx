@@ -84,7 +84,7 @@ export default function CategoryCascadePicker({
     return [
       ...users,
       ...teamOpts,
-      ...(hasUnassigned ? [{ id: UNASSIGNED_OWNER, label: '담당 미지정', sublabel: '담당자가 없는 사업' }] : []),
+      ...(hasUnassigned ? [{ id: UNASSIGNED_OWNER, label: '담당 없음', sublabel: '담당자가 없는 사업' }] : []),
     ];
   }, [categories, memberNameById, teams]);
 

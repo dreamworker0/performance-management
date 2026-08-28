@@ -210,3 +210,57 @@ describe('handleBulkUploadFile — 행 빌드 & payload', () => {
     expect(r.current.bulkUploading).toBe(false);
   });
 });
+
+describe('handleBulkUploadFile — 담당 지정', () => {
+  it('resolveRowAssign이 준 담당팀·담당자를 행에 실어 보낸다', async () => {
+    vi.mocked(XLSX.utils.sheet_to_json).mockReturnValue([
+      { 대분류: '교육사업팀', 중분류: '한글교실', 소분류: '' },
+      { 대분류: '없는팀', 중분류: '요가교실', 소분류: '' },
+    ] as never);
+    vi.mocked(catApi.bulkCreateCategories).mockResolvedValue(result());
+
+    // 1단계 이름이 '교육사업팀'인 행만 자동 매칭된 상황을 흉내낸다.
+    const resolveRowAssign = (name: string) =>
+      name === '교육사업팀'
+        ? { assignedTeamIds: ['t1'], assignedUserIds: ['u1'], autoMatched: true }
+        : { assignedUserIds: ['u1'], autoMatched: false };
+
+    const { result: r } = renderHook(() =>
+      useCategoryBulkUpload({ year: 2026, levelLabels: LEVELS, onSuccess: vi.fn(), resolveRowAssign }),
+    );
+
+    await act(async () => { await r.current.handleBulkUploadFile(makeFile()); });
+
+    const rows = vi.mocked(catApi.bulkCreateCategories).mock.calls[0]?.[0] as Array<{
+      names: string[];
+      assignedTeamIds?: string[];
+      assignedUserIds?: string[];
+    }>;
+    expect(rows[0]?.assignedTeamIds).toEqual(['t1']);
+    expect(rows[0]?.assignedUserIds).toEqual(['u1']);
+    expect(rows[1]?.assignedTeamIds).toBeUndefined();
+    expect(rows[1]?.assignedUserIds).toEqual(['u1']);
+
+    // 자동 지정된 건수를 결과 안내에 알려준다.
+    expect(vi.mocked(toast.success).mock.calls.some(([msg]) => String(msg).includes('담당팀 자동 지정 1건'))).toBe(true);
+  });
+
+  it('resolveRowAssign이 없으면 담당을 건드리지 않는다', async () => {
+    vi.mocked(XLSX.utils.sheet_to_json).mockReturnValue([
+      { 대분류: '교육사업팀', 중분류: '한글교실', 소분류: '' },
+    ] as never);
+    vi.mocked(catApi.bulkCreateCategories).mockResolvedValue(result());
+
+    const { result: r } = renderHook(() =>
+      useCategoryBulkUpload({ year: 2026, levelLabels: LEVELS, onSuccess: vi.fn() }),
+    );
+
+    await act(async () => { await r.current.handleBulkUploadFile(makeFile()); });
+
+    const rows = vi.mocked(catApi.bulkCreateCategories).mock.calls[0]?.[0] as unknown as Array<
+      Record<string, unknown>
+    >;
+    expect(rows[0]).not.toHaveProperty('assignedTeamIds');
+    expect(rows[0]).not.toHaveProperty('assignedUserIds');
+  });
+});

@@ -91,7 +91,7 @@ export default function EmployeeLayout() {
                                 }
                             }}
                             className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600"
-                            title="관리자 화면으로 전환"
+                            title="컴퓨터 화면으로 전환"
                         >
                             <ArrowsRightLeftIcon className="w-5 h-5" />
                         </button>

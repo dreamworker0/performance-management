@@ -292,7 +292,7 @@ export default function AdminLayout() {
                                 }
                             }}
                             className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600 dark:hover:text-primary-400"
-                            title="직원 화면으로 전환"
+                            title="모바일 화면으로 전환"
                         >
                             <ArrowsRightLeftIcon className="w-5 h-5" />
                         </button>
