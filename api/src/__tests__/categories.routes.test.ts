@@ -577,6 +577,66 @@ describe('POST /api/categories/bulk (upsert 모드 — 추경 일괄 수정)', (
   });
 });
 
+describe('POST /api/categories/bulk — 담당 지정', () => {
+  it('신규 leaf에만 담당 팀·담당자를 붙인다 (경로 중간 노드는 비워 둔다)', async () => {
+    vi.mocked(prisma.categoryYearPolicy.findUnique).mockResolvedValueOnce({
+      levelLabels: ['팀명', '기능', '사업명'],
+    } as never);
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.category.createMany).mockResolvedValue({ count: 3 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk')
+      .send({
+        year: 2026,
+        rows: [
+          {
+            names: ['교육사업', '평생교육', '한글교실'],
+            assignedTeamIds: ['team-1'],
+            assignedUserIds: ['user-1'],
+          },
+        ],
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.failedCount).toBe(0);
+
+    const created = vi.mocked(prisma.category.createMany).mock.calls[0]?.[0] as {
+      data: Array<{ name: string; isLeaf: boolean; assignedTeamIds: string[]; assignedUserIds: string[] }>;
+    };
+    const leaf = created.data.find((c) => c.isLeaf);
+    const middle = created.data.filter((c) => !c.isLeaf);
+    expect(leaf?.assignedTeamIds).toEqual(['team-1']);
+    expect(leaf?.assignedUserIds).toEqual(['user-1']);
+    expect(middle.every((c) => c.assignedTeamIds.length === 0 && c.assignedUserIds.length === 0)).toBe(true);
+  });
+
+  it('upsert 모드에서는 기존 leaf의 담당도 덮어쓴다', async () => {
+    vi.mocked(prisma.categoryYearPolicy.findUnique).mockResolvedValueOnce({
+      levelLabels: ['팀명', '기능', '사업명'],
+    } as never);
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'leaf-x', path: '/교육사업/평생교육/한글교실', name: '한글교실', isLeaf: true },
+    ] as never);
+    vi.mocked(prisma.category.updateMany).mockResolvedValue({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk')
+      .send({
+        mode: 'upsert',
+        year: 2026,
+        rows: [{ names: ['교육사업', '평생교육', '한글교실'], assignedTeamIds: ['team-2'] }],
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updatedCount).toBe(1);
+    expect(vi.mocked(prisma.category.updateMany)).toHaveBeenCalledWith({
+      where: { id: 'leaf-x', organizationId: 'org1' },
+      data: { assignedTeamIds: ['team-2'] },
+    });
+  });
+});
+
 describe('POST /api/categories/bulk — 부모가 다른 동일 이름 허용', () => {
   it('서로 다른 상위 아래라면 같은 이름의 세목을 모두 생성한다', async () => {
     vi.mocked(prisma.categoryYearPolicy.findUnique).mockResolvedValueOnce({

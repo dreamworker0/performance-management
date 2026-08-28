@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useConfirm } from '../../hooks/useConfirm';
 import type { CategoryNode } from '../../types/category';
 import CategoryBulkRegisterModal from './CategoryBulkRegisterModal';
+import CategoryBulkAssignSection from './CategoryBulkAssignSection';
 import {
   FlatRow,
   Modal,
@@ -22,7 +23,7 @@ export default function CategoryTreeManager() {
   const myUid = userData?.id;
   const myTeamId = userData?.teamId ?? null;
 
-  // 탭: 전체 사업 ↔ 내 담당·우리 팀 ↔ 담당 미지정
+  // 탭: 전체 사업 ↔ 내 담당·우리 팀 ↔ 담당 없음
   const [viewScope, setViewScope] = useState<'all' | 'mine' | 'unassigned'>('all');
 
   const {
@@ -69,6 +70,7 @@ export default function CategoryTreeManager() {
     submitBulkDelete,
     bulkUpdating,
     submitBulkUpdate,
+    bulkAssign,
   } = useCategoryTree();
 
   const { confirm } = useConfirm();
@@ -86,7 +88,7 @@ export default function CategoryTreeManager() {
     setOverwriteExisting,
   } = bulkUpload;
 
-  // "내 담당·우리 팀" 판정 — 명시 배정만(개인 담당 / 우리 팀 담당 / 내 담당 강사). 미지정(전원 허용)은 제외.
+  // "내 담당·우리 팀" 판정 — 명시 배정만(개인 담당 / 우리 팀 담당 / 내 담당 강사). 담당 없는 사업은 제외.
   const isMine = (n: CategoryNode) =>
     (!!myUid && n.assignedUserIds.includes(myUid)) ||
     (!!myUid && n.instructorUserIds.includes(myUid)) ||
@@ -120,7 +122,7 @@ export default function CategoryTreeManager() {
     viewScope === 'mine'
       ? { label: '내 담당', count: myLeafCount }
       : viewScope === 'unassigned'
-        ? { label: '담당 미지정', count: unassignedLeafCount }
+        ? { label: '담당 없음', count: unassignedLeafCount }
         : { label: '사업 단위', count: leafCount };
 
   // ── 일괄 삭제 선택 (관리자 전용) ──────────────────────────────
@@ -212,7 +214,7 @@ export default function CategoryTreeManager() {
           { key: 'mine', label: '내 담당 · 우리 팀' },
           {
             key: 'unassigned',
-            label: unassignedLeafCount > 0 ? `담당 미지정 ${unassignedLeafCount}` : '담당 미지정',
+            label: unassignedLeafCount > 0 ? `담당 없음 ${unassignedLeafCount}` : '담당 없음',
           },
         ] as const).map((t) => (
           <button
@@ -228,11 +230,11 @@ export default function CategoryTreeManager() {
         ))}
       </nav>
 
-      {/* 담당 미지정 탭 — 미지정은 '전원 입력 가능'이라 잘못된 상태가 아니다.
+      {/* 담당 없음 탭 — 담당이 없어도 '전원 입력 가능'이라 잘못된 상태는 아니다.
           고쳐야 할 것처럼 몰지 않고, 좁히고 싶을 때 어디를 누르면 되는지만 알려준다. */}
       {viewScope === 'unassigned' && (
         <div className="p-3 rounded-lg bg-surface-50 dark:bg-surface-800/50 border border-surface-200 dark:border-surface-700 text-xs text-surface-600 dark:text-surface-400 leading-relaxed">
-          담당이 지정되지 않은 사업입니다. 미지정은 <strong>모든 강사가 입력 가능</strong>을 뜻하므로 그대로 두어도
+          담당이 지정되지 않은 사업입니다. 담당이 없으면 <strong>모든 강사가 입력 가능</strong>하므로 그대로 두어도
           됩니다. 특정 직원·팀만 입력하게 하려면 사업을 클릭해 우측 패널에서 담당자 또는 담당 팀을 지정하세요.
         </div>
       )}
@@ -462,7 +464,7 @@ export default function CategoryTreeManager() {
       {showBulkUpload && (
         <div
           className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-          onClick={() => { if (!bulkUploading) { setShowBulkUpload(false); resetBulkUpload(); } }}
+          onClick={() => { if (!bulkUploading) { setShowBulkUpload(false); resetBulkUpload(); bulkAssign.reset(); } }}
         >
           <div
             className="relative bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col"
@@ -493,7 +495,7 @@ export default function CategoryTreeManager() {
                 {bulkResult && <span className="text-xs font-normal opacity-80">· 결과</span>}
               </h2>
               <button
-                onClick={() => { if (!bulkUploading) { setShowBulkUpload(false); resetBulkUpload(); } }}
+                onClick={() => { if (!bulkUploading) { setShowBulkUpload(false); resetBulkUpload(); bulkAssign.reset(); } }}
                 className="hover:bg-white/10 rounded p-1"
                 disabled={bulkUploading}
                 aria-label="닫기"
@@ -590,6 +592,13 @@ export default function CategoryTreeManager() {
                   <div className="flex-1 space-y-2">
                     <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 업로드</p>
 
+                    {/* 담당 지정 — 등록하면서 담당팀·담당자를 같이 넣는다 */}
+                    <CategoryBulkAssignSection
+                      assign={bulkAssign}
+                      levelLabel={labelOf(1)}
+                      disabled={bulkUploading}
+                    />
+
                     {/* 추경 등 기존 사업 값 수정용 — upsert 모드 토글 */}
                     <label className="flex items-start gap-2.5 p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/20 cursor-pointer">
                       <input
@@ -677,7 +686,7 @@ export default function CategoryTreeManager() {
 
                 <div className="flex gap-2 justify-end pt-2">
                   <button
-                    onClick={() => { setShowBulkUpload(false); resetBulkUpload(); }}
+                    onClick={() => { setShowBulkUpload(false); resetBulkUpload(); bulkAssign.reset(); }}
                     className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
                   >
                     닫기
