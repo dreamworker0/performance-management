@@ -314,11 +314,17 @@ export default function NodeEditor({
           <section className="pt-1 border-t border-surface-200 dark:border-surface-700">
             <div className="flex items-center justify-between mb-1 mt-3">
               <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">담당자</p>
-              <span className="text-xs text-surface-500">
-                {assignedUserIds.length === 0 && assignedTeamIds.length === 0
-                  ? '미지정 (전원 허용)'
-                  : `개인 ${assignedUserIds.length}명 · 팀 ${assignedTeamIds.length}개`}
-              </span>
+              {/* "미지정(전원 허용)"은 지정을 안 해도 괜찮다는 뜻으로 읽혀, 담당을 비워 두는 일이 잦았다.
+                  결과가 바로 드러나는 문구로 바꾸고 색으로도 구분한다. */}
+              {assignedUserIds.length === 0 && assignedTeamIds.length === 0 ? (
+                <span className="text-xs text-amber-600 dark:text-amber-400">
+                  담당자 없음 · 모든 강사 입력 가능
+                </span>
+              ) : (
+                <span className="text-xs text-surface-500">
+                  개인 {assignedUserIds.length}명 · 팀 {assignedTeamIds.length}개
+                </span>
+              )}
             </div>
             <ul className="text-[11px] text-surface-500 mb-3 space-y-0.5 list-none">
               <li>• <span className="font-medium text-surface-600 dark:text-surface-400">개인 담당자</span> 지정 시 → 해당 강사만 입력 가능</li>
@@ -390,7 +396,8 @@ export default function NodeEditor({
                 <svg className="w-3 h-3 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                 </svg>
-                담당자 미지정 — 모든 강사가 이 사업에 실적을 입력할 수 있습니다.
+                담당을 지정하지 않아 모든 강사가 이 사업에 실적을 입력할 수 있습니다. 담당 팀이나 담당자를
+                지정하면 그 사람들만 입력할 수 있습니다.
               </p>
             )}
           </section>
