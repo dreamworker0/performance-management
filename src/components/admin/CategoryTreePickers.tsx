@@ -17,9 +17,9 @@ function AssigneeCell({ assignee }: { assignee?: { labels: string[]; unassigned:
       <div>
         <span
           className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
-          title="담당 미지정 — 모든 강사가 이 사업에 실적을 입력할 수 있습니다"
+          title="담당을 지정하지 않아 모든 강사가 이 사업에 실적을 입력할 수 있습니다"
         >
-          미지정
+          담당 없음
         </span>
       </div>
     );
