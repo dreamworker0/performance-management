@@ -1,5 +1,6 @@
 import { apiFetch } from './client';
 import type { ClientExtraFieldDef } from '../../types/client';
+import type { ClientSearchField } from '../clientSearchFields';
 
 export type ClientNumberPolicy = 'AUTO' | 'MANUAL' | 'HYBRID' | 'HIDDEN';
 
@@ -42,6 +43,8 @@ export interface ApiOrganization {
   lng?: number | null;
   clientNumberPolicy?: ClientNumberPolicy;
   clientExtraFieldsDef?: ClientExtraFieldDef[] | null;
+  /** 이용자 검색 결과에 함께 보여줄 항목. null/미설정이면 기본 조합. */
+  clientSearchFields?: ClientSearchField[] | null;
   /** 관리자가 선언한 활성 회계연도. null/undefined이면 현재 시스템 연도를 사용. */
   activeFiscalYear?: number | null;
   _count?: { users: number };
@@ -93,6 +96,7 @@ export interface OrgUpdateInput {
   phone?: string;
   clientNumberPolicy?: ClientNumberPolicy;
   clientExtraFieldsDef?: ClientExtraFieldDef[] | null;
+  clientSearchFields?: ClientSearchField[] | null;
   activeFiscalYear?: number | null;
   adminEmail?: string;
   approvalLine?: { title: string }[];

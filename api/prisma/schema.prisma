@@ -25,6 +25,8 @@ model Organization {
   updatedAt                     DateTime              @updatedAt
   clientNumberPolicy            ClientNumberPolicy    @default(AUTO)
   clientExtraFieldsDef          Json?
+  // 이용자 검색 결과에 함께 보여줄 항목(최대 3개). null이면 기본 조합(성별·나이·연락처).
+  clientSearchFields            Json?
   activeFiscalYear              Int?
   rolePermissionTemplates       Json?
   mobilePagePermissionTemplates Json?
