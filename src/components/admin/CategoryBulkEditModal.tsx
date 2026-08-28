@@ -16,45 +16,6 @@ interface Props {
 
 type TriState = 'keep' | 'a' | 'b';
 
-// 목표치 입력 한 칸 — "변경" 체크 시에만 값 반영, 빈 값이면 미설정(null).
-function TargetField({
-  label,
-  enabled,
-  value,
-  onToggle,
-  onChange,
-}: {
-  label: string;
-  enabled: boolean;
-  value: string;
-  onToggle: (v: boolean) => void;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="flex items-center gap-3">
-      <label className="flex items-center gap-2 w-32 shrink-0 text-sm text-surface-700 dark:text-surface-300">
-        <input
-          type="checkbox"
-          className="w-4 h-4 rounded border-surface-300 dark:border-surface-600 text-primary-600 focus:ring-primary-500"
-          checked={enabled}
-          onChange={(e) => onToggle(e.target.checked)}
-        />
-        {label}
-      </label>
-      <input
-        type="number"
-        min={0}
-        inputMode="numeric"
-        disabled={!enabled}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={enabled ? '값 입력 (비우면 미설정)' : '변경 안 함'}
-        className="flex-1 px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 disabled:opacity-50 disabled:bg-surface-50 dark:disabled:bg-surface-900"
-      />
-    </div>
-  );
-}
-
 // 3지선다 (그대로 / A / B) — 무료유료·활성 상태용
 function TriSelect({
   label,
@@ -111,20 +72,11 @@ export default function CategoryBulkEditModal({ open, count, submitting, onClose
   const [assignedTeamIds, setAssignedTeamIds] = useState<string[]>([]);
   const [users, setUsers] = useState<ApiUser[]>([]);
   const [teams, setTeams] = useState<MasterItem[]>([]);
-  const [tcOn, setTcOn] = useState(false);
-  const [tc, setTc] = useState('');
-  const [tuOn, setTuOn] = useState(false);
-  const [tu, setTu] = useState('');
-  const [ttOn, setTtOn] = useState(false);
-  const [tt, setTt] = useState('');
 
   // 모달이 열릴 때마다 폼을 초기화한다(직전 입력값 잔상 방지).
   useEffect(() => {
     if (open) {
       setPaid('keep'); setActive('keep');
-      setTcOn(false); setTc('');
-      setTuOn(false); setTu('');
-      setTtOn(false); setTt('');
       setAssigneeMode('keep');
       setAssignedUserIds([]);
       setAssignedTeamIds([]);
@@ -147,22 +99,11 @@ export default function CategoryBulkEditModal({ open, count, submitting, onClose
     onClose();
   };
 
-  // 목표치 파싱 — 빈 값이면 null(미설정), 값이 있으면 0 이상 정수만 허용
-  const parseTarget = (raw: string): { ok: boolean; value: number | null } => {
-    const s = raw.trim();
-    if (s === '') return { ok: true, value: null };
-    if (!/^\d+$/.test(s)) return { ok: false, value: null };
-    return { ok: true, value: Number(s) };
-  };
-
-  const { patch, hasChange, invalid } = useMemo(() => {
+  // 목표 회수·실인원·연인원은 사업마다 값이 달라 일괄 적용 대상이 아니다 — 사업 상세에서 개별로 넣는다.
+  const { patch, hasChange } = useMemo(() => {
     const p: CategoryMetaPatch = {};
-    let bad = false;
     if (paid !== 'keep') p.isPaid = paid === 'b'; // a=무료(false), b=유료(true)
     if (active !== 'keep') p.isActive = active === 'a'; // a=활성(true), b=비활성(false)
-    if (tcOn) { const r = parseTarget(tc); if (!r.ok) bad = true; else p.targetCount = r.value; }
-    if (tuOn) { const r = parseTarget(tu); if (!r.ok) bad = true; else p.targetUniquePeople = r.value; }
-    if (ttOn) { const r = parseTarget(tt); if (!r.ok) bad = true; else p.targetTotalPeople = r.value; }
     if (assigneeMode === 'clear') {
       p.assigneeMode = 'clear';
     } else if (assigneeMode === 'replace' || assigneeMode === 'add') {
@@ -170,8 +111,8 @@ export default function CategoryBulkEditModal({ open, count, submitting, onClose
       p.assignedUserIds = assignedUserIds;
       p.assignedTeamIds = assignedTeamIds;
     }
-    return { patch: p, hasChange: Object.keys(p).length > 0, invalid: bad };
-  }, [paid, active, tcOn, tc, tuOn, tu, ttOn, tt, assigneeMode, assignedUserIds, assignedTeamIds]);
+    return { patch: p, hasChange: Object.keys(p).length > 0 };
+  }, [paid, active, assigneeMode, assignedUserIds, assignedTeamIds]);
 
   // 지정·추가인데 아무도 안 골랐으면 서버가 400으로 막는다 — 그 전에 걸러 이유를 알려준다.
   const needsAssignee =
@@ -182,10 +123,6 @@ export default function CategoryBulkEditModal({ open, count, submitting, onClose
   if (!open) return null;
 
   const handleSubmit = () => {
-    if (invalid) {
-      toast.error('목표치는 0 이상의 숫자만 입력할 수 있습니다.');
-      return;
-    }
     if (needsAssignee) {
       toast.error('지정할 담당자를 한 명 이상 선택해주세요. 모두 비우려면 "담당 해제"를 고르세요.');
       return;
@@ -213,7 +150,8 @@ export default function CategoryBulkEditModal({ open, count, submitting, onClose
 
         <div className="overflow-y-auto p-5 space-y-4">
           <p className="text-sm text-surface-500">
-            변경할 항목만 지정하세요. <strong className="text-surface-700 dark:text-surface-300">'그대로'</strong>이거나 체크하지 않은 항목은 기존 값을 유지합니다.
+            변경할 항목만 지정하세요. <strong className="text-surface-700 dark:text-surface-300">'그대로'</strong>인 항목은 기존 값을 유지합니다.
+            목표 회수·실인원·연인원은 사업마다 값이 달라 여기서 바꾸지 않습니다 — 사업 상세에서 개별로 입력하세요.
           </p>
 
           <TriSelect label="무료 / 유료" value={paid} onChange={setPaid} optA="무료" optB="유료" />
@@ -280,13 +218,6 @@ export default function CategoryBulkEditModal({ open, count, submitting, onClose
                 선택한 {count}개 사업의 담당자가 모두 지워집니다. 담당 미지정 사업은 모든 강사가 실적을 입력할 수 있습니다.
               </p>
             )}
-          </div>
-
-          <div className="border-t border-surface-200 dark:border-surface-700 pt-4 space-y-3">
-            <TargetField label="목표 회수" enabled={tcOn} value={tc} onToggle={setTcOn} onChange={setTc} />
-            <TargetField label="목표 실인원" enabled={tuOn} value={tu} onToggle={setTuOn} onChange={setTu} />
-            <TargetField label="목표 연인원" enabled={ttOn} value={tt} onToggle={setTtOn} onChange={setTt} />
-            <p className="text-xs text-surface-500">목표치는 체크한 항목만 반영되며, 값을 비우면 미설정(공란) 처리됩니다.</p>
           </div>
         </div>
 
