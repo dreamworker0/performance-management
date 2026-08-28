@@ -215,7 +215,7 @@ export default function CategoryBulkEditModal({ open, count, submitting, onClose
 
             {assigneeMode === 'clear' && (
               <p className="text-xs text-amber-600 dark:text-amber-400">
-                선택한 {count}개 사업의 담당자가 모두 지워집니다. 담당 미지정 사업은 모든 강사가 실적을 입력할 수 있습니다.
+                선택한 {count}개 사업의 담당자가 모두 지워집니다. 담당이 없는 사업은 모든 강사가 실적을 입력할 수 있습니다.
               </p>
             )}
           </div>

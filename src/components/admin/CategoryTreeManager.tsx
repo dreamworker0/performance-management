@@ -23,7 +23,7 @@ export default function CategoryTreeManager() {
   const myUid = userData?.id;
   const myTeamId = userData?.teamId ?? null;
 
-  // 탭: 전체 사업 ↔ 내 담당·우리 팀 ↔ 담당 미지정
+  // 탭: 전체 사업 ↔ 내 담당·우리 팀 ↔ 담당 없음
   const [viewScope, setViewScope] = useState<'all' | 'mine' | 'unassigned'>('all');
 
   const {
@@ -88,7 +88,7 @@ export default function CategoryTreeManager() {
     setOverwriteExisting,
   } = bulkUpload;
 
-  // "내 담당·우리 팀" 판정 — 명시 배정만(개인 담당 / 우리 팀 담당 / 내 담당 강사). 미지정(전원 허용)은 제외.
+  // "내 담당·우리 팀" 판정 — 명시 배정만(개인 담당 / 우리 팀 담당 / 내 담당 강사). 담당 없는 사업은 제외.
   const isMine = (n: CategoryNode) =>
     (!!myUid && n.assignedUserIds.includes(myUid)) ||
     (!!myUid && n.instructorUserIds.includes(myUid)) ||
@@ -122,7 +122,7 @@ export default function CategoryTreeManager() {
     viewScope === 'mine'
       ? { label: '내 담당', count: myLeafCount }
       : viewScope === 'unassigned'
-        ? { label: '담당 미지정', count: unassignedLeafCount }
+        ? { label: '담당 없음', count: unassignedLeafCount }
         : { label: '사업 단위', count: leafCount };
 
   // ── 일괄 삭제 선택 (관리자 전용) ──────────────────────────────
@@ -214,7 +214,7 @@ export default function CategoryTreeManager() {
           { key: 'mine', label: '내 담당 · 우리 팀' },
           {
             key: 'unassigned',
-            label: unassignedLeafCount > 0 ? `담당 미지정 ${unassignedLeafCount}` : '담당 미지정',
+            label: unassignedLeafCount > 0 ? `담당 없음 ${unassignedLeafCount}` : '담당 없음',
           },
         ] as const).map((t) => (
           <button
@@ -230,11 +230,11 @@ export default function CategoryTreeManager() {
         ))}
       </nav>
 
-      {/* 담당 미지정 탭 — 미지정은 '전원 입력 가능'이라 잘못된 상태가 아니다.
+      {/* 담당 없음 탭 — 담당이 없어도 '전원 입력 가능'이라 잘못된 상태는 아니다.
           고쳐야 할 것처럼 몰지 않고, 좁히고 싶을 때 어디를 누르면 되는지만 알려준다. */}
       {viewScope === 'unassigned' && (
         <div className="p-3 rounded-lg bg-surface-50 dark:bg-surface-800/50 border border-surface-200 dark:border-surface-700 text-xs text-surface-600 dark:text-surface-400 leading-relaxed">
-          담당이 지정되지 않은 사업입니다. 미지정은 <strong>모든 강사가 입력 가능</strong>을 뜻하므로 그대로 두어도
+          담당이 지정되지 않은 사업입니다. 담당이 없으면 <strong>모든 강사가 입력 가능</strong>하므로 그대로 두어도
           됩니다. 특정 직원·팀만 입력하게 하려면 사업을 클릭해 우측 패널에서 담당자 또는 담당 팀을 지정하세요.
         </div>
       )}
