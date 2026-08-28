@@ -753,6 +753,121 @@ describe('PATCH /api/performance-records/:id', () => {
     expect(res.status).toBe(200);
   });
 
+  it('날짜·사업을 함께 바꾸면 대상 사업으로 검증하고 반영한다', async () => {
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce({
+      ...existingRecord,
+      recordType: 'INDIVIDUAL',
+      date: new Date('2026-03-01T00:00:00Z'),
+      clientId: 'client-1',
+    } as never);
+    // assertValidCategory — 옮겨 갈 사업 조회
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory, id: 'cat-other' } as never);
+    vi.mocked(prisma.performanceRecord.update).mockResolvedValueOnce({ ...existingRecord } as never);
+
+    const res = await request(adminApp)
+      .patch('/api/performance-records/rec1')
+      .send({ categoryId: 'cat-other', date: '2026-05-02', session: 3 });
+
+    expect(res.status).toBe(200);
+    const call = vi.mocked(prisma.performanceRecord.update).mock.calls[0]![0] as {
+      data: { categoryId: string; date: Date; session: number };
+    };
+    expect(call.data.categoryId).toBe('cat-other');
+    expect(call.data.date).toEqual(new Date('2026-05-02'));
+    expect(call.data.session).toBe(3);
+  });
+
+  it('회계연도가 다른 날짜로 옮기면 400', async () => {
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce({
+      ...existingRecord,
+      recordType: 'INDIVIDUAL',
+      date: new Date('2026-03-01T00:00:00Z'),
+    } as never);
+    // 사업은 2026년도 트리 — 2025년 일자로는 입력할 수 없다
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+
+    const res = await request(adminApp)
+      .patch('/api/performance-records/rec1')
+      .send({ date: '2025-05-02' });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('사업 단위(leaf)가 아닌 사업으로는 옮길 수 없다 (400)', async () => {
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce({
+      ...existingRecord,
+      recordType: 'INDIVIDUAL',
+      date: new Date('2026-03-01T00:00:00Z'),
+    } as never);
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory, isLeaf: false } as never);
+
+    const res = await request(adminApp)
+      .patch('/api/performance-records/rec1')
+      .send({ categoryId: 'cat-parent' });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('타 기관 사업으로는 옮길 수 없다 (404 — organizationId 격리)', async () => {
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce({
+      ...existingRecord,
+      recordType: 'INDIVIDUAL',
+      date: new Date('2026-03-01T00:00:00Z'),
+    } as never);
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory, organizationId: 'org2' } as never);
+
+    const res = await request(adminApp)
+      .patch('/api/performance-records/rec1')
+      .send({ categoryId: 'cat-other-org' });
+
+    expect(res.status).toBe(404);
+  });
+
+  it('출석 실적을 명단에 없는 사업으로 옮기면 400', async () => {
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce({
+      ...existingRecord,
+      recordType: 'ATTENDANCE',
+      date: new Date('2026-03-01T00:00:00Z'),
+      clientId: 'client-1',
+    } as never);
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory, id: 'cat-other' } as never);
+    vi.mocked(prisma.programEnrollment.findUnique).mockResolvedValueOnce(null);
+
+    const res = await request(adminApp)
+      .patch('/api/performance-records/rec1')
+      .send({ categoryId: 'cat-other' });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('같은 사업·날짜·회차가 이미 있으면 409', async () => {
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce({
+      ...existingRecord,
+      recordType: 'INDIVIDUAL',
+      date: new Date('2026-03-01T00:00:00Z'),
+    } as never);
+    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+    vi.mocked(prisma.performanceRecord.update).mockRejectedValueOnce(
+      Object.assign(new Error('unique'), { code: 'P2002' }),
+    );
+
+    const res = await request(adminApp)
+      .patch('/api/performance-records/rec1')
+      .send({ date: '2026-03-02' });
+
+    expect(res.status).toBe(409);
+  });
+
+  it('날짜·사업을 건드리지 않으면 사업을 다시 조회하지 않는다', async () => {
+    vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(existingRecord as never);
+    vi.mocked(prisma.performanceRecord.update).mockResolvedValueOnce({ ...existingRecord, note: 'mod' } as never);
+
+    const res = await request(adminApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
+
+    expect(res.status).toBe(200);
+    expect(prisma.category.findUnique).not.toHaveBeenCalled();
+  });
+
   it('instructor가 남이 쓴 실적 수정 시 403', async () => {
     vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
       ...leafCategory,

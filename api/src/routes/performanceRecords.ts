@@ -323,13 +323,17 @@ router.post('/bulk-delete', async (req: Request, res: Response, next: NextFuncti
   }
 });
 
-// ── 수정 (note·isPaid·session 정도만) ────────────────────────────
+// ── 수정 ────────────────────────────────────────────────────────
+// 날짜·사업까지 고친다. 대상(이용자·단체·직원)과 유형은 바꾸지 않는다 —
+// 그건 다른 실적이므로 삭제 후 다시 등록하는 쪽이 이력이 정확하다.
 router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const PatchSchema = z.object({
+      categoryId: z.string().min(1).optional(),
+      date: DateStr.optional(),
       session: z.number().int().min(1).optional(),
       isPaid: z.boolean().nullable().optional(),
       note: z.string().trim().max(500).nullable().optional(),
