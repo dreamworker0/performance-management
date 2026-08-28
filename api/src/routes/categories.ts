@@ -124,6 +124,9 @@ const CategoryBulkRowSchema = z.object({
   targetCount: z.number().int().min(0).nullable().optional(),
   targetUniquePeople: z.number().int().min(0).nullable().optional(),
   targetTotalPeople: z.number().int().min(0).nullable().optional(),
+  // 담당 지정 — 일괄 업로드·등록 화면에서 모든 행에 같은 값을 실어 보낸다(팀명 자동 매칭 포함).
+  assignedUserIds: z.array(z.string()).max(50).optional(),
+  assignedTeamIds: z.array(z.string()).max(20).optional(),
 });
 
 const CategoryBulkSchema = z.object({
