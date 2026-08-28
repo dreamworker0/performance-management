@@ -13,6 +13,8 @@ import { dateInFiscalYear, toLocalDateStr } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
 import { type UploadType } from '../../hooks/utils/recordBulkParse';
 import { useRecordBulkUpload } from '../../hooks/useRecordBulkUpload';
+import { useExcelDrop } from '../../hooks/useExcelDrop';
+import toast from 'react-hot-toast';
 import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
 
 interface Props {
@@ -62,8 +64,16 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
     close,
     switchType,
     handleFile,
+    parseFile,
     submit,
   } = useRecordBulkUpload({ categories, onClose, onCompleted });
+
+  // 파일 첨부 영역에 엑셀을 끌어다 놓을 수 있게 한다.
+  const { dragOver, dropProps } = useExcelDrop({
+    onFile: (file) => { void parseFile(file); },
+    disabled: parsing || saving,
+    onInvalid: () => toast.error('엑셀 파일(.xlsx 또는 .xls)만 올릴 수 있습니다.'),
+  });
 
   // 예시 행의 날짜 — 사업의 회계연도를 벗어나면 그대로 올렸을 때 서버가 400으로 막는다.
   const sampleDate = leaves[0] ? dateInFiscalYear(leaves[0].fiscalYear) : todayStr();
@@ -222,10 +232,14 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
             <div className="flex-1 space-y-2">
               <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 업로드</p>
               <label
+                data-testid="record-bulk-dropzone"
+                {...dropProps}
                 className={`block border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
                   parsing || saving
                     ? 'border-surface-300 dark:border-surface-700 opacity-50 cursor-not-allowed'
-                    : 'border-surface-300 dark:border-surface-600 hover:border-primary-500 hover:bg-primary-50/30 dark:hover:bg-primary-900/10'
+                    : dragOver
+                      ? 'border-primary-500 bg-primary-50/60 dark:bg-primary-900/20'
+                      : 'border-surface-300 dark:border-surface-600 hover:border-primary-500 hover:bg-primary-50/30 dark:hover:bg-primary-900/10'
                 }`}
               >
                 <input
@@ -239,10 +253,10 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
                 </svg>
                 <p className="text-sm font-medium text-surface-700 dark:text-surface-300">
-                  {parsing ? '미리보기 준비 중...' : '파일 첨부하기'}
+                  {parsing ? '미리보기 준비 중...' : dragOver ? '여기에 놓으세요' : '파일 첨부하기'}
                 </p>
                 <p className="text-xs text-surface-500 mt-1">
-                  .xlsx 또는 .xls 파일을 클릭하여 선택하세요
+                  .xlsx 또는 .xls 파일을 끌어다 놓거나 클릭해서 선택하세요
                   {fileName && <span className="block mt-1 text-surface-700 dark:text-surface-300">{fileName} · {rows.length}행</span>}
                 </p>
               </label>
