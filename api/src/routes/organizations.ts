@@ -61,6 +61,14 @@ const OrgUpdateSchema = z.object({
   approvalLine: z.array(z.object({ title: z.string().min(1).max(20) })).max(10).optional(),
   hideApprovalLine: z.boolean().optional(),
   clientNumberPolicy: z.enum(['AUTO', 'MANUAL', 'HYBRID', 'HIDDEN']).optional(),
+  // 이용자 검색 결과에 함께 보여줄 항목. 한 줄이 길어지지 않도록 최대 3개.
+  // null로 PATCH하면 기본 조합(성별·나이·연락처)으로 되돌아간다.
+  clientSearchFields: z
+    .array(z.enum(['gender', 'age', 'birthDate', 'phone', 'district']))
+    .max(3)
+    .nullable()
+    .optional()
+    .refine((arr) => !arr || new Set(arr).size === arr.length, { message: '항목이 중복되었습니다.' }),
   // 관리자가 선언한 활성 회계연도. null로 PATCH하면 시스템 시계(현재 연도)로 초기화.
   activeFiscalYear: z.number().int().min(2000).max(2100).nullable().optional(),
   // 빈 배열로 PATCH하면 전체 제거. null도 같은 의미.

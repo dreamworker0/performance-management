@@ -8,7 +8,8 @@ import { useConfirm } from '../../hooks/useConfirm';
 import { getClients } from '../../lib/api/clients';
 import { createPerformanceRecord } from '../../lib/api/performance';
 import type { ClientListItem } from '../../types/client';
-import { GENDER_LABEL, computeAge } from '../../types/client';
+import { useMyOrganization } from '../../hooks/useMyOrganization';
+import { formatClientSearchHint, normalizeClientSearchFields } from '../../lib/clientSearchFields';
 import { EditField } from './RecordEntryFormHelpers';
 
 // lockedClient가 주어지면 이용자 선택 UI 대신 readonly 표시. 통합 검색에서
@@ -27,6 +28,9 @@ export function IndividualForm({
   lockedClients?: ClientListItem[];
 }) {
   const { confirm } = useConfirm();
+  // 검색 결과에 함께 보여줄 항목 — 마스터 데이터 > 검색 결과 표시 항목에서 정한다.
+  const { organization } = useMyOrganization();
+  const searchFields = normalizeClientSearchFields(organization?.clientSearchFields);
   const [keepOpen, setKeepOpen] = useState(false);
   const [isPaid, setIsPaid] = useState<'null' | 'true' | 'false'>('null');
   const [note, setNote] = useState('');
@@ -309,9 +313,8 @@ export function IndividualForm({
                           <span className="ml-2 text-[10px] text-primary-600 dark:text-primary-400 font-medium">[추가됨]</span>
                         )}
                       </div>
-                      <span className="text-[10px] text-surface-500">
-                        {c.profile?.gender ? `${GENDER_LABEL[c.profile.gender]}` : ''}
-                        {c.profile?.birthDate ? ` · 만 ${computeAge(c.profile.birthDate)}세` : ''}
+                      <span className="text-[10px] text-surface-500 truncate max-w-[45%] text-right">
+                        {formatClientSearchHint(c, searchFields)}
                       </span>
                     </div>
                   );

@@ -3,7 +3,8 @@ import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 import { capCategoryList, CategoryListMoreHint } from './RecordEntryFormHelpers';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
-import { GENDER_LABEL, computeAge } from '../../types/client';
+import { useMyOrganization } from '../../hooks/useMyOrganization';
+import { formatClientSearchHint, normalizeClientSearchFields } from '../../lib/clientSearchFields';
 import type { Partner } from '../../types/partner';
 
 // 사업·이용자·단체 통합 검색 뷰
@@ -43,6 +44,9 @@ export function UnifiedSearchView({
   onGoToPickCategory: () => void;
 }) {
   const hasQuery = search.trim().length > 0;
+  // 검색 결과에 함께 보여줄 항목 — 마스터 데이터 > 검색 결과 표시 항목에서 정한다.
+  const { organization } = useMyOrganization();
+  const searchFields = normalizeClientSearchFields(organization?.clientSearchFields);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
@@ -144,15 +148,7 @@ export function UnifiedSearchView({
                           )}
                         </p>
                         <p className="text-xs text-surface-500 mt-0.5 truncate">
-                          {[
-                            c.profile?.gender ? GENDER_LABEL[c.profile.gender] : null,
-                            c.profile?.birthDate
-                              ? `${computeAge(c.profile.birthDate)}세`
-                              : null,
-                            c.profile?.phone,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ') || '프로필 정보 없음'}
+                          {formatClientSearchHint(c, searchFields) || '프로필 정보 없음'}
                         </p>
                       </div>
                     </div>
