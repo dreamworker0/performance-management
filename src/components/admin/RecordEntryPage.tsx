@@ -77,6 +77,12 @@ export default function RecordEntryPage() {
     setPanel({ type: 'view', record: r });
   }
 
+  function handleUpdated(updated: PerformanceRecord) {
+    // 목록은 다시 불러오고, 패널은 서버가 돌려준 값으로 바로 갱신한다.
+    void fetchRecords();
+    setPanel({ type: 'view', record: updated });
+  }
+
   function closePanel() {
     setPanel({ type: 'empty' });
   }
@@ -453,8 +459,10 @@ export default function RecordEntryPage() {
           ) : panel.type === 'view' ? (
             <RecordDetailPanel
               record={panel.record}
+              categories={categories}
               onClose={closePanel}
               onDelete={handleRowDelete}
+              onUpdated={handleUpdated}
             />
           ) : (
             <div className="border border-dashed border-surface-300 dark:border-surface-700 rounded-lg p-8 text-center min-h-[400px] flex flex-col items-center justify-center">

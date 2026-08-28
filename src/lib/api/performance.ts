@@ -237,6 +237,30 @@ export function bulkDeletePerformanceRecords(ids: string[]): Promise<BulkDeleteR
   });
 }
 
+/** 실적 수정으로 고칠 수 있는 값. 대상(이용자·단체·직원)과 유형은 바꿀 수 없다. */
+export interface UpdatePerformanceRecordInput {
+  categoryId?: string;
+  date?: string;
+  session?: number;
+  isPaid?: boolean | null;
+  note?: string | null;
+  headCount?: number;
+  freeMaleCount?: number;
+  freeFemaleCount?: number;
+  paidMaleCount?: number;
+  paidFemaleCount?: number;
+}
+
+export function updatePerformanceRecord(
+  id: string,
+  data: UpdatePerformanceRecordInput,
+): Promise<PerformanceRecord> {
+  return apiFetch(`/performance-records/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
 export function deletePerformanceRecord(id: string): Promise<void> {
   return apiFetch(`/performance-records/${id}`, { method: 'DELETE' });
 }
