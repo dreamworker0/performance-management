@@ -270,8 +270,13 @@ export default function EmployeeRecordEntryPage() {
             <div className="p-5 overflow-y-auto min-h-[250px]">
               <RecordDetailPanel
                 record={selectedRecord}
+                categories={categories}
                 onClose={() => setSelectedRecord(null)}
                 onDelete={handleRowDelete}
+                onUpdated={(updated) => {
+                  void fetchRecords();
+                  setSelectedRecord(updated);
+                }}
               />
             </div>
 

@@ -338,6 +338,12 @@ export async function createBulkAttendance(
   };
 }
 
+/** Prisma의 Date(@db.Date) 값을 'YYYY-MM-DD' 문자열로 되돌린다. */
+function toDateStr(value: unknown): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
 export async function updatePerformanceRecord(
   organizationId: string,
   role: Role,
@@ -364,7 +370,71 @@ export async function updatePerformanceRecord(
     throw Object.assign(new Error('본인이 작성한 실적만 수정할 수 있습니다.'), { status: 403 });
   }
 
-  return await prisma.performanceRecord.update({ where: { id }, data: data as never });
+  // 날짜·사업을 바꾸는 수정은 등록과 같은 검증을 다시 통과해야 한다.
+  // (사업 단위(leaf) 여부 · 담당 범위 · 회계연도 일치 — 안 보면 다른 연도 트리로 옮겨진다)
+  if (data.categoryId !== undefined || data.date !== undefined) {
+    const nextCategoryId = data.categoryId ?? existing.categoryId;
+    const nextDate = data.date ?? toDateStr(existing.date);
+
+    await assertValidCategory(
+      organizationId,
+      role,
+      uid,
+      teamId,
+      nextCategoryId,
+      existing.recordType,
+      nextDate,
+    );
+
+    // 출석 실적을 다른 사업으로 옮기면 그 사업 명단에 있는 이용자여야 한다.
+    if (
+      existing.recordType === 'ATTENDANCE' &&
+      nextCategoryId !== existing.categoryId &&
+      existing.clientId
+    ) {
+      const enrolled = await prisma.programEnrollment.findUnique({
+        where: { categoryId_clientId: { categoryId: nextCategoryId, clientId: existing.clientId } },
+      });
+      if (!enrolled) {
+        throw Object.assign(new Error('명단에 등록되지 않은 이용자입니다.'), { status: 400 });
+      }
+    }
+  }
+
+  const { date, ...rest } = data;
+  const updateData: Record<string, unknown> = { ...rest };
+  if (date) updateData.date = new Date(date);
+
+  try {
+    return await prisma.performanceRecord.update({
+      where: { id },
+      data: updateData as never,
+      include: {
+        client: {
+          select: {
+            id: true,
+            clientNumber: true,
+            name: true,
+            profile: { select: { gender: true, birthDate: true } },
+          },
+        },
+        partner: { select: { id: true, name: true } },
+        participant: { select: { id: true, name: true } },
+        category: { select: { id: true, name: true, path: true } },
+        createdBy: { select: { id: true, name: true } },
+      },
+    } as never);
+  } catch (err: unknown) {
+    const error = err as { code?: string };
+    // 날짜·회차·사업을 옮기면 (대상, 사업, 날짜, 회차) 유니크 인덱스에 부딪힐 수 있다.
+    if (error && typeof error === 'object' && error.code === 'P2002') {
+      throw Object.assign(
+        new Error('같은 사업·날짜·회차에 이미 등록된 실적이 있습니다.'),
+        { status: 409 },
+      );
+    }
+    throw err;
+  }
 }
 
 export async function deletePerformanceRecord(
