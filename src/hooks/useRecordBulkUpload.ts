@@ -72,10 +72,8 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
     reset();
   }
 
-  async function handleFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // 같은 파일 재선택 허용
-    if (!file) return;
+  // 파일 선택(input)과 끌어다 놓기가 함께 쓰는 파싱 경로.
+  async function parseFile(file: File) {
     setParsing(true);
     setFileName(file.name);
     try {
@@ -108,6 +106,13 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
     } finally {
       setParsing(false);
     }
+  }
+
+  async function handleFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // 같은 파일 재선택 허용
+    if (!file) return;
+    await parseFile(file);
   }
 
   const errorCount = rows.filter((r) => r.error).length;
@@ -195,6 +200,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
     close,
     switchType,
     handleFile,
+    parseFile,
     submit,
   };
 }

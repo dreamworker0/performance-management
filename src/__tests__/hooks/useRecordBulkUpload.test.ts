@@ -102,3 +102,26 @@ describe('useRecordBulkUpload', () => {
     expect(perfApi.createBulkIndividual).not.toHaveBeenCalled();
   });
 });
+
+describe('useRecordBulkUpload — parseFile (끌어다 놓기 경로)', () => {
+  it('File을 그대로 넘겨도 input 선택과 같은 결과를 만든다', async () => {
+    vi.mocked(XLSX.utils.sheet_to_json).mockReturnValue([
+      { 세부사업명: '한글교실', 날짜: '2026-08-01', 회차: '1', 이름: '홍길동', 유료여부: '무료' },
+    ] as never);
+
+    const { result } = renderHook(() =>
+      useRecordBulkUpload({ categories, onClose: vi.fn(), onCompleted: vi.fn() }),
+    );
+
+    const file = {
+      name: '실적.xlsx',
+      arrayBuffer: async () => new ArrayBuffer(0),
+    } as unknown as File;
+
+    await act(async () => { await result.current.parseFile(file); });
+
+    expect(result.current.fileName).toBe('실적.xlsx');
+    expect(result.current.rows).toHaveLength(1);
+    expect(result.current.parsing).toBe(false);
+  });
+});
