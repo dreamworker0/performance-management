@@ -363,8 +363,15 @@ export function BulkPreviewView({
           <button
             onClick={onConfirm}
             disabled={submitting || (est.create === 0 && est.update === 0)}
-            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-medium rounded"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-medium rounded"
           >
+            {/* 등록은 수천 건이 나눠 전송돼 오래 걸린다 — 멈춘 게 아니라는 신호로 스피너를 돌린다. */}
+            {submitting && (
+              <span
+                className="w-4 h-4 shrink-0 rounded-full border-2 border-white/40 border-t-white animate-spin"
+                aria-hidden="true"
+              />
+            )}
             {submitting
               ? progress
                 ? `등록 중... ${progress.done}/${progress.total}`

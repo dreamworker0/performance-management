@@ -6,6 +6,7 @@ import type { ClientExtraFieldDef } from '../../types/client';
 import { GENDER_LABEL } from '../../types/client';
 import type { ClientNumberPolicy } from '../../lib/api/organizations';
 import { useToast } from '../../hooks/useToast';
+import { useExcelDrop } from '../../hooks/useExcelDrop';
 import { ID_COLUMN_HEADER } from '../../hooks/utils/clientBulkParse';
 import { BulkPreviewView } from './ClientBulkUploadPreview';
 
@@ -117,6 +118,13 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
     handleBulkUpload,
     handleBulkConfirm,
   } = bulkUpload;
+
+  // 파일 첨부 영역에 엑셀을 끌어다 놓을 수 있게 한다.
+  const { dragOver, dropProps } = useExcelDrop({
+    onFile: (file) => { void handleBulkUpload(file); },
+    disabled: bulkUploading,
+    onInvalid: () => showToast('엑셀 파일(.xlsx 또는 .xls)만 올릴 수 있습니다.', 'error'),
+  });
 
   if (!showBulk) return null;
 
@@ -251,10 +259,14 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                 <div className="flex-1 space-y-2">
                   <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 업로드</p>
                   <label
+                    data-testid="client-bulk-dropzone"
+                    {...dropProps}
                     className={`block border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
                       bulkUploading
                         ? 'border-surface-300 dark:border-surface-700 opacity-50 cursor-not-allowed'
-                        : 'border-surface-300 dark:border-surface-600 hover:border-primary-500 hover:bg-primary-50/30 dark:hover:bg-primary-900/10'
+                        : dragOver
+                          ? 'border-primary-500 bg-primary-50/60 dark:bg-primary-900/20'
+                          : 'border-surface-300 dark:border-surface-600 hover:border-primary-500 hover:bg-primary-50/30 dark:hover:bg-primary-900/10'
                     }`}
                   >
                     <input
@@ -268,20 +280,27 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                       }}
                       className="hidden"
                     />
-                    <svg className="w-8 h-8 mx-auto text-surface-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
-                    </svg>
+                    {/* 파일을 읽는 동안에는 화살표 대신 스피너 — 진행 중임을 눈으로 알 수 있게. */}
+                    {bulkUploading ? (
+                      <span className="spinner w-8 h-8 mx-auto mb-2 block" aria-hidden="true" />
+                    ) : (
+                      <svg className="w-8 h-8 mx-auto text-surface-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
+                      </svg>
+                    )}
                     <p className="text-sm font-medium text-surface-700 dark:text-surface-300">
                       {bulkUploading
                         ? bulkProgress
                           ? `미리보기 준비 중... ${bulkProgress.done}/${bulkProgress.total}`
                           : '미리보기 준비 중...'
-                        : '파일 첨부하기'}
+                        : dragOver
+                          ? '여기에 놓으세요'
+                          : '파일 첨부하기'}
                     </p>
                     <p className="text-xs text-surface-500 mt-1">
                       {bulkUploading && bulkProgress
                         ? '인원이 많아 나눠서 확인하고 있습니다. 잠시만 기다려주세요.'
-                        : '.xlsx 또는 .xls 파일을 클릭하여 선택하세요 (인원 제한 없음 · 대량은 자동 분할)'}
+                        : '.xlsx 또는 .xls 파일을 끌어다 놓거나 클릭해서 선택하세요 (인원 제한 없음 · 대량은 자동 분할)'}
                     </p>
                   </label>
                 </div>
