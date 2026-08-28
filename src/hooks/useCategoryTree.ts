@@ -20,6 +20,7 @@ import { DEFAULT_LEVEL_LABELS, buildCategoryTree } from '../types/category';
 import { useConfirm } from './useConfirm';
 import { useFiscalYear } from './useFiscalYear';
 import { useCategoryBulkUpload } from './useCategoryBulkUpload';
+import { useCategoryBulkAssign } from './useCategoryBulkAssign';
 import type { FullCreatePayload } from '../components/admin/CategoryTreeHelpers';
 import { assigneeLabelsOf } from '../components/admin/CategoryTreeShared';
 
@@ -49,6 +50,8 @@ export interface UseCategoryTreeResult {
   showBulkRegister: boolean;
   setShowBulkRegister: (open: boolean) => void;
   bulkUpload: ReturnType<typeof useCategoryBulkUpload>;
+  /** 일괄 업로드 담당 지정(팀명 자동 매칭 + 전체 행 공통 담당) */
+  bulkAssign: ReturnType<typeof useCategoryBulkAssign>;
   filteredLeafs: CategoryNode[];
   nodeIdByPath: Map<string, string>;
   leafCount: number;
@@ -109,11 +112,15 @@ export function useCategoryTree(): UseCategoryTreeResult {
     return levelLabels[level - 1] ?? `${level}단계`;
   }, [levelLabels]);
 
+  // 일괄 업로드 담당 지정 — 업로드 훅이 행마다 이 계산을 쓴다.
+  const bulkAssign = useCategoryBulkAssign();
+
   // 일괄 업로드 훅 연동
   const bulkUpload = useCategoryBulkUpload({
     year,
     levelLabels,
     onSuccess: () => { void load(); },
+    resolveRowAssign: bulkAssign.resolveRow,
   });
 
   const load = useCallback(async () => {
@@ -468,6 +475,7 @@ export function useCategoryTree(): UseCategoryTreeResult {
     showBulkRegister,
     setShowBulkRegister,
     bulkUpload,
+    bulkAssign,
     filteredLeafs,
     nodeIdByPath,
     leafCount,

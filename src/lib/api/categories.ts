@@ -89,6 +89,9 @@ export interface BulkCategoryRow {
   targetCount?: number | null;
   targetUniquePeople?: number | null;
   targetTotalPeople?: number | null;
+  /** 담당 팀·담당자 — 일괄 업로드·등록 화면에서 행마다 실어 보낸다. */
+  assignedUserIds?: string[];
+  assignedTeamIds?: string[];
 }
 
 export interface BulkCategoryResult {

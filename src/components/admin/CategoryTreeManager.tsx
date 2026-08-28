@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useConfirm } from '../../hooks/useConfirm';
 import type { CategoryNode } from '../../types/category';
 import CategoryBulkRegisterModal from './CategoryBulkRegisterModal';
+import CategoryBulkAssignSection from './CategoryBulkAssignSection';
 import {
   FlatRow,
   Modal,
@@ -69,6 +70,7 @@ export default function CategoryTreeManager() {
     submitBulkDelete,
     bulkUpdating,
     submitBulkUpdate,
+    bulkAssign,
   } = useCategoryTree();
 
   const { confirm } = useConfirm();
@@ -462,7 +464,7 @@ export default function CategoryTreeManager() {
       {showBulkUpload && (
         <div
           className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-          onClick={() => { if (!bulkUploading) { setShowBulkUpload(false); resetBulkUpload(); } }}
+          onClick={() => { if (!bulkUploading) { setShowBulkUpload(false); resetBulkUpload(); bulkAssign.reset(); } }}
         >
           <div
             className="relative bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col"
@@ -493,7 +495,7 @@ export default function CategoryTreeManager() {
                 {bulkResult && <span className="text-xs font-normal opacity-80">· 결과</span>}
               </h2>
               <button
-                onClick={() => { if (!bulkUploading) { setShowBulkUpload(false); resetBulkUpload(); } }}
+                onClick={() => { if (!bulkUploading) { setShowBulkUpload(false); resetBulkUpload(); bulkAssign.reset(); } }}
                 className="hover:bg-white/10 rounded p-1"
                 disabled={bulkUploading}
                 aria-label="닫기"
@@ -590,6 +592,13 @@ export default function CategoryTreeManager() {
                   <div className="flex-1 space-y-2">
                     <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 업로드</p>
 
+                    {/* 담당 지정 — 등록하면서 담당팀·담당자를 같이 넣는다 */}
+                    <CategoryBulkAssignSection
+                      assign={bulkAssign}
+                      levelLabel={labelOf(1)}
+                      disabled={bulkUploading}
+                    />
+
                     {/* 추경 등 기존 사업 값 수정용 — upsert 모드 토글 */}
                     <label className="flex items-start gap-2.5 p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/20 cursor-pointer">
                       <input
@@ -677,7 +686,7 @@ export default function CategoryTreeManager() {
 
                 <div className="flex gap-2 justify-end pt-2">
                   <button
-                    onClick={() => { setShowBulkUpload(false); resetBulkUpload(); }}
+                    onClick={() => { setShowBulkUpload(false); resetBulkUpload(); bulkAssign.reset(); }}
                     className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
                   >
                     닫기

@@ -18,6 +18,15 @@ export interface UseCategoryBulkUploadOptions {
   levelLabels: string[];
   /** 업로드 성공 후 호출 — 일반적으로 트리 새로고침. */
   onSuccess: () => Promise<void> | void;
+  /**
+   * 행마다 붙일 담당 계산 (팀명 자동 매칭 + 모달에서 고른 담당).
+   * 없으면 담당을 건드리지 않는다.
+   */
+  resolveRowAssign?: (firstLevelName: string) => {
+    assignedTeamIds?: string[];
+    assignedUserIds?: string[];
+    autoMatched: boolean;
+  };
 }
 
 export interface UseCategoryBulkUploadResult {
@@ -45,7 +54,7 @@ export function parseIntCell(v: unknown): number | null | undefined {
 export function useCategoryBulkUpload(
   opts: UseCategoryBulkUploadOptions,
 ): UseCategoryBulkUploadResult {
-  const { year, levelLabels, onSuccess } = opts;
+  const { year, levelLabels, onSuccess, resolveRowAssign } = opts;
 
   const [showBulkUpload, setShowBulkUpload] = useState(false);
   const [bulkUploading, setBulkUploading] = useState(false);
@@ -75,6 +84,8 @@ export function useCategoryBulkUpload(
       });
 
       const rows: BulkCategoryRow[] = [];
+      // 팀명이 팀 이름과 맞아떨어져 담당팀이 붙은 행 수 — 결과 안내에 쓴다.
+      let autoMatchedCount = 0;
       for (const r of json) {
         const names: string[] = levelLabels.map((label) => String(r[label] ?? '').trim());
         if (!names[0]) continue;
@@ -100,6 +111,14 @@ export function useCategoryBulkUpload(
         const tt = parseIntCell(r['목표 연인원']);
         if (tt !== undefined) row.targetTotalPeople = tt;
 
+        // 담당 지정 — 팀명 자동 매칭 + 모달에서 고른 담당(모든 행 공통).
+        if (resolveRowAssign) {
+          const assign = resolveRowAssign(names[0] ?? '');
+          if (assign.assignedTeamIds) row.assignedTeamIds = assign.assignedTeamIds;
+          if (assign.assignedUserIds) row.assignedUserIds = assign.assignedUserIds;
+          if (assign.autoMatched) autoMatchedCount++;
+        }
+
         rows.push(row);
       }
 
@@ -116,6 +135,7 @@ export function useCategoryBulkUpload(
       if (result.updatedCount > 0) parts.push(`${result.updatedCount}건 수정`);
       if (result.skippedCount > 0) parts.push(`${result.skippedCount}건 건너뜀`);
       if (result.failedCount > 0) parts.push(`${result.failedCount}건 실패`);
+      if (autoMatchedCount > 0) parts.push(`담당팀 자동 지정 ${autoMatchedCount}건`);
       if (created > 0 || result.updatedCount > 0 || result.skippedCount > 0) {
         toast.success(parts.join(' · ') || '처리 완료');
       } else {

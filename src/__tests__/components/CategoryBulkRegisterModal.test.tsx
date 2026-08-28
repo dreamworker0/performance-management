@@ -15,6 +15,26 @@ vi.mock('../../lib/api/categories', () => ({
   bulkCreateCategories: (...args: unknown[]) => mockBulkCreate(...args),
 }));
 
+// 담당 지정 블록이 쓰는 목록 — 팀 하나(대분류 이름과 같은 이름)와 직원 하나.
+vi.mock('../../lib/api/master', () => ({
+  getMasterItems: vi.fn().mockResolvedValue([
+    { id: 't1', organizationId: 'o1', name: '교육사업팀' },
+  ]),
+}));
+vi.mock('../../lib/api/users', () => ({
+  getUsers: vi.fn().mockResolvedValue([
+    {
+      id: 'u1',
+      uid: 'u1',
+      name: '김직원',
+      email: 'staff@example.com',
+      organizationId: 'o1',
+      status: 'active',
+      role: 'employee',
+    },
+  ]),
+}));
+
 const LEVELS = ['대분류', '중분류', '소분류'];
 
 function renderModal(overrides: Partial<React.ComponentProps<typeof CategoryBulkRegisterModal>> = {}) {
@@ -197,5 +217,58 @@ describe('CategoryBulkRegisterModal', () => {
     const { onClose } = renderModal();
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('CategoryBulkRegisterModal — 담당 지정', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBulkCreate.mockResolvedValue(okResult);
+  });
+
+  it('팀명 자동 매칭을 켜면 같은 이름의 팀이 담당팀으로 들어간다', async () => {
+    renderModal();
+    // 팀 목록 로딩을 기다린다.
+    await screen.findByRole('button', { name: '교육사업팀' });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /같은 이름의 팀을 담당팀으로 지정/ }));
+
+    fireEvent.change(screen.getAllByPlaceholderText('대분류')[0]!, {
+      target: { value: '교육사업팀' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() => expect(mockBulkCreate).toHaveBeenCalled());
+    const rows = mockBulkCreate.mock.calls[0]?.[0] as Array<{ assignedTeamIds?: string[] }>;
+    expect(rows[0]?.assignedTeamIds).toEqual(['t1']);
+  });
+
+  it('고른 담당팀·담당자는 모든 행에 들어간다', async () => {
+    renderModal();
+    fireEvent.click(await screen.findByRole('button', { name: '교육사업팀' }));
+
+    fireEvent.change(screen.getAllByPlaceholderText('대분류')[0]!, {
+      target: { value: '복지사업' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() => expect(mockBulkCreate).toHaveBeenCalled());
+    const rows = mockBulkCreate.mock.calls[0]?.[0] as Array<{ assignedTeamIds?: string[] }>;
+    expect(rows[0]?.assignedTeamIds).toEqual(['t1']);
+  });
+
+  it('아무것도 고르지 않으면 담당 필드를 보내지 않는다', async () => {
+    renderModal();
+    await screen.findByRole('button', { name: '교육사업팀' });
+
+    fireEvent.change(screen.getAllByPlaceholderText('대분류')[0]!, {
+      target: { value: '복지사업' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() => expect(mockBulkCreate).toHaveBeenCalled());
+    const rows = mockBulkCreate.mock.calls[0]?.[0] as Array<Record<string, unknown>>;
+    expect(rows[0]).not.toHaveProperty('assignedTeamIds');
+    expect(rows[0]).not.toHaveProperty('assignedUserIds');
   });
 });

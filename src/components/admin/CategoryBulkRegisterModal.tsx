@@ -14,6 +14,8 @@
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { bulkCreateCategories, type BulkCategoryRow, type BulkCategoryResult } from '../../lib/api/categories';
+import { useCategoryBulkAssign } from '../../hooks/useCategoryBulkAssign';
+import CategoryBulkAssignSection from './CategoryBulkAssignSection';
 
 type Row = {
   id: string;
@@ -75,6 +77,8 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
   const maxLevel = Math.max(1, Math.min(MAX_LEVELS, levelLabels.length || 1));
   const [rows, setRows] = useState<Row[]>(() => makeRows(DEFAULT_ROW_COUNT, maxLevel));
   const [saving, setSaving] = useState(false);
+  // 담당 지정 — 팀명 자동 매칭 + 이 표 전체에 적용할 담당팀·담당자
+  const assign = useCategoryBulkAssign();
 
   const columnOrder: ColumnKey[] = useMemo(() => {
     const names: ColumnKey[] = Array.from({ length: maxLevel }, (_, i) => ({ kind: 'name', index: i }));
@@ -155,10 +159,13 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
   const handleClose = () => {
     if (saving) return;
     setRows(makeRows(DEFAULT_ROW_COUNT, maxLevel));
+    assign.reset();
     onClose();
   };
 
   const handleSubmit = async () => {
+    // 팀명이 팀 이름과 맞아떨어져 담당팀이 붙은 행 수 — 결과 안내에 쓴다.
+    let autoMatchedCount = 0;
     const payload: BulkCategoryRow[] = rows
       .filter((r) => (r.names[0] ?? '').trim())
       .map((r) => {
@@ -169,6 +176,11 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
         if (r.targetCount) row.targetCount = Number(r.targetCount);
         if (r.targetUniquePeople) row.targetUniquePeople = Number(r.targetUniquePeople);
         if (r.targetTotalPeople) row.targetTotalPeople = Number(r.targetTotalPeople);
+
+        const rowAssign = assign.resolveRow(names[0] ?? '');
+        if (rowAssign.assignedTeamIds) row.assignedTeamIds = rowAssign.assignedTeamIds;
+        if (rowAssign.assignedUserIds) row.assignedUserIds = rowAssign.assignedUserIds;
+        if (rowAssign.autoMatched) autoMatchedCount++;
         return row;
       });
 
@@ -186,6 +198,7 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
       if (created > 0) parts.push(`${created}건 신규`);
       if (skippedCount > 0) parts.push(`${skippedCount}건 건너뜀`);
       if (failedCount > 0) parts.push(`${failedCount}건 실패`);
+      if (autoMatchedCount > 0) parts.push(`담당팀 자동 지정 ${autoMatchedCount}건`);
 
       if (successCount > 0 || skippedCount > 0) {
         toast.success(parts.join(' · ') || '처리 완료');
@@ -199,6 +212,7 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
 
       onCreated(result);
       setRows(makeRows(DEFAULT_ROW_COUNT, maxLevel));
+      assign.reset();
       onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : '일괄 등록에 실패했습니다.';
@@ -273,9 +287,13 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
               3. <strong>{levelLabels[0]}</strong>이(가) 입력된 행만 저장됩니다. 같은 경로의 사업이 이미 등록되어 있으면 건너뜁니다.
             </p>
             <p className="text-surface-500">
-              · 대상·유료/무료·상태는 등록 후 사업 상세에서 개별 설정합니다.
+              · 유료/무료·상태는 등록 후 사업 상세에서 개별 설정합니다.
             </p>
           </div>
+        </div>
+
+        <div className="px-5 pt-4">
+          <CategoryBulkAssignSection assign={assign} levelLabel={levelLabels[0] ?? '1단계'} disabled={saving} />
         </div>
 
         <div className="flex-1 overflow-auto px-5 mt-4">
