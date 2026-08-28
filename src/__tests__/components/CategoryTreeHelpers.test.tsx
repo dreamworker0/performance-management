@@ -155,7 +155,7 @@ describe('FlatRow', () => {
     expect(onToggle).toHaveBeenCalledWith('n1');
   });
 
-  it('담당이 없으면 미지정 배지를 보여준다', () => {
+  it('담당이 없으면 "담당 없음" 배지를 보여준다', () => {
     render(
       <ul>
         <FlatRow
@@ -168,7 +168,9 @@ describe('FlatRow', () => {
       </ul>,
     );
     // 담당은 예전에 우측 패널을 열어야만 보였다 — 목록에서 바로 보이는지 확인
-    expect(screen.getByText('미지정')).toBeInTheDocument();
+    // "미지정"은 지정 안 해도 괜찮다는 뜻으로 읽혀 오해를 샀다.
+    expect(screen.queryByText('미지정')).not.toBeInTheDocument();
+    expect(screen.getByText('담당 없음')).toBeInTheDocument();
   });
 
   it('담당이 셋을 넘으면 앞 2개와 +N을 보여주고 전체는 title에 담는다', () => {
@@ -186,7 +188,7 @@ describe('FlatRow', () => {
     expect(screen.getByText(/김복지, 박행복/)).toBeInTheDocument();
     expect(screen.getByText('+2')).toBeInTheDocument();
     expect(screen.getByTitle('김복지, 박행복, 복지1팀 (팀), 이강사 (강사)')).toBeInTheDocument();
-    expect(screen.queryByText('미지정')).not.toBeInTheDocument();
+    expect(screen.queryByText('담당 없음')).not.toBeInTheDocument();
   });
 
   it('담당 정보를 안 넘기면 담당 열은 비워 둔다', () => {
@@ -195,7 +197,7 @@ describe('FlatRow', () => {
         <FlatRow node={n} selectedId={null} onSelect={vi.fn()} maxLevel={3} />
       </ul>,
     );
-    expect(screen.queryByText('미지정')).not.toBeInTheDocument();
+    expect(screen.queryByText('담당 없음')).not.toBeInTheDocument();
   });
 });
 
