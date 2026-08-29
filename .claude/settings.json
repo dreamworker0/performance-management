@@ -1,5 +1,16 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(npm run *)",
+      "Bash(npm test*)",
+      "Bash(npx tsc *)",
+      "Bash(npx eslint *)",
+      "Bash(npx vitest *)",
+      "Bash(npx prisma *)",
+      "Bash(npm --prefix api run *)",
+      "Bash(xargs wc *)",
+      "Bash(xargs grep *)"
+    ],
     "deny": [
       "Read(./**/.env)",
       "Read(./**/.env.local)",
