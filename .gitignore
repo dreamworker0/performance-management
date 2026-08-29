@@ -105,6 +105,8 @@ scratch/
 # Agent / AI
 .gemini/
 .claude/.deploy-verified
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
 .superpowers/
 .worktrees/
 
