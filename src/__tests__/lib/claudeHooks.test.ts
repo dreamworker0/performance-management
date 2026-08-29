@@ -1,0 +1,226 @@
+// @vitest-environment node
+/**
+ * .claude/hooks/ 3종(블록시크릿·배포게이트·fetch 감지)의 계약 테스트.
+ *
+ * 세 훅 모두 정규식 기반이라 조용히 무력화되기 쉽다 — 따옴표 스트리핑이 깨지면
+ * 배포 게이트가 커밋 메시지에 오탐하고, NOT_A_SECRET 목록이 깨지면 placeholder를
+ * 시크릿으로 차단한다. 여기서 stdin JSON 픽스처로 실제 프로세스를 실행해
+ * deny/allow 계약을 고정한다.
+ *
+ * 시크릿 모양 픽스처는 런타임에 조립한다 — 이 파일 자체가 block-secrets 훅의
+ * 검사 대상이라, 평문 literal로 쓰면 훅이 테스트 파일 저장을 차단한다(정상 동작).
+ */
+import { describe, it, expect, afterAll } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../..', import.meta.url));
+
+// 런타임 조립 픽스처 (소스에 시크릿 패턴이 통째로 등장하지 않게 분할)
+const PEM_BLOCK = ['-----BEGIN PRIVATE', 'KEY-----\nMIIEvQIBADANBg...\n-----END PRIVATE', 'KEY-----'].join(' ');
+const REAL_PG_URL = ['postgres', 'ql://svc:re4l-pw@ep-x.neon.tech/neondb'].join('');
+const REAL_PG_URL2 = ['postgres', 'ql://admin:S3cretPw@ep-real.neon.tech/main'].join('');
+const KAKAO_ASSIGNMENT = ['KAKAO_REST_API_', 'KEY=k4kaoRestKey12345678'].join('');
+const PII_ASSIGNMENT = ['PII_ENCRYPTION_', 'KEY=abcd1234efgh5678ijkl'].join('');
+
+interface HookOutput {
+  systemMessage?: string;
+  hookSpecificOutput?: {
+    hookEventName?: string;
+    permissionDecision?: string;
+    permissionDecisionReason?: string;
+    additionalContext?: string;
+  };
+}
+
+/** 훅 스크립트를 실제 node 프로세스로 실행하고 stdout JSON을 파싱한다. 출력이 없으면 null. */
+function runHook(hookFile: string, input: unknown, cwd: string = root): HookOutput | null {
+  const stdout = execFileSync(process.execPath, [resolve(root, '.claude/hooks', hookFile)], {
+    input: JSON.stringify(input),
+    cwd,
+    encoding: 'utf8',
+  });
+  if (!stdout.trim()) return null;
+  return JSON.parse(stdout) as HookOutput;
+}
+
+const decisionOf = (out: HookOutput | null) => out?.hookSpecificOutput?.permissionDecision;
+
+const tempDirs: string[] = [];
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'claude-hooks-test-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+describe('block-secrets — 시크릿 평문 차단', () => {
+  it('소스 파일에 실제 Postgres 연결 문자열 대입을 차단한다', () => {
+    const out = runHook('block-secrets.mjs', {
+      tool_input: {
+        file_path: 'api/src/lib/db.ts',
+        content: `const DATABASE_URL = '${REAL_PG_URL}'`,
+      },
+    });
+    expect(decisionOf(out)).toBe('deny');
+  });
+
+  it('process.env 참조는 통과시킨다', () => {
+    const out = runHook('block-secrets.mjs', {
+      tool_input: {
+        file_path: 'api/src/lib/db.ts',
+        content: 'const url = process.env.DATABASE_URL;',
+      },
+    });
+    expect(out).toBeNull();
+  });
+
+  it('문서 파일에서 시크릿 이름=값 형태의 예시는 통과시킨다', () => {
+    const out = runHook('block-secrets.mjs', {
+      tool_input: {
+        file_path: 'docs/SETUP.md',
+        content: `${KAKAO_ASSIGNMENT} 형식으로 Secret Manager에 등록한다.`,
+      },
+    });
+    expect(out).toBeNull();
+  });
+
+  it('같은 내용이 소스 파일이면 차단한다', () => {
+    const out = runHook('block-secrets.mjs', {
+      tool_input: {
+        file_path: 'functions/src/config.ts',
+        content: KAKAO_ASSIGNMENT,
+      },
+    });
+    expect(decisionOf(out)).toBe('deny');
+  });
+
+  it('문서 파일이라도 PEM Private Key 값은 차단한다', () => {
+    const out = runHook('block-secrets.mjs', {
+      tool_input: {
+        file_path: 'docs/OPS.md',
+        content: PEM_BLOCK,
+      },
+    });
+    expect(decisionOf(out)).toBe('deny');
+  });
+
+  it('문서 파일이라도 자격증명이 든 Postgres URL 값은 차단한다', () => {
+    const out = runHook('block-secrets.mjs', {
+      tool_input: {
+        file_path: 'docs/DB.md',
+        content: `접속: ${REAL_PG_URL2}`,
+      },
+    });
+    expect(decisionOf(out)).toBe('deny');
+  });
+
+  it('문서의 placeholder(user:password@host)는 통과시킨다', () => {
+    const out = runHook('block-secrets.mjs', {
+      tool_input: {
+        file_path: '.agent/rules/secret-guard.md',
+        content: '형식: postgresql://user:password@host/dbname',
+      },
+    });
+    expect(out).toBeNull();
+  });
+
+  it('Bash로 .env에 시크릿을 쓰는 우회를 차단한다', () => {
+    const out = runHook('block-secrets.mjs', {
+      tool_input: {
+        command: `echo "${PII_ASSIGNMENT}" >> api/.env`,
+      },
+    });
+    expect(decisionOf(out)).toBe('deny');
+  });
+});
+
+describe('deploy-gate — 미검증 직접 배포 차단', () => {
+  /** 마커 유무·나이를 제어할 수 있는 격리된 cwd를 만든다. */
+  function gateDir(markerAgeMinutes?: number): string {
+    const dir = makeTempDir();
+    mkdirSync(join(dir, '.claude'), { recursive: true });
+    if (markerAgeMinutes !== undefined) {
+      const marker = join(dir, '.claude', '.deploy-verified');
+      writeFileSync(marker, new Date().toISOString());
+      const t = new Date(Date.now() - markerAgeMinutes * 60_000);
+      utimesSync(marker, t, t);
+    }
+    return dir;
+  }
+
+  it('마커 없이 firebase deploy를 차단한다', () => {
+    const out = runHook('deploy-gate.mjs', { tool_input: { command: 'firebase deploy --only hosting' } }, gateDir());
+    expect(decisionOf(out)).toBe('deny');
+  });
+
+  it('30분 이내 마커가 있으면 통과시킨다', () => {
+    const out = runHook('deploy-gate.mjs', { tool_input: { command: 'firebase deploy --only hosting' } }, gateDir(5));
+    expect(decisionOf(out)).toBeUndefined();
+    expect(out?.systemMessage).toContain('마커 확인됨');
+  });
+
+  it('만료된 마커(30분 초과)는 차단한다', () => {
+    const out = runHook('deploy-gate.mjs', { tool_input: { command: 'gcloud run deploy performance-management-api' } }, gateDir(31));
+    expect(decisionOf(out)).toBe('deny');
+  });
+
+  it('환경변수 접두(FOO=1 firebase deploy)로는 게이트를 우회할 수 없다', () => {
+    const out = runHook('deploy-gate.mjs', { tool_input: { command: 'FOO=1 firebase deploy --only functions' } }, gateDir());
+    expect(decisionOf(out)).toBe('deny');
+  });
+
+  it('SKIP_DEPLOY_GATE는 경고와 함께 통과시킨다', () => {
+    const out = runHook('deploy-gate.mjs', { tool_input: { command: 'SKIP_DEPLOY_GATE=1 firebase deploy' } }, gateDir());
+    expect(decisionOf(out)).toBeUndefined();
+    expect(out?.systemMessage).toContain('SKIP_DEPLOY_GATE');
+  });
+
+  it('따옴표 안의 deploy 문구(커밋 메시지)에는 오탐하지 않는다', () => {
+    const out = runHook('deploy-gate.mjs', { tool_input: { command: 'git commit -m "chore: firebase deploy 준비"' } }, gateDir());
+    expect(out).toBeNull();
+  });
+
+  it('배포와 무관한 명령은 건드리지 않는다', () => {
+    const out = runHook('deploy-gate.mjs', { tool_input: { command: 'npm run build && npm test' } }, gateDir());
+    expect(out).toBeNull();
+  });
+});
+
+describe('fetch-in-components — 컴포넌트 내 fetch() 직접 호출 감지', () => {
+  /** src/components/ 경로 구조를 가진 임시 파일을 만든다. */
+  function componentFile(content: string): string {
+    const dir = makeTempDir();
+    const compDir = join(dir, 'src', 'components', 'admin');
+    mkdirSync(compDir, { recursive: true });
+    const file = join(compDir, 'Sample.tsx');
+    writeFileSync(file, content);
+    return file;
+  }
+
+  it('fetch() 직접 호출 시 경고를 낸다', () => {
+    const file = componentFile("const res = await fetch('/api/clients');\n");
+    const out = runHook('fetch-in-components.mjs', { tool_input: { file_path: file } });
+    expect(out?.systemMessage).toContain('fetch() 직접 호출 감지');
+  });
+
+  it('apiFetch 래퍼 사용은 경고하지 않는다', () => {
+    const file = componentFile("const res = await apiFetch('/api/clients');\n");
+    const out = runHook('fetch-in-components.mjs', { tool_input: { file_path: file } });
+    expect(out).toBeNull();
+  });
+
+  it('src/components/ 밖 파일은 검사하지 않는다', () => {
+    const dir = makeTempDir();
+    const file = join(dir, 'apiClient.ts');
+    writeFileSync(file, "fetch('/x');");
+    const out = runHook('fetch-in-components.mjs', { tool_input: { file_path: file } });
+    expect(out).toBeNull();
+  });
+});
