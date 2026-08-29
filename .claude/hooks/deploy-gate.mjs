@@ -29,8 +29,9 @@ const stripped = cmd
 
 // 검증을 우회할 수 있는 직접 배포 명령만 게이트 대상.
 // 명령 세그먼트(&&, ;, |, 줄바꿈)의 시작에서만 인식 → 따옴표 안 'deploy' 제외.
+// 환경변수 접두(FOO=1 firebase deploy)도 세그먼트 시작으로 취급 — 접두만으로 게이트가 우회되지 않게.
 const DIRECT_DEPLOY =
-  /(^|&&|\|\||;|\||\n)\s*(npx\s+(-y\s+)?)?(firebase(-tools(@\S+)?)?\s+deploy|gcloud\s+run\s+deploy)\b/;
+  /(^|&&|\|\||;|\||\n)\s*(?:\w+=\S*\s+)*(npx\s+(-y\s+)?)?(firebase(-tools(@\S+)?)?\s+deploy|gcloud\s+run\s+deploy)\b/;
 
 if (!DIRECT_DEPLOY.test(stripped)) process.exit(0);
 

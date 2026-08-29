@@ -42,13 +42,14 @@
 | D14 | 무한 루프 방지 없이 트리거가 같은 문서 수정 | `syncSource` 등 플래그로 제어 | [cloud-functions §3.3](rules/cloud-functions.md) |
 | D15 | 불필요한 새 라이브러리 추가 | 기존 라이브러리로 해결 가능한지 먼저 확인 | [coding-conventions §8](rules/coding-conventions.md) |
 | D16 | 터치 타겟 48px 미만 | 최소 48px 확보 | [pwa-mobile-first §2](rules/pwa-mobile-first.md) |
-| D17 | (예약 — 미사용) | — | — |
 | D18 | 브라우저 서브 에이전트 자의적 실행 | 사용자 명시적 요청 시에만 | (이 행이 규칙 원본) |
 | D19 | 사용자에게 질문/확인을 요청한 뒤 승인 없이 임의 단계 진행 | 반드시 사용자의 명확한 답변/승인을 기다린 후 다음 태스크 수행 | [user_global](rules) |
 | D20 | 800줄 이상의 거대한 React 단일 파일 생성 | 커스텀 훅 및 Helpers/Sub-components로 의무 분할 | [refactoring-guideline](skills/refactoring-guideline/SKILL.md) |
 | D21 | 불필요하거나 쓰이지 않는 대규모 마스터 데이터 호출 | 렌더링에 필요한 컬렉션만 선별 조회하여 비용/성능 최적화 | [api-query-minimization](skills/api-query-minimization/SKILL.md) |
 
-### 1.4 Claude Code hook 미러링 가드 (Antigravity 자율 점검)
+> D17은 폐기된 결번이다. D 번호는 CI·스킬·워크플로가 참조하는 안정 식별자이므로 재사용하거나 당겨 채우지 않는다.
+
+### 1.3 Claude Code hook 미러링 가드 (Antigravity 자율 점검)
 
 > Antigravity는 `.claude/hooks/`의 프로세스 훅 보호를 받지 못한다.  
 > 아래 세 가드 규칙을 **코드 생성·수정 직후** 반드시 자율 점검한다.
@@ -59,7 +60,7 @@
 | **GUARD-2** 배포 전 검증 강제 | `firebase deploy` / `gcloud run deploy` 전 type-check → lint → test → build 순서 통과 확인 | [deploy-guard.md](rules/deploy-guard.md) |
 | **GUARD-3** fetch() 직접 호출 감지 | `src/components/` 내 `fetch()` / `axios()` 직접 호출 탐지 → ESLint 자동 차단 + 에이전트 점검 | [fetch-guard.md](rules/fetch-guard.md) |
 
-### 1.5 충돌 해소 원칙
+### 1.4 충돌 해소 원칙
 
 Don'ts 항목 간 충돌, 또는 금지 항목과 기능 요구가 충돌할 때의 우선순위:
 
@@ -98,9 +99,11 @@ Step 4: Test ────────── npm test (변경 파일 관련 테�
 | `.md`, `.json`, `.agent/` 변경 | — | — | — | — |
 | `.css` 변경 | ✅ | — | ✅ | — |
 | `.tsx/.ts` 단순 수정 (텍스트, 스타일) | ✅ | ✅ | — | — |
-| `.tsx/.ts` 로직 변경 (Hook, 유틸, API) | ✅ | ✅ | ✅ | ✅ (관련 테스트) |
+| `.tsx/.ts` 로직 변경 (Hook, 유틸, API) | ✅ | ✅ | — | ✅ (관련 테스트) |
 | `functions/src/` 변경 | ✅ | ✅ (functions) | ✅ (functions) | ✅ (관련 테스트) |
 | 다수 파일 / 구조 변경 | ✅ | ✅ | ✅ | ✅ (전체) |
+
+> 프론트엔드 프로덕션 build는 느리고 tsc·테스트와 대부분 겹치므로 **다수 파일/구조 변경과 배포 직전(pre-deploy-check)에서만** 돌린다. 단일 파일 로직 변경은 tsc + 관련 테스트로 충분하다.
 
 ### 2.3 재시도 규칙
 
@@ -240,7 +243,7 @@ Git 커밋 시 `Husky` + `lint-staged`가 스테이징 파일에 ESLint를 자�
 
 | 상황 | 기록 여부 | 예시 |
 |------|:---------:|------|
-| §1.3 충돌 해소 적용 | ✅ 필수 | `[충돌 해소: D10 > D15, 보안 우선]` |
+| §1.4 충돌 해소 적용 | ✅ 필수 | `[충돌 해소: D10 > D15, 보안 우선]` |
 | §5.4 경계선 판단 | ✅ 필수 | `[판단: 번들 8KB이므로 자동 추가]` |
 | §5.4 "스스로 결정 가능" 범위 내 | ❌ 불필요 | — |
 | 가이드에 명시된 대로 행동 | ❌ 불필요 | — |

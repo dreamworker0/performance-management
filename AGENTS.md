@@ -5,7 +5,7 @@
 - **프로젝트 메타 (스택·디렉토리·명령어·도메인 모델·절대 규칙 7개)**: [CLAUDE.md](CLAUDE.md)
 - **에이전트 행동 헌법 (Don'ts, 자동 교정 루프, 서브 에이전트 활용 정책)**: [.agent/agents.md](.agent/agents.md)
 
-두 문서가 충돌하면 [`.agent/agents.md` §1.3 충돌 해소 원칙](.agent/agents.md)을 적용한다. 도메인 규칙(예: `organizationId` 격리)이 양쪽에 등장하면 `.agent/agents.md`가 우선.
+두 문서가 충돌하면 [`.agent/agents.md` §1.4 충돌 해소 원칙](.agent/agents.md)을 적용한다. 도메인 규칙(예: `organizationId` 격리)이 양쪽에 등장하면 `.agent/agents.md`가 우선.
 
 ## 에이전트 도구별 주의
 
