@@ -1,0 +1,4 @@
+# gitleaks 오탐 핑거프린트 허용 목록 (커밋:파일:룰:라인)
+# claudeHooks.test.ts의 훅 테스트 픽스처 — 실제 키가 아니라 런타임 조립용 가짜 값.
+# 이미 히스토리에 들어간 커밋이라 파일 수정만으로는 범위 스캔에서 사라지지 않는다.
+b72329718cdfbbdad9ed7b879e8ee017231a0b3a:src/__tests__/lib/claudeHooks.test.ts:generic-api-key:27
