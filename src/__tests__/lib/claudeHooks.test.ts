@@ -23,8 +23,10 @@ const root = fileURLToPath(new URL('../../..', import.meta.url));
 const PEM_BLOCK = ['-----BEGIN PRIVATE', 'KEY-----\nMIIEvQIBADANBg...\n-----END PRIVATE', 'KEY-----'].join(' ');
 const REAL_PG_URL = ['postgres', 'ql://svc:re4l-pw@ep-x.neon.tech/neondb'].join('');
 const REAL_PG_URL2 = ['postgres', 'ql://admin:S3cretPw@ep-real.neon.tech/main'].join('');
-const KAKAO_ASSIGNMENT = ['KAKAO_REST_API_', 'KEY=k4kaoRestKey12345678'].join('');
-const PII_ASSIGNMENT = ['PII_ENCRYPTION_', 'KEY=abcd1234efgh5678ijkl'].join('');
+// 값은 저엔트로피로 유지 — CI gitleaks(generic-api-key, 엔트로피 3.5+)에 걸리지 않으면서
+// block-secrets의 12자+ 패턴에는 걸리는 범위를 지킨다.
+const KAKAO_ASSIGNMENT = ['KAKAO_REST_API_', 'KEY=kakaokey111122223333'].join('');
+const PII_ASSIGNMENT = ['PII_ENCRYPTION_', 'KEY=aaaabbbb1111222233'].join('');
 
 interface HookOutput {
   systemMessage?: string;
