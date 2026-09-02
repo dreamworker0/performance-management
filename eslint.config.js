@@ -9,6 +9,7 @@ export default defineConfig([
   // .claude/worktrees·.worktrees는 저장소 안에 놓인 git worktree다. git은 무시하지만
   // eslint는 gitignore를 보지 않아, 빼지 않으면 남의 워크트리 소스까지 검사한다.
   globalIgnores(['dist', 'coverage', 'functions', 'scratch', 'api/dist', 'api/coverage', '.claude/worktrees', '.worktrees']),
+
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -115,6 +116,16 @@ export default defineConfig([
             'src/lib/api/ 의 apiFetch 래퍼를 사용하세요.',
         },
       ],
+    },
+  },
+  // @eslint/js 10이 recommended에 추가한 규칙. 취지는 옳지만 지금은 만족시킬 수 없다:
+  // 규칙이 요구하는 `new Error(msg, { cause })`의 ErrorOptions 타입은 lib ES2022부터
+  // 제공되는데 tsconfig.json은 target ES2020이고 lib를 따로 지정하지 않는다.
+  // tsconfig의 target/lib를 올릴 때 이 블록을 지우고 다시 켤 것.
+  // 플랫 config는 뒤 블록이 이기므로 recommended를 펼치는 블록들보다 뒤에 있어야 한다.
+  {
+    rules: {
+      'preserve-caught-error': 'off',
     },
   },
 ])

@@ -21,7 +21,8 @@ const KEY_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 // 라벨이 한글이어도 무관하게 영문 패턴(field_xxxxxx)으로 만들어 충돌 없이 부여.
 function generateKey(existing: ClientExtraFieldDef[]): string {
   const used = new Set(existing.map((d) => d.key));
-  let key = '';
+  // do-while 본문이 항상 먼저 대입하므로 초기값을 두면 읽히지 않는 값이 된다.
+  let key: string;
   do {
     key = 'field_' + Math.random().toString(36).slice(2, 8);
   } while (used.has(key));
