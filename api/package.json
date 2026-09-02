@@ -18,6 +18,9 @@
     "db:seed": "tsx src/lib/seed.ts",
     "test": "vitest run",
     "test:watch": "vitest"
+  },
+  "overrides": {
+    "fast-uri": "^3.1.7"
   },
   "dependencies": {
     "@google/genai": "^2.8.0",
