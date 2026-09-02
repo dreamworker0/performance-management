@@ -45,7 +45,8 @@ function runWithoutFirebaseEnv(): { status: number; stderr: string } {
     // 스크립트를 아예 실행하지 못한 경우(ENOENT)는 status·stderr가 비어 검증이 무의미해진다 — 통과시키지 않고 테스트를 깨뜨린다.
     if (e.code === 'ENOENT') {
       throw new Error(
-        `스크립트를 실행할 수 없다 (ENOENT): ${process.execPath} ${tsxCli} ${scriptPath}`
+        `스크립트를 실행할 수 없다 (ENOENT): ${process.execPath} ${tsxCli} ${scriptPath}`,
+        { cause: err }
       );
     }
     return { status: e.status ?? -1, stderr: e.stderr ?? '' };

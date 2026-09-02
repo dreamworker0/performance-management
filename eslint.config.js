@@ -118,14 +118,4 @@ export default defineConfig([
       ],
     },
   },
-  // @eslint/js 10이 recommended에 추가한 규칙. 취지는 옳지만 지금은 만족시킬 수 없다:
-  // 규칙이 요구하는 `new Error(msg, { cause })`의 ErrorOptions 타입은 lib ES2022부터
-  // 제공되는데 tsconfig.json은 target ES2020이고 lib를 따로 지정하지 않는다.
-  // tsconfig의 target/lib를 올릴 때 이 블록을 지우고 다시 켤 것.
-  // 플랫 config는 뒤 블록이 이기므로 recommended를 펼치는 블록들보다 뒤에 있어야 한다.
-  {
-    rules: {
-      'preserve-caught-error': 'off',
-    },
-  },
 ])
