@@ -146,7 +146,7 @@ jobs:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       # --source가 아니라 러너에서 직접 빌드해 Artifact Registry로 올린다.
       # --source는 Cloud Build와 GCS 스테이징 버킷을 거치느라 배포 SA에 cloudbuild·
