@@ -1,9 +1,9 @@
 import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
-import admin from "./firebaseAdmin.js";
+import { app } from "./firebaseAdmin.js";
 import { prisma } from "./prisma.js";
 
-const db = getFirestore(admin.app());
+const db = getFirestore(app);
 
 interface Notification {
     title: string;
@@ -26,7 +26,7 @@ async function sendToToken(uid: string, fcmToken: string, notification: Notifica
         // _link는 FCM data payload에서 제거 (fcmOptions에서 사용)
         const { _link, ...restData } = data;
 
-        await getMessaging(admin.app()).send({
+        await getMessaging(app).send({
             token: fcmToken,
             notification,
             data: { ...restData, click_action: clickUrl } as Record<string, string>,
