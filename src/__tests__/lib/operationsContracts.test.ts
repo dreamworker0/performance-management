@@ -81,6 +81,13 @@ describe('Cloud Run API 배포 계약', () => {
     expect(deployJob).toContain('status.traffic');
   });
 
+  it('배포 게이트가 Firebase Auth 점검 결과를 단언한다', () => {
+    // /health/ready가 오랫동안 FIREBASE_PROJECT_ID 존재만 확인해, 인증이 죽어도
+    // ready를 반환했다. 인증 점검이 ready에서 빠지는 변경이 생겨도 게이트가
+    // 조용히 약해지지 않도록 checks.auth를 따로 단언한다.
+    expect(deployJob).toContain('.checks.auth == "ok"');
+  });
+
   it('배포 리비전에 커밋 SHA를 SENTRY_RELEASE로 새긴다', () => {
     // 배포본이 어느 커밋인지 리비전에 남지 않아 생성 시각으로 추론해야 했다.
     // 커밋 SHA를 리비전 env에 새겨 `gcloud run revisions describe`로 직접 읽게 한다.
