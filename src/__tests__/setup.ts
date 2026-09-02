@@ -1,4 +1,19 @@
 import '@testing-library/jest-dom';
+import { vi } from 'vitest';
+
+// @firebase/analytics는 초기화 시 실제 dynamic config 요청을 보낸다. 그 프라미스가
+// jsdom 환경 teardown 이후에 resolve되면 SDK 내부에서 window를 참조하다
+// "window is not defined"로 터지고, unhandled rejection이 테스트 런 전체를
+// exit 1로 만든다(응답 타이밍에 따라 갈리는 플레이크 — 배포 CI를 랜덤하게 죽였다).
+// lib/firebase.ts가 test 모드에서 초기화를 건너뛰지만, 다른 경로로 SDK를 직접
+// 불러도 네트워크가 나가지 않도록 모듈 자체를 전역에서 막아 둔다.
+vi.mock('firebase/analytics', () => ({
+    getAnalytics: vi.fn(() => ({ app: { name: 'mock-analytics' } })),
+    logEvent: vi.fn(),
+    isSupported: vi.fn().mockResolvedValue(false),
+    setUserId: vi.fn(),
+    setUserProperties: vi.fn(),
+}));
 
 // jsdom에는 window.matchMedia가 없다. 앱 코드는 대체로 옵셔널 체이닝으로 넘기지만
 // (useThemeStore의 prefers-color-scheme 조회 등) 라이브러리는 그렇지 않다 —
