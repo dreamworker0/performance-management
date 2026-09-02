@@ -64,8 +64,8 @@ jobs:
       - name: Secret scan (GUARD-1 미러)
         # dependabot 토큰은 PR API 접근이 제한돼 403으로 실패 — 의존성 PR은 스킵 (ci-cd.md §3)
         if: ${{ github.actor != 'dependabot[bot]' }}
-        # 공급망 하드닝 — 커밋 SHA 고정 (v2)
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7
+        # 공급망 하드닝 — 커밋 SHA 고정 (v3)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
@@ -147,7 +147,7 @@ jobs:
       # E2E·Lighthouse 잡이 다시 빌드하지 않도록 산출물을 넘긴다
       - name: Upload dist
         if: github.actor != 'dependabot[bot]'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist
