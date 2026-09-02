@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,6 +21,11 @@ const scriptPath = resolve(root, 'scripts/generate-sw-config.ts');
 const swPath = resolve(root, 'public/firebase-messaging-sw.js');
 const envPath = resolve(root, '.env');
 
+// npx 경유로 실행하면 Windows에서 `npx`가 `npx.cmd`라 shell 없이는 spawn ENOENT로 즉시 죽는다.
+// 그러면 스크립트를 한 번도 실행하지 않은 채 status !== 0 이 되어 테스트가 우연히 통과한다.
+// tsx CLI 경로를 직접 해석해 현재 node 실행 파일로 돌린다 — 플랫폼·PATH에 의존하지 않는다.
+const tsxCli = createRequire(import.meta.url).resolve('tsx/cli');
+
 /** 스크립트를 Firebase 환경변수 없이 실행한다. */
 function runWithoutFirebaseEnv(): { status: number; stderr: string } {
   const env = { ...process.env };
@@ -27,10 +33,21 @@ function runWithoutFirebaseEnv(): { status: number; stderr: string } {
     if (key.startsWith('VITE_FIREBASE_')) delete env[key];
   }
   try {
-    execFileSync('npx', ['tsx', scriptPath], { env, cwd: root, encoding: 'utf8', stdio: 'pipe' });
+    execFileSync(process.execPath, [tsxCli, scriptPath], {
+      env,
+      cwd: root,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
     return { status: 0, stderr: '' };
   } catch (err) {
-    const e = err as { status?: number; stderr?: string };
+    const e = err as { status?: number | null; stderr?: string; code?: string };
+    // 스크립트를 아예 실행하지 못한 경우(ENOENT)는 status·stderr가 비어 검증이 무의미해진다 — 통과시키지 않고 테스트를 깨뜨린다.
+    if (e.code === 'ENOENT') {
+      throw new Error(
+        `스크립트를 실행할 수 없다 (ENOENT): ${process.execPath} ${tsxCli} ${scriptPath}`
+      );
+    }
     return { status: e.status ?? -1, stderr: e.stderr ?? '' };
   }
 }
