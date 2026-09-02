@@ -191,12 +191,15 @@ jobs:
             --format='value(status.url)')"
           test -n "${service_url}"
 
+          # checks.auth를 따로 단언한다. status == "ready"에 이미 포함되지만,
+          # 인증 점검이 ready에서 빠지는 변경이 생기면 이 게이트가 조용히 약해진다.
+          # 인증 초기화를 바꾸는 배포(예: firebase-admin 메이저)에서 이 단언이 안전망이다.
           curl --fail --show-error --silent \
             --retry 12 \
             --retry-all-errors \
             --retry-delay 5 \
             "${service_url}/health/ready" \
-            | jq -e '.status == "ready"'
+            | jq -e '.status == "ready" and .checks.auth == "ok"'
 
           latest_ready_revision="$(gcloud run services describe performance-management-api \
             --region asia-northeast3 \

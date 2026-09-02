@@ -101,6 +101,12 @@ curl -fsS https://performance-management-api-909413375963.asia-northeast3.run.ap
 
 기대 응답의 `status`: `ready`
 
+`checks`는 `database`·`auth`·`firebaseProjectId`·`piiKey` 넷이며 모두 `ok`여야 한다.
+
+`auth`는 **자격증명이 실제로 필요한 호출**(`listUsers(1)`)로 확인한다 — `verifyIdToken`은 구글 공개키만 필요해 ADC·서비스 계정이 깨져도 성공하므로 검증에 쓸 수 없다. 이 점검이 없던 동안 `/health/ready`는 `FIREBASE_PROJECT_ID` 환경변수 존재만 보고 인증이 죽어도 `ready`를 반환했다.
+
+주의: `auth`가 `ok`여도 커스텀 클레임 쓰기·Firestore·Storage까지 정상이라는 보장은 아니다. 인증 초기화를 바꾸는 배포라면 프론트엔드에서 실제 로그인까지 확인한다.
+
 운영 로그 (최근 30줄):
 ```
 gcloud run services logs read performance-management-api --region asia-northeast3 --limit 30
