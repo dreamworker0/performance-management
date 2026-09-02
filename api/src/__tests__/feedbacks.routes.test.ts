@@ -17,12 +17,12 @@ vi.mock('../lib/prisma.js', () => ({
 }));
 
 // 2. firebase-admin 모킹
-vi.mock('../lib/firebaseAdmin.js', () => ({ 
+// firebase-admin 14 모듈러 API 전환으로 firebaseAdmin은 App 인스턴스를 app으로
+// 직접 내보낸다(이전에는 default로 네임스페이스를 내보내고 admin.app()으로 꺼냈다).
+// messaging은 firebase-admin/messaging의 getMessaging으로 옮겨져 아래에서 따로 모킹한다.
+vi.mock('../lib/firebaseAdmin.js', () => ({
   auth: {},
-  default: {
-    app: vi.fn(),
-    messaging: vi.fn(() => ({ send: vi.fn() }))
-  }
+  app: {},
 }));
 
 vi.mock('firebase-admin/firestore', () => ({
