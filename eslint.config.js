@@ -6,7 +6,9 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage', 'functions', 'scratch', 'api/dist', 'api/coverage']),
+  // .claude/worktrees·.worktrees는 저장소 안에 놓인 git worktree다. git은 무시하지만
+  // eslint는 gitignore를 보지 않아, 빼지 않으면 남의 워크트리 소스까지 검사한다.
+  globalIgnores(['dist', 'coverage', 'functions', 'scratch', 'api/dist', 'api/coverage', '.claude/worktrees', '.worktrees']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
