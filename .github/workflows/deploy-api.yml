@@ -165,6 +165,11 @@ jobs:
           docker push "${IMAGE}:${GITHUB_SHA}"
           docker push "${IMAGE}:latest"
 
+      # SENTRY_RELEASE에 커밋 SHA를 새긴다 — 리비전만 보고 배포본을 특정할 수 있게.
+      # 전에는 마커가 없어 리비전 생성 시각과 CI 로그를 대조해 추론해야 했다.
+      # api/src/lib/sentry.ts가 이 값을 Sentry release로 넘기므로 릴리스 추적도 같이 붙는다.
+      # --set-env-vars가 아니라 --update-env-vars여야 한다: 전자는 기존 평문 env
+      # (FIREBASE_PROJECT_ID·CORS_ORIGINS)를 통째로 지운다. 시크릿 참조는 어느 쪽도 건드리지 않는다.
       - name: Deploy to Cloud Run
         env:
           IMAGE: asia-northeast3-docker.pkg.dev/performance-management-e52ed/cloud-run-source-deploy/performance-management-api
@@ -173,6 +178,7 @@ jobs:
             --image "${IMAGE}:${GITHUB_SHA}" \
             --region asia-northeast3 \
             --project performance-management-e52ed \
+            --update-env-vars "SENTRY_RELEASE=${GITHUB_SHA}" \
             --quiet
 
       - name: Verify readiness and latest revision traffic
