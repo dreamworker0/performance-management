@@ -36,7 +36,8 @@ export function createPerformanceRecord(data: CreatePerformanceRecordInput): Pro
   // 오프라인 모드일 경우 API 호출을 가로채고 Zustand 글로벌 임시 큐에 우회 저장
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     const categoryName = data.categoryName || '지정 사업';
-    let draftName = '';
+    // 아래 분기가 else까지 모두 대입하므로 초기값을 두면 읽히지 않는 값이 된다.
+    let draftName: string;
     
     if (data.recordType === 'INDIVIDUAL' || data.recordType === 'ATTENDANCE') {
       draftName = data.clientName ? `${data.clientName} (이용자)` : '이용자 실적';
