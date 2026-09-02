@@ -100,6 +100,62 @@ describe('Cloud Run API 배포 계약', () => {
   });
 });
 
+// GitHub은 Dependabot이 띄운 런에 Actions 시크릿을 넘기지 않는다(Dependabot 스코프는 별도).
+// 그래서 secrets.ENV_FILE이 빈 문자열이 되고, .env 없이 prebuild(generate-sw-config.ts)가
+// fail-closed로 죽어 dependabot PR이 CI를 통과할 수 없었다 — PR 12개가 두 달간 그 상태였다.
+// 시크릿이 필요한 단계만 건너뛰고, 의존성 회귀를 잡는 단계는 계속 돌려야 한다.
+const DEPENDABOT_GUARD = "github.actor != 'dependabot[bot]'";
+
+function extractStep(job: string, stepName: string): string {
+  const start = job.indexOf(`- name: ${stepName}`);
+  if (start < 0) return '';
+  const next = job.indexOf('      - name: ', start + 1);
+  return job.slice(start, next < 0 ? job.length : next);
+}
+
+describe('CI 시크릿 게이트 계약 — dependabot PR', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const preview = read('.github/workflows/preview.yml');
+  const frontendJob = extractJob(ci, 'frontend', 'api');
+
+  it('시크릿이 필요한 단계는 dependabot에서 건너뛴다', () => {
+    for (const step of ['Create .env file', 'Build', 'Bundle size check', 'Upload dist']) {
+      const block = extractStep(frontendJob, step);
+      expect(block, `frontend 잡에서 "${step}" 단계를 찾지 못했습니다.`).not.toBe('');
+      expect(block, `"${step}"에 dependabot 가드가 있어야 합니다.`).toContain(DEPENDABOT_GUARD);
+    }
+  });
+
+  it('단위 테스트는 dependabot에서도 반드시 돌린다', () => {
+    // 의존성 업데이트야말로 테스트가 필요하다 — 여기에 가드가 붙으면 안전망이 사라진다.
+    // 다음 단계 앞의 설명 주석이 이 블록에 딸려 오고 그 주석에 dependabot이 등장하므로,
+    // 주석 줄을 걷어낸 실행 정의만 본다.
+    const unitStep = extractStep(frontendJob, 'Unit tests (with coverage gate)');
+    expect(unitStep).not.toBe('');
+
+    const unitDefinition = unitStep
+      .split(/\r?\n/)
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .join('\n');
+    expect(unitDefinition).not.toContain('if:');
+  });
+
+  it('dist 산출물이 필요한 E2E 잡은 dependabot에서 건너뛴다', () => {
+    // Build를 건너뛰면 dist가 없어 Download artifact가 실패한다 — 잡 단위로 막는다.
+    const browserJob = extractJob(ci, 'browser', 'audit');
+    expect(browserJob).toContain(DEPENDABOT_GUARD);
+  });
+
+  it('preview 워크플로도 시크릿 단계를 전부 건너뛴다', () => {
+    // 배포·코멘트 단계에는 이미 가드가 있었고, .env·Build만 빠져 있었다.
+    for (const step of ['Create .env file', 'Build', 'Firebase 자격증명 설정', 'Deploy to Preview Channel']) {
+      const block = extractStep(preview, step);
+      expect(block, `preview.yml에서 "${step}" 단계를 찾지 못했습니다.`).not.toBe('');
+      expect(block, `"${step}"에 dependabot 가드가 있어야 합니다.`).toContain(DEPENDABOT_GUARD);
+    }
+  });
+});
+
 describe('운영 문서 계약', () => {
   const operations = read('OPERATIONS.md');
 

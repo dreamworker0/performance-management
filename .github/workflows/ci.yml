@@ -123,17 +123,30 @@ jobs:
       - name: Unit tests (with coverage gate)
         run: npx vitest run --coverage
 
+      # 아래 빌드 계열 단계는 dependabot PR에서 건너뛴다.
+      # GitHub은 Dependabot이 띄운 런에 Actions 시크릿을 넘기지 않으므로(Dependabot 스코프는
+      # 별도이고 이 저장소는 비어 있다) secrets.ENV_FILE이 빈 문자열이 된다. 그러면 .env가 비고
+      # prebuild(generate-sw-config.ts)가 fail-closed로 죽어, 어떤 dependabot PR도 CI를
+      # 통과할 수 없었다 — PR 12개가 두 달간 그 상태였다.
+      # 시크릿을 Dependabot 스코프에 복제하는 길은 택하지 않았다: 악성 의존성이 빌드 스크립트로
+      # 시크릿을 탈취하는 공급망 경로가 열린다.
+      # 대가로 dependabot PR은 빌드·번들·E2E 검증을 받지 못한다 — 머지 전에 로컬에서
+      # `npm run build`로 직접 확인한다. 단위 테스트·정적 검사·보안 감사는 계속 돌아간다.
       - name: Create .env file
+        if: github.actor != 'dependabot[bot]'
         run: echo "${{ secrets.ENV_FILE }}" > .env
 
       - name: Build
+        if: github.actor != 'dependabot[bot]'
         run: npm run build
 
       - name: Bundle size check
+        if: github.actor != 'dependabot[bot]'
         run: npx tsx scripts/check-bundle-size.ts
 
       # E2E·Lighthouse 잡이 다시 빌드하지 않도록 산출물을 넘긴다
       - name: Upload dist
+        if: github.actor != 'dependabot[bot]'
         uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -238,6 +251,9 @@ jobs:
   # ── 6. 브라우저 검증 (E2E·Lighthouse) ─────────────────────────────
   browser:
     name: 브라우저 (E2E·Lighthouse)
+    # dependabot PR에서는 frontend 잡이 Build를 건너뛰어 dist 산출물이 없다.
+    # Download artifact가 실패하므로 잡 단위로 막는다(스킵은 머지를 막지 않는다).
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [frontend]
