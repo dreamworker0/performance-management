@@ -29,10 +29,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # 아래 두 단계도 dependabot PR에서 건너뛴다. 배포·코멘트 단계에는 이미 같은 가드가
+      # 있었는데 .env·Build만 빠져 있어, secrets.ENV_FILE이 빈 값인 dependabot 런에서
+      # prebuild가 fail-closed로 죽고 preview 잡이 실패했다.
       - name: Create .env file
+        if: github.actor != 'dependabot[bot]'
         run: echo "${{ secrets.ENV_FILE }}" > .env
 
       - name: Build
+        if: github.actor != 'dependabot[bot]'
         run: npm run build
 
       # Firebase 자격증명 — firebase-tools 직접 호출용
