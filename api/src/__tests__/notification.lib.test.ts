@@ -19,8 +19,10 @@ vi.mock('firebase-admin/firestore', () => ({
   }),
 }));
 
+// firebase-admin 14 모듈러 API 전환으로 firebaseAdmin은 App 인스턴스를 app으로
+// 직접 내보낸다(이전에는 default로 네임스페이스를 내보내고 admin.app()으로 꺼냈다).
 vi.mock('../lib/firebaseAdmin.js', () => ({
-  default: { app: () => ({}) },
+  app: {},
   auth: {},
 }));
 
