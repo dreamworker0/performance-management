@@ -31,10 +31,20 @@ npm run api:build          # = api 디렉토리 tsc 빌드 (또는 `cd api && np
 grep -c "<변경키워드>" api/dist/index.js
 
 # 3) 배포 — 루트에서 (dist를 담은 api/Dockerfile로 빌드)
-gcloud run deploy performance-management-api --source ./api --region asia-northeast3 --project performance-management-e52ed
+#    --update-env-vars로 SENTRY_RELEASE를 반드시 함께 갱신한다. 빠뜨리면 리비전에
+#    이전 배포의 커밋 SHA가 그대로 남아 배포본을 잘못 식별하게 된다.
+gcloud run deploy performance-management-api --source ./api --region asia-northeast3 --project performance-management-e52ed --update-env-vars "SENTRY_RELEASE=$(git rev-parse HEAD)"
 ```
 
 비상 직접 배포 후에도 §3 트래픽과 §4 readiness를 모두 수동 확인한다.
+
+### 배포된 커밋 확인
+
+리비전에 새겨진 커밋 SHA를 읽는다(GitHub Actions 배포는 자동으로 새긴다).
+
+```
+gcloud run revisions describe <리비전명> --region asia-northeast3 --project performance-management-e52ed --format="value(spec.containers[0].env)" | tr ';' '\n' | grep SENTRY_RELEASE
+```
 
 ## 2. 환경변수 추가·변경
 
@@ -69,7 +79,7 @@ gcloud run services describe performance-management-api --region asia-northeast3
 | `SENTRY_DSN_API` | Sentry 프로젝트 DSN | ✅ Secret Manager |
 | `KAKAO_REST_API_KEY` | 카카오 행정동 조회 | ✅ Secret Manager |
 | `PII_ENCRYPTION_KEY` | 이용자 연락처·주소 AES-256-GCM 키 — **분실 시 복구 불가** | ✅ Secret Manager |
-| `SENTRY_RELEASE` | (선택) 릴리스 추적 | ⭕ env-vars, 매 배포 시 갱신 |
+| `SENTRY_RELEASE` | 배포본 커밋 SHA — 리비전 식별 + Sentry 릴리스 추적 | ⭕ env-vars, GitHub Actions 배포가 자동 갱신(수동 배포는 §1 명령대로 직접 갱신) |
 
 ## 3. 새 revision 트래픽 확인
 

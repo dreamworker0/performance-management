@@ -80,6 +80,24 @@ describe('Cloud Run API 배포 계약', () => {
     expect(deployJob).toContain('latestReadyRevisionName');
     expect(deployJob).toContain('status.traffic');
   });
+
+  it('배포 리비전에 커밋 SHA를 SENTRY_RELEASE로 새긴다', () => {
+    // 배포본이 어느 커밋인지 리비전에 남지 않아 생성 시각으로 추론해야 했다.
+    // 커밋 SHA를 리비전 env에 새겨 `gcloud run revisions describe`로 직접 읽게 한다.
+    expect(deployJob).toMatch(/--update-env-vars\s+"SENTRY_RELEASE=\$\{GITHUB_SHA\}"/);
+
+    // 기존 평문 env(FIREBASE_PROJECT_ID·CORS_ORIGINS)를 통째로 지우는 덮어쓰기 플래그를
+    // 실행문에서 쓰지 않는지 본다. 설명 주석에는 그 플래그 이름이 등장할 수 있으므로
+    // 주석 줄을 걷어내고 검사한다.
+    const deployCommands = deployJob
+      .split(/\r?\n/)
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .join('\n');
+    expect(deployCommands).not.toContain('--set-env-vars');
+
+    // 새긴 값이 실제로 Sentry 릴리스로 쓰여야 마커가 의미를 갖는다.
+    expect(read('api/src/lib/sentry.ts')).toContain('process.env.SENTRY_RELEASE');
+  });
 });
 
 describe('운영 문서 계약', () => {
