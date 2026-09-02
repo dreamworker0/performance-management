@@ -26,7 +26,10 @@ export default defineConfig({
         setupFiles: ['./src/__tests__/setup.ts'],
         // api/는 자체 vitest 환경(자체 node_modules + Prisma client)에서 실행 — cd api && npx vitest run
         // firestore-tests/·storage-tests/는 에뮬레이터 필요 — npm run test:rules(:storage)로 별도 실행
-        exclude: ['**/node_modules/**', '**/e2e/**', '**/functions/**', '**/api/**', '**/firestore-tests/**', '**/storage-tests/**'],
+        // .claude/worktrees/·.worktrees/는 저장소 안에 놓인 git worktree다. git은 무시하지만
+        // vitest는 gitignore를 보지 않아, 빼지 않으면 남의 워크트리 테스트까지 수집한다
+        // (82 → 225파일). 그쪽 실패가 pre-push 훅을 깨뜨려 모든 push를 막은 적이 있다.
+        exclude: ['**/node_modules/**', '**/e2e/**', '**/functions/**', '**/api/**', '**/firestore-tests/**', '**/storage-tests/**', '**/.claude/worktrees/**', '**/.worktrees/**'],
         coverage: {
             provider: 'v8',
             reporter: ['text', 'text-summary', 'json', 'lcov'],
