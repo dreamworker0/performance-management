@@ -95,6 +95,11 @@ if (typeof window !== 'undefined') {
 let _analytics: ReturnType<typeof import('firebase/analytics').getAnalytics> | null = null;
 function initAnalyticsLazy() {
     if (typeof window === 'undefined') return;
+    // 테스트 환경에서는 초기화하지 않는다. getAnalytics()가 실제 dynamic config
+    // 요청을 보내는데, 그 프라미스가 jsdom 환경 teardown 이후에 resolve되면
+    // SDK 내부에서 window를 참조하다 "window is not defined"로 터진다.
+    // 응답 타이밍에 따라 갈리는 플레이크로 배포 CI를 랜덤하게 죽였다.
+    if (import.meta.env.MODE === 'test') return;
     import('firebase/analytics').then(({ getAnalytics }) => {
         _analytics = getAnalytics(app);
     }).catch(() => { /* Analytics 로드 실패 무시 */ });
