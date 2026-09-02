@@ -7,7 +7,7 @@
 
 ---
 
-## Phase 70 — 사용자가 짚은 화면 문구·일괄 등록 손질 ✍️
+## Phase 71 — 사용자가 짚은 화면 문구·일괄 등록 손질 ✍️
 
 > 2026-08-28
 
@@ -36,6 +36,50 @@
 - **배포 순서 주의(절대 규칙 2)** — `Organization.clientSearchFields` 컬럼 추가는 additive이므로 `migrate_only` → `deploy_only` 순서로 나간다 (`20260828000000_add_client_search_fields`)
 - 프론트보다 **Cloud Run API가 먼저** 배포돼야 한다. 검색 표시 항목 저장과 일괄 담당 지정 필드를 API가 받아줘야 동작한다
 - 실적 일괄 업로드는 파일 선택(input)과 드롭이 같은 파싱 경로를 쓰도록 훅에서 `parseFile`을 분리했다 (`src/hooks/useRecordBulkUpload.ts`)
+
+## Phase 70 — 실적 일괄 삭제 · 사업 검색 · 담당자 일괄 지정 · 대량 등록 타임아웃 수정 ☑️
+
+> 2026-08-26
+
+현장에서 올라온 요청·버그 6건을 한 묶음으로 반영했다. 표면적으로는 서로 다른 화면이지만
+넷은 같은 뿌리를 공유한다 — **"사업이 300개가 넘고 사람이 200명 넘게 들어오는 규모"를
+전제하지 않은 화면과 요청 크기**다. 목록은 스크롤로만 찾게 돼 있었고, 등록은 행마다
+DB를 왕복하면서 요청 하나에 전부 담아 보냈다.
+
+### Added
+- **실적 목록 일괄 삭제** — 실수로 넣은 실적을 한 건씩만 지울 수 있어 되돌리는 비용이 컸다. 표의 다섯 탭(전체·개별/출석·인원건수·단체·직원) 모두에 행 체크박스와 전체 선택 헤더를 넣고(일부 선택은 `indeterminate`), 선택 건수를 띄우는 액션 바에서 한 번에 지운다. 서버는 `POST /performance-records/bulk-delete` — 권한은 **건마다 단건 삭제와 같은 규칙**(기관 격리 → 담당 사업 → 본인 작성분)으로 보되, 한 건이 막혔다고 전체를 되돌리지 않는다. 되는 것만 지우고 못 지운 건은 사유와 함께 돌려준다(실수 정정 화면에서 "379건 중 하나 때문에 아무것도 안 지워짐"이 더 나쁜 결과다). 삭제는 기존과 같은 soft delete라 감사·복구 경로가 유지된다 (`api/src/services/performanceRecordService.ts`, `src/components/admin/RecordTableHelpers.tsx`, `useRecordEntry.ts`)
+- **검색 가능한 선택 상자 `SearchableSelect`** — 실적 입력 필터의 사업 목록이 329개라 기본 `<select>`로는 스크롤만 하다 끝났다. 열면 검색칸에 포커스가 가고 ↑/↓·Enter·Esc로 조작한다. 사업명뿐 아니라 **상위 경로(팀 이름)로도** 검색되며, 항목이 8개 이하면 검색칸을 띄우지 않는다 (`src/components/common/SearchableSelect.tsx`)
+- **사업 담당자 일괄 지정** — 담당자를 바꾸려면 세부 프로그램마다 상세로 들어가야 했다. 사업 관리의 「일괄 수정」에 담당자 항목을 넣어 **그대로 / 이 담당자로 지정 / 기존에 추가 / 담당 해제** 넷 중 고른다. 개인 담당자·담당 팀 선택기는 단건 수정(`NodeEditor`)의 것을 그대로 쓴다. '추가'는 사업마다 결과가 달라 `updateMany`로 표현할 수 없는데, 사업 수만큼 UPDATE를 보내면 아래 타임아웃과 같은 문제가 생기므로 PostgreSQL 배열 합집합 한 번으로 처리한다. 지정·추가인데 아무도 안 고른 경우는 '해제'와 구분해 400으로 막는다 (`api/src/services/categoryBulkService.ts`, `src/components/admin/CategoryBulkEditModal.tsx`)
+- **출석부 사업 선택 3단계화 `CategoryCascadePicker`** — 팀 담당으로 지정된 사업까지 한 목록에 다 나와 내 사업을 찾는 것 자체가 일이었다. **담당(직원·팀) → 사업 → 세부 프로그램** 순으로 좁혀 고르고 각 단계는 검색된다. 확인 목적으로 전체를 보는 것은 그대로 가능하다(「전체 담당」). 개인 담당자와 강사 모두 "그 사람이 맡은 사업"으로 보고, 담당 미지정 사업은 별도 항목으로 고른다 (`src/components/admin/CategoryCascadePicker.tsx`, `categoryCascadeFilter.ts`)
+
+### Fixed
+- **이용자 200명쯤을 일괄 등록하면 결과 알림이 뜨지 않고, 다시 올리면 중복 등록되던 문제** — 원인은 셋이다.
+  1. **게이트웨이 타임아웃(핵심)**: 등록 요청을 미리보기와 같은 400행 단위로 보냈다. 미리보기는 조회 1회 + 메모리 대조라 행 수와 무관하게 빠르지만, 등록은 행마다 INSERT + 이용자번호 중복 조회를 하고 주소가 있으면 행정동(Kakao)까지 조회한다. Cloud Run(서울)–Neon(싱가포르) 왕복이 100ms 안팎이라 200행 근처에서 Hosting→Cloud Run 타임아웃(60초)을 넘겼다. **서버는 등록을 마쳤는데 화면이 결과를 못 받은 상태**였고, 그래서 다시 올려 중복이 생겼다 → 등록 전용 청크 `BULK_CREATE_CHUNK_SIZE`(50) 분리 (`src/lib/api/clients.ts`)
+  2. **이용자번호를 행마다 DB 왕복으로 생성**: `generateClientNumber()`의 중복 검사가 행당 1회 조회였다 → 기존 번호를 한 번에 읽어 메모리에서 대조하는 `generateClientNumbers()` 배치 생성으로 교체. 남는 경합은 DB UNIQUE 제약이 잡는다(P2002 → 행 실패) (`api/src/lib/clientNumber.ts`)
+  3. **진행률을 400행 초과일 때만 표시**: 200행 등록이 아무 반응 없이 멈춘 듯 보였다 → 항상 표시 (`src/hooks/useClientBulkUpload.ts`)
+- **실적 일괄 등록에서 중복이 조용히 빠지던 문제** — 60행을 올려 55건만 등록돼도 어느 5건이 왜 빠졌는지 알 수 없었다. `createMany(skipDuplicates: true)`가 DB에서 걸러낸 뒤라 무엇이 걸러졌는지 알 방법이 없다 → **INSERT 전에** (이용자/단체, 사업, 날짜, 회차)로 중복을 가려내 `「홍길동 · 연중노노케어 · 2026-08-01 1회차 (이미 등록된 실적입니다)」` 형태로 행 단위로 보여준다. 파일 안에서 겹치는 행도 구분한다. 중복이 있으면 모달을 바로 닫지 않는다 — 토스트로 흘려보내면 그대로 놓친다. `skipDuplicates`는 조회와 INSERT 사이 동시 등록에 대비해 남겼다 (`api/src/services/performanceBulkService.ts`, `src/components/admin/RecordBulkSkippedNotice.tsx`)
+- **이용자 재등록 시 중복이 안 걸러지는 이유가 화면에 없던 문제** — 생년월일·연락처가 **둘 다 빈 행**은 동명이인 위험 때문에 원래 중복 판정 대상이 아니다(`hasMatchableContent`). 그 행들이 미리보기의 "신규 (중복 없음)"에 섞여 있어, 같은 파일을 다시 올렸을 때 같은 사람이 한 번 더 등록되는 이유를 알 수 없었다 → 「중복 확인이 안 되는 행 N개」를 행 번호·이름과 함께 따로 보여주고, 통계 라벨도 "신규 등록 예정"으로 바꿔 판정하지 않은 것을 판정한 것처럼 보이지 않게 했다. **판정 규칙 자체는 그대로 뒀다** — 이름만으로 묶으면 동명이인이 한 사람으로 합쳐진다 (`src/components/admin/ClientBulkUploadPreview.tsx`)
+
+### Changed
+- 실적 입력 필터의 사업 목록이 이름을 라벨로, 상위 경로를 보조 설명으로 쓴다(실적 입력 패널의 사업 검색과 같은 표기). 이름이 중복될 때만 경로를 덧붙이던 것을 항상 노출로 바꿔, 팀 이름으로도 검색된다 (`src/components/admin/hooks/useRecordEntry.ts`)
+- 출석부 관리가 **첫 사업을 자동 선택하지 않는다** — 남의 사업 명단을 열어 둔 채 시작하게 되기 때문이다. 후보가 하나로 좁혀지면 그때 자동으로 고르고, 아직 안 골랐을 때는 빈 화면 대신 다음에 할 일을 안내한다 (`src/components/admin/EnrollmentManager.tsx`)
+
+### Tests
+- `api/src/__tests__/performanceRecords.routes.test.ts` — 일괄 삭제 6건. 타 기관·이미 삭제된 id가 `updateMany` 대상에 섞이지 않는지(where 절 단언), employee/instructor의 권한 밖 건이 사유와 함께 남는지, 지울 것이 없으면 `updateMany`를 아예 부르지 않는지
+- `api/src/__tests__/performanceBulkService.test.ts` — 중복 제외 5건. 이미 등록된 건이 INSERT 대상에서 빠지는지, 파일 내부 중복은 한 건만 남는지, 라벨에 이용자·단체명이 담기는지, 집계형(AGGREGATE)은 중복 판정을 하지 않는지
+- `api/src/__tests__/clientNumberBatch.test.ts` — 배치 번호 생성 5건. 회귀 지점인 **"행 수와 무관하게 DB는 한 번만 읽는다"** 를 직접 단언한다
+- `api/src/__tests__/categories.routes.test.ts` — 담당자 일괄 지정 6건. replace/clear가 `updateMany` 한 번인지, add가 배열 합집합 **한 번**으로 끝나는지, 담당자 없는 replace가 clear와 구분돼 400인지
+- `src/__tests__/components/SearchableSelect.test.tsx` (8건) · `CategoryCascadePicker.test.tsx` (15건) — 경로(팀 이름) 검색, 담당별 좁히기, 담당을 바꿔 선택이 목록 밖으로 나가면 비워지는지
+- `src/__tests__/lib/clientsBulkChunk.test.ts` — **등록 청크가 미리보기 청크보다 작다**는 회귀 단언 추가(둘이 같으면 200행이 한 요청으로 나가 타임아웃에 걸린다)
+- 합계 프론트 +25건(683 → 708) · API +21건(514 → 535, skip 10)
+
+### 비고
+- **마이그레이션 없음.** DB 스키마 변경이 없어 `deploy_only` 한 번으로 끝났다(절대 규칙 2의 순서 분리 불필요)
+- **배포 완료** — Cloud Run API `deploy_only` 수동 실행(run #10, `/health/ready`·트래픽 검증 통과) 후 master push 자동 배포로 Hosting·Functions·Rules(run #94). API가 먼저 올라간 뒤 프론트가 나가 새 화면이 호출할 엔드포인트가 이미 준비된 상태였다 — **순서가 반대였다면 일괄 삭제 버튼이 404를 냈다**
+- **타임아웃 진단은 코드 경로 분석에 근거한다.** 실제 200명 규모 등록으로 재현·계측하지는 못했다. 정상이라면 진행률이 50건 단위로 올라가고 마지막에 결과 화면이 뜬다. 여전히 멈추는 것처럼 보이면 청크를 더 줄이거나 다른 원인을 봐야 한다
+- **행정동(Kakao) 조회는 여전히 순차다.** 청크를 줄여 한 요청이 타임아웃에 닿지 않게 했을 뿐, 주소가 있는 행이 많으면 전체 소요 시간 자체는 그대로다. 동시성 제한을 둔 병렬화가 후속 과제
+- **집계형(인원·건수) 실적은 중복 판정을 하지 않는다** — 같은 (사업, 날짜)에 여러 행을 두는 것이 정상이기 때문이다(행 하나 = 그날 진행 1회). 설계대로이며 이번 변경 대상이 아니다
+- **담당자 '추가'는 raw SQL을 쓴다** (`$executeRaw`). `Category`는 soft delete 대상이 아니고 PII 확장은 읽기 복호화만 하므로 Prisma 확장을 우회해도 안전하지만, 배열 합집합이라는 표현이 Prisma API로 안 되는 것이 이유다. 스키마가 바뀌면 이 SQL도 함께 봐야 한다
 
 ## Phase 69 — 코드베이스 감사 리포트 일괄 반영 🔍
 
