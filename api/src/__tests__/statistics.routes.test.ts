@@ -17,13 +17,20 @@ vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
 import router from '../routes/statistics.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
+import { resolveRolePermissions } from '../lib/pagePermissions.js';
+import type { AdminPagePermissions } from '../lib/pagePermissions.js';
 import type { Role } from '../middleware/auth.js';
 
-function makeApp(opts: { role: Role; uid: string; organizationId: string | null; teamId?: string | null }) {
+function makeApp(opts: {
+  role: Role; uid: string; organizationId: string | null; teamId?: string | null;
+  pagePermissions?: AdminPagePermissions;
+}) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    Object.assign(req, { ...opts, teamId: opts.teamId ?? null });
+    // authenticate와 동일하게 역할 기본 권한을 해석해 주입 (라우터의 페이지 게이트가 이를 읽는다)
+    const pagePermissions = opts.pagePermissions ?? resolveRolePermissions(opts.role, null, null);
+    Object.assign(req, { ...opts, teamId: opts.teamId ?? null, pagePermissions });
     next();
   });
   app.use('/api/statistics', router);
@@ -190,7 +197,13 @@ describe('GET /api/statistics/by-client/:clientId', () => {
     } as never);
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
 
-    const app = makeApp({ role: 'instructor', uid: 'inst1', organizationId: 'org1', teamId: null });
+    // 이 테스트가 보는 것은 담당 스코프 판정이다. by-client는 통계 화면 전용이라
+    // progress 권한을 요구하는데 instructor 기본값에는 없으므로 명시로 열어 준다
+    // (권한 없는 경우의 403은 pagePermissionGates.routes.test.ts가 덮는다).
+    const app = makeApp({
+      role: 'instructor', uid: 'inst1', organizationId: 'org1', teamId: null,
+      pagePermissions: { progress: 'read' },
+    });
     const res = await request(app).get('/api/statistics/by-client/c1?from=2026-01-01&to=2026-12-31');
     expect(res.status).toBe(200);
     expect(res.body.client.name).toBe('홍길동');

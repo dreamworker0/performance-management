@@ -2,11 +2,16 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import type { Request, Response, NextFunction } from 'express';
-import { canEditRecord } from '../middleware/auth.js';
+import { canEditRecord, requirePagePermission } from '../middleware/auth.js';
 import { DateParam, blankToUndefined } from '../lib/dateParam.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 
 const router = Router();
+
+// 상담은 전용 화면·메뉴가 없어(프론트 CounselingRecordForm은 미배선) 실적 화면과
+// 같은 records 권한으로 집행한다. 목록은 employee·instructor를 본인 작성분으로
+// 좁히지만, 그 위 역할은 기관 전체 상담 내용(평문)을 읽으므로 게이트가 필요하다.
+router.use(requirePagePermission('records'));
 
 const CounselingTypeEnum = z.enum(['INDIVIDUAL', 'FAMILY', 'GROUP', 'CRISIS']);
 const CounselingMethodEnum = z.enum(['FACE_TO_FACE', 'PHONE', 'ONLINE', 'VISIT']);
