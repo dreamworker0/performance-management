@@ -18,6 +18,7 @@ import {
   resolveAddressToAdminDong,
 } from '../lib/kakaoAddress.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
+import { getLogger } from '../middleware/requestContext.js';
 
 const router = Router();
 
@@ -40,22 +41,23 @@ router.get('/lookup-district', async (req: Request, res: Response, next: NextFun
       resolved = await resolveAddressToAdminDong(address);
     } catch (err) {
       if (err instanceof KakaoApiKeyMissingError) {
-        console.error('[address/lookup-district] KAKAO_REST_API_KEY 미설정');
+        getLogger(req).error('KAKAO_REST_API_KEY 미설정 — 행정동 조회 불가');
         res.status(503).json({ error: '주소 조회 서비스가 설정되지 않았습니다. KAKAO_REST_API_KEY 환경변수를 확인해주세요.' });
         return;
       }
       if (err instanceof KakaoApiAuthError) {
         // 키의 접두사·길이를 로그에 남기던 자리다. 로그 열람 권한이 곧 키 단서 열람이
         // 되므로 "설정됨 여부"만 남긴다 — 실제 진단에 필요한 건 그것뿐이다.
-        console.error('[address/lookup-district] Kakao 인증 실패');
-        console.error('  키 설정됨:', Boolean(process.env.KAKAO_REST_API_KEY));
-        console.error('  Kakao 응답:', err.message);
+        getLogger(req).error(
+          { keyConfigured: Boolean(process.env.KAKAO_REST_API_KEY), kakaoResponse: err.message },
+          'Kakao 인증 실패',
+        );
         res.status(503).json({
           error: 'Kakao API 키가 유효하지 않습니다. 키 발급·도메인 설정을 확인해주세요.',
         });
         return;
       }
-      console.error('[address/lookup-district] 조회 실패:', err);
+      getLogger(req).error({ err }, '행정동 조회 실패');
       throw err;
     }
 

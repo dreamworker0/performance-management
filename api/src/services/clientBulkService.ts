@@ -13,6 +13,7 @@ import {
 } from '../lib/kakaoAddress.js';
 import { normalizeExtraValues, type ClientExtraFieldDef } from './clientShared.js';
 import { assertBulkRowLimit } from '../lib/bulkLimits.js';
+import { logger } from '../lib/logger.js';
 
 // 일괄 등록 1행의 런타임 표현 (라우트의 Zod 스키마 출력과 구조 호환)
 export interface ClientBulkRow {
@@ -271,10 +272,10 @@ export async function bulkUpsertClients(
     } catch (err) {
       // 키 누락·인증 실패: 일괄 전체에서 더 이상 시도 안 함
       if (err instanceof KakaoApiKeyMissingError || err instanceof KakaoApiAuthError) {
-        console.warn('[bulk] Kakao 비활성 — 이후 행정동 자동 조회 건너뜀:', err.message);
+        logger.warn({ err: err.message }, '일괄 등록 — Kakao 비활성, 이후 행정동 자동 조회 건너뜀');
         kakaoDisabledForBulk = true;
       } else {
-        console.warn('[bulk] 행정동 조회 실패 (계속 진행):', (err as Error)?.message ?? err);
+        logger.warn({ err: (err as Error)?.message ?? err }, '일괄 등록 — 행정동 조회 실패(계속 진행)');
       }
       districtCacheByAddress.set(key, null);
       return null;

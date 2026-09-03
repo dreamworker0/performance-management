@@ -5,6 +5,7 @@ import { getAuth, type Auth } from 'firebase-admin/auth';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { logger } from './logger.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -37,7 +38,7 @@ function initApp(): App {
 
   // CI·단위 테스트: 자격증명 파일이 없음. 토큰 검증은 테스트에서 모킹되므로
   // projectId만으로 초기화한다 — import 시점 크래시 방지가 목적.
-  console.warn('[API] firebase-service-account.json 없음 — 자격증명 없이 초기화 (CI/테스트 전용)');
+  logger.warn('firebase-service-account.json 없음 — 자격증명 없이 초기화 (CI/테스트 전용)');
   return initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID ?? 'test-project' });
 }
 

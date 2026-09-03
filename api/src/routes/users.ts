@@ -7,6 +7,8 @@ import { removeUserFromOrg } from '../services/userService.js';
 import { mirrorOrgUpdate } from '../services/organizationService.js';
 import { registerPermissionRoutes } from './usersPermissionRoutes.js';
 import type { Request, Response, NextFunction } from 'express';
+import { getLogger } from '../middleware/requestContext.js';
+import { maskEmail } from '../lib/mask.js';
 
 const router = Router();
 
@@ -382,7 +384,7 @@ export async function joinOrgHandler(
         await dbFs.collection('organizations').doc(orgId)
           .collection('preRegistered').doc(preRegDocId).delete();
       } catch (err) {
-        console.warn('[join] 사전 등록 문서 삭제 실패:', err);
+        getLogger(req).warn({ err }, '가입 — 사전 등록 문서 삭제 실패');
       }
     }
 
@@ -402,11 +404,11 @@ export async function joinOrgHandler(
         await prisma.organization.update({ where: { id: orgId }, data: stamp });
         await mirrorOrgUpdate(orgId, stamp);
       } catch (err) {
-        console.warn('[join] 첫 직원 기록 실패:', err);
+        getLogger(req).warn({ err }, '가입 — 첫 직원 기록 실패');
       }
     }
 
-    console.log(`[join] 가입 완료: uid=${r.uid}, orgId=${orgId}, role=${claimRole}`);
+    getLogger(req).info({ event: 'join', uid: r.uid, orgId, role: claimRole }, '기관 가입 완료');
     res.status(201).json({ success: true, orgId, orgName, role: claimRole });
   } catch (err) { next(err); }
 }
@@ -475,7 +477,7 @@ router.post('/restore', requireSuperAdmin, async (req: Request, res: Response, n
     // 6) 클레임 설정
     await auth.setCustomUserClaims(authUser.uid, { role: restoreRole, orgId: organizationId });
 
-    console.log(`[restore] 계정 복원 완료: ${email} (uid: ${authUser.uid})`);
+    getLogger(req).info({ event: 'restore', email: maskEmail(email), uid: authUser.uid }, '계정 복원 완료');
     res.json({ success: true, uid: authUser.uid, name: user.name ?? finalName, email });
   } catch (err) { next(err); }
 });
@@ -556,7 +558,7 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response, next: Ne
       const dbFs = getFirestore();
       await dbFs.collection('users').doc(id).delete();
     } catch (fsErr) {
-      console.error(`[Firestore 삭제 실패 - 사용자 ${id}]:`, fsErr);
+      getLogger(req).error({ err: fsErr, userId: id }, 'Firestore 사용자 문서 삭제 실패');
     }
 
     // 6) Firebase Auth 계정 삭제

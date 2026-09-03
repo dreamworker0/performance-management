@@ -10,6 +10,7 @@
 //   연령대 통계 계산에 쓰여 암호화 시 기능이 깨지고, 개인정보 안전성 확보조치 기준의
 //   필수 암호화 대상(고유식별정보·비밀번호·바이오정보)에도 해당하지 않는다.
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { logger } from './logger.js';
 
 const PREFIX = 'enc:v1:';
 let warnedNoKey = false;
@@ -20,9 +21,9 @@ function getKey(): Buffer | null {
     if (!warnedNoKey) {
       warnedNoKey = true;
       if (process.env.NODE_ENV === 'production') {
-        console.error('[PII] ⚠ PII_ENCRYPTION_KEY 미설정 — 개인정보가 평문으로 저장됩니다. 운영 환경에서는 반드시 설정하세요.');
+        logger.error('PII_ENCRYPTION_KEY 미설정 — 개인정보가 평문으로 저장됩니다. 운영 환경에서는 반드시 설정하세요');
       } else {
-        console.warn('[PII] PII_ENCRYPTION_KEY 미설정 — 개인정보 암호화 비활성 (개발 모드)');
+        logger.warn('PII_ENCRYPTION_KEY 미설정 — 개인정보 암호화 비활성 (개발 모드)');
       }
     }
     return null;
@@ -31,7 +32,7 @@ function getKey(): Buffer | null {
   if (key.length !== 32) {
     if (!warnedNoKey) {
       warnedNoKey = true;
-      console.error('[PII] PII_ENCRYPTION_KEY가 base64 인코딩 32바이트가 아님 — 암호화 비활성');
+      logger.error('PII_ENCRYPTION_KEY가 base64 인코딩 32바이트가 아님 — 암호화 비활성');
     }
     return null;
   }
@@ -54,7 +55,7 @@ function getOldKey(): Buffer | null {
   if (key.length !== 32) {
     if (!warnedBadOldKey) {
       warnedBadOldKey = true;
-      console.error('[PII] PII_ENCRYPTION_KEY_OLD가 base64 인코딩 32바이트가 아님 — 폴백 비활성');
+      logger.error('PII_ENCRYPTION_KEY_OLD가 base64 인코딩 32바이트가 아님 — 폴백 비활성');
     }
     return null;
   }
@@ -176,7 +177,7 @@ export function decryptPII(value: string | null | undefined): string | null {
   if (!isEncryptedPII(value)) return value; // 키 도입 전 저장된 평문
   const key = getKey();
   if (!key) {
-    console.error('[PII] 암호문이 존재하나 PII_ENCRYPTION_KEY 미설정 — 복호화 불가');
+    logger.error('암호문이 존재하나 PII_ENCRYPTION_KEY 미설정 — 복호화 불가');
     return null;
   }
 
@@ -192,7 +193,6 @@ export function decryptPII(value: string | null | undefined): string | null {
   }
 
   // 키 불일치·데이터 손상 — 깨진 암호문을 그대로 노출하느니 null을 돌려준다
-  console.error('[PII] 복호화 실패 — 현재 키'
-    + (oldKey ? '·구키' : '') + '로 모두 복호화되지 않았습니다.');
+  logger.error({ triedOldKey: Boolean(oldKey) }, 'PII 복호화 실패 — 보유한 키로 모두 복호화되지 않았습니다');
   return null;
 }

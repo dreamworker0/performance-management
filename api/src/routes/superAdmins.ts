@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma.js';
 import { auth } from '../lib/firebaseAdmin.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
+import { logger } from '../lib/logger.js';
 
 // 슈퍼관리자 계정 관리 — 정본은 PG users.role (Firestore users 미러 제거, 2026-07-06).
 // 승격/강등 시 클레임을 직접 갱신하고 감사 로그를 남긴다(과거 notifyRoleChange 트리거 대체).
@@ -12,14 +13,13 @@ const router = Router();
 
 function auditLog(event: string, actorUid: string, targetUid: string, detail: Record<string, unknown> = {}) {
   // Cloud Logging에서 jsonPayload.event=super_admin_change 로 필터링 가능
-  console.log(JSON.stringify({
+  logger.info({
     event: 'super_admin_change',
     action: event,
     actorUid,
     targetUid,
     ...detail,
-    ts: new Date().toISOString(),
-  }));
+  }, '슈퍼관리자 권한 변경');
 }
 
 // ── 목록 ─────────────────────────────────────────────────────────
