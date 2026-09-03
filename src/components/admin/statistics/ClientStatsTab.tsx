@@ -80,21 +80,21 @@ export default function ClientStatsTab({ startDate, endDate }: Props) {
                     : 'hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-800 dark:text-gray-200'}`}
               >
                 <div className="font-medium">{c.name}</div>
-                <div className="text-[11px] text-gray-500">{c.clientNumber}</div>
+                <div className="text-[11px] text-surface-500 dark:text-surface-400">{c.clientNumber}</div>
               </button>
             </li>
           ))}
           {debouncedQuery && matches.length === 0 && (
-            <li className="text-xs text-gray-500 px-2 py-2">검색 결과가 없습니다.</li>
+            <li className="text-xs text-surface-500 dark:text-surface-400 px-2 py-2">검색 결과가 없습니다.</li>
           )}
         </ul>
       </aside>
 
       <main className="flex-1 overflow-auto p-6">
         {!selectedId ? (
-          <div className="text-gray-500 text-center mt-16">왼쪽에서 이용자를 검색·선택하세요.</div>
+          <div className="text-surface-500 dark:text-surface-400 text-center mt-16">왼쪽에서 이용자를 검색·선택하세요.</div>
         ) : loading ? (
-          <div className="text-gray-500">불러오는 중...</div>
+          <div className="text-surface-500 dark:text-surface-400">불러오는 중...</div>
         ) : !stats ? null : (
           <div className="space-y-6 max-w-4xl">
             {/* 이용자 카드 */}
@@ -117,7 +117,7 @@ export default function ClientStatsTab({ startDate, endDate }: Props) {
             <section>
               <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">프로그램별 참여 횟수</h3>
               {stats.byCategory.length === 0 ? (
-                <p className="text-sm text-gray-500">기간 내 참여 기록이 없습니다.</p>
+                <p className="text-sm text-surface-500 dark:text-surface-400">기간 내 참여 기록이 없습니다.</p>
               ) : (
                 <table className="w-full text-sm border-collapse">
                   <thead>
@@ -142,7 +142,7 @@ export default function ClientStatsTab({ startDate, endDate }: Props) {
             <section>
               <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">날짜별 참여 프로그램</h3>
               {stats.timeline.length === 0 ? (
-                <p className="text-sm text-gray-500">기간 내 참여 기록이 없습니다.</p>
+                <p className="text-sm text-surface-500 dark:text-surface-400">기간 내 참여 기록이 없습니다.</p>
               ) : (
                 <table className="w-full text-sm border-collapse">
                   <thead>
@@ -172,7 +172,7 @@ export default function ClientStatsTab({ startDate, endDate }: Props) {
 function Info({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
     <div className={className}>
-      <dt className="text-xs text-gray-500 dark:text-gray-400">{label}</dt>
+      <dt className="text-xs text-surface-500 dark:text-surface-400 dark:text-gray-400">{label}</dt>
       <dd className="text-sm text-gray-900 dark:text-gray-100">{value}</dd>
     </div>
   );
