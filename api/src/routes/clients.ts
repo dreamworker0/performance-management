@@ -125,6 +125,21 @@ const CheckDuplicateSchema = z.object({
   phone: z.string().trim().max(20).nullable().optional(),
 });
 
+// 목록 쿼리 검증 — 예전에는 parseInt 결과를 그대로 넘겨 limit에 상한이 없었고,
+// 잘못된 값은 NaN으로 조용히 무시됐다. 상한은 performance-records와 같은 1000.
+const CLIENT_LIST_LIMIT_MAX = 1000;
+const ListQuerySchema = z.object({
+  status: z.enum(['active', 'closed']).optional(),
+  search: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).optional(),
+  // 항목별 필터는 기존 계약대로 "형식이 어긋나면 조용히 무시하고 전체를 돌려준다".
+  // 화면에서 조합해 보내는 값이라 오타 하나로 목록이 통째로 400이 되는 편이 나쁘다.
+  adminDistrictId: z.string().min(1).optional().catch(undefined),
+  incomeBracketId: z.string().min(1).optional().catch(undefined),
+  gender: z.enum(['male', 'female', 'other']).optional().catch(undefined),
+});
+
 // ── 이용자 목록 ──────────────────────────────────────────────────
 // 조회는 이용자 화면 또는 실적 입력 화면(이용자 검색) 권한 중 하나면 허용
 router.get('/', requireAnyPagePermission(['clients', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
@@ -132,23 +147,13 @@ router.get('/', requireAnyPagePermission(['clients', 'read'], ['records', 'read'
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const status = req.query.status as 'active' | 'closed' | undefined;
-    const search = (req.query.search as string | undefined)?.trim();
-    const page = req.query.page ? parseInt(req.query.page as string, 10) : undefined;
-    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+    const q = ListQuerySchema.parse(req.query);
+    const limit = q.limit === undefined ? undefined : Math.min(q.limit, CLIENT_LIST_LIMIT_MAX);
 
-    // 항목별 필터 — 값이 없거나 형식이 어긋나면 조용히 무시하고 전체를 돌려준다.
-    const genderQuery = req.query.gender as string | undefined;
     const filters: ClientListFilters = {
-      ...(typeof req.query.adminDistrictId === 'string' && req.query.adminDistrictId
-        ? { adminDistrictId: req.query.adminDistrictId }
-        : {}),
-      ...(typeof req.query.incomeBracketId === 'string' && req.query.incomeBracketId
-        ? { incomeBracketId: req.query.incomeBracketId }
-        : {}),
-      ...(genderQuery === 'male' || genderQuery === 'female' || genderQuery === 'other'
-        ? { gender: genderQuery }
-        : {}),
+      ...(q.adminDistrictId ? { adminDistrictId: q.adminDistrictId } : {}),
+      ...(q.incomeBracketId ? { incomeBracketId: q.incomeBracketId } : {}),
+      ...(q.gender ? { gender: q.gender } : {}),
     };
 
     const result = await getClientsList(
@@ -156,9 +161,9 @@ router.get('/', requireAnyPagePermission(['clients', 'read'], ['records', 'read'
       r.role,
       r.uid,
       r.teamId,
-      status,
-      search,
-      page,
+      q.status,
+      q.search,
+      q.page,
       limit,
       filters
     );
@@ -167,7 +172,12 @@ router.get('/', requireAnyPagePermission(['clients', 'read'], ['records', 'read'
 });
 
 // ── 이용자 내보내기 (일괄 등록 "현재 데이터 포함" 다운로드용) ─────
-router.get('/export', requireAnyPagePermission(['clients', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
+// 목록과 달리 연락처·주소·비고를 복호화해 최대 1만 건을 한 번에 내려준다.
+// records 권한으로도 통과되던 탓에 담당 스코프가 없는 employee가 기관 전체
+// 이용자의 PII를 받아갈 수 있었다(teamScopedClientIds는 instructor·teamLeader만
+// 좁힌다). 내보내기만 이용자 화면 권한으로 좁힌다 — 실적 입력용 이용자 검색은
+// 위의 목록·상세 경로가 그대로 담당한다.
+router.get('/export', requirePagePermission('clients', 'read'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
