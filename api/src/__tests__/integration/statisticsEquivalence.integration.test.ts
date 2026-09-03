@@ -321,7 +321,10 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
     it('개별 연인원과 집계 인원이 따로 계산된다', async () => {
       const r = await run();
       expect(r.individualTotal).toBe(4);          // c1 2회 + c2 + c3
-      expect(r.aggregateTotal).toBe(3 + 2 + 1 + 4); // 집계 4칸 합
+      // aggregateTotal은 이름과 달리 AGGREGATE 4칸 합에 PARTNER headCount까지 더한다
+      // (statisticsPerformanceService의 AGGREGATE·PARTNER 두 case가 같은 변수에 누적).
+      // 이관 시 이 합산 규칙이 바뀌면 화면 숫자가 달라진다 — 기준선으로 못박는다.
+      expect(r.aggregateTotal).toBe((3 + 2 + 1 + 4) + 20);
     });
 
     it('성별·유무료 breakdown이 맞는다', async () => {
@@ -334,11 +337,16 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
       expect(r.breakdown.paidUnknown).toBe(0);
     });
 
-    it('사업별 집계에 leaf 둘이 모두 있고 실적 없는 쪽은 0이다', async () => {
+    it('사업별 집계는 실적 없는 leaf를 아예 빼고 준다', async () => {
       const r = await run();
-      const byId = new Map(r.byCategory.map((c) => [c.categoryId, c]));
-      expect(byId.size).toBe(2);
-      expect(byId.get(leaf2)!.total).toBe(0);
+      // byCategory 원소에는 categoryId가 없다(name·path·total·unique뿐). 이름으로 센다.
+      const byName = new Map(r.byCategory.map((c) => [c.name, c]));
+      // total·unique가 둘 다 0인 leaf는 filter로 떨어진다 — 실적 없는 컴퓨터교실은 없다.
+      expect(byName.has('컴퓨터교실')).toBe(false);
+      expect(byName.size).toBe(1);
+      // 개별·출석 4 + 집계 10 + 단체 headCount 20
+      expect(byName.get('한글교실')!.total).toBe(34);
+      expect(byName.get('한글교실')!.unique).toBe(3);
     });
 
     it('타 기관 실적은 섞이지 않는다', async () => {
