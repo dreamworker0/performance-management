@@ -4,16 +4,39 @@
  */
 
 import type { UserRole, User } from '../../types';
+import type { PreRegisteredEmployee } from '../../lib/firestore';
 
-/** 통합 직원 목록 항목 — original은 active/disabled에서는 User, pending에서는 미사용. */
-export interface UnifiedMember {
+interface UnifiedMemberBase {
     id: string;
-    memberStatus: 'active' | 'pending' | 'disabled';
-    name?: string;
-    email?: string;
+    /** 목록을 만드는 쪽에서 항상 채운다(값이 없으면 빈 문자열). */
+    name: string;
+    email: string;
+    /** 가입 대기는 아직 직책이 없다. */
     role?: string;
-    original?: User & { teamName?: string };
 }
+
+/** 활성·비활성 직원 — PG users 행이다. 수정·역할변경·삭제·복구 대상. */
+export interface UnifiedUserMember extends UnifiedMemberBase {
+    memberStatus: 'active' | 'disabled';
+    original: User & { teamName?: string };
+}
+
+/**
+ * 가입 대기 — Firestore preRegistered 문서다. **PG 사용자가 아니다.**
+ * id가 Firestore 문서 id이므로 PATCH /api/users/:id 에 넘기면 404가 난다
+ * (Sentry JAVASCRIPT-REACT-67). 삭제는 전용 액션(onDeletePreRegistered)을 쓴다.
+ */
+export interface UnifiedPendingMember extends UnifiedMemberBase {
+    memberStatus: 'pending';
+    original: PreRegisteredEmployee;
+}
+
+/**
+ * 통합 직원 목록 항목 — memberStatus로 판별되는 유니온.
+ * 이 구분이 없던 동안 `pre as User` 캐스팅으로 가입 대기 항목이 직원 수정 API에
+ * 흘러들어갔다. 유니온으로 두면 좁히지 않고는 User 자리에 넣을 수 없다.
+ */
+export type UnifiedMember = UnifiedUserMember | UnifiedPendingMember;
 
 interface Props {
     member: UnifiedMember;
@@ -69,12 +92,15 @@ const EmployeeListItem = ({
     // 상세 편집을 열면 저장 시 PATCH /api/users/{Firestore문서ID}가 되어 404가 난다
     // (Sentry JAVASCRIPT-REACT-67 — 목록을 새로 불러와도 그 행은 실재하므로 반복됐다).
     // 초대 예정자라 편집할 내용도 없다 — 삭제는 전용 액션(onDeletePreRegistered)이 따로 있다.
-    const canOpenDetail = !isPending;
+    //
+    // 여기서 한 번 좁혀 두면 아래에서 original을 User로 쓸 때 캐스팅이나 `!`가 필요 없다.
+    // 타입이 곧 "이 행이 PG 사용자인가"를 답한다.
+    const userMember: UnifiedUserMember | null = member.memberStatus === 'pending' ? null : member;
 
     return (
         <div
-            onClick={() => canOpenDetail && onSelectEmployee && member.original && onSelectEmployee(member.original)}
-            className={`glass-card rounded-lg p-4 transition-all border ${canOpenDetail ? 'cursor-pointer' : ''} ${cardBorder} ${cardOpacity} ${cardHighlight}`}
+            onClick={() => userMember && onSelectEmployee && onSelectEmployee(userMember.original)}
+            className={`glass-card rounded-lg p-4 transition-all border ${userMember ? 'cursor-pointer' : ''} ${cardBorder} ${cardOpacity} ${cardHighlight}`}
         >
             <div className="flex items-center gap-4">
                     {/* 이모지 아바타 */}
@@ -92,9 +118,9 @@ const EmployeeListItem = ({
                             <p className="font-semibold text-surface-900 dark:text-surface-100 truncate text-sm sm:text-base">
                                 {member.name || '(이름 없음)'}
                             </p>
-                            {member.original?.teamName && (
+                            {userMember?.original.teamName && (
                                 <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-accent-50 text-accent-700 dark:bg-accent-950/40 dark:text-accent-300 border border-accent-100/50 dark:border-accent-900/30 select-none">
-                                    {member.original.teamName}
+                                    {userMember?.original.teamName}
                                 </span>
                             )}
                             {isActive && (
@@ -135,12 +161,12 @@ const EmployeeListItem = ({
                     {!hideActions && (
                     <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                         {/* 활성 직원: 역할 변경 + 비활성화 */}
-                        {isActive && (
+                        {isActive && userMember && (
                             <>
                                 <select
                                     value={member.role || 'employee'}
                                     onChange={e =>
-                                        onChangeRole(member.original!, e.target.value as UserRole)
+                                        onChangeRole(userMember.original, e.target.value as UserRole)
                                     }
                                     disabled={isSelf}
                                     title={isSelf ? '자신의 역할은 변경할 수 없습니다' : ''}
@@ -153,7 +179,7 @@ const EmployeeListItem = ({
                                     <option value="admin">관리자</option>
                                 </select>
                                 <button
-                                    onClick={() => onDelete(member.original!)}
+                                    onClick={() => onDelete(userMember.original)}
                                     disabled={isSelf}
                                     title={isSelf ? '자기 자신은 삭제할 수 없습니다' : ''}
                                     className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 font-medium rounded bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/40 transition-colors ${isSelf ? 'opacity-40 cursor-not-allowed' : ''}`}
@@ -201,16 +227,16 @@ const EmployeeListItem = ({
                         )}
 
                         {/* 비활성: 활성화 + 완전 삭제 */}
-                        {isDisabled && (
+                        {isDisabled && userMember && (
                             <div className="flex items-center gap-1.5">
                                 <button
-                                    onClick={() => onRestore(member.original!)}
+                                    onClick={() => onRestore(userMember.original)}
                                     className="btn-sm text-xs px-3 py-1.5 bg-accent-50 text-accent-700 hover:bg-accent-100 dark:bg-accent-900/30 dark:text-accent-400 dark:hover:bg-accent-900/50 rounded-lg font-medium transition-colors"
                                 >
                                     활성화
                                 </button>
                                 <button
-                                    onClick={() => onDelete(member.original!)}
+                                    onClick={() => onDelete(userMember.original)}
                                     className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 font-medium rounded bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/40 transition-colors"
                                     title="완전 삭제"
                                 >
