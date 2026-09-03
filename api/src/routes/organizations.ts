@@ -7,6 +7,7 @@ import {
   mirrorOrgUpdate, mirrorOrgDelete, assignUniqueInviteCode, generateInviteCode,
 } from '../services/organizationService.js';
 import { removeUserFromOrg } from '../services/userService.js';
+import { maskEmail } from '../lib/mask.js';
 import type { Request, Response, NextFunction } from 'express';
 
 const router = Router();
@@ -275,7 +276,7 @@ export async function createApplicationHandler(
       updatedAt: new Date(),
     });
 
-    console.log(`[applications] 신청 완료: orgId=${org.id}, email=${email}`);
+    console.log(`[applications] 신청 완료: orgId=${org.id}, email=${maskEmail(email)}`);
     res.status(201).json({ success: true, orgId: org.id, uniqueNumberImageUrl });
   } catch (err) { next(err); }
 }
