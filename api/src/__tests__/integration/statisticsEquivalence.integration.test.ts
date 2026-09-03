@@ -26,13 +26,14 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { SKIP_DB_TESTS, makeTestPrisma, fixtureId } from './setup.js';
-import {
-  getStatisticsByCategory,
-  getStatisticsByAge,
-  getPerformanceOverview,
-} from '../../services/statisticsPerformanceService.js';
 
 type Prisma = Awaited<ReturnType<typeof makeTestPrisma>>;
+
+// 서비스를 최상단에서 import하면 그 안의 lib/prisma.ts가 DATABASE_URL을 읽어 버린다 —
+// makeTestPrisma()가 TEST_DATABASE_URL로 바꾸기 전이라 운영/미설정 URL로 초기화된다.
+// setup.ts가 같은 이유로 동적 import를 쓴다.
+type StatsService = typeof import('../../services/statisticsPerformanceService.js');
+let stats: StatsService;
 
 const FROM = new Date('2026-03-01T00:00:00Z');
 const TO = new Date('2026-03-31T00:00:00Z');
@@ -61,6 +62,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
 
   beforeAll(async () => {
     prisma = await makeTestPrisma();
+    stats = await import('../../services/statisticsPerformanceService.js');
 
     await prisma.organization.createMany({
       data: [
@@ -161,7 +163,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
   // ── 1. 사업 분류별 ────────────────────────────────────────────
   describe('getStatisticsByCategory', () => {
     async function run() {
-      return getStatisticsByCategory(orgA, 'admin', userA, null, FROM, TO);
+      return stats.getStatisticsByCategory(orgA, 'admin', userA, null, FROM, TO);
     }
 
     it('leaf 두 개가 모두 행으로 나온다 — 실적이 없는 leaf도 0으로', async () => {
@@ -231,7 +233,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
     });
 
     it('기간을 좁히면 그만큼만 센다', async () => {
-      const { rows } = await getStatisticsByCategory(
+      const { rows } = await stats.getStatisticsByCategory(
         orgA, 'admin', userA, null,
         new Date('2026-03-02T00:00:00Z'), new Date('2026-03-03T00:00:00Z'),
       );
@@ -242,7 +244,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
     });
 
     it('상위 노드를 지정하면 하위 leaf가 모두 포함된다', async () => {
-      const { rows } = await getStatisticsByCategory(orgA, 'admin', userA, null, FROM, TO, undefined, midA);
+      const { rows } = await stats.getStatisticsByCategory(orgA, 'admin', userA, null, FROM, TO, undefined, midA);
       expect(rows.map((r) => r.categoryId).sort()).toEqual([leaf1, leaf2].sort());
     });
   });
@@ -250,7 +252,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
   // ── 2. 나이대별 ───────────────────────────────────────────────
   describe('getStatisticsByAge', () => {
     async function bandsOfLeaf1() {
-      const { rows } = await getStatisticsByAge(orgA, 'admin', userA, null, FROM, TO);
+      const { rows } = await stats.getStatisticsByAge(orgA, 'admin', userA, null, FROM, TO);
       return new Map(rows.filter((r) => r.categoryId === leaf1).map((r) => [r.ageBand, r]));
     }
 
@@ -299,7 +301,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
   // ── 3. 실적 종합 ──────────────────────────────────────────────
   describe('getPerformanceOverview', () => {
     async function run() {
-      return getPerformanceOverview(orgA, 'admin', userA, null, FROM, TO);
+      return stats.getPerformanceOverview(orgA, 'admin', userA, null, FROM, TO);
     }
 
     it('실인원은 개별·출석에 등장한 이용자 수다', async () => {
