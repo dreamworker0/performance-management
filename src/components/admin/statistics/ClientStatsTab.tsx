@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { getClients } from '../../../lib/api/clients';
 import { getClientStats, type ClientStatResult } from '../../../lib/api/statistics';
 import { computeAge, GENDER_LABEL } from '../../../types/client';
-import type { ClientListItem } from '../../../types/client';
 import { getApiErrorMessage } from '../../../lib/api/errorMessage';
+import { useClientSearch } from '../../../hooks/useClientSearch';
 
 interface Props {
   startDate: string;
@@ -13,33 +12,14 @@ interface Props {
 
 export default function ClientStatsTab({ startDate, endDate }: Props) {
   const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [matches, setMatches] = useState<ClientListItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [stats, setStats] = useState<ClientStatResult | null>(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedQuery(query.trim()), 250);
-    return () => clearTimeout(t);
-  }, [query]);
-
-  useEffect(() => {
-    if (!debouncedQuery) {
-      setMatches([]);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const result = await getClients({ search: debouncedQuery });
-        if (!cancelled) setMatches((result as ClientListItem[]).slice(0, 20));
-      } catch (err) {
-        if (!cancelled) toast.error(getApiErrorMessage(err, '이용자 검색 실패'));
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [debouncedQuery]);
+  // 디바운스·취소·상한은 useClientSearch가 맡는다.
+  const { results: matches, searching } = useClientSearch(query, {
+    onError: (err) => toast.error(getApiErrorMessage(err, '이용자 검색 실패')),
+  });
 
   useEffect(() => {
     if (!selectedId) {
@@ -84,7 +64,7 @@ export default function ClientStatsTab({ startDate, endDate }: Props) {
               </button>
             </li>
           ))}
-          {debouncedQuery && matches.length === 0 && (
+          {query.trim() && !searching && matches.length === 0 && (
             <li className="text-xs text-surface-500 dark:text-surface-400 px-2 py-2">검색 결과가 없습니다.</li>
           )}
         </ul>

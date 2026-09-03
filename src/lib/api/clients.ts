@@ -29,9 +29,10 @@ export interface PaginatedClientsResult {
   limit: number;
 }
 
-export function getClients(params: ListClientsParams & { page: number; limit: number }): Promise<PaginatedClientsResult>;
-export function getClients(params?: ListClientsParams): Promise<ClientListItem[]>;
-export function getClients(params: ListClientsParams = {}): Promise<ClientListItem[] | PaginatedClientsResult> {
+// opts.signal을 주면 이전 요청을 취소할 수 있다 — 자동완성 검색이 쓴다(useClientSearch).
+export function getClients(params: ListClientsParams & { page: number; limit: number }, opts?: { signal?: AbortSignal }): Promise<PaginatedClientsResult>;
+export function getClients(params?: ListClientsParams, opts?: { signal?: AbortSignal }): Promise<ClientListItem[]>;
+export function getClients(params: ListClientsParams = {}, opts: { signal?: AbortSignal } = {}): Promise<ClientListItem[] | PaginatedClientsResult> {
   const q = new URLSearchParams();
   if (params.status) q.set('status', params.status);
   if (params.search) q.set('search', params.search);
@@ -41,7 +42,7 @@ export function getClients(params: ListClientsParams = {}): Promise<ClientListIt
   if (params.incomeBracketId) q.set('incomeBracketId', params.incomeBracketId);
   if (params.gender) q.set('gender', params.gender);
   const qs = q.toString();
-  return apiFetch(`/clients${qs ? `?${qs}` : ''}`, { schema: ClientsListResponseSchema });
+  return apiFetch(`/clients${qs ? `?${qs}` : ''}`, { schema: ClientsListResponseSchema, signal: opts.signal });
 }
 
 export function getClient(id: string): Promise<ClientDetail> {
