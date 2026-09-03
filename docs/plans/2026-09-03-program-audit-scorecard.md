@@ -517,6 +517,16 @@ W9 (통계·스키마) — 프롬프트 15, 16
 W10 (정리) — 프롬프트 17
   소규모 항목 10개.
 
+W11 (API 자동 배포 게이팅) — 프롬프트 10의 잔여분
+  deploy-api.yml을 workflow_run 기반으로 바꿔 CI 성공 뒤에만 배포되게 한 다음
+  자동 배포를 켠다. 프롬프트 10은 "주석 해제"로 봤지만 실제로는 재설계다 —
+  migration-guard가 push 전용 필드(github.event.before)로 새 마이그레이션을
+  판정하고, 세 잡의 if 조건이 전부 event_name == 'push'를 본다. 이전 SHA 판정·
+  checkout ref·조건 세 벌을 함께 고쳐야 한다.
+  선행 조건: W4의 CI가 실제로 초록인 것을 확인한 뒤.
+  보고: 바뀐 트리거·조건 표, migration-guard가 새 이벤트에서도 fail-closed인지,
+  자동 배포 첫 실행은 사용자 지시 후.
+
 ## 웨이브 보고 형식
 - 변경 파일과 커밋 목록
 - 신규/수정 테스트와 통과 결과 원문
@@ -545,5 +555,6 @@ W10 (정리) — 프롬프트 17
 | W8 | 11, 12, 13 | 프론트 리팩토링 — 특성화 테스트 필수 | 예 |
 | W9 | 15, 16 | 테스트 + additive migration | migration 수동 |
 | W10 | 17 | 잡정리 | 예 |
+| W11 | 10 잔여 | 배포 트리거 재설계 — 워크플로만 수정 | 아니오 |
 
 W2·W3 은 배포 후 [.agent/workflows/push-deploy.md](../../.agent/workflows/push-deploy.md) 로 모니터링한다. W9 의 마이그레이션은 절대 규칙 2에 따라 `migrate_only` → `deploy_only` 순서로 수동 실행한다.

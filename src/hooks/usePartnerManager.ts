@@ -5,6 +5,7 @@ import { getMasterItems } from '../lib/api/master';
 import type { Partner, CreatePartnerInput } from '../types/partner';
 import type { PartnerType } from '../types/master';
 import { useConfirm } from './useConfirm';
+import { getApiErrorMessage } from '../lib/api/errorMessage';
 
 type ActiveFilter = 'all' | 'active' | 'inactive';
 
@@ -14,6 +15,8 @@ export function usePartnerManager() {
   const [partners, setPartners] = useState<Partner[]>([]);
   const [types, setTypes] = useState<PartnerType[]>([]);
   const [loading, setLoading] = useState(true);
+  // 목록 페칭 실패를 화면에 남긴다 — 사라지는 토스트로는 "데이터 없음"과 구분되지 않는다.
+  const [error, setError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>('active');
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -30,14 +33,16 @@ export function usePartnerManager() {
 
   async function loadPartners() {
     setLoading(true);
+    setError(null);
     try {
       const p = await getPartners({
         isActive: activeFilter === 'all' ? undefined : activeFilter === 'active',
         search: search.trim() || undefined,
       });
       setPartners(p);
-    } catch {
-      toast.error('단체 목록을 불러오지 못했습니다.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, '단체 목록을 불러오지 못했습니다.'));
+      setPartners([]);
     } finally {
       setLoading(false);
     }
@@ -175,6 +180,8 @@ export function usePartnerManager() {
     partners,
     types,
     loading,
+    error,
+    retry: () => { void loadPartners(); },
     activeFilter,
     setActiveFilter,
     search,

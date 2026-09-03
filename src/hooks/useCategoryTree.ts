@@ -23,10 +23,14 @@ import { useCategoryBulkUpload } from './useCategoryBulkUpload';
 import { useCategoryBulkAssign } from './useCategoryBulkAssign';
 import type { FullCreatePayload } from '../components/admin/CategoryTreeHelpers';
 import { assigneeLabelsOf } from '../components/admin/CategoryTreeShared';
+import { getApiErrorMessage } from '../lib/api/errorMessage';
 
 export interface UseCategoryTreeResult {
   year: number;
   setYear: (y: number) => void;
+  /** 트리 페칭 실패 사유. 있으면 빈 트리 대신 이 문구를 보여준다. */
+  error: string | null;
+  retry: () => void;
   availableYears: number[];
   policies: CategoryYearPolicy[];
   currentPolicy: CategoryYearPolicy | null;
@@ -84,6 +88,8 @@ export function useCategoryTree(): UseCategoryTreeResult {
   const [flatNodes, setFlatNodes] = useState<CategoryNode[]>([]);
   const [tree, setTree] = useState<CategoryTreeItem[]>([]);
   const [loading, setLoading] = useState(true);
+  // 목록 페칭 실패를 화면에 남긴다 — 사라지는 토스트로는 "데이터 없음"과 구분되지 않는다.
+  const [error, setError] = useState<string | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -125,13 +131,16 @@ export function useCategoryTree(): UseCategoryTreeResult {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const rows = await getCategories(year);
       setFlatNodes(rows);
       const built = buildCategoryTree(rows);
       setTree(built);
-    } catch {
-      toast.error('사업 트리를 불러오지 못했습니다.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, '사업 트리를 불러오지 못했습니다.'));
+      setFlatNodes([]);
+      setTree([]);
     } finally {
       setLoading(false);
     }
@@ -452,6 +461,8 @@ export function useCategoryTree(): UseCategoryTreeResult {
   return {
     year,
     setYear,
+    error,
+    retry: () => { void load(); },
     availableYears,
     policies,
     currentPolicy,

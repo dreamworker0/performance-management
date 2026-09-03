@@ -20,6 +20,8 @@ import {
   AssignedInstructors,
   InstructorAddPanel,
 } from './EnrollmentPanels';
+import ListStateView from '../common/ListStateView';
+import { getApiErrorMessage } from '../../lib/api/errorMessage';
 
 
 export default function EnrollmentManager() {
@@ -123,6 +125,8 @@ type PanelMode =
 function EnrollmentPanel({ categoryId }: { categoryId: string }) {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [loading, setLoading] = useState(true);
+  // 명단 페칭 실패를 화면에 남긴다 — 토스트만으로는 "등록된 이용자 없음"과 구분되지 않는다.
+  const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelMode>({ type: 'empty' });
   const { confirm } = useConfirm();
   const { userData } = useAuth();
@@ -176,10 +180,12 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       setEnrollments(await getEnrollments(categoryId));
-    } catch {
-      toast.error('명단을 불러오지 못했습니다.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, '명단을 불러오지 못했습니다.'));
+      setEnrollments([]);
     } finally { setLoading(false); }
   }, [categoryId]);
 
@@ -240,11 +246,13 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-4">
         <div>
-          {loading ? (
-            <p className="text-sm text-surface-500">불러오는 중...</p>
-          ) : enrollments.length === 0 ? (
-            <p className="text-sm text-surface-500">등록된 이용자가 없습니다.</p>
-          ) : (
+          <ListStateView
+            loading={loading}
+            error={error}
+            isEmpty={enrollments.length === 0}
+            emptyMessage="등록된 이용자가 없습니다."
+            onRetry={() => { void load(); }}
+          >
             <div className="border border-surface-200 dark:border-surface-700 rounded overflow-hidden">
               <table className="w-full text-sm">
                 <thead className="bg-surface-50 dark:bg-surface-800/50 text-xs text-surface-600 dark:text-surface-400">
@@ -298,7 +306,7 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
                 </tbody>
               </table>
             </div>
-          )}
+          </ListStateView>
         </div>
 
         <aside className="lg:sticky lg:top-4 lg:self-start">

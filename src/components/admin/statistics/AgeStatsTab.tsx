@@ -7,6 +7,7 @@ import type { CategoryTreeItem } from '../../../types/category';
 import { getAgeStats, type AgeStatRow } from '../../../lib/api/statistics';
 import { useAuth } from '../../../hooks/useAuth';
 import type { AgeTableEntry, AgeTableGroupedRow } from '../../../lib/excelExport';
+import { getApiErrorMessage } from '../../../lib/api/errorMessage';
 
 interface Props {
   tree: CategoryTreeItem[];
@@ -62,7 +63,7 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     const ids = checkedIds.size > 0 ? [...checkedIds] : undefined;
     getAgeStats({ from: startDate, to: endDate, categoryIds: ids })
       .then((res) => { if (!cancelled) setRows(res.rows); })
-      .catch(() => { if (!cancelled) toast.error('나이대별 통계를 불러오지 못했습니다.'); })
+      .catch((err) => { if (!cancelled) toast.error(getApiErrorMessage(err, '나이대별 통계를 불러오지 못했습니다.')); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
