@@ -117,3 +117,6 @@ evaluation_report.md
 # Firebase Auth export — 실제 사용자 데이터 포함, 절대 커밋 금지
 users.json
 *.dump
+
+# E2E 인증 픽스처가 발급한 ID 토큰 — 커밋 금지
+e2e/.auth/

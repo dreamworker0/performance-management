@@ -12,6 +12,13 @@ import { prisma } from './prisma.js';
 
 const ADMIN_UID = process.env.SEED_ADMIN_UID || 'e2e-admin-uid';
 const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL || 'e2e-admin@example.com';
+// E2E 인증 픽스처(e2e/auth.setup.ts)가 Auth 에뮬레이터에 같은 UID로 계정을 만든다.
+// API는 역할·기관을 클레임이 아니라 이 DB 행에서 읽으므로(middleware/auth.ts),
+// 여기 없는 사용자는 로그인해도 404가 된다.
+const EMPLOYEE_UID = process.env.SEED_EMPLOYEE_UID || 'e2e-employee-uid';
+const EMPLOYEE_EMAIL = process.env.SEED_EMPLOYEE_EMAIL || 'e2e-employee@example.com';
+const NUTRITIONIST_UID = process.env.SEED_NUTRITIONIST_UID || 'e2e-nutritionist-uid';
+const NUTRITIONIST_EMAIL = process.env.SEED_NUTRITIONIST_EMAIL || 'e2e-nutritionist@example.com';
 const ORG_CODE = 'E2E-ORG';
 const FISCAL_YEAR = 2026;
 
@@ -38,6 +45,35 @@ async function main() {
             email: ADMIN_EMAIL,
             name: 'E2E 관리자',
             role: 'admin',
+            status: 'active',
+            organizationId: org.id,
+        },
+    });
+
+    // 2-1) 일반 직원 — 실적 입력 흐름용. 기본 권한이 records:write다.
+    await prisma.user.upsert({
+        where: { id: EMPLOYEE_UID },
+        update: { organizationId: org.id, role: 'employee', status: 'active' },
+        create: {
+            id: EMPLOYEE_UID,
+            email: EMPLOYEE_EMAIL,
+            name: 'E2E 직원',
+            role: 'employee',
+            status: 'active',
+            organizationId: org.id,
+        },
+    });
+
+    // 2-2) 영양사 — 기본 권한이 dashboard 하나뿐이라 실적 API가 403이어야 한다.
+    //      페이지 권한 게이트(2026-09-03)의 회귀 방어용 계정.
+    await prisma.user.upsert({
+        where: { id: NUTRITIONIST_UID },
+        update: { organizationId: org.id, role: 'nutritionist', status: 'active' },
+        create: {
+            id: NUTRITIONIST_UID,
+            email: NUTRITIONIST_EMAIL,
+            name: 'E2E 영양사',
+            role: 'nutritionist',
             status: 'active',
             organizationId: org.id,
         },
@@ -81,7 +117,10 @@ async function main() {
         });
     }
 
-    console.log(`[seed] 완료 — org=${org.id} admin=${ADMIN_UID} leaf=${leaf.id} clients=${clients.length}`);
+    console.log(
+        `[seed] 완료 — org=${org.id} admin=${ADMIN_UID} employee=${EMPLOYEE_UID} ` +
+        `nutritionist=${NUTRITIONIST_UID} leaf=${leaf.id} clients=${clients.length}`,
+    );
 }
 
 main()
