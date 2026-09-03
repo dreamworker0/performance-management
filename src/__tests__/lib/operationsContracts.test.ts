@@ -107,6 +107,40 @@ describe('Cloud Run API 배포 계약', () => {
   });
 });
 
+describe('Hosting·Functions 배포 릴리스 계약', () => {
+  const deployWorkflow = read('.github/workflows/deploy.yml');
+  const buildStep = deployWorkflow.slice(
+    deployWorkflow.indexOf('- name: Build'),
+    deployWorkflow.indexOf('- name: Unit tests'),
+  );
+
+  it('프론트 빌드에 배포 대상 커밋 SHA를 VITE_SENTRY_RELEASE로 주입한다', () => {
+    // API 리비전에는 SENTRY_RELEASE가 새겨지는데 프론트 번들에는 없었다. 브라우저 에러를
+    // 배포본에 묶지 못해 같은 이슈(JAVASCRIPT-REACT-67)를 두 번에 걸쳐 잡았다.
+    expect(buildStep).toContain('VITE_SENTRY_RELEASE:');
+
+    // workflow_run으로 이어지는 배포는 github.sha가 CI가 검증한 커밋과 다를 수 있다.
+    // checkout(ref)과 같은 식을 써야 릴리스 이름이 실제 배포된 코드를 가리킨다.
+    expect(buildStep).toContain('github.event.workflow_run.head_sha || github.sha');
+    expect(deployWorkflow).toContain('ref: ${{ github.event.workflow_run.head_sha || github.sha }}');
+  });
+
+  it('주입한 값을 프론트 Sentry 초기화가 실제로 읽는다', () => {
+    expect(read('src/lib/sentry.ts')).toContain('import.meta.env.VITE_SENTRY_RELEASE');
+  });
+
+  it('Functions 런타임에도 같은 릴리스 이름을 싣는다', () => {
+    // firebase-tools가 functions/.env를 런타임 환경변수로 올린다. 프론트·API와 릴리스
+    // 이름이 같아야 한 배포본의 에러를 세 곳에서 같은 이름으로 묶어 볼 수 있다.
+    const envStep = deployWorkflow.slice(
+      deployWorkflow.indexOf('- name: Create .env files'),
+      deployWorkflow.indexOf('- name: Build'),
+    );
+    expect(envStep).toContain('SENTRY_RELEASE=${{ github.event.workflow_run.head_sha || github.sha }}');
+    expect(read('functions/src/sentry.ts')).toContain('process.env.SENTRY_RELEASE');
+  });
+});
+
 // GitHub은 Dependabot이 띄운 런에 Actions 시크릿을 넘기지 않는다(Dependabot 스코프는 별도).
 // 그래서 secrets.ENV_FILE이 빈 문자열이 되고, .env 없이 prebuild(generate-sw-config.ts)가
 // fail-closed로 죽어 dependabot PR이 CI를 통과할 수 없었다 — PR 12개가 두 달간 그 상태였다.

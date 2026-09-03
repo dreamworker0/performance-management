@@ -8,6 +8,9 @@ export function initSentry() {
     Sentry.init({
         dsn: SENTRY_DSN,
         environment: import.meta.env.MODE,
+        // 배포 워크플로가 빌드 시점에 커밋 SHA를 주입한다(.github/workflows/deploy.yml).
+        // 이 값이 없으면 브라우저 에러를 어느 배포본에서 났는지 특정할 수 없다.
+        release: import.meta.env.VITE_SENTRY_RELEASE || undefined,
         // 프로덕션 30% 샘플링 (주간 ~5k 샘플 확보, 비용·오버헤드 절감), 개발 시 0%
         tracesSampleRate: import.meta.env.PROD ? 0.3 : 0,
         // 자체 도메인만 트레이스 전파 (외부 API로의 불필요한 헤더 전송 차단)
