@@ -79,3 +79,61 @@ describe('마이그레이션 계약', () => {
     );
   });
 });
+
+describe('복합 인덱스 계약 (20260903130000)', () => {
+  const sql = allMigrationSql();
+
+  // 상시로 걸리는 필터 조합인데 인덱스가 없어 순차 스캔으로 떨어지던 것들.
+  // 인덱스가 조용히 사라지면 느려질 뿐 아무 테스트도 깨지지 않으므로 여기서 붙잡는다.
+  it.each([
+    ['performance_records_organizationId_recordType_date_idx', '통계·목록의 recordType 필터'],
+    ['performance_records_organizationId_clientId_date_idx', '이용자별 통계'],
+    ['users_organizationId_status_idx', "직원 목록의 status='active' 필터"],
+    ['feedbacks_organizationId_status_createdAt_idx', '의견 목록 정렬'],
+  ])('%s 가 있다 — %s', (name) => {
+    expect(sql).toContain(`"${name}"`);
+  });
+
+  // 배열 포함 검사({ has: uid })는 B-tree로 못 탄다. GIN이 빠지면 담당 사업 스코프
+  // 조회가 기관의 모든 사업 행을 읽는다.
+  it.each([
+    'categories_assignedUserIds_idx',
+    'categories_instructorUserIds_idx',
+    'categories_assignedTeamIds_idx',
+  ])('%s 는 GIN이다', (name) => {
+    const re = new RegExp(`CREATE INDEX(?: IF NOT EXISTS)?\\s+"${name}"[^;]*?USING GIN`, 'i');
+    expect(sql).toMatch(re);
+  });
+
+  it('중복 인덱스를 실제로 지운다', () => {
+    // UNIQUE 제약이 이미 만드는 선행 인덱스를 @@index로 또 선언했던 것들.
+    for (const name of [
+      'category_year_policies_organizationId_idx',
+      'teams_organizationId_idx',
+      'admin_districts_organizationId_idx',
+      'income_brackets_organizationId_idx',
+      'partner_types_organizationId_idx',
+      'categories_organizationId_fiscalYear_idx',
+      'users_organizationId_idx',
+      'feedbacks_organizationId_idx',
+    ]) {
+      expect(sql).toContain(`DROP INDEX IF EXISTS "${name}"`);
+    }
+  });
+
+  it('baseline_drift_repair 뒤에 온다 — users.status가 그때 생긴다', () => {
+    const names = readdirSync(MIGRATIONS_DIR).filter((n) => !n.endsWith('.toml')).sort();
+    const repair = names.indexOf('20260903120000_baseline_drift_repair');
+    const indexes = names.indexOf('20260903130000_add_composite_indexes');
+    expect(repair).toBeGreaterThanOrEqual(0);
+    expect(indexes).toBeGreaterThan(repair);
+  });
+
+  it('트랜잭션 안에서 못 도는 CONCURRENTLY를 쓰지 않는다', () => {
+    const commandsOnly = sql
+      .split(/\r?\n/)
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+    expect(commandsOnly).not.toMatch(/CREATE INDEX CONCURRENTLY/i);
+  });
+});
