@@ -72,4 +72,23 @@ describe('GET /api/address/lookup-district — Kakao 인증 실패 응답', () =
     // 사용자용 안내 메시지는 유지된다.
     expect(res.body.error).toContain('Kakao');
   });
+
+  it('서버 로그에도 API 키 접두사·길이를 남기지 않는다', async () => {
+    // 응답 본문만 검사하고 있어, 라우트가 콘솔에 찍던 "키 길이 / 앞 8자"는 그대로였다.
+    // Cloud Logging에 접근 가능한 사람에게 키 접두사가 노출된다.
+    process.env.KAKAO_REST_API_KEY = FAKE_KEY;
+    vi.mocked(resolveAddressToAdminDong).mockRejectedValueOnce(
+      new KakaoApiAuthError(KAKAO_RAW_DETAIL),
+    );
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await request(app).get('/api/address/lookup-district').query({ address: '서울시 중구 1' });
+
+    const printed = errorLog.mock.calls.flat().map(String).join(' ');
+    expect(printed).not.toContain(FAKE_KEY_PREFIX);
+    expect(printed).not.toContain(String(FAKE_KEY.length));
+    // 진단에 필요한 최소 정보 — 키가 설정돼 있는지 여부만 남긴다.
+    expect(printed).toContain('키 설정됨: true');
+    errorLog.mockRestore();
+  });
 });

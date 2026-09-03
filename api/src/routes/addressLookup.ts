@@ -45,11 +45,10 @@ router.get('/lookup-district', async (req: Request, res: Response, next: NextFun
         return;
       }
       if (err instanceof KakaoApiAuthError) {
-        // 진단 정보(키 길이·앞 8자리 + Kakao 응답 본문)는 서버 콘솔에만 남긴다.
-        // 클라이언트 응답에는 절대 싣지 않는다 — 인증된 사용자에게 키 접두사가 노출되면 안 됨.
-        const k = process.env.KAKAO_REST_API_KEY ?? '';
+        // 키의 접두사·길이를 로그에 남기던 자리다. 로그 열람 권한이 곧 키 단서 열람이
+        // 되므로 "설정됨 여부"만 남긴다 — 실제 진단에 필요한 건 그것뿐이다.
         console.error('[address/lookup-district] Kakao 인증 실패');
-        console.error('  키 길이:', k.length, '/ 앞 8자:', k.slice(0, 8) + '...');
+        console.error('  키 설정됨:', Boolean(process.env.KAKAO_REST_API_KEY));
         console.error('  Kakao 응답:', err.message);
         res.status(503).json({
           error: 'Kakao API 키가 유효하지 않습니다. 키 발급·도메인 설정을 확인해주세요.',

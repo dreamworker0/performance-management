@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { auth } from '../lib/firebaseAdmin.js';
 import { prisma } from '../lib/prisma.js';
 import { resolveRolePermissions } from '../lib/pagePermissions.js';
+import { maskEmail } from '../lib/mask.js';
 import type { AdminPageKey, AdminPagePermissions, RolePermissionTemplates } from '../lib/pagePermissions.js';
 
 export type Role = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor' | 'nutritionist';
@@ -135,7 +136,7 @@ export async function authenticate(
       console.log(JSON.stringify({
         event: 'sa_test_mode',
         uid: user.id,
-        email: decoded.email ?? null,
+        email: maskEmail(decoded.email),
         assumedRole: saTestRole,
         organizationId: r.organizationId,
         method: req.method,
