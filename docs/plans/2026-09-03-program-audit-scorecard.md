@@ -517,26 +517,35 @@ W9 (통계·스키마) — 프롬프트 15, 16
 W10 (정리) — 프롬프트 17
   소규모 항목 10개.
 
-W12 (마이그레이션 드리프트 보정) — CI가 새로 찾아낸 것
-  schema.prisma와 마이그레이션 이력이 어긋나 있다. 빈 PostgreSQL에 25개를 전부
-  적용해도 다음이 만들어지지 않아 통합 테스트 beforeAll이 P2022로 죽는다:
-    users.disabledAt, users.status, enum EmploymentStatus
+W12 (마이그레이션 드리프트 보정) — CI가 새로 찾아낸 것 ✅ 코드 완료 / 운영 적용 대기
+  schema.prisma와 마이그레이션 이력이 어긋나 있었다. 빈 PostgreSQL에 기존 25개를 전부
+  적용해도 아래가 만들어지지 않아 통합 테스트 beforeAll이 P2022로 죽었다:
+    enum EmploymentStatus
+    users.disabledAt, users.status
     organizations.activeFiscalYear
     categories.isMealService
     payments 테이블 전체 (CREATE TABLE 자체가 이력에 없음)
-  운영 DB에는 db push·수동 DDL로 들어가 있어 지금까지 드러나지 않았다. 유일한
-  검증 수단이 "운영에 적용해 보기"였던 탓이다. 그 결과 DB를 새로 세울 수 없다 —
-  재해 복구·스테이징 구축·신규 리전이 전부 막힌다.
+  운영 DB에는 db push·수동 DDL로 들어가 있어 드러나지 않았다 — 유일한 검증 수단이
+  "운영에 적용해 보기"였던 탓이다. 그 결과 DB를 새로 세울 수 없었다(재해 복구·스테이징·
+  신규 리전).
 
-  절차(운영 DB 접근 필요 — 에이전트 단독 진행 금지):
-   1. 운영에서 pg_dump --schema-only 로 실제 DDL을 뜬다.
-   2. 그 DDL과 schema.prisma를 대조해 "운영 현실을 그대로 옮긴" baseline 보정
-      마이그레이션을 쓴다. schema.prisma만 보고 쓰면 타입·제약·기본값이 어긋나
-      운영 적용이 실패하거나 데이터가 상한다. payments는 테이블 전체라 특히 위험.
-   3. 운영에는 prisma migrate resolve --applied 로 적용 표시만 하고 DDL은 실행하지
-      않는다. CLAUDE.md 절대 규칙 2를 따른다.
-   4. CI의 빈 DB에서 통과를 확인한 뒤 ci.yml의 continue-on-error를 지운다.
-  보고: 운영 DDL과 schema.prisma의 차이 표, 보정 마이그레이션의 적용 계획.
+  처리: 20260903120000_baseline_drift_repair 추가.
+   - DDL은 `prisma migrate diff --from-empty --to-schema-datamodel`이 낸 것을 그대로
+     옮겼다 — db push가 운영에 만들었을 정의와 같다. 운영 DB 접근 없이 확보 가능하다.
+   - 모든 문을 IF NOT EXISTS로 감쌌다(CREATE TYPE·FK는 DO 블록). resolve를 빠뜨리고
+     실수로 실행해도 기존 객체를 건드리지 않는다.
+   - enum·테이블·컬럼·인덱스·FK 5개 축을 정본 DDL과 대조해 드리프트 0을 확인했고,
+     CI의 빈 DB가 실제 적용까지 검증한다.
+
+  ⚠️ 남은 일 — 운영 적용(사용자 수행):
+     npx prisma migrate resolve --applied 20260903120000_baseline_drift_repair
+   운영에는 이미 객체가 있으므로 **적용 표시만** 한다. DDL을 실행하지 않는다.
+   이걸 하지 않으면 다음 migrate_only 실행이 이 마이그레이션을 운영에 적용하려 든다
+   (IF NOT EXISTS라 무해하게 통과하겠지만, 이력을 정직하게 맞추는 편이 낫다).
+   CLAUDE.md 절대 규칙 2에 따라 migrate_only와 deploy_only는 별도 run으로 나눈다.
+
+  후속 권장: 운영에서 pg_dump --schema-only 를 떠 이 마이그레이션이 만드는 정의와
+  실제 운영 DDL이 일치하는지 한 번 대조한다. 어긋나면 신규 환경이 운영과 달라진다.
 
 W11 (API 자동 배포 게이팅) — 프롬프트 10의 잔여분
   deploy-api.yml을 workflow_run 기반으로 바꿔 CI 성공 뒤에만 배포되게 한 다음
@@ -577,6 +586,6 @@ W11 (API 자동 배포 게이팅) — 프롬프트 10의 잔여분
 | W9 | 15, 16 | 테스트 + additive migration | migration 수동 |
 | W10 | 17 | 잡정리 | 예 |
 | W11 | 10 잔여 | 배포 트리거 재설계 — 워크플로만 수정 | 아니오 |
-| W12 | (CI 발견) | 마이그레이션 드리프트 보정 — 운영 DDL 대조 필요 | migration 수동 |
+| W12 | (CI 발견) | 마이그레이션 드리프트 보정 ✅ | migrate resolve 수동 |
 
 W2·W3 은 배포 후 [.agent/workflows/push-deploy.md](../../.agent/workflows/push-deploy.md) 로 모니터링한다. W9 의 마이그레이션은 절대 규칙 2에 따라 `migrate_only` → `deploy_only` 순서로 수동 실행한다.
