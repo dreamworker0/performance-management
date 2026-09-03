@@ -79,15 +79,24 @@ router.get('/members', async (req: Request, res: Response, next: NextFunction) =
 router.get('/', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
+    // superAdmin은 쿼리로 기관을 지정할 수 있다. 지정이 없으면 자기 기관으로 떨어지고,
+    // 그마저 없으면 거부한다 — 예전에는 where가 비어 전 기관 사용자의 email·phone이
+    // 상한 없이 나갔다. 관리자 화면은 orgId 없이 호출하므로 superAdmin이 그 화면을
+    // 열기만 해도 플랫폼 전체 명부가 됐다.
     const orgId = r.role === 'superAdmin'
-      ? (req.query.organizationId as string | undefined)
+      ? ((req.query.organizationId as string | undefined) || r.organizationId || undefined)
       : r.organizationId ?? undefined;
+
+    if (!orgId) {
+      res.status(400).json({ error: '조회할 기관(organizationId)을 지정해주세요.' });
+      return;
+    }
 
     const teamFilter: Record<string, unknown> =
       r.role === 'teamLeader' ? (r.teamId ? { teamId: r.teamId } : { id: r.uid }) : {};
 
     const users = await prisma.user.findMany({
-      where: { ...(orgId && { organizationId: orgId }), ...teamFilter },
+      where: { organizationId: orgId, ...teamFilter },
       select: {
         id: true,
         email: true,
@@ -102,6 +111,8 @@ router.get('/', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Re
         adminPagePermissions: true,
       },
       orderBy: { name: 'asc' },
+      // 한 기관 직원 수는 수십 명 규모다. 상한은 사고 방지용 안전망.
+      take: 500,
     });
     res.json(users);
   } catch (err) { next(err); }
