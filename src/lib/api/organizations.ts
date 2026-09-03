@@ -1,6 +1,7 @@
 import { apiFetch } from './client';
 import type { ClientExtraFieldDef } from '../../types/client';
 import type { ClientSearchField } from '../clientSearchFields';
+import { MyOrganizationSchema } from '../../schemas/api';
 
 export type ClientNumberPolicy = 'AUTO' | 'MANUAL' | 'HYBRID' | 'HIDDEN';
 
@@ -71,7 +72,7 @@ export async function getOrgMemberCountMap(): Promise<Record<string, number>> {
 }
 
 export async function getMyOrganization(): Promise<ApiOrganization> {
-  const org = await apiFetch<ApiOrganization>('/organizations/me');
+  const org = await apiFetch<ApiOrganization>('/organizations/me', { schema: MyOrganizationSchema });
   return withInviteCode(org);
 }
 

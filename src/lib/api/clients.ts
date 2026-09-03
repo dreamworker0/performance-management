@@ -8,6 +8,7 @@ import type {
   CreateClientInput,
   ProfileUpdateInput,
 } from '../../types/client';
+import { ClientsListResponseSchema } from '../../schemas/api';
 
 export interface ListClientsParams {
   status?: 'active' | 'closed';
@@ -40,7 +41,7 @@ export function getClients(params: ListClientsParams = {}): Promise<ClientListIt
   if (params.incomeBracketId) q.set('incomeBracketId', params.incomeBracketId);
   if (params.gender) q.set('gender', params.gender);
   const qs = q.toString();
-  return apiFetch(`/clients${qs ? `?${qs}` : ''}`);
+  return apiFetch(`/clients${qs ? `?${qs}` : ''}`, { schema: ClientsListResponseSchema });
 }
 
 export function getClient(id: string): Promise<ClientDetail> {

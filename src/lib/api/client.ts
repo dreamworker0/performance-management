@@ -1,9 +1,15 @@
+import type { ZodType } from 'zod';
 import { auth } from '../firebase';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
 
-export interface FetchOptions extends RequestInit {
+export interface FetchOptions<T = unknown> extends RequestInit {
   cachePolicy?: 'network-only' | 'cache-first' | 'stale-while-revalidate';
+  /**
+   * 주면 응답을 런타임 검증한다. 없으면 지금까지처럼 타입 단정만 한다.
+   * 검증 실패 시 개발에서는 throw, 프로덕션에서는 보고 후 데이터를 그대로 흘려보낸다.
+   */
+  schema?: ZodType<T>;
 }
 
 interface CacheEntry<T> {
@@ -197,9 +203,30 @@ export function invalidateApiPath(path: string): void {
   inFlightGets.delete(path);
 }
 
+/**
+ * 응답이 스키마와 어긋날 때의 처리.
+ *
+ * 사용자 화면을 깨뜨리지 않는 쪽을 우선한다 — 프로덕션에서는 보고만 하고 데이터를
+ * 그대로 돌려준다. 개발에서는 즉시 throw해서 계약 변화를 바로 드러낸다.
+ *
+ * Sentry는 동적 import한다. 정적으로 끌어오면 비인증 경량 엔트리(lightEntry)
+ * 번들에 SDK가 통째로 딸려 온다.
+ */
+async function reportSchemaMismatch(path: string, issues: unknown[]): Promise<void> {
+  const endpoint = path.split('?')[0];
+  const message = `[apiFetch] 응답 형식이 스키마와 다릅니다: ${endpoint}`;
+
+  if (import.meta.env.DEV) {
+    throw new Error(`${message} ${JSON.stringify(issues)}`);
+  }
+
+  const { captureError } = await import('../sentry');
+  captureError(new Error(message), { endpoint, issues });
+}
+
 export async function apiFetch<T>(
   path: string,
-  options: FetchOptions = {},
+  options: FetchOptions<T> = {},
 ): Promise<T> {
   const method = options.method ?? 'GET';
   const policy = options.cachePolicy ?? (method === 'GET' ? 'stale-while-revalidate' : 'network-only');
@@ -239,6 +266,14 @@ export async function apiFetch<T>(
     freshData = await p;
   } else {
     freshData = await executeFetch<T>(path, options);
+  }
+
+  // 캐시에 넣기 전에 검증한다 — 어긋난 응답을 캐시에 눌러앉히지 않기 위해서다.
+  if (options.schema) {
+    const parsed = options.schema.safeParse(freshData);
+    if (!parsed.success) {
+      await reportSchemaMismatch(path, parsed.error.issues);
+    }
   }
 
   if (method !== 'GET') {
