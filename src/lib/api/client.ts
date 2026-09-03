@@ -252,7 +252,10 @@ export async function apiFetch<T>(
   let freshData: T;
   // network-only는 "지금 서버 값을 다시 받아라"는 뜻이므로 합치지 않는다 —
   // mutation 직후의 refresh가 mutation 이전에 시작된 요청에 합쳐지면 옛 데이터를 받는다.
-  if (method === 'GET' && policy !== 'network-only') {
+  //
+  // signal을 준 요청도 합치기에서 뺀다. 합쳐 놓으면 한 호출자의 abort가 같이 기다리던
+  // 다른 호출자의 약속까지 거부시킨다 — 검색창의 취소가 남의 조회를 죽이는 셈이다.
+  if (method === 'GET' && policy !== 'network-only' && !options.signal) {
     // 같은 경로의 GET이 이미 날아가 있으면 그 약속을 함께 기다린다(중복 요청 제거).
     // 캐시가 아직 비어 있는 첫 렌더에서 여러 컴포넌트가 같은 목록을 각자 요청하던 구간을 없앤다.
     const pending = inFlightGets.get(path) as Promise<T> | undefined;

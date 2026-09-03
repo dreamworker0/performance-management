@@ -5,12 +5,12 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../hooks/useConfirm';
-import { getClients } from '../../lib/api/clients';
 import { createPerformanceRecord } from '../../lib/api/performance';
 import type { ClientListItem } from '../../types/client';
 import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { formatClientSearchHint, normalizeClientSearchFields } from '../../lib/clientSearchFields';
 import { EditField } from './RecordEntryFormHelpers';
+import { useClientSearch } from '../../hooks/useClientSearch';
 
 // lockedClient가 주어지면 이용자 선택 UI 대신 readonly 표시. 통합 검색에서
 // 이용자를 먼저 골랐을 때 사용한다.
@@ -44,34 +44,28 @@ export function IndividualForm({
 
   // 자동완성(Autocomplete)을 위한 로컬 상태
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<ClientListItem[]>([]);
-  const [searching, setSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(-1);
 
-  // 디바운스 이름 검색 처리 (200ms)
+  // 디바운스·취소·상한은 useClientSearch가 맡는다. 여기 남는 것은 자동완성
+  // 창의 열림·키보드 포커스처럼 이 화면에만 있는 상태다.
+  const { results: searchResults, searching } = useClientSearch(searchQuery, {
+    onError: () => toast.error('이용자 검색에 실패했습니다.'),
+  });
+
+  // 검색어가 바뀌면 이전 에러를 지우고, 비면 자동완성 창을 닫는다.
   useEffect(() => {
-    setErrorMsg(''); // 검색어 변경 시 기존 에러 초기화
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      setIsOpen(false);
-      return;
-    }
-
-    setSearching(true);
-    const timer = setTimeout(() => {
-      getClients({ search: searchQuery, status: 'active' })
-        .then((data) => {
-          setSearchResults(data);
-          setIsOpen(true);
-          setFocusedIndex(-1);
-        })
-        .catch(() => toast.error('이용자 검색에 실패했습니다.'))
-        .finally(() => setSearching(false));
-    }, 200);
-
-    return () => clearTimeout(timer);
+    setErrorMsg('');
+    if (!searchQuery.trim()) setIsOpen(false);
   }, [searchQuery]);
+
+  // 결과가 도착하면 창을 열고 포커스를 초기화한다.
+  useEffect(() => {
+    if (searchResults.length > 0) {
+      setIsOpen(true);
+      setFocusedIndex(-1);
+    }
+  }, [searchResults]);
 
   // 자동완성 컨테이너 외부 클릭 시 창 닫기
   useEffect(() => {
