@@ -50,6 +50,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
   const leaf1 = fixtureId('statsLeaf1');
   const leaf2 = fixtureId('statsLeaf2');
   const leafB = fixtureId('statsLeafB');
+  const ptype1 = fixtureId('statsPtype1');
   const partner1 = fixtureId('statsPartner1');
 
   // c1 남·1950년생(기준일 2026-03-31에 만 76세 → 70대)
@@ -109,8 +110,12 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
       ],
     });
 
+    // PartnerOrganization.partnerTypeId는 필수다. 유형을 먼저 만든다.
+    await prisma.partnerType.create({
+      data: { id: ptype1, organizationId: orgA, name: '유관기관' },
+    });
     await prisma.partnerOrganization.create({
-      data: { id: partner1, organizationId: orgA, name: '협력단체', isActive: true },
+      data: { id: partner1, organizationId: orgA, partnerTypeId: ptype1, name: '협력단체', isActive: true },
     });
 
     const base = { organizationId: orgA, categoryId: leaf1, createdById: userA };
@@ -156,6 +161,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
     await prisma.performanceRecord.deleteMany({ where: { organizationId: { in: [orgA, orgB] } } });
     await prisma.programEnrollment.deleteMany({ where: { organizationId: { in: [orgA, orgB] } } });
     await prisma.partnerOrganization.deleteMany({ where: { organizationId: orgA } });
+    await prisma.partnerType.deleteMany({ where: { organizationId: orgA } });
     await prisma.clientProfile.deleteMany({ where: { clientId: { in: [c1, c2, c3, cB] } } });
     await prisma.client.deleteMany({ where: { organizationId: { in: [orgA, orgB] } } });
     await prisma.category.deleteMany({ where: { organizationId: { in: [orgA, orgB] } } });
