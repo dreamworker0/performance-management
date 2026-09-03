@@ -2,11 +2,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
-import { scopeCategoriesForRole, type AuthenticatedRequest } from '../middleware/auth.js';
+import { requireAnyPagePermission, scopeCategoriesForRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
 import { DateParam } from '../lib/dateParam.js';
 
 const router = Router();
+
+// CSV는 실적 화면 또는 이용자 화면에서 내려받는다 — 둘 중 하나의 read면 허용.
+// (clients 라우터의 /export와 같은 기준)
+router.use(requireAnyPagePermission(['records', 'read'], ['clients', 'read']));
 
 // 내보내기 쿼리 검증 — 날짜는 YYYY-MM-DD, 잘못된 날짜는 400으로 차단 (lib/dateParam.ts 공용)
 const DateStr = DateParam;

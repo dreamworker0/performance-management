@@ -27,15 +27,22 @@ import { bulkCreateAggregate, bulkCreateIndividual, bulkCreatePartner } from '..
 import router from '../routes/performanceRecords.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
+import { resolveRolePermissions } from '../lib/pagePermissions.js';
+import type { AdminPagePermissions } from '../lib/pagePermissions.js';
 import type { Role } from '../middleware/auth.js';
 
 // 라우터 자체만 마운트 + 인증 컨텍스트를 stub로 주입한다.
 // (전역 authenticate 미들웨어를 우회 — 실제 토큰 검증은 단위 테스트에서 제외)
-function makeApp(opts: { role: Role; uid: string; organizationId: string | null; teamId?: string | null }) {
+function makeApp(opts: {
+  role: Role; uid: string; organizationId: string | null; teamId?: string | null;
+  pagePermissions?: AdminPagePermissions;
+}) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    Object.assign(req, opts);
+    // authenticate와 동일하게 역할 기본 권한을 해석해 주입 (라우터의 페이지 게이트가 이를 읽는다)
+    const pagePermissions = opts.pagePermissions ?? resolveRolePermissions(opts.role, null, null);
+    Object.assign(req, { ...opts, pagePermissions });
     next();
   });
   app.use('/api/performance-records', router);

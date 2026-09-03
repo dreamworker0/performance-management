@@ -28,7 +28,9 @@ const noticeLimiter = rateLimit({
 // ── 기관 전체 공지 (인앱 알림 + 푸시) ─────────────────────────────
 router.post(
   '/admin-notice',
-  requireRole('superAdmin', 'admin', 'employee'),
+  // 기관 전체에 관리자 명의로 나가는 공지다. 'employee'가 들어 있어 일반 직원이
+  // 발송할 수 있었고, 정작 프론트가 버튼을 그려 주는 teamLeader는 403이었다.
+  requireRole('superAdmin', 'admin', 'teamLeader'),
   noticeLimiter,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
