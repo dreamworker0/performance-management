@@ -240,7 +240,9 @@ describe.skipIf(SKIP_DB_TESTS)('DB 제약·확장 통합 검증', () => {
       const address = '서울특별시 종로구 세종대로 1';
 
       await prisma.clientProfile.create({
-        data: { clientId: clientA, phone, address, gender: 'MALE' },
+        // enum Gender는 소문자다(schema.prisma). 'MALE'을 넘기면
+        // PrismaClientValidationError — 이 테스트가 한 번도 실행된 적이 없어 묻혀 있었다.
+        data: { clientId: clientA, phone, address, gender: 'male' },
       });
 
       // 확장을 거친 조회 — 평문으로 돌아와야 한다
