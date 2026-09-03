@@ -15,11 +15,12 @@ import type {
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import { EmpSection, EmpInfoRow, EmpEditField, PermissionsPanel } from './EmployeeManagerHelpers';
 import { EmployeeAddModal, TeamManageModal } from './EmployeeManagerModals';
+import ListStateView from '../common/ListStateView';
 
 
 export default function EmployeeManager() {
     const {
-        organization, loading,
+        organization, loading, error, retry,
         showAddForm, setShowAddForm,
         newEmployee, setNewEmployee,
         copiedType, regenerating,
@@ -336,6 +337,16 @@ export default function EmployeeManager() {
                     )}
 
                     {/* 직원 리스트 */}
+                    {/* 로딩은 위에서 스켈레톤으로 조기 반환하고, 빈 목록도 아래 분기가
+                        상황별(등록 없음/검색 결과 없음) 문구를 직접 그린다. 여기서는
+                        지금까지 화면에 드러나지 않던 페칭 실패만 맡는다. */}
+                    <ListStateView
+                        loading={false}
+                        error={error}
+                        isEmpty={false}
+                        emptyMessage=""
+                        onRetry={retry}
+                    >
                     {stats.total === 0 ? (
                         <div className="glass-card rounded-lg p-12 text-center">
                             <svg className="w-16 h-16 mx-auto text-surface-200 dark:text-surface-700 mb-4" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor">
@@ -370,6 +381,7 @@ export default function EmployeeManager() {
                             ))}
                         </div>
                     )}
+                    </ListStateView>
                 </div>
 
                 {/* 우측 서브 패널 (직원 상세 편집 폼) */}

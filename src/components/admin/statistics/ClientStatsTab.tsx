@@ -4,6 +4,7 @@ import { getClients } from '../../../lib/api/clients';
 import { getClientStats, type ClientStatResult } from '../../../lib/api/statistics';
 import { computeAge, GENDER_LABEL } from '../../../types/client';
 import type { ClientListItem } from '../../../types/client';
+import { getApiErrorMessage } from '../../../lib/api/errorMessage';
 
 interface Props {
   startDate: string;
@@ -33,8 +34,8 @@ export default function ClientStatsTab({ startDate, endDate }: Props) {
       try {
         const result = await getClients({ search: debouncedQuery });
         if (!cancelled) setMatches((result as ClientListItem[]).slice(0, 20));
-      } catch {
-        if (!cancelled) toast.error('이용자 검색 실패');
+      } catch (err) {
+        if (!cancelled) toast.error(getApiErrorMessage(err, '이용자 검색 실패'));
       }
     })();
     return () => { cancelled = true; };
@@ -49,7 +50,7 @@ export default function ClientStatsTab({ startDate, endDate }: Props) {
     setLoading(true);
     getClientStats(selectedId, { from: startDate, to: endDate })
       .then((res) => { if (!cancelled) setStats(res); })
-      .catch(() => { if (!cancelled) toast.error('이용자 통계를 불러오지 못했습니다.'); })
+      .catch((err) => { if (!cancelled) toast.error(getApiErrorMessage(err, '이용자 통계를 불러오지 못했습니다.')); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [selectedId, startDate, endDate]);
