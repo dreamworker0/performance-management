@@ -14,6 +14,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import EmployeeListItem from '../../components/admin/EmployeeListItem';
+import type { UnifiedMember } from '../../components/admin/EmployeeListItem';
+import type { User } from '../../types';
+import type { PreRegisteredEmployee } from '../../lib/firestore';
 
 type MemberStatus = 'active' | 'pending' | 'disabled';
 
@@ -110,4 +113,49 @@ describe('EmployeeListItem — 가입 대기 행 편집 차단', () => {
     const card = container.firstElementChild as HTMLElement;
     expect(card.className).toContain('cursor-pointer');
   });
+});
+
+// 이 블록의 검증자는 vitest가 아니라 tsc다(npm run type-check).
+// 가입 대기 행을 직원 수정 API로 보내던 버그(Sentry JAVASCRIPT-REACT-67)는
+// `pre as User` 캐스팅이 타입 방어를 무력화해서 생겼다. UnifiedMember를
+// memberStatus로 판별되는 유니온으로 만들어 같은 혼동을 컴파일 단계에서 막는다.
+describe('UnifiedMember 타입 계약', () => {
+    it('가입 대기 항목의 original은 PreRegisteredEmployee를 담는다', () => {
+        const pre: PreRegisteredEmployee = {
+            id: 'p1', name: '초대예정', email: 'p1@test.com', createdAt: null,
+        };
+        // 유니온이 아니면(original: User) 이 대입이 컴파일되지 않는다.
+        const pending: UnifiedMember = {
+            id: pre.id, memberStatus: 'pending', name: pre.name, email: pre.email, original: pre,
+        };
+        expect(pending.memberStatus).toBe('pending');
+    });
+
+    it('가입 대기 항목의 original을 User 자리에 넣을 수 없다', () => {
+        const pre: PreRegisteredEmployee = {
+            id: 'p2', name: '초대예정', email: 'p2@test.com', createdAt: null,
+        };
+        const pending: UnifiedMember = {
+            id: pre.id, memberStatus: 'pending', name: pre.name, email: pre.email, original: pre,
+        };
+        const takesUser = (u: User) => u.id;
+
+        // @ts-expect-error 가입 대기의 original은 PG 사용자가 아니다 — User 자리에 넣을 수 없다.
+        takesUser(pending.original);
+
+        expect(pending.id).toBe('p2');
+    });
+
+    it('memberStatus로 좁히면 original이 User가 된다', () => {
+        const member = {
+            id: 'a1', memberStatus: 'active', name: '직원', email: 'a1@test.com',
+            original: { id: 'a1', name: '직원', email: 'a1@test.com', role: 'employee' },
+        } as UnifiedMember;
+
+        if (member.memberStatus !== 'pending') {
+            const takesUser = (u: User) => u.id;
+            // 좁힌 뒤에는 캐스팅 없이 통과해야 한다.
+            expect(takesUser(member.original)).toBe('a1');
+        }
+    });
 });
