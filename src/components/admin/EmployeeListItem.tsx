@@ -65,10 +65,16 @@ const EmployeeListItem = ({
         ? 'ring-2 ring-primary-500/80 bg-primary-50/20 dark:bg-primary-950/20 border-primary-500/50'
         : 'hover:shadow-glass-lg border-transparent';
 
+    // 가입 대기(pre-registered)는 Firestore 문서일 뿐 PG 사용자가 아니다.
+    // 상세 편집을 열면 저장 시 PATCH /api/users/{Firestore문서ID}가 되어 404가 난다
+    // (Sentry JAVASCRIPT-REACT-67 — 목록을 새로 불러와도 그 행은 실재하므로 반복됐다).
+    // 초대 예정자라 편집할 내용도 없다 — 삭제는 전용 액션(onDeletePreRegistered)이 따로 있다.
+    const canOpenDetail = !isPending;
+
     return (
-        <div 
-            onClick={() => onSelectEmployee && member.original && onSelectEmployee(member.original)}
-            className={`glass-card rounded-lg p-4 transition-all cursor-pointer border ${cardBorder} ${cardOpacity} ${cardHighlight}`}
+        <div
+            onClick={() => canOpenDetail && onSelectEmployee && member.original && onSelectEmployee(member.original)}
+            className={`glass-card rounded-lg p-4 transition-all border ${canOpenDetail ? 'cursor-pointer' : ''} ${cardBorder} ${cardOpacity} ${cardHighlight}`}
         >
             <div className="flex items-center gap-4">
                     {/* 이모지 아바타 */}
