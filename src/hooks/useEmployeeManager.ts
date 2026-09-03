@@ -11,6 +11,7 @@ import { getPreRegisteredEmployees, addPreRegisteredEmployee, deletePreRegistere
 import type { User, UserRole, EmploymentStatus, AdminPagePermissions } from '../types/user';
 import { getMasterItems } from '../lib/api/master';
 import { getUsers, updateEmployee, updatePagePermissions } from '../lib/api/users';
+import { ApiError } from '../lib/api';
 import { getMyOrganization, regenerateInviteCode } from '../lib/api/organizations';
 import type { MasterItem } from '../types/master';
 import type { Organization } from '../types/organization';
@@ -182,7 +183,22 @@ export default function useEmployeeManager() {
             });
             showToast('직원 정보가 수정되었습니다.', 'success');
             await fetchData(true);
-        }, { errorMessage: '직원 정보 수정에 실패했습니다.' });
+        }, {
+            errorMessage: '직원 정보 수정에 실패했습니다.',
+            // 404 = 그 직원이 서버에 없다(삭제됐거나 기관을 옮겼다). 화면 목록이 낡은 것이므로
+            // 서버 원문("사용자를 찾을 수 없습니다.")을 그대로 띄우면 관리자가 할 수 있는 일이
+            // 없고, 목록에 남은 유령 행을 다시 눌러 같은 실패를 반복하게 된다
+            // (운영 로그에서 같은 id를 2분 안에 두 번 시도한 기록 — Sentry JAVASCRIPT-REACT-67).
+            // 다음 행동을 알려주고 목록을 새로 받아 그 행을 없앤다.
+            onError: (err) => {
+                if (err instanceof ApiError && err.status === 404) {
+                    showToast('이미 삭제되었거나 다른 기관으로 옮겨진 직원입니다. 목록을 새로 불러옵니다.', 'warning');
+                    setSelectedEmployee(null);
+                    void fetchData(true);
+                    return true; // 기본 에러 토스트를 띄우지 않는다
+                }
+            },
+        });
     }, [runWithRetry, showToast, fetchData]);
 
     const handleDeleteEmployee = useCallback(async (emp: User) => {
