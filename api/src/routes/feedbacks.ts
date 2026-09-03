@@ -12,6 +12,7 @@ import { buildFaqPromptText } from '../lib/faqData.js';
 import { sendPushToUser, createInAppNotification } from '../lib/notification.js';
 import { escapeHtml } from '../lib/escapeHtml.js';
 import { sendDiscordAlert } from '../lib/discord.js';
+import { logger } from '../lib/logger.js';
 
 const router = Router();
 
@@ -139,7 +140,7 @@ ${pastExamples}
     for (const url of imageUrls as string[]) {
         // fetch 직전 호스트 재검증 — 입력 검증을 우회해 저장된 과거 데이터에도 SSRF 방지 적용
         if (!isAllowedImageUrl(url)) {
-            console.warn('[generateAndSaveDraft] 허용되지 않은 이미지 호스트 — 건너뜀:', url);
+            logger.warn({ url }, 'AI 초안 — 허용되지 않은 이미지 호스트, 건너뜀');
             continue;
         }
         try {
@@ -155,7 +156,7 @@ ${pastExamples}
                 });
             }
         } catch (imgErr) {
-            console.warn("[generateAndSaveDraft] 이미지 불러오기 실패:", imgErr);
+            logger.warn({ err: imgErr }, 'AI 초안 — 이미지 불러오기 실패');
         }
     }
 
@@ -230,7 +231,7 @@ router.post('/', feedbackCreateLimiter, async (req: Request, res: Response, next
     });
 
     // 백그라운드에서 AI 답변 초안 생성
-    generateAndSaveDraft(feedback.id).catch(e => console.error('[generateAndSaveDraft] 에러:', e));
+    generateAndSaveDraft(feedback.id).catch(e => logger.error({ err: e, feedbackId: feedback.id }, 'AI 초안 생성 실패'));
 
     // 관리자 디스코드로 새 의견 접수 알림 (fire-and-forget — 실패해도 제출 흐름에 영향 없음)
     const preview = body.message.length > 500 ? body.message.slice(0, 500) + '…' : body.message;
@@ -244,7 +245,7 @@ router.post('/', feedbackCreateLimiter, async (req: Request, res: Response, next
         ...(body.category ? [{ name: '분류', value: body.category, inline: true }] : []),
         ...(body.imageUrls?.length ? [{ name: '첨부', value: `이미지 ${body.imageUrls.length}건`, inline: true }] : []),
       ],
-    }).catch(e => console.error('[Discord Alert] 의견 접수 알림 실패:', e));
+    }).catch(e => logger.error({ err: e }, '의견 접수 Discord 알림 실패'));
 
     res.status(201).json(feedback);
   } catch (err) {
@@ -353,7 +354,7 @@ router.post('/:id/reply', requireSuperAdmin, async (req: Request, res: Response,
       await sendPushToUser(targetUid, {
         title: '의견에 답변이 도착했습니다',
         body: previewText,
-      }).catch(err => console.error('[sendFeedbackReply] FCM 전송 실패:', err));
+      }).catch(err => logger.error({ err }, '의견 답변 FCM 전송 실패'));
 
       await createInAppNotification(
         targetUid,
@@ -361,7 +362,7 @@ router.post('/:id/reply', requireSuperAdmin, async (req: Request, res: Response,
         '의견에 답변이 도착했습니다',
         replyText,
         orgId
-      ).catch(err => console.error('[sendFeedbackReply] InApp 알림 생성 실패:', err));
+      ).catch(err => logger.error({ err }, '의견 답변 인앱 알림 생성 실패'));
     }
 
     if (targetEmail && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
@@ -401,7 +402,7 @@ router.post('/:id/reply', requireSuperAdmin, async (req: Request, res: Response,
         };
         await transporter.sendMail(mailOptions);
       } catch (err) {
-        console.error('[sendFeedbackReply] 이메일 발송 실패:', err);
+        logger.error({ err }, '의견 답변 이메일 발송 실패');
       }
     }
 

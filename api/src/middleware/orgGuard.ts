@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { AuthenticatedRequest } from './auth.js';
+import { getLogger } from './requestContext.js';
 
 /**
  * 조직(기관) 격리 미들웨어.
@@ -33,20 +34,34 @@ export function orgGuard(req: Request, res: Response, next: NextFunction): void 
   const queryOrgId = req.query?.organizationId as string | undefined;
 
   if (bodyOrgId && bodyOrgId !== r.organizationId) {
-    console.warn(
-      `[orgGuard] 교차 기관 접근 시도 차단 — uid=${r.uid}, ` +
-      `자신의 orgId=${r.organizationId}, 요청 orgId=${bodyOrgId}, ` +
-      `method=${req.method}, path=${req.originalUrl}`,
+    getLogger(req).warn(
+      {
+        event: 'cross_org_blocked',
+        uid: r.uid,
+        ownOrgId: r.organizationId,
+        requestedOrgId: bodyOrgId,
+        source: 'body',
+        method: req.method,
+        path: req.originalUrl,
+      },
+      '교차 기관 접근 시도 차단',
     );
     res.status(403).json({ error: '다른 기관의 데이터에 접근할 수 없습니다.' });
     return;
   }
 
   if (queryOrgId && queryOrgId !== r.organizationId) {
-    console.warn(
-      `[orgGuard] 교차 기관 접근 시도 차단 — uid=${r.uid}, ` +
-      `자신의 orgId=${r.organizationId}, 요청 orgId=${queryOrgId}, ` +
-      `method=${req.method}, path=${req.originalUrl}`,
+    getLogger(req).warn(
+      {
+        event: 'cross_org_blocked',
+        uid: r.uid,
+        ownOrgId: r.organizationId,
+        requestedOrgId: queryOrgId,
+        source: 'query',
+        method: req.method,
+        path: req.originalUrl,
+      },
+      '교차 기관 접근 시도 차단',
     );
     res.status(403).json({ error: '다른 기관의 데이터에 접근할 수 없습니다.' });
     return;

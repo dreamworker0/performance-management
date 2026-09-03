@@ -47,6 +47,8 @@ import { initSentry } from './lib/sentry.js';
 initSentry();
 
 import express from 'express';
+import { requestContext } from './middleware/requestContext.js';
+import { logger } from './lib/logger.js';
 import helmet from 'helmet';
 import compression from 'compression';
 import cors from 'cors';
@@ -62,6 +64,10 @@ import { checkReadiness } from './lib/health.js';
 assertPiiKeyConfigured();
 
 const app = express();
+
+// 요청 추적 키·요청 스코프 로거·액세스 로그. 가장 앞에 둬야 이후 모든 미들웨어와
+// 에러 핸들러가 같은 requestId를 쓸 수 있다.
+app.use(requestContext);
 const PORT = process.env.PORT ?? 8080;
 
 // ── 프록시 신뢰 ──────────────────────────────────────────────────
@@ -214,16 +220,23 @@ app.use('/api', apiRouter);
 app.use(errorHandler);
 
 const server = app.listen(PORT, () => {
-  console.log(`[API] 실적관리 API 서버 시작 — port ${PORT}`);
   // 주요 외부 의존성 환경변수 로드 상태 — 누락 시 운영자가 즉시 알 수 있게 표시.
   // 키 길이도 단서가 되므로 로드 여부만 남긴다.
-  const kakaoKey = process.env.KAKAO_REST_API_KEY;
-  if (kakaoKey && kakaoKey.length > 0) {
-    console.log('[API] KAKAO_REST_API_KEY: 로드됨');
-  } else {
-    console.warn('[API] ⚠ KAKAO_REST_API_KEY 미설정 — 행정동 자동 추론 비활성');
+  logger.info(
+    { port: PORT, kakaoKeyLoaded: Boolean(process.env.KAKAO_REST_API_KEY) },
+    `실적관리 API 서버 시작 — port ${PORT}`,
+  );
+  if (!process.env.KAKAO_REST_API_KEY) {
+    logger.warn('KAKAO_REST_API_KEY 미설정 — 행정동 자동 추론 비활성');
   }
 });
+
+// 오래 매달린 요청이 인스턴스를 무한정 점유하지 못하게 한다. 통계는 최대 30만 건을
+// 메모리로 올리는 구조라(lib/statsGuard.ts) 특히 길어질 수 있다.
+// Cloud Run의 요청 타임아웃(기본 300초)보다 짧아야 우리 쪽에서 먼저 끊고 로그를 남긴다.
+// headersTimeout은 requestTimeout보다 커야 한다(Node 규약).
+server.requestTimeout = 60_000;
+server.headersTimeout = 65_000;
 
 // ── Graceful Shutdown ────────────────────────────────────────────
 // Cloud Run은 새 리비전 배포·스케일다운 시 SIGTERM 후 10초 내 종료를 기대한다.

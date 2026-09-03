@@ -9,6 +9,7 @@ import {
 import { removeUserFromOrg } from '../services/userService.js';
 import { maskEmail } from '../lib/mask.js';
 import type { Request, Response, NextFunction } from 'express';
+import { getLogger } from '../middleware/requestContext.js';
 
 const router = Router();
 
@@ -253,7 +254,7 @@ export async function createApplicationHandler(
       uniqueNumberImageUrl =
         `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(filePath)}?alt=media&token=${token}`;
     } catch (uploadErr) {
-      console.error('[applications] 서류 업로드 실패 — 신청 롤백:', uploadErr);
+      getLogger(req).error({ err: uploadErr }, '기관 신청 서류 업로드 실패 — 신청 롤백');
       await prisma.organization.delete({ where: { id: org.id } }).catch(() => {});
       res.status(500).json({ error: '신청을 처리하는 중에 시스템 오류가 발생했습니다.' });
       return;
@@ -276,7 +277,7 @@ export async function createApplicationHandler(
       updatedAt: new Date(),
     });
 
-    console.log(`[applications] 신청 완료: orgId=${org.id}, email=${maskEmail(email)}`);
+    getLogger(req).info({ orgId: org.id, email: maskEmail(email) }, '기관 신청 완료');
     res.status(201).json({ success: true, orgId: org.id, uniqueNumberImageUrl });
   } catch (err) { next(err); }
 }

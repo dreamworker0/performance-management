@@ -31,12 +31,44 @@
    - **실행 시간**: 평균/P95 지연 시간
    - **메모리 사용량**: 한도 초과 여부
 
-### Cloud Logging 필터
+### Cloud Logging 필터 — Cloud Functions
 ```
 resource.type="cloud_function"
 resource.labels.function_name=("backupFirestore" OR "dailyNightlyBatch" OR "syncHolidaysScheduled")
 severity>=WARNING
 ```
+
+### Cloud Logging 필터 — Cloud Run API
+
+API는 구조화 JSON 한 줄로 로그를 남긴다([api/src/lib/logger.ts](../api/src/lib/logger.ts)).
+`severity`·`message`는 Cloud Logging이 직접 읽고, 나머지는 `jsonPayload.*`로 들어간다.
+
+```
+# 5xx·경고만
+resource.type="cloud_run_revision"
+resource.labels.service_name="performance-management-api"
+severity>=WARNING
+
+# 한 요청에서 벌어진 일 전부 — 사용자가 제보한 requestId로 좁힌다
+# (500 응답 본문에 requestId가 함께 나간다)
+jsonPayload.requestId="<제보받은 값>"
+
+# 느린 요청 — 액세스 로그의 durationMs
+jsonPayload.durationMs>3000
+
+# 교차 기관 접근 차단·슈퍼관리자 테스트 모드·공지 발송 같은 감사 이벤트
+jsonPayload.event=("cross_org_blocked" OR "sa_test_mode" OR "super_admin_change" OR "admin_notice")
+
+# 특정 기관에서 난 일만
+jsonPayload.organizationId="<기관 id>"
+```
+
+요청마다 `x-request-id` 응답 헤더가 나간다. 클라이언트가 같은 헤더를 보내면 그 값을
+그대로 잇는다 — 브라우저 로그와 서버 로그를 한 키로 묶을 수 있다.
+Cloud Run이 넣는 `X-Cloud-Trace-Context`가 있으면 trace 필드도 함께 실어, 콘솔에서
+요청 단위로 묶여 보인다.
+
+`LOG_LEVEL` 환경변수로 레벨을 조절한다(기본 `info`). 조사 중에만 `debug`로 올린다.
 
 ---
 

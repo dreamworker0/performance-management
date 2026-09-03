@@ -2,6 +2,8 @@
 // functions/src/discord.ts의 이식본 — DISCORD_WEBHOOK_URL 환경변수를 읽어 Embed 알림을 보낸다.
 // 미설정 시 no-op(로컬·CI·미설정 환경 무영향).
 
+import { logger } from './logger.js';
+
 export interface DiscordAlertOptions {
   title: string;
   description: string;
@@ -21,7 +23,7 @@ export async function sendDiscordAlert({
 }: DiscordAlertOptions): Promise<void> {
   const url = process.env.DISCORD_WEBHOOK_URL;
   if (!url) {
-    console.warn('[Discord Alert] DISCORD_WEBHOOK_URL 미설정 — 알림을 발송하지 않습니다. 요약:', title);
+    logger.warn({ title }, 'DISCORD_WEBHOOK_URL 미설정 — 알림을 발송하지 않습니다');
     return;
   }
 
@@ -43,9 +45,9 @@ export async function sendDiscordAlert({
     });
 
     if (!response.ok) {
-      console.warn(`[Discord Webhook] 전송 실패 status: ${response.status}`);
+      logger.warn({ status: response.status }, 'Discord 웹훅 전송 실패');
     }
   } catch (e) {
-    console.error('[Discord Webhook] 요청 에러', e);
+    logger.error({ err: e }, 'Discord 웹훅 요청 에러');
   }
 }

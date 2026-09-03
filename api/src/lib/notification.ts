@@ -2,6 +2,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { app } from "./firebaseAdmin.js";
 import { prisma } from "./prisma.js";
+import { logger } from './logger.js';
 
 const db = getFirestore(app);
 
@@ -49,16 +50,16 @@ async function sendToToken(uid: string, fcmToken: string, notification: Notifica
             },
         });
 
-        console.log(`Push sent to ${uid}: ${notification.title}`);
+        logger.info({ uid, title: notification.title }, '푸시 발송');
     } catch (err: unknown) {
         const error = err as { code?: string; message?: string };
         // 만료된 토큰이면 삭제
         if (error.code === "messaging/registration-token-not-registered") {
             await prisma.user.update({ where: { id: uid }, data: { fcmToken: null } })
                 .catch(() => { /* 사용자 삭제 경합 등 — 발송 실패만 기록 */ });
-            console.log(`Expired token removed for ${uid}`);
+            logger.info({ uid }, '만료된 FCM 토큰 제거');
         } else {
-            console.error(`Push failed for ${uid}:`, error.message);
+            logger.error({ uid, err: error.message }, '푸시 발송 실패');
         }
     }
 }
