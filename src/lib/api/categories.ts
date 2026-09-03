@@ -1,12 +1,13 @@
 import { apiFetch } from './client';
 import type { CategoryNode, CategoryYearPolicy } from '../../types/category';
+import { CategoriesResponseSchema } from '../../schemas/api';
 
 export function getCategories(year?: number, myScope?: boolean): Promise<CategoryNode[]> {
   const params = new URLSearchParams();
   if (year !== undefined) params.set('year', String(year));
   if (myScope) params.set('myScope', 'true');
   const qs = params.toString() ? `?${params.toString()}` : '';
-  return apiFetch(`/categories${qs}`);
+  return apiFetch(`/categories${qs}`, { schema: CategoriesResponseSchema });
 }
 
 export function getCategory(id: string): Promise<CategoryNode> {

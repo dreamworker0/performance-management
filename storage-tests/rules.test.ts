@@ -49,6 +49,8 @@ function storage(uid: string, claims: Record<string, unknown> = {}) {
 }
 
 const orgAMember = { role: 'employee', orgId: 'orgA' };
+const orgAAdmin = { role: 'admin', orgId: 'orgA' };
+const orgALeader = { role: 'teamLeader', orgId: 'orgA' };
 const orgBMember = { role: 'employee', orgId: 'orgB' };
 const superAdmin = { role: 'superAdmin', orgId: 'orgHQ' };
 
@@ -56,8 +58,17 @@ const smallImage = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
 const imageMeta = { contentType: 'image/jpeg' };
 
 describe('organizations/{orgId} — 기관 서류', () => {
-  it('같은 기관 멤버는 읽을 수 있다', async () => {
-    await assertSucceeds(getBytes(ref(storage('ua', orgAMember), 'organizations/orgA/license.jpg')));
+  it('같은 기관 관리자는 읽을 수 있다', async () => {
+    await assertSucceeds(getBytes(ref(storage('ua-admin', orgAAdmin), 'organizations/orgA/license.jpg')));
+  });
+
+  it('같은 기관 팀장도 읽을 수 있다', async () => {
+    await assertSucceeds(getBytes(ref(storage('ua-tl', orgALeader), 'organizations/orgA/license.jpg')));
+  });
+
+  // 대표자명·고유번호가 담긴 증빙 서류다. 소속이라는 이유만으로 열어 줄 대상이 아니다.
+  it('같은 기관이어도 일반 직원은 읽을 수 없다', async () => {
+    await assertFails(getBytes(ref(storage('ua', orgAMember), 'organizations/orgA/license.jpg')));
   });
 
   it('타 기관 멤버는 읽을 수 없다 (격리)', async () => {

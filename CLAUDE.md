@@ -45,7 +45,7 @@
 | `npm test` | Vitest 단위 |
 | `npm run test:e2e` | Playwright |
 | `npm run audit` | 보안 감사 |
-| `git push origin master` | **프로덕션 배포 (1차 경로)** — CI 검증 후 Hosting+Functions+Rules 자동 배포. **Cloud Run API는 포함되지 않는다** — `deploy-api.yml`의 `push` 트리거가 아직 주석 처리되어 있어 `.agent/workflows/cloud-run-deploy.md`의 수동 경로를 쓴다. (배포 전용 SA·배선은 준비 완료 — 주석만 해제하면 켜진다. 통합 테스트가 서고 난 뒤가 안전하다.) 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
+| `git push origin master` | **프로덕션 배포 (1차 경로)** — CI 검증 후 Hosting+Functions+Rules 자동 배포. **Cloud Run API는 포함되지 않는다** — `deploy-api.yml`의 `push` 트리거가 아직 주석 처리되어 있어 `.agent/workflows/cloud-run-deploy.md`의 수동 경로를 쓴다. (배포 전용 SA·배선은 준비 완료 — 주석만 해제하면 켜진다. 보류 사유였던 DB 통합 테스트는 2026-09-03 CI에 편성됐다.) 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
 | `firebase deploy --only hosting` | 프론트엔드 수동 배포 (비상용) |
 
 ### 로그인 환경 스위치

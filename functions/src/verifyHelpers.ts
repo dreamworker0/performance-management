@@ -6,6 +6,7 @@
 import { getStorage } from "firebase-admin/storage";
 import * as nodemailer from "nodemailer";
 import { defineString } from "firebase-functions/params";
+import { escapeHtml } from "./escapeHtml";
 
 // ── 마스킹 유틸리티 ──
 
@@ -105,8 +106,12 @@ export async function sendApprovalEmailServer(recipientEmail: string, orgName: s
             },
         });
 
-        const displayName = applicantName || orgName;
-        const serviceUrl = `${SERVICE_URL}?code=${inviteCode}`;
+        // 메일 템플릿에 들어가는 값은 전부 이스케이프한다(신청자 자유 입력).
+        const displayName = escapeHtml(applicantName || orgName);
+        const safeOrgName = escapeHtml(orgName);
+        const safeInviteCode = escapeHtml(inviteCode);
+        // 코드는 쿼리 파라미터라 인코딩까지 해야 링크가 갈라지지 않는다.
+        const serviceUrl = `${SERVICE_URL}?code=${encodeURIComponent(inviteCode)}`;
 
         const mailOptions = {
             from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
@@ -119,10 +124,10 @@ export async function sendApprovalEmailServer(recipientEmail: string, orgName: s
                     </div>
                     <div style="background: #F8FAFC; padding: 24px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 12px 12px;">
                         <p style="color: #1E293B; font-size: 16px;">안녕하세요, <strong>${displayName}</strong>님!</p>
-                        <p style="color: #475569;"><strong>${orgName}</strong> 기관의 신청이 승인되었습니다.</p>
+                        <p style="color: #475569;"><strong>${safeOrgName}</strong> 기관의 신청이 승인되었습니다.</p>
                         <div style="background: white; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; margin: 16px 0; text-align: center;">
                             <p style="color: #64748B; font-size: 14px; margin: 0 0 8px;">초대 코드</p>
-                            <p style="color: #1E293B; font-size: 24px; font-weight: 700; margin: 0; letter-spacing: 2px;">${inviteCode}</p>
+                            <p style="color: #1E293B; font-size: 24px; font-weight: 700; margin: 0; letter-spacing: 2px;">${safeInviteCode}</p>
                         </div>
                         <p style="color: #475569; font-size: 14px;">위 초대 코드 또는 아래 초대 링크를 직원들에게 공유하여 기관에 가입하도록 안내해 주세요.</p>
                         <div style="background: #F1F5F9; border-radius: 8px; padding: 12px; margin: 12px 0; word-break: break-all; text-align: left;">
@@ -146,10 +151,10 @@ export async function sendApprovalEmailServer(recipientEmail: string, orgName: s
         };
 
         await transporter.sendMail(mailOptions);
-        console.log(`[AutoVerify] 📧 승인 이메일 발송 성공: ${recipientEmail}`);
+        console.log(`[AutoVerify] 📧 승인 이메일 발송 성공: ${maskEmail(recipientEmail)}`);
         return true;
     } catch (err: unknown) {
-        console.error(`[AutoVerify] ❌ 승인 이메일 발송 실패: ${recipientEmail}`, err);
+        console.error(`[AutoVerify] ❌ 승인 이메일 발송 실패: ${maskEmail(recipientEmail)}`, err);
         return false;
     }
 }
@@ -171,6 +176,7 @@ export async function sendRejectionEmail(recipientEmail: string, orgName: string
             from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
             to: recipientEmail,
             subject: `[실적관리 프로그램] 기관 신청 결과 안내: ${orgName}`,
+            // subject는 평문이라 그대로 두고, HTML 본문에 들어가는 값만 이스케이프한다.
             html: `
                 <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
                     <div style="background: linear-gradient(135deg, #EF4444, #DC2626); color: white; padding: 24px; border-radius: 12px 12px 0 0;">
@@ -180,11 +186,11 @@ export async function sendRejectionEmail(recipientEmail: string, orgName: string
                         <table style="width: 100%; border-collapse: collapse;">
                             <tr>
                                 <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B; width: 100px;">기관명</td>
-                                <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; font-weight: 600; color: #1E293B;">${orgName}</td>
+                                <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; font-weight: 600; color: #1E293B;">${escapeHtml(orgName)}</td>
                             </tr>
                             <tr>
                                 <td style="padding: 12px 0; color: #64748B;">거부 사유</td>
-                                <td style="padding: 12px 0; color: #DC2626; font-weight: 600;">${reason}</td>
+                                <td style="padding: 12px 0; color: #DC2626; font-weight: 600;">${escapeHtml(reason)}</td>
                             </tr>
                         </table>
                         <div style="margin-top: 20px; padding: 16px; background: #FEF2F2; border-radius: 8px; border: 1px solid #FECACA;">
@@ -201,10 +207,10 @@ export async function sendRejectionEmail(recipientEmail: string, orgName: string
         };
 
         await transporter.sendMail(mailOptions);
-        console.log(`[AutoVerify] 📧 거부 이메일 발송 성공: ${recipientEmail}`);
+        console.log(`[AutoVerify] 📧 거부 이메일 발송 성공: ${maskEmail(recipientEmail)}`);
         return true;
     } catch (err: unknown) {
-        console.error(`[AutoVerify] ❌ 거부 이메일 발송 실패: ${recipientEmail}`, (err as Error).message);
+        console.error(`[AutoVerify] ❌ 거부 이메일 발송 실패: ${maskEmail(recipientEmail)}`, (err as Error).message);
         return false;
     }
 }

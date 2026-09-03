@@ -5,6 +5,9 @@
  * 프론트엔드와 같은 Sentry 프로젝트를 사용하되,
  * environment: 'cloud-functions' 태그로 구분한다.
  *
+ * release·environment·샘플링은 프론트(src/lib/sentry.ts)·API(api/src/lib/sentry.ts)와
+ * 같이 환경변수로 받는다. 하드코딩이던 때는 어느 배포본에서 난 에러인지 알 수 없었다.
+ *
  * 테스트 환경(NODE_ENV=test)에서는 Sentry를 초기화하지 않고
  * captureError/flushSentry는 noop으로 동작한다.
  */
@@ -12,27 +15,28 @@
 const DSN = process.env.SENTRY_DSN_FUNCTIONS || "";
 const IS_TEST = process.env.NODE_ENV === "test";
 
-interface SentryLike {
-    init(options: { dsn: string; environment: string; tracesSampleRate: number }): void;
-    captureException(error: unknown, options?: { extra?: Record<string, unknown> }): void;
-    captureMessage(message: string, options?: { level?: string; extra?: Record<string, unknown> }): void;
-    flush(timeoutMs?: number): Promise<boolean>;
-}
+// 손으로 쓴 인터페이스는 SDK 시그니처가 바뀌어도 컴파일이 통과해버린다 — 실제 타입을 쓴다.
+type SentryNode = typeof import("@sentry/node");
 
-let _sentry: SentryLike | null = null;
+let _sentry: SentryNode | null = null;
 let _sentryInitialized = false;
 
-function getSentry(): SentryLike | null {
+function getSentry(): SentryNode | null {
     if (_sentryInitialized) return _sentry;
     _sentryInitialized = true;
-    
+
     if (DSN && !IS_TEST) {
         try {
-            _sentry = require("@sentry/node");
+            // eslint-disable-next-line @typescript-eslint/no-var-requires
+            _sentry = require("@sentry/node") as SentryNode;
             _sentry?.init({
                 dsn: DSN,
-                environment: "cloud-functions",
-                tracesSampleRate: 0,
+                // 프론트와 같은 프로젝트를 쓰므로 런타임 구분 태그가 기본값이다.
+                environment: process.env.SENTRY_ENVIRONMENT || "cloud-functions",
+                // 배포 워크플로가 functions/.env에 커밋 SHA를 새긴다(.github/workflows/deploy.yml).
+                release: process.env.SENTRY_RELEASE || undefined,
+                // 프론트·API와 같은 정책. 비용이 문제가 되면 SENTRY_TRACES_SAMPLE_RATE=0으로 끈다.
+                tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE ?? "0.1"),
             });
         } catch {
             // @sentry/node 로드 실패 시 무시

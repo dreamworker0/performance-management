@@ -50,9 +50,17 @@ jobs:
         run: |
           echo "${{ secrets.ENV_FILE }}" > .env
           echo "${{ secrets.FUNCTIONS_ENV_FILE }}" > functions/.env
+          # Functions 런타임에도 같은 릴리스 이름을 남긴다 — firebase-tools가 배포 시
+          # functions/.env를 런타임 환경변수로 싣는다.
+          echo "" >> functions/.env
+          echo "SENTRY_RELEASE=${{ github.event.workflow_run.head_sha || github.sha }}" >> functions/.env
 
+      # 배포 대상 커밋 SHA를 번들에 새긴다 — 브라우저 에러를 배포본에 묶기 위한 Sentry release.
+      # checkout과 같은 식(workflow_run.head_sha 우선)이어야 실제 배포된 코드와 일치한다.
       - name: Build
         run: npm run build
+        env:
+          VITE_SENTRY_RELEASE: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Unit tests
         run: npx vitest run

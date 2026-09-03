@@ -4,6 +4,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { requireAdmin } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
+import { getLogger } from '../middleware/requestContext.js';
 
 const router = Router();
 
@@ -60,7 +61,7 @@ router.post('/confirm', requireAdmin, async (req: Request, res: Response, next: 
         return;
       }
     } catch (fetchErr) {
-      console.error('[payments/confirm] 토스 API 호출 실패:', fetchErr);
+      getLogger(req).error({ err: fetchErr }, '토스 결제 승인 API 호출 실패');
       res.status(502).json({ success: false, error: '결제 서버 통신 오류입니다.' });
       return;
     }
@@ -95,7 +96,7 @@ router.post('/confirm', requireAdmin, async (req: Request, res: Response, next: 
       },
     });
   } catch (err) {
-    console.error('[payments/confirm] DB 저장 실패:', err);
+    getLogger(req).error({ err }, '결제 승인 결과 DB 저장 실패');
     next(err);
   }
 });
@@ -127,7 +128,7 @@ router.get('/', requireAdmin, async (req: Request, res: Response, next: NextFunc
     });
     res.json(payments);
   } catch (err) {
-    console.error('[payments/list] 조회 실패:', err);
+    getLogger(req).error({ err }, '결제 내역 조회 실패');
     next(err);
   }
 });

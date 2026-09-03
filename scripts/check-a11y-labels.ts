@@ -170,3 +170,73 @@ if (violations.length > 0) {
 }
 
 console.log('✅ 아이콘 전용 컨트롤에 모두 접근 이름이 있습니다.');
+
+// ── 2) <label> ↔ 입력 연결 래칫 ──────────────────────────────────
+//
+// 스크린 리더가 필드 이름을 읽으려면 label과 입력이 이어져 있어야 한다. 방법은 둘이다:
+//   (a) <label htmlFor={id}> + <input id={id}>
+//   (b) <label> 안에 입력을 넣기 (암묵 연결)
+// 둘 다 아닌 label은 그냥 옆에 놓인 글씨라 아무 역할도 하지 않는다.
+//
+// 한 번에 다 고칠 수 없으므로 래칫으로 잡는다 — 늘어나면 CI가 막고, 줄이면 상한을 낮춘다.
+// 새 폼은 src/components/common/Field.tsx를 쓰면 자동으로 이어진다.
+const ORPHAN_LABEL_LIMIT = 60; // 실측 2026-09-03. 줄일 때마다 함께 낮춘다.
+
+interface OrphanLabel {
+  file: string;
+  line: number;
+  snippet: string;
+}
+
+function findOrphanLabels(file: string): OrphanLabel[] {
+  const src = readFileSync(file, 'utf8');
+  const out: OrphanLabel[] = [];
+
+  const opener = /<label[\s>]/g;
+  let m: RegExpExecArray | null;
+  while ((m = opener.exec(src)) !== null) {
+    const tagEnd = findTagEnd(src, m.index);
+    if (tagEnd === -1) continue;
+    const attrs = src.slice(m.index, tagEnd);
+    if (/\bhtmlFor\b/.test(attrs)) continue;
+
+    const bodyEnd = findClosingTag(src, tagEnd + 1, 'label');
+    const body = bodyEnd === -1 ? '' : src.slice(tagEnd + 1, bodyEnd);
+    // 입력을 감싸고 있으면 암묵 연결 — 정상이다.
+    if (/<(input|select|textarea)[\s/>]/.test(body)) continue;
+
+    out.push({
+      file: relative(ROOT, file),
+      line: src.slice(0, m.index).split('\n').length,
+      snippet: body.replace(/\s+/g, ' ').trim().slice(0, 40),
+    });
+  }
+  return out;
+}
+
+const orphans = walk(SCAN_DIR).flatMap(findOrphanLabels);
+
+if (orphans.length > ORPHAN_LABEL_LIMIT) {
+  console.error(
+    `\n❌ 입력과 이어지지 않은 <label>이 ${orphans.length}건 — 상한 ${ORPHAN_LABEL_LIMIT}건을 넘었습니다\n`,
+  );
+  for (const o of orphans.slice(0, 20)) {
+    console.error(`  ${o.file}:${o.line}  ${o.snippet}`);
+  }
+  if (orphans.length > 20) console.error(`  … 외 ${orphans.length - 20}건`);
+  console.error(
+    '\nsrc/components/common/Field.tsx를 쓰면 label과 입력이 자동으로 이어집니다.\n' +
+      '  <Field label="이름">{(id) => <input id={id} … />}</Field>\n',
+  );
+  process.exit(1);
+}
+
+if (orphans.length < ORPHAN_LABEL_LIMIT) {
+  console.log(
+    `✅ 미연결 <label> ${orphans.length}건 (상한 ${ORPHAN_LABEL_LIMIT}) — ` +
+      `scripts/check-a11y-labels.ts의 ORPHAN_LABEL_LIMIT을 ${orphans.length}로 낮춰 주세요.`,
+  );
+} else {
+  console.log(`✅ 미연결 <label> ${orphans.length}건 (상한 ${ORPHAN_LABEL_LIMIT})`);
+}
+

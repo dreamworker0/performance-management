@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useId } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -180,9 +180,10 @@ export default function ClientDetailPage() {
         </div>
 
         <div className="grid grid-cols-2 gap-4 pt-2">
-          <Field label="성별">
-            {editing ? (
+          <Field label="성별" editing={editing}>
+            {(id) => editing ? (
               <select
+                id={id}
                 value={form.gender ?? ''}
                 onChange={(e) => setForm({ ...form, gender: (e.target.value || null) as Gender | null })}
                 className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm"
@@ -197,9 +198,10 @@ export default function ClientDetailPage() {
             )}
           </Field>
 
-          <Field label="생년월일">
-            {editing ? (
+          <Field label="생년월일" editing={editing}>
+            {(id) => editing ? (
               <input
+                id={id}
                 type="text"
                 inputMode="numeric"
                 value={form.birthDate ?? ''}
@@ -217,9 +219,10 @@ export default function ClientDetailPage() {
             )}
           </Field>
 
-          <Field label="연락처">
-            {editing ? (
+          <Field label="연락처" editing={editing}>
+            {(id) => editing ? (
               <input
+                id={id}
                 type="text"
                 value={form.phone ?? ''}
                 onChange={(e) => setForm({ ...form, phone: formatPhoneNumber(e.target.value) || null })}
@@ -231,9 +234,10 @@ export default function ClientDetailPage() {
             )}
           </Field>
 
-          <Field label="행정동">
-            {editing ? (
+          <Field label="행정동" editing={editing}>
+            {(id) => editing ? (
               <select
+                id={id}
                 value={form.adminDistrictId ?? ''}
                 onChange={(e) => setForm({ ...form, adminDistrictId: e.target.value || null })}
                 className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm"
@@ -248,9 +252,10 @@ export default function ClientDetailPage() {
             )}
           </Field>
 
-          <Field label="소득구분">
-            {editing ? (
+          <Field label="소득구분" editing={editing}>
+            {(id) => editing ? (
               <select
+                id={id}
                 value={form.incomeBracketId ?? ''}
                 onChange={(e) => setForm({ ...form, incomeBracketId: e.target.value || null })}
                 className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm"
@@ -438,11 +443,30 @@ export default function ClientDetailPage() {
   );
 }
 
-function Field({ label, children, colSpan }: { label: string; children: React.ReactNode; colSpan?: boolean }) {
+/**
+ * 읽기/편집 겸용 필드.
+ *
+ * 편집 중일 때만 <label htmlFor>로 입력과 잇는다 — 읽기 모드에는 가리킬 폼 컨트롤이
+ * 없어 label이 헛돈다. 그때는 지금까지처럼 <p>로 둔다.
+ * children이 함수면 id를 받아 입력을 만드는 쪽으로 본다.
+ */
+function Field({ label, children, colSpan, editing }: {
+  label: string;
+  children: React.ReactNode | ((id: string) => React.ReactNode);
+  colSpan?: boolean;
+  editing?: boolean;
+}) {
+  const id = useId();
+  const isRenderProp = typeof children === 'function';
+  const body = isRenderProp ? (children as (id: string) => React.ReactNode)(id) : children;
+  const labelClass = 'text-xs font-medium text-surface-500 mb-1';
+
   return (
     <div className={colSpan ? 'col-span-2' : ''}>
-      <p className="text-xs font-medium text-surface-500 mb-1">{label}</p>
-      {children}
+      {isRenderProp && editing
+        ? <label htmlFor={id} className={`block ${labelClass}`}>{label}</label>
+        : <p className={labelClass}>{label}</p>}
+      {body}
     </div>
   );
 }

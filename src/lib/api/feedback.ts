@@ -23,9 +23,19 @@ export interface ApiFeedback {
   updatedAt: string;
 }
 
-export async function getAllFeedbacks(status?: string): Promise<ApiFeedback[]> {
-  const query = status ? `?status=${status}` : '';
-  return apiFetch(`/feedbacks${query}`);
+/**
+ * 의견 목록. 서버가 한 번에 최대 1000건까지만 내려주므로, 그 이상은 offset으로 넘긴다.
+ */
+export async function getAllFeedbacks(
+  status?: string,
+  page?: { limit?: number; offset?: number },
+): Promise<ApiFeedback[]> {
+  const q = new URLSearchParams();
+  if (status) q.set('status', status);
+  if (page?.limit !== undefined) q.set('limit', String(page.limit));
+  if (page?.offset !== undefined) q.set('offset', String(page.offset));
+  const query = q.toString();
+  return apiFetch(`/feedbacks${query ? `?${query}` : ''}`);
 }
 
 export async function createFeedback(data: { category?: string; title?: string; message: string; imageUrls?: string[] }): Promise<ApiFeedback> {

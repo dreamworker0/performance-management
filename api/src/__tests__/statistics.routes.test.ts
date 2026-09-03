@@ -17,13 +17,20 @@ vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
 import router from '../routes/statistics.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
+import { resolveRolePermissions } from '../lib/pagePermissions.js';
+import type { AdminPagePermissions } from '../lib/pagePermissions.js';
 import type { Role } from '../middleware/auth.js';
 
-function makeApp(opts: { role: Role; uid: string; organizationId: string | null; teamId?: string | null }) {
+function makeApp(opts: {
+  role: Role; uid: string; organizationId: string | null; teamId?: string | null;
+  pagePermissions?: AdminPagePermissions;
+}) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    Object.assign(req, { ...opts, teamId: opts.teamId ?? null });
+    // authenticate와 동일하게 역할 기본 권한을 해석해 주입 (라우터의 페이지 게이트가 이를 읽는다)
+    const pagePermissions = opts.pagePermissions ?? resolveRolePermissions(opts.role, null, null);
+    Object.assign(req, { ...opts, teamId: opts.teamId ?? null, pagePermissions });
     next();
   });
   app.use('/api/statistics', router);
@@ -190,7 +197,13 @@ describe('GET /api/statistics/by-client/:clientId', () => {
     } as never);
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
 
-    const app = makeApp({ role: 'instructor', uid: 'inst1', organizationId: 'org1', teamId: null });
+    // 이 테스트가 보는 것은 담당 스코프 판정이다. by-client는 통계 화면 전용이라
+    // progress 권한을 요구하는데 instructor 기본값에는 없으므로 명시로 열어 준다
+    // (권한 없는 경우의 403은 pagePermissionGates.routes.test.ts가 덮는다).
+    const app = makeApp({
+      role: 'instructor', uid: 'inst1', organizationId: 'org1', teamId: null,
+      pagePermissions: { progress: 'read' },
+    });
     const res = await request(app).get('/api/statistics/by-client/c1?from=2026-01-01&to=2026-12-31');
     expect(res.status).toBe(200);
     expect(res.body.client.name).toBe('홍길동');
@@ -220,6 +233,44 @@ describe('GET /api/statistics/by-age', () => {
     const band70 = rows.find((r) => r.ageBand === '70대')!;
     expect(band70.uniqueFreeMale).toBe(1);
     expect(band70.totalFreeMale).toBe(1);
+  });
+});
+
+describe('통계 이용자 서비스 조회 규모 가드', () => {
+  // 이 두 경로만 assertStatsScope 가드가 빠져 있었다.
+  it('by-client는 집계 전에 건수를 세고 상한을 넘으면 400', async () => {
+    vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
+      id: 'c1', clientNumber: 'K', name: '홍길동', status: 'active', profile: null,
+    } as never);
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(300_001 as never);
+
+    const res = await request(adminApp).get('/api/statistics/by-client/c1?from=2020-01-01&to=2030-12-31');
+
+    expect(res.status).toBe(400);
+    expect(vi.mocked(prisma.performanceRecord.findMany)).not.toHaveBeenCalled();
+  });
+
+  it('members는 이용자 수가 상한을 넘으면 잘라내지 않고 400', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ clientExtraFieldsDef: null } as never);
+    // 상한 + 1건을 돌려주면(초과 감지용 여유분) 잘린 숫자를 내보내지 않고 거절해야 한다
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce(
+      Array.from({ length: 50_001 }, (_, i) => ({ id: `c${i}`, profile: null })) as never,
+    );
+
+    const res = await request(adminApp).get('/api/statistics/members');
+
+    expect(res.status).toBe(400);
+  });
+
+  it('members는 상한 이하면 정상 집계한다', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ clientExtraFieldsDef: null } as never);
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([{ id: 'c1', profile: null }] as never);
+
+    const res = await request(adminApp).get('/api/statistics/members');
+
+    expect(res.status).toBe(200);
+    // 초과 감지를 위해 상한보다 1건 더 요청한다
+    expect(vi.mocked(prisma.client.findMany).mock.calls[0]?.[0]).toMatchObject({ take: 50_001 });
   });
 });
 

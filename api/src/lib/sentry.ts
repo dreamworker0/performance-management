@@ -1,13 +1,14 @@
 // Cloud Run API용 Sentry 초기화 / 캡처 헬퍼.
 // DSN 환경변수(SENTRY_DSN_API) 미설정 시 no-op으로 동작하여 로컬·CI에 영향이 없다.
 import * as Sentry from '@sentry/node';
+import { logger } from './logger.js';
 
 let initialized = false;
 
 export function initSentry(): boolean {
   const dsn = process.env.SENTRY_DSN_API;
   if (!dsn) {
-    console.warn('[API] SENTRY_DSN_API 미설정 — Sentry 비활성');
+    logger.warn('SENTRY_DSN_API 미설정 — Sentry 비활성');
     return false;
   }
 

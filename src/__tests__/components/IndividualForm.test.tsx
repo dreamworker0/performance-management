@@ -73,7 +73,7 @@ async function searchAndSelect(name: string) {
   const input = screen.getByPlaceholderText(SEARCH_INPUT);
   fireEvent.change(input, { target: { value: name } });
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(260);
   });
   fireEvent.click(screen.getByText(name));
 }
@@ -103,14 +103,17 @@ describe('IndividualForm', () => {
     const input = screen.getByPlaceholderText(SEARCH_INPUT);
 
     fireEvent.change(input, { target: { value: '홍길동' } });
-    // 디바운스(200ms) 전에는 호출되지 않는다
+    // 디바운스(useClientSearch 기본 250ms) 전에는 호출되지 않는다
     expect(mockGetClients).not.toHaveBeenCalled();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
+      await vi.advanceTimersByTimeAsync(260);
     });
 
-    expect(mockGetClients).toHaveBeenCalledWith({ search: '홍길동', status: 'active' });
+    expect(mockGetClients).toHaveBeenCalledWith(
+      { search: '홍길동', status: 'active' },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect(screen.getByText('홍길동')).toBeInTheDocument();
   });
 

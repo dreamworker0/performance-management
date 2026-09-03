@@ -25,6 +25,8 @@ const ReleaseNotesPage = lazyWithRetry(() => import('./components/auth/ReleaseNo
 const FAQPage = lazyWithRetry(() => import('./components/auth/FAQPage'));
 // 토스트 렌더러는 지연 로드하지 않는다 — 렌더 전에 발생한 toast 호출을 놓친다.
 import AppToaster from './components/common/AppToaster';
+// 공통 ErrorBoundary는 Sentry를 끌어온다 — 경량 엔트리에는 보고 없는 경계를 쓴다.
+import LightErrorBoundary from './components/common/LightErrorBoundary';
 
 const InstallPrompt = lazyWithRetry(() => import('./components/common/InstallPrompt'));
 const IOSInstallPrompt = lazyWithRetry(() => import('./components/common/IOSInstallPrompt'));
@@ -50,6 +52,7 @@ export function renderLightApp() {
     lightRoot.render(
         <StrictMode>
             <BrowserRouter>
+                <LightErrorBoundary>
                 <div className="flex flex-col min-h-dvh">
                     <AppToaster />
                     <Suspense fallback={null}>
@@ -71,6 +74,7 @@ export function renderLightApp() {
                         <InstallPrompt />
                     </Suspense>
                 </div>
+                </LightErrorBoundary>
             </BrowserRouter>
         </StrictMode>,
     );

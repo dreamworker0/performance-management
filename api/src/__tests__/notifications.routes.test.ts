@@ -69,6 +69,31 @@ describe('POST /api/notifications/admin-notice — 기관 공지 (Functions send
     expect(createInAppNotification).not.toHaveBeenCalled();
   });
 
+  it('teamLeader는 발송 가능', async () => {
+    // 프론트는 AdminNotice 버튼을 관리자 화면 헤더에 무조건 그린다. 팀장이 빠져 있어
+    // 버튼은 보이는데 누르면 403이었다.
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ name: '박팀장', email: 't@x.kr' } as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'tl1' }] as never);
+    createInAppNotification.mockResolvedValue(undefined);
+    sendPushToOrgMembers.mockResolvedValueOnce(0);
+
+    const res = await request(makeApp({ uid: 'tl1', role: 'teamLeader', organizationId: 'org1' }))
+      .post('/api/notifications/admin-notice')
+      .send({ title: 't', message: 'm' });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('employee는 발송 불가(403)', async () => {
+    // 일반 직원이 기관 전체에 "관리자" 명의 공지를 보낼 수 있었다.
+    const res = await request(makeApp({ uid: 'e1', role: 'employee', organizationId: 'org1' }))
+      .post('/api/notifications/admin-notice')
+      .send({ title: 't', message: 'm' });
+
+    expect(res.status).toBe(403);
+    expect(createInAppNotification).not.toHaveBeenCalled();
+  });
+
   it('제목·내용 누락은 400', async () => {
     const res = await request(makeApp(admin))
       .post('/api/notifications/admin-notice')

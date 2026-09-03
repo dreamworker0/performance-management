@@ -22,13 +22,26 @@ import { prisma } from './prisma.js';
 export const MAX_STATS_RECORDS = 300_000;
 
 /**
+ * CSV 내보내기 한 번이 만들 수 있는 최대 행 수.
+ *
+ * 집계와 달리 내보내기는 행마다 관계 5개(category·client·participant·partner·createdBy)를
+ * 함께 싣고 문자열 CSV까지 메모리에 쌓으므로 훨씬 이르게 무너진다. 그래서 집계 상한과
+ * 따로 잡는다. 연 단위 내보내기가 정상 통과하는 선이다.
+ */
+export const MAX_EXPORT_RECORDS = 50_000;
+
+/**
  * 집계 대상 건수가 임계값을 넘으면 400으로 거절한다.
  *
  * @param where 집계에 쓸 prisma where (findMany에 넘기는 것과 동일해야 의미가 있다)
+ * @param max 임계값. 생략 시 집계 기준(MAX_STATS_RECORDS)
  */
-export async function assertStatsScope(where: Record<string, unknown>): Promise<void> {
+export async function assertStatsScope(
+  where: Record<string, unknown>,
+  max: number = MAX_STATS_RECORDS,
+): Promise<void> {
   const count = await prisma.performanceRecord.count({ where: where as never });
-  if (count <= MAX_STATS_RECORDS) return;
+  if (count <= max) return;
   throw Object.assign(
     new Error(
       `조회 범위의 실적이 ${count.toLocaleString('ko-KR')}건이라 한 번에 집계할 수 없습니다. ` +

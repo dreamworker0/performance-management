@@ -31,6 +31,7 @@ vi.mock('../../hooks/useConfirm', () => ({
 }));
 
 import { usePartnerManager, EMPTY_FORM } from '../../hooks/usePartnerManager';
+import { ApiError } from '../../lib/api/client';
 
 const MOCK_TYPES = [
   { id: 'type-1', name: '봉사단체', code: 'volunteer' },
@@ -198,7 +199,9 @@ describe('usePartnerManager', () => {
     expect(result.current.editForm).toEqual(EMPTY_FORM);
   });
 
-  it('로딩 실패 시 에러 토스트를 표시한다', async () => {
+  it('로딩 실패는 사라지는 토스트가 아니라 화면에 남는 error로 알린다', async () => {
+    // 예전에는 토스트만 띄우고 목록을 빈 채로 뒀다. 토스트가 사라지면 실패했다는
+    // 사실이 화면에서 없어져 "조회된 단체가 없습니다"와 구분되지 않았다.
     mockGetPartners.mockRejectedValue(new Error('네트워크 에러'));
 
     const { result } = renderHook(() => usePartnerManager());
@@ -207,8 +210,10 @@ describe('usePartnerManager', () => {
       expect(result.current.loading).toBe(false);
     });
 
+    expect(result.current.error).toBe('네트워크 에러');
+
     const toast = await import('react-hot-toast');
-    expect(toast.default.error).toHaveBeenCalledWith('단체 목록을 불러오지 못했습니다.');
+    expect(toast.default.error).not.toHaveBeenCalledWith('단체 목록을 불러오지 못했습니다.');
   });
 
   it('handleDelete가 confirm 후 삭제 API를 호출한다', async () => {
@@ -248,5 +253,32 @@ describe('usePartnerManager', () => {
     });
 
     expect(mockDeletePartner).not.toHaveBeenCalled();
+  });
+});
+
+describe('목록 페칭 실패 표면화', () => {
+  it('실패하면 error에 서버 사유가 담기고 목록은 비워진다', async () => {
+    mockGetPartners.mockRejectedValueOnce(
+      new ApiError(403, '요청에 실패했습니다.', { error: '페이지 접근 권한이 없습니다.' }),
+    );
+
+    const { result } = renderHook(() => usePartnerManager());
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe('페이지 접근 권한이 없습니다.');
+    expect(result.current.partners).toEqual([]);
+  });
+
+  it('retry로 재조회하면 error가 지워진다', async () => {
+    mockGetPartners.mockRejectedValueOnce(new Error('네트워크 오류'));
+
+    const { result } = renderHook(() => usePartnerManager());
+    await waitFor(() => expect(result.current.error).toBe('네트워크 오류'));
+
+    mockGetPartners.mockResolvedValueOnce(MOCK_PARTNERS);
+    await act(async () => { result.current.retry(); });
+
+    await waitFor(() => expect(result.current.error).toBeNull());
+    expect(result.current.partners).toHaveLength(MOCK_PARTNERS.length);
   });
 });

@@ -107,6 +107,78 @@ describe('Cloud Run API 배포 계약', () => {
   });
 });
 
+describe('Hosting·Functions 배포 릴리스 계약', () => {
+  const deployWorkflow = read('.github/workflows/deploy.yml');
+  const buildStep = deployWorkflow.slice(
+    deployWorkflow.indexOf('- name: Build'),
+    deployWorkflow.indexOf('- name: Unit tests'),
+  );
+
+  it('프론트 빌드에 배포 대상 커밋 SHA를 VITE_SENTRY_RELEASE로 주입한다', () => {
+    // API 리비전에는 SENTRY_RELEASE가 새겨지는데 프론트 번들에는 없었다. 브라우저 에러를
+    // 배포본에 묶지 못해 같은 이슈(JAVASCRIPT-REACT-67)를 두 번에 걸쳐 잡았다.
+    expect(buildStep).toContain('VITE_SENTRY_RELEASE:');
+
+    // workflow_run으로 이어지는 배포는 github.sha가 CI가 검증한 커밋과 다를 수 있다.
+    // checkout(ref)과 같은 식을 써야 릴리스 이름이 실제 배포된 코드를 가리킨다.
+    expect(buildStep).toContain('github.event.workflow_run.head_sha || github.sha');
+    expect(deployWorkflow).toContain('ref: ${{ github.event.workflow_run.head_sha || github.sha }}');
+  });
+
+  it('주입한 값을 프론트 Sentry 초기화가 실제로 읽는다', () => {
+    expect(read('src/lib/sentry.ts')).toContain('import.meta.env.VITE_SENTRY_RELEASE');
+  });
+
+  it('Functions 런타임에도 같은 릴리스 이름을 싣는다', () => {
+    // firebase-tools가 functions/.env를 런타임 환경변수로 올린다. 프론트·API와 릴리스
+    // 이름이 같아야 한 배포본의 에러를 세 곳에서 같은 이름으로 묶어 볼 수 있다.
+    const envStep = deployWorkflow.slice(
+      deployWorkflow.indexOf('- name: Create .env files'),
+      deployWorkflow.indexOf('- name: Build'),
+    );
+    expect(envStep).toContain('SENTRY_RELEASE=${{ github.event.workflow_run.head_sha || github.sha }}');
+    expect(read('functions/src/sentry.ts')).toContain('process.env.SENTRY_RELEASE');
+  });
+});
+
+describe('API 통합 테스트 CI 계약', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const apiJob = extractJob(ci, 'api', 'functions');
+
+  it('api 잡이 일회성 PostgreSQL을 띄운다', () => {
+    // 라우트 테스트는 전부 Prisma를 모킹한다. 복합 테넌트 FK·부분 UNIQUE·CHECK 제약과
+    // lib/prisma.ts 확장은 실제 DB가 있어야만 한 줄이라도 실행된다.
+    expect(apiJob).toContain('services:');
+    expect(apiJob).toContain('image: postgres:16');
+    expect(apiJob).toContain('pg_isready');
+  });
+
+  it('TEST_DATABASE_URL을 그 컨테이너로 물린다', () => {
+    expect(apiJob).toContain('TEST_DATABASE_URL: postgresql://');
+    expect(apiJob).toContain('localhost:5432');
+    // setup.ts의 운영 DB 가드에 걸리는 이름을 쓰면 통합 테스트가 통째로 죽는다
+    expect(apiJob).not.toMatch(/TEST_DATABASE_URL:.*(prod|production)/i);
+  });
+
+  it('테스트 전에 마이그레이션을 빈 DB에 적용한다', () => {
+    expectTermsInOrder(apiJob, ['prisma migrate deploy', 'vitest run src/__tests__/integration']);
+  });
+
+  it('통합 테스트가 skip되면 실패시킨다', () => {
+    // 배선이 끊기면 전부 skip되면서 조용히 초록이 된다 — 그 상태를 실패로 만든다.
+    expect(apiJob).toContain('vitest run src/__tests__/integration');
+    expect(apiJob).toMatch(/grep -qi "skipped"/);
+    expect(apiJob).toContain('exit 1');
+  });
+
+  it('PII 확장 검증이 no-op으로 넘어가지 않게 키를 넣는다', () => {
+    // 키가 없으면 암·복호화 테스트가 스스로 return해 검증이 사라진다(lib/pii.ts 설계).
+    expect(apiJob).toContain('PII_ENCRYPTION_KEY=');
+    // 리터럴 키를 워크플로에 박지 않는다 — 런마다 생성한다.
+    expect(apiJob).toContain('openssl rand -base64 32');
+  });
+});
+
 // GitHub은 Dependabot이 띄운 런에 Actions 시크릿을 넘기지 않는다(Dependabot 스코프는 별도).
 // 그래서 secrets.ENV_FILE이 빈 문자열이 되고, .env 없이 prebuild(generate-sw-config.ts)가
 // fail-closed로 죽어 dependabot PR이 CI를 통과할 수 없었다 — PR 12개가 두 달간 그 상태였다.

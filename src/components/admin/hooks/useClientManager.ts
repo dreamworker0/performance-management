@@ -13,6 +13,7 @@ import {
   type BulkActionResult,
 } from '../../../lib/api/clients';
 import { ApiError } from '../../../lib/api';
+import { getApiErrorMessage } from '../../../lib/api/errorMessage';
 import type {
   ClientListItem,
   ClientDetail,
@@ -54,6 +55,8 @@ export function useClientManager() {
 
   const [clients, setClients] = useState<ClientListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  // 목록 페칭 실패를 화면에 남긴다 — 토스트만 띄우면 사라진 뒤 "데이터 없음"으로 보인다.
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<ClientFilters>({});
   const [currentPage, setCurrentPage] = useState(1);
@@ -84,6 +87,7 @@ export function useClientManager() {
   // filtersToUse: 필터를 막 바꾼 직후에는 state 반영 전이라 새 값을 직접 넘긴다.
   async function load(pageToLoad = currentPage, filtersToUse: ClientFilters = filters) {
     setLoading(true);
+    setError(null);
     try {
       const res = await getClients({
         search: search.trim() || undefined,
@@ -103,8 +107,12 @@ export function useClientManager() {
         setClients(list);
         setTotal(list.length);
       }
-    } catch {
-      toast.error('이용자 목록을 불러오지 못했습니다.');
+    } catch (err) {
+      // 화면에 남는 에러 상태로 처리한다(ListStateView). 사라지는 토스트로는
+      // 사용자가 실패를 "조회 결과 없음"으로 오해한다.
+      setError(getApiErrorMessage(err, '이용자 목록을 불러오지 못했습니다.'));
+      setClients([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
@@ -427,6 +435,8 @@ export function useClientManager() {
     // 목록/쿼리
     clients,
     loading,
+    error,
+    retry: () => { void load(); },
     search,
     setSearch,
     filters,

@@ -85,7 +85,6 @@ model CategoryYearPolicy {
   organization   Organization @relation(fields: [organizationId], references: [id])
 
   @@unique([organizationId, fiscalYear])
-  @@index([organizationId])
   @@map("category_year_policies")
 }
 
@@ -114,7 +113,7 @@ model User {
   organization            Organization?        @relation(fields: [organizationId], references: [id])
   team                    Team?                @relation("TeamMembers", fields: [teamId], references: [id])
 
-  @@index([organizationId])
+  @@index([organizationId, status])
   @@index([teamId])
   @@map("users")
 }
@@ -131,7 +130,6 @@ model Team {
   members        User[]       @relation("TeamMembers")
 
   @@unique([organizationId, name])
-  @@index([organizationId])
   @@map("teams")
 }
 
@@ -143,7 +141,6 @@ model AdminDistrict {
   profiles       ClientProfile[]
 
   @@unique([organizationId, name])
-  @@index([organizationId])
   @@map("admin_districts")
 }
 
@@ -156,7 +153,6 @@ model IncomeBracket {
   organization   Organization    @relation(fields: [organizationId], references: [id])
 
   @@unique([organizationId, name])
-  @@index([organizationId])
   @@map("income_brackets")
 }
 
@@ -168,7 +164,6 @@ model PartnerType {
   organization   Organization          @relation(fields: [organizationId], references: [id])
 
   @@unique([organizationId, name])
-  @@index([organizationId])
   @@map("partner_types")
 }
 
@@ -223,8 +218,12 @@ model Category {
 
   @@unique([organizationId, fiscalYear, path])
   @@index([organizationId, fiscalYear, isLeaf])
-  @@index([organizationId, fiscalYear])
   @@index([parentId])
+  // { has: uid } 배열 포함 검사(middleware/auth.ts scopeCategoriesForRole)는
+  // B-tree로 못 탄다. GIN이 있어야 담당 사업 스코프 조회가 순차 스캔을 면한다.
+  @@index([assignedUserIds(ops: ArrayOps)], type: Gin)
+  @@index([instructorUserIds(ops: ArrayOps)], type: Gin)
+  @@index([assignedTeamIds(ops: ArrayOps)], type: Gin)
   @@map("categories")
 }
 
@@ -353,6 +352,10 @@ model PerformanceRecord {
 
   @@index([organizationId, categoryId, date])
   @@index([organizationId, date])
+  // 통계·목록이 recordType으로 상시 거른다(statisticsPerformanceService, performanceRecordService).
+  @@index([organizationId, recordType, date])
+  // 이용자별 통계(statisticsClientService)가 org+client로 좁힌 뒤 기간을 훑는다.
+  @@index([organizationId, clientId, date])
   @@index([organizationId, deletedAt])
   @@index([clientId])
   @@index([partnerId])
@@ -494,7 +497,9 @@ model Feedback {
 
   organization      Organization?  @relation(fields: [organizationId], references: [id])
 
-  @@index([organizationId])
+  // 목록은 status로 거르고 createdAt desc로 정렬한다(routes/feedbacks.ts).
+  // 단독 [organizationId]는 이 복합의 접두라 따로 두지 않는다.
+  @@index([organizationId, status, createdAt])
   @@index([authorUid])
   @@index([status])
   @@map("feedbacks")

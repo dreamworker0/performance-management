@@ -1,5 +1,6 @@
 import { useState, useEffect, Suspense, type ReactNode } from 'react';
-import { Routes, Route, NavLink, Navigate } from 'react-router-dom';
+import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
+import ErrorBoundary from '../common/ErrorBoundary';
 import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { getOrganizations } from '../../lib/api/organizations';
@@ -54,6 +55,7 @@ function NavItem({ to, icon, label, badge, collapsed }: NavItemProps) {
 
 export default function SuperAdminLayout() {
     const { user, userData } = useAuth();
+    const location = useLocation();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     // 데스크톱에서 사이드바를 아이콘만 남기고 접기 (localStorage로 유지)
     const [collapsed, setCollapsed] = useState(() => {
@@ -270,6 +272,9 @@ export default function SuperAdminLayout() {
 
                 {/* 페이지 콘텐츠 */}
                 <div className="flex-1 p-4 lg:p-6 overflow-y-auto">
+                    {/* 라우트 단위 에러 격리 — AdminLayout과 같은 패턴. 한 페이지 크래시가
+                        전체 앱을 백지로 만들지 않고, 다른 메뉴로 이동하면 자동 해제된다. */}
+                    <ErrorBoundary inline resetKey={location.pathname}>
                     <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="w-10 h-10 spinner" /></div>}>
                         <Routes>
                             <Route path="dashboard" element={<OperationsDashboard />} />
@@ -281,6 +286,7 @@ export default function SuperAdminLayout() {
                             <Route path="" element={<Navigate to="dashboard" replace />} />
                         </Routes>
                     </Suspense>
+                    </ErrorBoundary>
                 </div>
             </main>
         </div>

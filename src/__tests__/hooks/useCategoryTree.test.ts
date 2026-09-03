@@ -296,7 +296,8 @@ describe('useCategoryTree', () => {
     expect(outOfRange).toBe('99단계');
   });
 
-  it('로딩 실패 시 에러 토스트를 표시한다', async () => {
+  it('로딩 실패는 화면에 남는 error로 알린다', async () => {
+    // 토스트만 띄우면 사라진 뒤 "등록된 사업이 없습니다"와 구분되지 않는다.
     mockGetCategories.mockRejectedValue(new Error('네트워크 에러'));
 
     const { result } = renderHook(() => useCategoryTree());
@@ -305,8 +306,22 @@ describe('useCategoryTree', () => {
       expect(result.current.loading).toBe(false);
     });
 
+    expect(result.current.error).toBe('네트워크 에러');
+
     const toast = await import('react-hot-toast');
-    expect(toast.default.error).toHaveBeenCalledWith('사업 트리를 불러오지 못했습니다.');
+    expect(toast.default.error).not.toHaveBeenCalledWith('사업 트리를 불러오지 못했습니다.');
+  });
+
+  it('retry로 재조회하면 error가 지워진다', async () => {
+    mockGetCategories.mockRejectedValueOnce(new Error('네트워크 에러'));
+
+    const { result } = renderHook(() => useCategoryTree());
+    await waitFor(() => expect(result.current.error).toBe('네트워크 에러'));
+
+    mockGetCategories.mockResolvedValue([]);
+    await act(async () => { result.current.retry(); });
+
+    await waitFor(() => expect(result.current.error).toBeNull());
   });
 
   it('pathDescription이 levelLabels로 구성된 설명 문자열이다', async () => {

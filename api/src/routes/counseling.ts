@@ -2,11 +2,16 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import type { Request, Response, NextFunction } from 'express';
-import { canEditRecord } from '../middleware/auth.js';
+import { canEditRecord, requirePagePermission } from '../middleware/auth.js';
 import { DateParam, blankToUndefined } from '../lib/dateParam.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 
 const router = Router();
+
+// 상담은 전용 화면·메뉴가 없어(프론트 CounselingRecordForm은 미배선) 실적 화면과
+// 같은 records 권한으로 집행한다. 목록은 employee·instructor를 본인 작성분으로
+// 좁히지만, 그 위 역할은 기관 전체 상담 내용(평문)을 읽으므로 게이트가 필요하다.
+router.use(requirePagePermission('records'));
 
 const CounselingTypeEnum = z.enum(['INDIVIDUAL', 'FAMILY', 'GROUP', 'CRISIS']);
 const CounselingMethodEnum = z.enum(['FACE_TO_FACE', 'PHONE', 'ONLINE', 'VISIT']);
@@ -22,12 +27,17 @@ const RecordSchema = z.object({
 });
 
 // 목록 조회 쿼리 — 검증 없이 넘기면 잘못된 날짜·유형이 그대로 Prisma에 닿아 500이 된다.
+// 한 번에 내려줄 수 있는 최대 건수. 상한이 없어 기관 전체 상담이 통째로 나갔다.
+const COUNSELING_LIMIT_MAX = 1000;
+
 const ListQuerySchema = z.object({
   from: z.preprocess(blankToUndefined, DateParam.optional()),
   to: z.preprocess(blankToUndefined, DateParam.optional()),
   type: z.preprocess(blankToUndefined, CounselingTypeEnum.optional()),
   method: z.preprocess(blankToUndefined, CounselingMethodEnum.optional()),
   clientId: z.string().optional(),
+  limit: z.coerce.number().int().min(1).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 });
 
 // clientId가 현재 기관 소속 이용자인지 검증한다. (교차 기관 참조 차단)
@@ -45,7 +55,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const orgId = r.organizationId;
     if (!orgId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const { from, to, type, method, clientId } = ListQuerySchema.parse(req.query);
+    const { from, to, type, method, clientId, limit, offset } = ListQuerySchema.parse(req.query);
 
     // employee/instructor: 본인 작성분만. admin 이상은 전체.
     const userFilter =
@@ -65,6 +75,8 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
         client: { select: { id: true, clientNumber: true, name: true } },
       },
       orderBy: { date: 'desc' },
+      take: Math.min(limit ?? COUNSELING_LIMIT_MAX, COUNSELING_LIMIT_MAX),
+      skip: offset ?? 0,
     });
     res.json(records);
   } catch (err) { next(err); }

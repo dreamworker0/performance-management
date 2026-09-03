@@ -145,13 +145,28 @@ describe('useClientManager', () => {
     expect(result.current.total).toBe(LIST.length);
   });
 
-  it('목록 로딩 실패 시 에러 토스트를 띄운다', async () => {
+  it('목록 로딩 실패는 화면에 남는 error로 알린다', async () => {
+    // 토스트만 띄우면 사라진 뒤 "조회된 이용자가 없습니다"와 구분되지 않는다.
     mockGetClients.mockRejectedValue(new Error('네트워크'));
 
     const { result } = renderHook(() => useClientManager());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(toast.error).toHaveBeenCalledWith('이용자 목록을 불러오지 못했습니다.');
+    expect(result.current.error).toBe('네트워크');
+    expect(result.current.clients).toEqual([]);
+    expect(toast.error).not.toHaveBeenCalledWith('이용자 목록을 불러오지 못했습니다.');
+  });
+
+  it('retry로 재조회하면 error가 지워진다', async () => {
+    mockGetClients.mockRejectedValueOnce(new Error('네트워크'));
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.error).toBe('네트워크'));
+
+    mockGetClients.mockResolvedValue({ clients: [], total: 0, page: 1, limit: 20 });
+    await act(async () => { result.current.retry(); });
+
+    await waitFor(() => expect(result.current.error).toBeNull());
   });
 
   it('loadDetail happy path — 행정동이 이미 있으면 self-heal을 하지 않는다', async () => {

@@ -14,11 +14,12 @@ export function getPerformanceRecords(params: ListRecordsParams = {}): Promise<P
   const q = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); });
   const qs = q.toString();
-  return apiFetch(`/performance-records${qs ? `?${qs}` : ''}`);
+  return apiFetch(`/performance-records${qs ? `?${qs}` : ''}`, { schema: PerformanceRecordsResponseSchema });
 }
 
 import { useOfflineQueueStore } from '../../store/useOfflineQueueStore';
 import toast from 'react-hot-toast';
+import { PerformanceRecordsResponseSchema, EnrollmentsResponseSchema } from '../../schemas/api';
 
 export type CreatePerformanceRecordInput = {
   recordType: RecordType;
@@ -269,7 +270,7 @@ export function deletePerformanceRecord(id: string): Promise<void> {
 // ── Enrollments ──────────────────────────────────────────────────
 
 export function getEnrollments(categoryId: string): Promise<Enrollment[]> {
-  return apiFetch(`/enrollments?categoryId=${categoryId}`);
+  return apiFetch(`/enrollments?categoryId=${categoryId}`, { schema: EnrollmentsResponseSchema });
 }
 
 export function addEnrollments(data: {
