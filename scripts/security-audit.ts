@@ -49,31 +49,61 @@ function tally(rawJson: string): AuditCounts {
     return counts;
 }
 
+// npm audit는 의존성 트리를 레지스트리로 보내 조회한다 — 순수 로컬 작업이 아니라
+// 네트워크 상태를 탄다. 30초로 잡아 뒀더니 배포 워크플로에서 두 번 연속 ETIMEDOUT으로
+// 죽었다. 그 잡은 감사 전에 npm ci를 세 번(root·functions·api) 돌려서 같은 러너의
+// 레지스트리 응답이 느려진 상태였다. CI의 보안 감사 잡은 npm ci 한 번 뒤 바로 돌려
+// 통과했다 — 취약점 문제가 아니라 여유 시간 문제였다.
+//
+// 게이트는 fail-closed 그대로 둔다. 타임아웃만 현실적인 값으로 올리고 한 번 재시도한다.
+const AUDIT_TIMEOUT_MS = 120_000;
+const AUDIT_RETRIES = 1;
+
+function isTimeout(err: unknown): boolean {
+    const e = err as { code?: string; signal?: string } | null;
+    return e?.code === 'ETIMEDOUT' || e?.signal === 'SIGTERM';
+}
+
 function runAudit(dir: string, label: string): AuditCounts {
     console.log(`\n🔍 ${label} 보안 감사 (${dir})`);
     console.log('─'.repeat(50));
 
-    try {
-        const result = execSync('npm audit --json', {
-            cwd: dir,
-            encoding: 'utf-8',
-            timeout: 30000,
-            stdio: ['pipe', 'pipe', 'ignore']
-        });
-
-        return tally(result);
-    } catch (err: unknown) {
-        // npm audit가 취약점 발견 시 비정상 종료 코드를 반환함
+    for (let attempt = 0; attempt <= AUDIT_RETRIES; attempt += 1) {
         try {
-            const errorObj = err as { stdout?: string };
-            return tally(errorObj.stdout || '');
-        } catch {
+            const result = execSync('npm audit --json', {
+                cwd: dir,
+                encoding: 'utf-8',
+                timeout: AUDIT_TIMEOUT_MS,
+                stdio: ['pipe', 'pipe', 'ignore']
+            });
+
+            return tally(result);
+        } catch (err: unknown) {
+            // npm audit는 취약점을 찾으면 비정상 종료 코드를 낸다 — 이때 stdout에 결과가 있다.
+            const errorObj = err as { stdout?: string } | null;
+            if (errorObj?.stdout) {
+                try {
+                    return tally(errorObj.stdout);
+                } catch {
+                    // stdout이 있는데 파싱이 안 되면 재시도해도 같다 — 아래 fail-closed로 간다.
+                }
+            }
+
+            // 타임아웃만 재시도한다. 다른 실패는 반복해도 결과가 같다.
+            if (isTimeout(err) && attempt < AUDIT_RETRIES) {
+                console.warn(`   ⏳ audit 타임아웃 — 재시도 ${attempt + 1}/${AUDIT_RETRIES}`);
+                continue;
+            }
+
             // 감사 자체가 실패했는데 취약점 0건으로 삼키면 게이트가 무력화된다 — fail-closed.
             const errorMessage = err instanceof Error ? err.message : String(err);
             console.error('   🚨 audit 실행 실패 (fail-closed):', errorMessage.slice(0, 200));
             process.exit(1);
         }
     }
+
+    // 도달 불가 — 루프는 반환하거나 process.exit로 끝난다. 타입 검사를 위해 둔다.
+    process.exit(1);
 }
 
 console.log('🛡️  보안 감사 리포트');
