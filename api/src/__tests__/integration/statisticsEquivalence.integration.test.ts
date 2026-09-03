@@ -1,0 +1,367 @@
+/**
+ * 통계 집계 동등성 — SQL 이관 전에 현재 결과를 못박는 기준선.
+ *
+ * statisticsPerformanceService의 세 함수는 기간 내 실적을 전부 메모리로 올려 Set으로
+ * 실인원을 센다. groupBy 호출은 0회다. lib/statsGuard.ts가 30만 건 상한으로 막고 있고,
+ * 그 주석이 "동등성 통합 테스트를 갖춘 뒤" 이관하라고 명시한다(2026-09-03 전수 감사,
+ * 쿼리 성능 5.0/10). 이 파일이 그 전제다.
+ *
+ * ## 이 테스트는 집계 로직을 한 줄도 바꾸지 않는다
+ * 기대값은 스냅샷이 아니라 **손으로 계산한 명시값**이다. 스냅샷은 구현이 틀린 채로도
+ * 통과하므로 이관 검증에 쓸 수 없다. 아래 픽스처는 그 계산을 사람이 따라갈 수 있을
+ * 만큼 작게 잡았다 — 이용자를 30명 늘려도 분기 커버리지는 그대로이고 기대값을 잘못
+ * 적을 위험만 커진다.
+ *
+ * ## 픽스처가 덮는 것
+ *   · 5유형 전부 (INDIVIDUAL·ATTENDANCE·AGGREGATE·PARTNER·STAFF)
+ *   · 같은 이용자 중복 참여 (실인원 ≠ 연인원)
+ *   · 같은 (날짜, 회차)를 공유하는 두 행 (회차 중복 제거)
+ *   · soft delete된 행 제외
+ *   · 기간 밖 행 제외
+ *   · 타 기관 행 제외
+ *   · 성별 미상 이용자
+ *   · leaf가 둘 — 하나는 실적이 없다
+ *
+ * TEST_DATABASE_URL 미설정 시 전부 skip. 실행 방법은 README.md 참고.
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { SKIP_DB_TESTS, makeTestPrisma, fixtureId } from './setup.js';
+import {
+  getStatisticsByCategory,
+  getStatisticsByAge,
+  getPerformanceOverview,
+} from '../../services/statisticsPerformanceService.js';
+
+type Prisma = Awaited<ReturnType<typeof makeTestPrisma>>;
+
+const FROM = new Date('2026-03-01T00:00:00Z');
+const TO = new Date('2026-03-31T00:00:00Z');
+const FISCAL_YEAR = 2026;
+
+describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
+  let prisma: Prisma;
+
+  const orgA = fixtureId('statsOrgA');
+  const orgB = fixtureId('statsOrgB');
+  const userA = fixtureId('statsUserA');
+  const rootA = fixtureId('statsRootA');
+  const midA = fixtureId('statsMidA');
+  const leaf1 = fixtureId('statsLeaf1');
+  const leaf2 = fixtureId('statsLeaf2');
+  const leafB = fixtureId('statsLeafB');
+  const partner1 = fixtureId('statsPartner1');
+
+  // c1 남·1950년생(기준일 2026-03-31에 만 76세 → 70대)
+  // c2 여·1980년생(만 46세 → 40대)
+  // c3 성별·생년 미상(→ 미상)
+  const c1 = fixtureId('statsC1');
+  const c2 = fixtureId('statsC2');
+  const c3 = fixtureId('statsC3');
+  const cB = fixtureId('statsCB');
+
+  beforeAll(async () => {
+    prisma = await makeTestPrisma();
+
+    await prisma.organization.createMany({
+      data: [
+        { id: orgA, name: '통계 기관A', code: orgA.slice(0, 20) },
+        { id: orgB, name: '통계 기관B', code: orgB.slice(0, 20) },
+      ],
+    });
+    await prisma.user.create({
+      data: { id: userA, email: `${userA}@test.local`, name: '통계 직원', role: 'admin', organizationId: orgA },
+    });
+
+    const cat = (id: string, orgId: string, parentId: string | null, level: number, path: string, name: string, isLeaf: boolean) => ({
+      id, organizationId: orgId, parentId, level, path, name, isLeaf,
+      fiscalYear: FISCAL_YEAR, assignedUserIds: [], assignedTeamIds: [], instructorUserIds: [], sessionLabels: [],
+    });
+
+    // 3단 트리: 루트 → 중간 → leaf 2개. leaf2는 실적이 없다(빈 결과 케이스).
+    await prisma.category.createMany({
+      data: [
+        cat(rootA, orgA, null, 0, `/${rootA}`, '복지', false),
+        cat(midA, orgA, rootA, 1, `/${rootA}/교육`, '교육', false),
+        cat(leaf1, orgA, midA, 2, `/${rootA}/교육/한글`, '한글교실', true),
+        cat(leaf2, orgA, midA, 2, `/${rootA}/교육/컴퓨터`, '컴퓨터교실', true),
+        cat(leafB, orgB, null, 0, `/${leafB}`, '타기관 사업', true),
+      ],
+    });
+
+    await prisma.client.createMany({
+      data: [
+        { id: c1, organizationId: orgA, clientNumber: `${c1}-N`, name: '남성이용자', status: 'active' },
+        { id: c2, organizationId: orgA, clientNumber: `${c2}-N`, name: '여성이용자', status: 'active' },
+        { id: c3, organizationId: orgA, clientNumber: `${c3}-N`, name: '미상이용자', status: 'active' },
+        { id: cB, organizationId: orgB, clientNumber: `${cB}-N`, name: '타기관이용자', status: 'active' },
+      ],
+    });
+    await prisma.clientProfile.createMany({
+      data: [
+        { clientId: c1, gender: 'male', birthDate: new Date('1950-01-01T00:00:00Z') },
+        { clientId: c2, gender: 'female', birthDate: new Date('1980-01-01T00:00:00Z') },
+        { clientId: c3 },
+      ],
+    });
+
+    await prisma.partnerOrganization.create({
+      data: { id: partner1, organizationId: orgA, name: '협력단체', isActive: true },
+    });
+
+    const base = { organizationId: orgA, categoryId: leaf1, createdById: userA };
+
+    await prisma.performanceRecord.createMany({
+      data: [
+        // 같은 이용자가 두 번 — 실인원 1, 연인원 2
+        { ...base, recordType: 'INDIVIDUAL', clientId: c1, isPaid: true, date: new Date('2026-03-02T00:00:00Z'), session: 1 },
+        { ...base, recordType: 'INDIVIDUAL', clientId: c1, isPaid: true, date: new Date('2026-03-03T00:00:00Z'), session: 1 },
+        // 위 첫 행과 같은 (날짜, 회차) — 회차 집합에서 하나로 합쳐져야 한다
+        { ...base, recordType: 'ATTENDANCE', clientId: c2, isPaid: false, date: new Date('2026-03-02T00:00:00Z'), session: 1 },
+        // 성별 미상
+        { ...base, recordType: 'INDIVIDUAL', clientId: c3, isPaid: false, date: new Date('2026-03-04T00:00:00Z'), session: 1 },
+        // 집계 4칸
+        {
+          ...base, recordType: 'AGGREGATE', date: new Date('2026-03-05T00:00:00Z'), session: 1,
+          freeMaleCount: 3, freeFemaleCount: 2, paidMaleCount: 1, paidFemaleCount: 4,
+        },
+        // 단체
+        { ...base, recordType: 'PARTNER', partnerId: partner1, headCount: 20, date: new Date('2026-03-06T00:00:00Z'), session: 1 },
+        // 직원 — 회차 집합이 따로다
+        { ...base, recordType: 'STAFF', participantUserId: userA, date: new Date('2026-03-07T00:00:00Z'), session: 1 },
+        // 기간 밖 — 제외돼야 한다
+        { ...base, recordType: 'INDIVIDUAL', clientId: c1, isPaid: true, date: new Date('2026-05-01T00:00:00Z'), session: 1 },
+        // 타 기관 — 제외돼야 한다
+        {
+          organizationId: orgB, categoryId: leafB, createdById: userA,
+          recordType: 'INDIVIDUAL', clientId: cB, isPaid: true,
+          date: new Date('2026-03-10T00:00:00Z'), session: 1,
+        },
+      ],
+    });
+
+    // soft delete된 행 — 확장이 자동 제외해야 한다.
+    // 확장이 읽기만 거르므로 생성 후 deletedAt을 직접 찍는다.
+    const doomed = await prisma.performanceRecord.create({
+      data: { ...base, recordType: 'INDIVIDUAL', clientId: c2, isPaid: true, date: new Date('2026-03-08T00:00:00Z'), session: 1 },
+    });
+    await prisma.performanceRecord.update({ where: { id: doomed.id }, data: { deletedAt: new Date() } });
+  });
+
+  afterAll(async () => {
+    await prisma.performanceRecord.deleteMany({ where: { organizationId: { in: [orgA, orgB] } } });
+    await prisma.programEnrollment.deleteMany({ where: { organizationId: { in: [orgA, orgB] } } });
+    await prisma.partnerOrganization.deleteMany({ where: { organizationId: orgA } });
+    await prisma.clientProfile.deleteMany({ where: { clientId: { in: [c1, c2, c3, cB] } } });
+    await prisma.client.deleteMany({ where: { organizationId: { in: [orgA, orgB] } } });
+    await prisma.category.deleteMany({ where: { organizationId: { in: [orgA, orgB] } } });
+    await prisma.user.deleteMany({ where: { id: userA } });
+    await prisma.organization.deleteMany({ where: { id: { in: [orgA, orgB] } } });
+  });
+
+  // ── 1. 사업 분류별 ────────────────────────────────────────────
+  describe('getStatisticsByCategory', () => {
+    async function run() {
+      return getStatisticsByCategory(orgA, 'admin', userA, null, FROM, TO);
+    }
+
+    it('leaf 두 개가 모두 행으로 나온다 — 실적이 없는 leaf도 0으로', async () => {
+      const { rows } = await run();
+      const ids = rows.map((r) => r.categoryId).sort();
+      expect(ids).toEqual([leaf1, leaf2].sort());
+    });
+
+    it('회차는 (날짜, 회차) 조합으로 센다 — 같은 조합의 두 행은 하나다', async () => {
+      const { rows } = await run();
+      const row = rows.find((r) => r.categoryId === leaf1)!;
+      // 03-02(개별+출석 합쳐 1) · 03-03 · 03-04 · 03-05(집계) · 03-06(단체) = 5
+      // STAFF(03-07)는 staffSessions로 따로 센다.
+      expect(row.sessions).toBe(5);
+      expect(row.staffSessions).toBe(1);
+      expect(row.staffCount).toBe(1);
+    });
+
+    it('실인원과 연인원이 갈린다 — 같은 이용자 2회 참여', async () => {
+      const { rows } = await run();
+      const row = rows.find((r) => r.categoryId === leaf1)!;
+      expect(row.uniquePaidMale).toBe(1);   // c1
+      expect(row.totalPaidMale).toBe(3);    // 개별 2회 + 집계 1
+      expect(row.uniqueClientTotal).toBe(3); // c1, c2, c3
+    });
+
+    it('성별·유무료 4칸과 미상이 각각 맞는다', async () => {
+      const { rows } = await run();
+      const row = rows.find((r) => r.categoryId === leaf1)!;
+      expect(row.uniqueFreeFemale).toBe(1);  // c2
+      expect(row.totalFreeFemale).toBe(3);   // 출석 1 + 집계 2
+      expect(row.uniqueFreeMale).toBe(0);
+      expect(row.totalFreeMale).toBe(3);     // 집계만
+      expect(row.uniquePaidFemale).toBe(0);
+      expect(row.totalPaidFemale).toBe(4);   // 집계만
+      expect(row.uniqueUnknown).toBe(1);     // c3
+      expect(row.totalUnknown).toBe(1);
+    });
+
+    it('단체와 합계가 맞는다', async () => {
+      const { rows } = await run();
+      const row = rows.find((r) => r.categoryId === leaf1)!;
+      expect(row.partnerCount).toBe(1);
+      expect(row.partnerHead).toBe(20);
+      expect(row.uniqueTotal).toBe(4);   // 이용자 3 + 단체 1
+      expect(row.totalAll).toBe(34);     // 3+4+3+3+1+20
+    });
+
+    it('실적이 없는 leaf는 전부 0이다', async () => {
+      const { rows } = await run();
+      const row = rows.find((r) => r.categoryId === leaf2)!;
+      expect(row.sessions).toBe(0);
+      expect(row.totalAll).toBe(0);
+      expect(row.uniqueClientTotal).toBe(0);
+    });
+
+    it('soft delete·기간 밖·타 기관 행은 세지 않는다', async () => {
+      const { rows } = await run();
+      const row = rows.find((r) => r.categoryId === leaf1)!;
+      // 지워진 c2 유료 행이 살아 있었다면 uniquePaidFemale=1, totalPaidFemale=5가 된다.
+      expect(row.uniquePaidFemale).toBe(0);
+      expect(row.totalPaidFemale).toBe(4);
+      // 기간 밖 c1 행이 셌다면 totalPaidMale=4가 된다.
+      expect(row.totalPaidMale).toBe(3);
+      // 타 기관 leaf는 애초에 행에 없다.
+      expect(rows.some((r) => r.categoryId === leafB)).toBe(false);
+    });
+
+    it('기간을 좁히면 그만큼만 센다', async () => {
+      const { rows } = await getStatisticsByCategory(
+        orgA, 'admin', userA, null,
+        new Date('2026-03-02T00:00:00Z'), new Date('2026-03-03T00:00:00Z'),
+      );
+      const row = rows.find((r) => r.categoryId === leaf1)!;
+      expect(row.sessions).toBe(2);        // 03-02, 03-03
+      expect(row.totalPaidMale).toBe(2);   // 개별 2회만
+      expect(row.partnerHead).toBe(0);
+    });
+
+    it('상위 노드를 지정하면 하위 leaf가 모두 포함된다', async () => {
+      const { rows } = await getStatisticsByCategory(orgA, 'admin', userA, null, FROM, TO, undefined, midA);
+      expect(rows.map((r) => r.categoryId).sort()).toEqual([leaf1, leaf2].sort());
+    });
+  });
+
+  // ── 2. 나이대별 ───────────────────────────────────────────────
+  describe('getStatisticsByAge', () => {
+    async function bandsOfLeaf1() {
+      const { rows } = await getStatisticsByAge(orgA, 'admin', userA, null, FROM, TO);
+      return new Map(rows.filter((r) => r.categoryId === leaf1).map((r) => [r.ageBand, r]));
+    }
+
+    it('leaf마다 모든 연령대 행이 나온다 (0이어도)', async () => {
+      const bands = await bandsOfLeaf1();
+      // AGE_BAND_ORDER: 0대~90대 이상 + 미상 = 11
+      expect(bands.size).toBe(11);
+    });
+
+    it('1950년생 남성은 70대에 들어간다 — 기준일은 조회 종료일', async () => {
+      const bands = await bandsOfLeaf1();
+      const row = bands.get('70대')!;
+      expect(row.uniquePaidMale).toBe(1);
+      expect(row.totalPaidMale).toBe(2);   // 집계는 이용자가 없어 나이대에 안 들어간다
+      expect(row.total).toBe(2);
+    });
+
+    it('1980년생 여성은 40대에 들어간다', async () => {
+      const bands = await bandsOfLeaf1();
+      const row = bands.get('40대')!;
+      expect(row.uniqueFreeFemale).toBe(1);
+      expect(row.totalFreeFemale).toBe(1);
+    });
+
+    it('생년 미상은 미상 대역으로 간다', async () => {
+      const bands = await bandsOfLeaf1();
+      // c3는 성별도 미상이라 4칸 어디에도 들어가지 않는다 — 대역 행은 있어도 값은 0이다.
+      const row = bands.get('미상')!;
+      expect(row.total).toBe(0);
+    });
+
+    it('AGGREGATE·PARTNER·STAFF는 나이대 집계에 들어가지 않는다', async () => {
+      const bands = await bandsOfLeaf1();
+      const sum = [...bands.values()].reduce((acc, r) => acc + r.total, 0);
+      // 개별/출석만: c1 2회 + c2 1회 = 3 (c3는 성별 미상이라 4칸에서 빠진다)
+      expect(sum).toBe(3);
+    });
+
+    it('soft delete된 행은 나이대에서도 빠진다', async () => {
+      const bands = await bandsOfLeaf1();
+      // 지워진 c2 유료 행이 살아 있었다면 40대 uniquePaidFemale=1이 된다.
+      expect(bands.get('40대')!.uniquePaidFemale).toBe(0);
+    });
+  });
+
+  // ── 3. 실적 종합 ──────────────────────────────────────────────
+  describe('getPerformanceOverview', () => {
+    async function run() {
+      return getPerformanceOverview(orgA, 'admin', userA, null, FROM, TO);
+    }
+
+    it('실인원은 개별·출석에 등장한 이용자 수다', async () => {
+      const r = await run();
+      expect(r.uniqueClients).toBe(3);
+    });
+
+    it('개별 연인원과 집계 인원이 따로 계산된다', async () => {
+      const r = await run();
+      expect(r.individualTotal).toBe(4);          // c1 2회 + c2 + c3
+      expect(r.aggregateTotal).toBe(3 + 2 + 1 + 4); // 집계 4칸 합
+    });
+
+    it('성별·유무료 breakdown이 맞는다', async () => {
+      const r = await run();
+      expect(r.breakdown.paidMale).toBe(2);     // c1 2회
+      expect(r.breakdown.freeFemale).toBe(1);   // c2
+      expect(r.breakdown.freeUnknown).toBe(1);  // c3
+      expect(r.breakdown.paidFemale).toBe(0);
+      expect(r.breakdown.freeMale).toBe(0);
+      expect(r.breakdown.paidUnknown).toBe(0);
+    });
+
+    it('사업별 집계에 leaf 둘이 모두 있고 실적 없는 쪽은 0이다', async () => {
+      const r = await run();
+      const byId = new Map(r.byCategory.map((c) => [c.categoryId, c]));
+      expect(byId.size).toBe(2);
+      expect(byId.get(leaf2)!.total).toBe(0);
+    });
+
+    it('타 기관 실적은 섞이지 않는다', async () => {
+      const r = await run();
+      // 타 기관 이용자가 섞였다면 실인원이 4가 된다.
+      expect(r.uniqueClients).toBe(3);
+    });
+
+    it('연령 분포는 값이 있는 대역만 담는다', async () => {
+      const r = await run();
+      const byBand = new Map(r.age.map((a) => [a.band, a]));
+
+      // c1(70대 남) 2회, c2(40대 여) 1회, c3(생년 미상) 1회 — 셋만 남는다.
+      expect([...byBand.keys()].sort()).toEqual(['40대', '70대', '미상'].sort());
+      expect(byBand.get('70대')!.male).toBe(2);
+      expect(byBand.get('40대')!.female).toBe(1);
+      expect(byBand.get('미상')!.unknown).toBe(1);
+      // 나이대별 함수와 달리 여기는 성별 미상도 센다 — 두 함수의 total이 다른 이유다.
+      expect(byBand.get('미상')!.total).toBe(1);
+    });
+  });
+
+  // ── SQL 이관 자리표시자 ───────────────────────────────────────
+  // 다음 단계에서 groupBy·COUNT(DISTINCT)로 옮긴 구현을 여기에 붙이고 skip만 푼다.
+  // 기대값은 위와 똑같아야 한다 — 그것이 "동등성"의 정의다.
+  describe.skip('SQL 이관 구현 (다음 단계)', () => {
+    it('사업 분류별 SQL 집계가 JS 구현과 같은 값을 낸다', () => {
+      expect(true).toBe(true);
+    });
+    it('나이대별 SQL 집계가 JS 구현과 같은 값을 낸다', () => {
+      expect(true).toBe(true);
+    });
+    it('실적 종합 SQL 집계가 JS 구현과 같은 값을 낸다', () => {
+      expect(true).toBe(true);
+    });
+  });
+});
