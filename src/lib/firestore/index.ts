@@ -35,3 +35,6 @@ export {
     addPreRegisteredEmployee,
     deletePreRegisteredEmployee,
 } from './preRegistered';
+// 타입도 함께 내보낸다 — 사전등록 항목을 PG User와 구분해 다루기 위해 필요하다.
+// (구분이 없어 `pre as User` 캐스팅이 생기고 직원 수정 API로 넘어갔다)
+export type { PreRegisteredEmployee } from './preRegistered';
