@@ -8,6 +8,8 @@ import * as nodemailer from "nodemailer";
 import { checkRateLimitByUid } from "./rateLimit";
 import { RATE_LIMITS } from "./constants";
 import { assertSuperAdmin } from "./helpers";
+import { escapeHtml } from "./escapeHtml";
+import { maskEmail } from "./verifyHelpers";
 
 const SERVICE_URL = "https://performance-management-e52ed.web.app";
 
@@ -47,11 +49,13 @@ export const sendRejectionEmail = onCall(
             throw new HttpsError("internal", "이메일 발송 설정이 완료되지 않았습니다.");
         }
 
-        const displayName = applicantName || orgName;
+        // 신청자 자유 입력이라 HTML 본문에 넣기 전 전부 이스케이프한다.
+        const displayName = escapeHtml(applicantName || orgName);
+        const safeOrgName = escapeHtml(orgName);
         const rejectionReasonHtml = reason 
             ? `<div style="background: white; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; margin: 16px 0;">
                 <p style="color: #64748B; font-size: 14px; margin: 0 0 8px; font-weight: bold;">거절 사유</p>
-                <p style="color: #1E293B; font-size: 15px; margin: 0; white-space: pre-wrap;">${reason}</p>
+                <p style="color: #1E293B; font-size: 15px; margin: 0; white-space: pre-wrap;">${escapeHtml(reason)}</p>
                </div>` 
             : ``;
 
@@ -66,7 +70,7 @@ export const sendRejectionEmail = onCall(
                     </div>
                     <div style="background: #F8FAFC; padding: 24px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 12px 12px;">
                         <p style="color: #1E293B; font-size: 16px;">안녕하세요, <strong>${displayName}</strong>님.</p>
-                        <p style="color: #475569;">신청해주신 <strong>${orgName}</strong> 기관의 가입 신청이 검토 결과 아쉽게도 반려되었습니다.</p>
+                        <p style="color: #475569;">신청해주신 <strong>${safeOrgName}</strong> 기관의 가입 신청이 검토 결과 아쉽게도 반려되었습니다.</p>
                         
                         ${rejectionReasonHtml}
  
@@ -89,7 +93,7 @@ export const sendRejectionEmail = onCall(
         try {
             const transporter = createTransporter();
             await transporter.sendMail(mailOptions);
-            console.log(`반려 이메일 전송 완료: to=${recipientEmail}, org=${orgName}`);
+            console.log(`반려 이메일 전송 완료: to=${maskEmail(recipientEmail)}, org=${orgName}`);
             return { success: true };
         } catch (err: unknown) {
             console.error("반려 이메일 전송 실패:", (err as Error).message);
