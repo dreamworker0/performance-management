@@ -27,12 +27,17 @@ const RecordSchema = z.object({
 });
 
 // 목록 조회 쿼리 — 검증 없이 넘기면 잘못된 날짜·유형이 그대로 Prisma에 닿아 500이 된다.
+// 한 번에 내려줄 수 있는 최대 건수. 상한이 없어 기관 전체 상담이 통째로 나갔다.
+const COUNSELING_LIMIT_MAX = 1000;
+
 const ListQuerySchema = z.object({
   from: z.preprocess(blankToUndefined, DateParam.optional()),
   to: z.preprocess(blankToUndefined, DateParam.optional()),
   type: z.preprocess(blankToUndefined, CounselingTypeEnum.optional()),
   method: z.preprocess(blankToUndefined, CounselingMethodEnum.optional()),
   clientId: z.string().optional(),
+  limit: z.coerce.number().int().min(1).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 });
 
 // clientId가 현재 기관 소속 이용자인지 검증한다. (교차 기관 참조 차단)
@@ -50,7 +55,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const orgId = r.organizationId;
     if (!orgId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const { from, to, type, method, clientId } = ListQuerySchema.parse(req.query);
+    const { from, to, type, method, clientId, limit, offset } = ListQuerySchema.parse(req.query);
 
     // employee/instructor: 본인 작성분만. admin 이상은 전체.
     const userFilter =
@@ -70,6 +75,8 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
         client: { select: { id: true, clientNumber: true, name: true } },
       },
       orderBy: { date: 'desc' },
+      take: Math.min(limit ?? COUNSELING_LIMIT_MAX, COUNSELING_LIMIT_MAX),
+      skip: offset ?? 0,
     });
     res.json(records);
   } catch (err) { next(err); }

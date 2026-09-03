@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import rateLimit from 'express-rate-limit';
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { isHttpError } from '../lib/httpError.js';
@@ -33,13 +34,34 @@ function isAllowedImageUrl(raw: string): boolean {
 }
 
 // ── 1. Zod 스키마 ────────────────────────────────────────────────
+// 로그인 사용자 접수라 공개 폼(publicFeedbacks: 2000자·5회/시간)보다는 넉넉하되,
+// 상한 자체가 없던 상태는 끝낸다 — 본문 4MB까지 들어오고 매 요청이 Gemini를 부른다.
+const FEEDBACK_MESSAGE_MAX = 4000;
+const FEEDBACK_LIST_LIMIT_MAX = 1000;
+
+// 매 POST가 AI 초안 생성(Gemini)과 Discord 알림을 유발한다. uid당 시간당 10회.
+const feedbackCreateLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).uid,
+  message: { error: '의견 등록이 너무 많습니다. 1시간 후 다시 시도해주세요.' },
+});
+
 const CreateSchema = z.object({
   category: z.string().trim().max(50).optional(),
   title: z.string().trim().max(200).optional(),
-  message: z.string().trim().min(1, '메시지는 필수입니다.'), // 클라이언트에서는 message로 전달
+  message: z.string().trim().min(1, '메시지는 필수입니다.').max(FEEDBACK_MESSAGE_MAX, `의견은 ${FEEDBACK_MESSAGE_MAX}자 이내로 입력해주세요.`), // 클라이언트에서는 message로 전달
   imageUrls: z
     .array(z.string().url().refine(isAllowedImageUrl, '허용되지 않은 이미지 주소입니다.'))
     .optional(),
+});
+
+const ListQuerySchema = z.object({
+  status: z.string().trim().min(1).optional(),
+  limit: z.coerce.number().int().min(1).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 });
 
 const UpdateSchema = z.object({
@@ -182,7 +204,7 @@ ${pastExamples}
 // ── 2. 라우트 ───────────────────────────────────────────────────
 
 // POST /api/feedbacks (일반 사용자 포함, 누구나 피드백 제출 가능)
-router.post('/', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/', feedbackCreateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     const body = CreateSchema.parse(req.body);
@@ -237,16 +259,18 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 // GET /api/feedbacks (슈퍼관리자 전용)
 router.get('/', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const status = req.query.status as string;
-    
+    const q = ListQuerySchema.parse(req.query);
+
     const where: Record<string, unknown> = {};
-    if (status) {
-      where.status = status;
+    if (q.status) {
+      where.status = q.status;
     }
 
     const feedbacks = await prisma.feedback.findMany({
       where,
       orderBy: { createdAt: 'desc' },
+      take: Math.min(q.limit ?? FEEDBACK_LIST_LIMIT_MAX, FEEDBACK_LIST_LIMIT_MAX),
+      skip: q.offset ?? 0,
     });
 
     res.status(200).json(feedbacks);

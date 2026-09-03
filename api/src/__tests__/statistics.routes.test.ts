@@ -236,6 +236,44 @@ describe('GET /api/statistics/by-age', () => {
   });
 });
 
+describe('통계 이용자 서비스 조회 규모 가드', () => {
+  // 이 두 경로만 assertStatsScope 가드가 빠져 있었다.
+  it('by-client는 집계 전에 건수를 세고 상한을 넘으면 400', async () => {
+    vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
+      id: 'c1', clientNumber: 'K', name: '홍길동', status: 'active', profile: null,
+    } as never);
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(300_001 as never);
+
+    const res = await request(adminApp).get('/api/statistics/by-client/c1?from=2020-01-01&to=2030-12-31');
+
+    expect(res.status).toBe(400);
+    expect(vi.mocked(prisma.performanceRecord.findMany)).not.toHaveBeenCalled();
+  });
+
+  it('members는 이용자 수가 상한을 넘으면 잘라내지 않고 400', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ clientExtraFieldsDef: null } as never);
+    // 상한 + 1건을 돌려주면(초과 감지용 여유분) 잘린 숫자를 내보내지 않고 거절해야 한다
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce(
+      Array.from({ length: 50_001 }, (_, i) => ({ id: `c${i}`, profile: null })) as never,
+    );
+
+    const res = await request(adminApp).get('/api/statistics/members');
+
+    expect(res.status).toBe(400);
+  });
+
+  it('members는 상한 이하면 정상 집계한다', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ clientExtraFieldsDef: null } as never);
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([{ id: 'c1', profile: null }] as never);
+
+    const res = await request(adminApp).get('/api/statistics/members');
+
+    expect(res.status).toBe(200);
+    // 초과 감지를 위해 상한보다 1건 더 요청한다
+    expect(vi.mocked(prisma.client.findMany).mock.calls[0]?.[0]).toMatchObject({ take: 50_001 });
+  });
+});
+
 describe('GET /api/statistics/members (기관 추가 필드 집계)', () => {
   it('analyze 켜진 select/number 필드만 분포로 집계하고 옵션/구간 순서로 정렬한다', async () => {
     vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({

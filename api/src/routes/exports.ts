@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma.js';
 import { requireAnyPagePermission, scopeCategoriesForRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
 import { DateParam } from '../lib/dateParam.js';
+import { assertStatsScope, MAX_EXPORT_RECORDS } from '../lib/statsGuard.js';
 
 const router = Router();
 
@@ -14,9 +15,11 @@ router.use(requireAnyPagePermission(['records', 'read'], ['clients', 'read']));
 
 // 내보내기 쿼리 검증 — 날짜는 YYYY-MM-DD, 잘못된 날짜는 400으로 차단 (lib/dateParam.ts 공용)
 const DateStr = DateParam;
+// 기간은 필수다. 예전에는 생략 가능해서 기관의 전 기간 실적이 관계 5개와 함께
+// 통째로 메모리에 올라왔다 — 저장소에서 가장 큰 단일 조회 위험이었다.
 const ExportQuerySchema = z.object({
-  from: DateStr.optional(),
-  to: DateStr.optional(),
+  from: DateStr,
+  to: DateStr,
   categoryId: z.string().min(1).optional(),
 });
 
@@ -38,7 +41,7 @@ router.get('/performance.csv', async (req: Request, res: Response, next: NextFun
 
     const parsed = ExportQuerySchema.safeParse(req.query);
     if (!parsed.success) {
-      res.status(400).json({ error: '날짜 형식(YYYY-MM-DD) 또는 파라미터가 올바르지 않습니다.' });
+      res.status(400).json({ error: '내보낼 기간(from·to)을 YYYY-MM-DD 형식으로 지정해주세요.' });
       return;
     }
     const { from, to, categoryId } = parsed.data;
@@ -56,11 +59,7 @@ router.get('/performance.csv', async (req: Request, res: Response, next: NextFun
       where.categoryId = scope.id as Prisma.StringFilter;
     }
 
-    if (from || to) {
-      where.date = {};
-      if (from) where.date.gte = new Date(from);
-      if (to) where.date.lte = new Date(to);
-    }
+    where.date = { gte: new Date(from), lte: new Date(to) };
 
     if (categoryId) {
       // 카테고리가 지정된 경우 하위 노드까지 다 가져올 수 있도록 descendant 조회
@@ -73,6 +72,10 @@ router.get('/performance.csv', async (req: Request, res: Response, next: NextFun
         };
       }
     }
+
+    // 조회 전에 규모를 먼저 센다. 넘치면 CSV를 만들다 인스턴스가 죽는 대신
+    // 범위를 좁히라고 안내한다(lib/statsGuard.ts).
+    await assertStatsScope(where as Record<string, unknown>, MAX_EXPORT_RECORDS);
 
     const records = await prisma.performanceRecord.findMany({
       where,
