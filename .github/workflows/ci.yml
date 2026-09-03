@@ -155,13 +155,37 @@ jobs:
 
   # ── 3. Cloud Run API ──────────────────────────────────────────────
   api:
-    name: API (단위·빌드)
+    name: API (단위·통합·빌드)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     # api/는 자체 의존성·Prisma client가 필요해 루트 vitest에서 제외되어 있음 (vitest.config.js)
     defaults:
       run:
         working-directory: api
+
+    # DB 통합 테스트(src/__tests__/integration/)용 일회성 PostgreSQL.
+    # 라우트 테스트는 전부 Prisma를 모킹하므로 복합 테넌트 FK·부분 UNIQUE·CHECK 제약과
+    # lib/prisma.ts 확장(soft delete·PII)은 여기서만 실제로 실행된다. Neon 시크릿이 아니라
+    # 러너 안의 컨테이너를 쓰므로 자격증명이 필요 없고, PR 런에서도 그대로 돈다.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: perfmgmt_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # setup.ts의 운영 DB 가드(/prod|production|main/)에 걸리지 않는 이름이어야 한다.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/perfmgmt_ci
+
     steps:
       - uses: actions/checkout@v4
 
@@ -178,9 +202,58 @@ jobs:
       - name: Prisma generate
         run: npx prisma generate
 
+      # 일회성 컨테이너 DB에만 쓰이는 키. 운영 키(Secret Manager)와 무관하며 런이 끝나면 사라진다.
+      # 없으면 PII 확장이 no-op이 되어 암·복호화 검증이 조용히 건너뛰어진다.
+      - name: 통합 테스트용 임시 PII 키 생성
+        run: echo "PII_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      # 빈 DB에 마이그레이션 25개가 순서대로 적용되는지가 여기서 처음 검증된다.
+      # (그동안은 운영 DB에 적용해 보는 것이 유일한 검증이었다)
+      - name: 테스트 DB에 마이그레이션 적용
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+
+      # skip을 성공으로 오해하지 않도록 통합 테스트를 따로 한 번 돌려 결과를 확인한다.
+      # TEST_DATABASE_URL 배선이 끊기면 전부 skip되면서 조용히 초록이 되기 때문이다.
+      #
+      # 이 스텝을 처음 돌리자마자 schema.prisma와 마이그레이션 이력의 드리프트가 드러났다
+      # (users.status 없음 → P2022). 20260903120000_baseline_drift_repair로 보정했고,
+      # 이제 다시 차단이다 — 같은 종류의 드리프트가 또 생기면 여기서 잡힌다.
+      - name: DB 통합 테스트 (skip되면 실패)
+        # 이 스텝이 막으려는 것은 단 하나 — TEST_DATABASE_URL 배선이 끊겨 통합 테스트가
+        # 통째로 skip되는데 CI는 초록으로 보이는 상황이다. 과거에 그 상태로 오래 있었다.
+        #
+        # 판정은 "Test Files" 줄로 한다. SKIP_DB_TESTS면 describe.skipIf가 파일 전체를
+        # 건너뛰어 그 줄에 skipped가 찍힌다. 개별 it.skip(SQL 이관 자리표시자 등)은
+        # "Tests" 줄에만 나타나므로 여기 걸리지 않는다 — 로그 전체에 grep을 걸면
+        # 정당한 skip 하나에 빌드가 죽는다. 실제로 그랬다.
+        #
+        # NO_COLOR: vitest가 색상 escape를 섞으면 아래 grep이 "Tests 10 passed"를 놓쳐
+        # 통과한 실행을 실패로 만든다. 이것도 실제로 한 번 그랬다.
+        env:
+          NO_COLOR: "1"
+        run: |
+          set -o pipefail
+          npx vitest run src/__tests__/integration --reporter=verbose 2>&1 | tee "$RUNNER_TEMP/integration.log"
+          files_line=$(grep -E "^ *Test Files +" "$RUNNER_TEMP/integration.log" | tail -1)
+          if [ -z "$files_line" ]; then
+            echo "::error::vitest 요약의 Test Files 줄을 찾지 못했다"
+            exit 1
+          fi
+          if echo "$files_line" | grep -qi "skipped"; then
+            echo "::error::통합 테스트 파일이 통째로 skip됐다 — TEST_DATABASE_URL 배선을 확인하라 ($files_line)"
+            exit 1
+          fi
+          if ! grep -qE "Tests +[0-9]+ passed" "$RUNNER_TEMP/integration.log"; then
+            echo "::error::통합 테스트 pass 카운트를 찾지 못했다"
+            exit 1
+          fi
+
+      # 통합 테스트는 위 전용 스텝이 맡는다. 여기서 또 돌리면 TEST_DATABASE_URL이 있는
+      # 지금은 같은 실패가 두 번 나고, 위 스텝의 continue-on-error도 무의미해진다.
       - name: API unit tests (with coverage gate)
-        # DB 통합 테스트(src/__tests__/integration/)는 TEST_DATABASE_URL이 없으면 skip된다.
-        run: npx vitest run --coverage
+        run: npx vitest run --coverage --exclude "**/integration/**"
 
       # Cloud Run 배포 전 API TypeScript 컴파일 회귀 차단
       - name: API build

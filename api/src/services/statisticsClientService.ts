@@ -1,6 +1,10 @@
 import { prisma } from '../lib/prisma.js';
 import type { Role } from '../middleware/auth.js';
 import { isClientInTeamScope } from './clientScope.js';
+import { assertStatsScope, MAX_STATS_RECORDS } from '../lib/statsGuard.js';
+
+/** 인구통계 한 번이 집계할 수 있는 최대 이용자 수. 복지관 규모를 크게 웃도는 선. */
+const MAX_DEMOGRAPHICS_CLIENTS = 50_000;
 import {
   ageBandLabel,
   loadAnalyzeFields,
@@ -49,13 +53,18 @@ export async function getStatisticsByClient(
     throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
   }
 
+  // 다른 통계 경로에는 다 있는 규모 가드가 여기만 빠져 있었다. timeline은 행마다
+  // 항목을 하나씩 만들므로 기간을 넓게 잡으면 그대로 메모리에 쌓인다.
+  const recordsWhere = {
+    organizationId,
+    clientId: client.id,
+    recordType: { in: ['INDIVIDUAL', 'ATTENDANCE'] },
+    date: { gte: from, lte: to },
+  };
+  await assertStatsScope(recordsWhere);
+
   const records = await prisma.performanceRecord.findMany({
-    where: {
-      organizationId,
-      clientId: client.id,
-      recordType: { in: ['INDIVIDUAL', 'ATTENDANCE'] },
-      date: { gte: from, lte: to },
-    },
+    where: recordsWhere as never,
     select: {
       date: true,
       session: true,
@@ -63,6 +72,7 @@ export async function getStatisticsByClient(
       category: { select: { id: true, name: true, path: true } },
     },
     orderBy: [{ date: 'asc' }, { session: 'asc' }],
+    take: MAX_STATS_RECORDS,
   });
 
   const byCategoryMap = new Map<string, { categoryId: string; name: string; path: string; sessions: number }>();
@@ -112,6 +122,8 @@ export async function getMembersDemographics(organizationId: string) {
   });
   const analyzeFields = loadAnalyzeFields(org?.clientExtraFieldsDef);
 
+  // 기관 전체 이용자 + relation 2개를 상한 없이 로드하던 자리다. 인구통계는 잘리면
+  // 숫자 자체가 틀리므로, 상한보다 1건 더 받아 초과를 감지하면 거절한다.
   const clients = await prisma.client.findMany({
     where: { organizationId },
     select: {
@@ -126,7 +138,18 @@ export async function getMembersDemographics(organizationId: string) {
         },
       },
     },
+    take: MAX_DEMOGRAPHICS_CLIENTS + 1,
   });
+
+  if (clients.length > MAX_DEMOGRAPHICS_CLIENTS) {
+    throw Object.assign(
+      new Error(
+        `등록 이용자가 ${MAX_DEMOGRAPHICS_CLIENTS.toLocaleString('ko-KR')}명을 넘어 ` +
+          `한 번에 집계할 수 없습니다. 관리자에게 문의해주세요.`,
+      ),
+      { status: 400 },
+    );
+  }
 
   const refDate = new Date();
 

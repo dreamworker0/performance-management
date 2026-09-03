@@ -2,6 +2,8 @@ import type { Request, Response, NextFunction } from 'express';
 import { auth } from '../lib/firebaseAdmin.js';
 import { prisma } from '../lib/prisma.js';
 import { resolveRolePermissions } from '../lib/pagePermissions.js';
+import { maskEmail } from '../lib/mask.js';
+import { getLogger } from './requestContext.js';
 import type { AdminPageKey, AdminPagePermissions, RolePermissionTemplates } from '../lib/pagePermissions.js';
 
 export type Role = 'superAdmin' | 'admin' | 'teamLeader' | 'employee' | 'instructor' | 'nutritionist';
@@ -55,7 +57,7 @@ export async function verifyToken(
     next();
   } catch (err) {
     const code = (err as { code?: string })?.code ?? 'unknown';
-    console.error('[verifyToken] Firebase Auth 검증 실패:', code, (err as Error)?.message);
+    getLogger(req).error({ code, err: (err as Error)?.message }, 'verifyToken — Firebase Auth 검증 실패');
     res.status(401).json({ error: '유효하지 않은 토큰입니다.' });
   }
 }
@@ -132,23 +134,22 @@ export async function authenticate(
       // 감사 로그 — 슈퍼관리자가 타 기관 데이터를 어떤 역할로 조회/변경했는지 추적.
       // Cloud Logging에서 jsonPayload.event=sa_test_mode 로 필터링 가능.
       // GET(조회)도 타 기관 이용자 PII 열람 경로이므로 전 메서드를 기록한다.
-      console.log(JSON.stringify({
+      getLogger(req).info({
         event: 'sa_test_mode',
         uid: user.id,
-        email: decoded.email ?? null,
+        email: maskEmail(decoded.email),
         assumedRole: saTestRole,
         organizationId: r.organizationId,
         method: req.method,
         path: req.originalUrl,
         ip: req.ip ?? null,
-        ts: new Date().toISOString(),
-      }));
+      }, '슈퍼관리자 테스트 모드로 타 기관 접근');
     }
 
     next();
   } catch (err) {
     const code = (err as { code?: string })?.code ?? 'unknown';
-    console.error('[authenticate] Firebase Auth 검증 실패:', code, (err as Error)?.message);
+    getLogger(req).error({ code, err: (err as Error)?.message }, 'authenticate — Firebase Auth 검증 실패');
     res.status(401).json({ error: '유효하지 않은 토큰입니다.' });
   }
 }

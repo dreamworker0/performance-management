@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import type { AuthenticatedRequest } from '../middleware/auth.js';
+import { requirePagePermission, type AuthenticatedRequest } from '../middleware/auth.js';
 import { isHttpError } from '../lib/httpError.js';
 import { DateParam, blankToUndefined } from '../lib/dateParam.js';
 import {
@@ -18,6 +18,12 @@ import {
 } from '../services/performanceRecordService.js';
 
 const router = Router();
+
+// 실적 화면(records) 권한을 서버에서 집행한다. level 생략 시 GET은 read, 나머지
+// 메서드는 write를 요구한다 — 라우터 전체에 걸어 새 핸들러가 게이트를 빠뜨릴 수 없게 한다.
+// employee·instructor는 records:write가 기본이라 그대로 통과하고,
+// dashboard만 가진 nutritionist가 기관 전체 실적에 닿던 경로가 닫힌다.
+router.use(requirePagePermission('records'));
 
 // ── Zod 스키마 (유형별 분기) ────────────────────────────────────
 const DateStr = DateParam;

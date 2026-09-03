@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import rateLimit from 'express-rate-limit';
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { isHttpError } from '../lib/httpError.js';
@@ -11,6 +12,7 @@ import { buildFaqPromptText } from '../lib/faqData.js';
 import { sendPushToUser, createInAppNotification } from '../lib/notification.js';
 import { escapeHtml } from '../lib/escapeHtml.js';
 import { sendDiscordAlert } from '../lib/discord.js';
+import { logger } from '../lib/logger.js';
 
 const router = Router();
 
@@ -33,13 +35,34 @@ function isAllowedImageUrl(raw: string): boolean {
 }
 
 // ── 1. Zod 스키마 ────────────────────────────────────────────────
+// 로그인 사용자 접수라 공개 폼(publicFeedbacks: 2000자·5회/시간)보다는 넉넉하되,
+// 상한 자체가 없던 상태는 끝낸다 — 본문 4MB까지 들어오고 매 요청이 Gemini를 부른다.
+const FEEDBACK_MESSAGE_MAX = 4000;
+const FEEDBACK_LIST_LIMIT_MAX = 1000;
+
+// 매 POST가 AI 초안 생성(Gemini)과 Discord 알림을 유발한다. uid당 시간당 10회.
+const feedbackCreateLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).uid,
+  message: { error: '의견 등록이 너무 많습니다. 1시간 후 다시 시도해주세요.' },
+});
+
 const CreateSchema = z.object({
   category: z.string().trim().max(50).optional(),
   title: z.string().trim().max(200).optional(),
-  message: z.string().trim().min(1, '메시지는 필수입니다.'), // 클라이언트에서는 message로 전달
+  message: z.string().trim().min(1, '메시지는 필수입니다.').max(FEEDBACK_MESSAGE_MAX, `의견은 ${FEEDBACK_MESSAGE_MAX}자 이내로 입력해주세요.`), // 클라이언트에서는 message로 전달
   imageUrls: z
     .array(z.string().url().refine(isAllowedImageUrl, '허용되지 않은 이미지 주소입니다.'))
     .optional(),
+});
+
+const ListQuerySchema = z.object({
+  status: z.string().trim().min(1).optional(),
+  limit: z.coerce.number().int().min(1).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 });
 
 const UpdateSchema = z.object({
@@ -117,7 +140,7 @@ ${pastExamples}
     for (const url of imageUrls as string[]) {
         // fetch 직전 호스트 재검증 — 입력 검증을 우회해 저장된 과거 데이터에도 SSRF 방지 적용
         if (!isAllowedImageUrl(url)) {
-            console.warn('[generateAndSaveDraft] 허용되지 않은 이미지 호스트 — 건너뜀:', url);
+            logger.warn({ url }, 'AI 초안 — 허용되지 않은 이미지 호스트, 건너뜀');
             continue;
         }
         try {
@@ -133,7 +156,7 @@ ${pastExamples}
                 });
             }
         } catch (imgErr) {
-            console.warn("[generateAndSaveDraft] 이미지 불러오기 실패:", imgErr);
+            logger.warn({ err: imgErr }, 'AI 초안 — 이미지 불러오기 실패');
         }
     }
 
@@ -182,7 +205,7 @@ ${pastExamples}
 // ── 2. 라우트 ───────────────────────────────────────────────────
 
 // POST /api/feedbacks (일반 사용자 포함, 누구나 피드백 제출 가능)
-router.post('/', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/', feedbackCreateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     const body = CreateSchema.parse(req.body);
@@ -208,7 +231,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     });
 
     // 백그라운드에서 AI 답변 초안 생성
-    generateAndSaveDraft(feedback.id).catch(e => console.error('[generateAndSaveDraft] 에러:', e));
+    generateAndSaveDraft(feedback.id).catch(e => logger.error({ err: e, feedbackId: feedback.id }, 'AI 초안 생성 실패'));
 
     // 관리자 디스코드로 새 의견 접수 알림 (fire-and-forget — 실패해도 제출 흐름에 영향 없음)
     const preview = body.message.length > 500 ? body.message.slice(0, 500) + '…' : body.message;
@@ -222,7 +245,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
         ...(body.category ? [{ name: '분류', value: body.category, inline: true }] : []),
         ...(body.imageUrls?.length ? [{ name: '첨부', value: `이미지 ${body.imageUrls.length}건`, inline: true }] : []),
       ],
-    }).catch(e => console.error('[Discord Alert] 의견 접수 알림 실패:', e));
+    }).catch(e => logger.error({ err: e }, '의견 접수 Discord 알림 실패'));
 
     res.status(201).json(feedback);
   } catch (err) {
@@ -237,16 +260,18 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 // GET /api/feedbacks (슈퍼관리자 전용)
 router.get('/', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const status = req.query.status as string;
-    
+    const q = ListQuerySchema.parse(req.query);
+
     const where: Record<string, unknown> = {};
-    if (status) {
-      where.status = status;
+    if (q.status) {
+      where.status = q.status;
     }
 
     const feedbacks = await prisma.feedback.findMany({
       where,
       orderBy: { createdAt: 'desc' },
+      take: Math.min(q.limit ?? FEEDBACK_LIST_LIMIT_MAX, FEEDBACK_LIST_LIMIT_MAX),
+      skip: q.offset ?? 0,
     });
 
     res.status(200).json(feedbacks);
@@ -329,7 +354,7 @@ router.post('/:id/reply', requireSuperAdmin, async (req: Request, res: Response,
       await sendPushToUser(targetUid, {
         title: '의견에 답변이 도착했습니다',
         body: previewText,
-      }).catch(err => console.error('[sendFeedbackReply] FCM 전송 실패:', err));
+      }).catch(err => logger.error({ err }, '의견 답변 FCM 전송 실패'));
 
       await createInAppNotification(
         targetUid,
@@ -337,7 +362,7 @@ router.post('/:id/reply', requireSuperAdmin, async (req: Request, res: Response,
         '의견에 답변이 도착했습니다',
         replyText,
         orgId
-      ).catch(err => console.error('[sendFeedbackReply] InApp 알림 생성 실패:', err));
+      ).catch(err => logger.error({ err }, '의견 답변 인앱 알림 생성 실패'));
     }
 
     if (targetEmail && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
@@ -377,7 +402,7 @@ router.post('/:id/reply', requireSuperAdmin, async (req: Request, res: Response,
         };
         await transporter.sendMail(mailOptions);
       } catch (err) {
-        console.error('[sendFeedbackReply] 이메일 발송 실패:', err);
+        logger.error({ err }, '의견 답변 이메일 발송 실패');
       }
     }
 

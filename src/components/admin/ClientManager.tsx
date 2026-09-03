@@ -22,6 +22,8 @@ export default function ClientManager() {
   const {
     clients,
     loading,
+    error,
+    retry,
     search,
     setSearch,
     filters,
@@ -210,6 +212,8 @@ export default function ClientManager() {
         <ClientListView
           clients={clients}
           loading={loading}
+          error={error}
+          retry={retry}
           selectedId={selectedId}
           setSelectedId={setSelectedId}
           currentPage={currentPage}

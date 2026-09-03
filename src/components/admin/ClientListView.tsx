@@ -1,10 +1,14 @@
 import React from 'react';
 import type { ClientListItem as ClientListItemType } from '../../types/client';
+import ListStateView from '../common/ListStateView';
 import { GENDER_LABEL, computeAge, clientEmoji } from '../../types/client';
 
 interface ClientListViewProps {
   clients: ClientListItemType[];
   loading: boolean;
+  /** 목록 페칭 실패 사유. 있으면 빈 목록 대신 이 문구와 재시도 버튼을 보여준다. */
+  error: string | null;
+  retry: () => void;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
   currentPage: number;
@@ -109,6 +113,8 @@ const ClientListItem = React.memo(({
 export default function ClientListView({
   clients,
   loading,
+  error,
+  retry,
   selectedId,
   setSelectedId,
   currentPage,
@@ -138,12 +144,14 @@ export default function ClientListView({
         </label>
       )}
 
-      {loading ? (
-        <p className="text-sm text-surface-500">불러오는 중...</p>
-      ) : clients.length === 0 ? (
-        <p className="text-sm text-surface-500">조회된 이용자가 없습니다.</p>
-      ) : (
-        clients.map((c, idx) => (
+      <ListStateView
+        loading={loading}
+        error={error}
+        isEmpty={clients.length === 0}
+        emptyMessage="조회된 이용자가 없습니다."
+        onRetry={retry}
+      >
+        {clients.map((c, idx) => (
           <ClientListItem
             key={c.id}
             c={c}
@@ -156,8 +164,8 @@ export default function ClientListView({
             checked={selectedIds.has(c.id)}
             toggleSelect={toggleSelect}
           />
-        ))
-      )}
+        ))}
+      </ListStateView>
 
       {/* 모던 프리미엄 페이지네이션 컨트롤 */}
       {total > limit && (

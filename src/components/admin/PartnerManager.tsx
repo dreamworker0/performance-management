@@ -4,6 +4,7 @@ import { usePartnerManager } from '../../hooks/usePartnerManager';
 import { Section, InfoRow, EditField } from './PartnerManagerHelpers';
 import { PartnerCreateModal } from './PartnerCreateModal';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
+import ListStateView from '../common/ListStateView';
 
 type ActiveFilter = 'all' | 'active' | 'inactive';
 
@@ -12,6 +13,8 @@ export default function PartnerManager() {
     partners,
     types,
     loading,
+    error,
+    retry,
     activeFilter,
     setActiveFilter,
     search,
@@ -110,12 +113,14 @@ export default function PartnerManager() {
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-4">
         {/* 좌측: 카드형 리스트 */}
         <div className="space-y-2">
-          {loading ? (
-            <p className="text-sm text-surface-500">불러오는 중...</p>
-          ) : partners.length === 0 ? (
-            <p className="text-sm text-surface-500">조회된 단체가 없습니다.</p>
-          ) : (
-            partners.map((p) => {
+          <ListStateView
+            loading={loading}
+            error={error}
+            isEmpty={partners.length === 0}
+            emptyMessage="조회된 단체가 없습니다."
+            onRetry={retry}
+          >
+            {partners.map((p) => {
               const isSelected = p.id === selectedId;
               return (
                 <button
@@ -153,8 +158,8 @@ export default function PartnerManager() {
                   </div>
                 </button>
               );
-            })
-          )}
+            })}
+          </ListStateView>
         </div>
 
         {/* 우측: sticky 상세 정보 패널 */}

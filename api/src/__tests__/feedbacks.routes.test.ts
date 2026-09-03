@@ -62,6 +62,62 @@ function makeApp(opts: { role: Role; uid: string; organizationId: string | null 
 }
 
 const superAdminApp = makeApp({ role: 'superAdmin', uid: 'sa-uid', organizationId: null });
+
+describe('의견 남용·과다 조회 방지', () => {
+  it('message가 4000자를 넘으면 400 — Gemini 호출과 저장 모두 막는다', async () => {
+    const res = await request(makeApp({ role: 'employee', uid: 'long-uid', organizationId: 'org1' }))
+      .post('/api/feedbacks')
+      .send({ message: 'ㄱ'.repeat(4001) });
+
+    expect(res.status).toBe(400);
+    expect(prisma.feedback.create).not.toHaveBeenCalled();
+  });
+
+  it('4000자 이하는 통과한다', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ name: '홍', email: 'h@x.kr', organization: null } as never);
+    vi.mocked(prisma.feedback.create).mockResolvedValueOnce({ id: 'f1' } as never);
+
+    const res = await request(makeApp({ role: 'employee', uid: 'ok-uid', organizationId: 'org1' }))
+      .post('/api/feedbacks')
+      .send({ message: 'ㄱ'.repeat(4000) });
+
+    expect(res.status).toBe(201);
+  });
+
+  it('목록은 상한 없이 전량을 내려주지 않는다', async () => {
+    vi.mocked(prisma.feedback.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await request(superAdminApp).get('/api/feedbacks');
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.feedback.findMany).mock.calls[0]?.[0])
+      .toMatchObject({ take: 1000, skip: 0 });
+  });
+
+  it('목록 limit·offset을 반영하고 상한으로 깎는다', async () => {
+    vi.mocked(prisma.feedback.findMany).mockResolvedValue([] as never);
+
+    await request(superAdminApp).get('/api/feedbacks?limit=20&offset=40');
+    expect(vi.mocked(prisma.feedback.findMany).mock.calls[0]?.[0]).toMatchObject({ take: 20, skip: 40 });
+
+    await request(superAdminApp).get('/api/feedbacks?limit=99999');
+    expect(vi.mocked(prisma.feedback.findMany).mock.calls[1]?.[0]).toMatchObject({ take: 1000 });
+  });
+
+  it('같은 사용자가 시간당 10회를 넘겨 등록하면 429', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: '홍', email: 'h@x.kr', organization: null } as never);
+    vi.mocked(prisma.feedback.create).mockResolvedValue({ id: 'f1' } as never);
+    const app = makeApp({ role: 'employee', uid: 'spam-uid', organizationId: 'org1' });
+
+    for (let i = 0; i < 10; i++) {
+      const ok = await request(app).post('/api/feedbacks').send({ message: '의견' });
+      expect(ok.status).toBe(201);
+    }
+
+    const blocked = await request(app).post('/api/feedbacks').send({ message: '의견' });
+    expect(blocked.status).toBe(429);
+  });
+});
 const userApp = makeApp({ role: 'employee', uid: 'user-uid', organizationId: 'org1' });
 
 beforeEach(() => {

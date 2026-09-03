@@ -9,6 +9,8 @@ import * as nodemailer from "nodemailer";
 import { checkRateLimitByUid } from "./rateLimit";
 import { RATE_LIMITS } from "./constants";
 import { assertSuperAdmin } from "./helpers";
+import { escapeHtml } from "./escapeHtml";
+import { maskEmail } from "./verifyHelpers";
 
 const SERVICE_URL = "https://performance-management-e52ed.web.app";
 
@@ -48,8 +50,12 @@ export const sendApprovalEmail = onCall(
             throw new HttpsError("internal", "이메일 발송 설정이 완료되지 않았습니다.");
         }
 
-        const displayName = applicantName || orgName;
-        const serviceUrl = `${SERVICE_URL}?code=${inviteCode}`;
+        // 신청자 자유 입력이라 HTML 본문에 넣기 전 전부 이스케이프한다.
+        const displayName = escapeHtml(applicantName || orgName);
+        const safeOrgName = escapeHtml(orgName);
+        const safeInviteCode = escapeHtml(inviteCode);
+        // 코드는 쿼리 파라미터라 인코딩까지 해야 링크가 갈라지지 않는다.
+        const serviceUrl = `${SERVICE_URL}?code=${encodeURIComponent(inviteCode)}`;
 
         const mailOptions = {
             from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
@@ -62,10 +68,10 @@ export const sendApprovalEmail = onCall(
                     </div>
                     <div style="background: #F8FAFC; padding: 24px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 12px 12px;">
                         <p style="color: #1E293B; font-size: 16px;">안녕하세요, <strong>${displayName}</strong>님!</p>
-                        <p style="color: #475569;"><strong>${orgName}</strong> 기관의 신청이 승인되었습니다.</p>
+                        <p style="color: #475569;"><strong>${safeOrgName}</strong> 기관의 신청이 승인되었습니다.</p>
                         <div style="background: white; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; margin: 16px 0; text-align: center;">
                             <p style="color: #64748B; font-size: 14px; margin: 0 0 8px;">초대 코드</p>
-                            <p style="color: #1E293B; font-size: 24px; font-weight: 700; margin: 0; letter-spacing: 2px;">${inviteCode}</p>
+                            <p style="color: #1E293B; font-size: 24px; font-weight: 700; margin: 0; letter-spacing: 2px;">${safeInviteCode}</p>
                         </div>
                         <p style="color: #475569; font-size: 14px;">위 초대 코드 또는 아래 초대 링크를 직원들에게 공유하여 기관에 가입하도록 안내해 주세요.</p>
                         <div style="background: #F1F5F9; border-radius: 8px; padding: 12px; margin: 12px 0; word-break: break-all; text-align: left;">
@@ -91,7 +97,7 @@ export const sendApprovalEmail = onCall(
         try {
             const transporter = createTransporter();
             await transporter.sendMail(mailOptions);
-            console.log(`승인 이메일 전송 완료: to=${recipientEmail}, org=${orgName}`);
+            console.log(`승인 이메일 전송 완료: to=${maskEmail(recipientEmail)}, org=${orgName}`);
             return { success: true };
         } catch (err: unknown) {
             console.error("승인 이메일 전송 실패:", (err as Error).message);

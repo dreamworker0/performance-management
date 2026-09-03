@@ -1,9 +1,15 @@
+import type { ZodType } from 'zod';
 import { auth } from '../firebase';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
 
-export interface FetchOptions extends RequestInit {
+export interface FetchOptions<T = unknown> extends RequestInit {
   cachePolicy?: 'network-only' | 'cache-first' | 'stale-while-revalidate';
+  /**
+   * 주면 응답을 런타임 검증한다. 없으면 지금까지처럼 타입 단정만 한다.
+   * 검증 실패 시 개발에서는 throw, 프로덕션에서는 보고 후 데이터를 그대로 흘려보낸다.
+   */
+  schema?: ZodType<T>;
 }
 
 interface CacheEntry<T> {
@@ -197,9 +203,30 @@ export function invalidateApiPath(path: string): void {
   inFlightGets.delete(path);
 }
 
+/**
+ * 응답이 스키마와 어긋날 때의 처리.
+ *
+ * 사용자 화면을 깨뜨리지 않는 쪽을 우선한다 — 프로덕션에서는 보고만 하고 데이터를
+ * 그대로 돌려준다. 개발에서는 즉시 throw해서 계약 변화를 바로 드러낸다.
+ *
+ * Sentry는 동적 import한다. 정적으로 끌어오면 비인증 경량 엔트리(lightEntry)
+ * 번들에 SDK가 통째로 딸려 온다.
+ */
+async function reportSchemaMismatch(path: string, issues: unknown[]): Promise<void> {
+  const endpoint = path.split('?')[0];
+  const message = `[apiFetch] 응답 형식이 스키마와 다릅니다: ${endpoint}`;
+
+  if (import.meta.env.DEV) {
+    throw new Error(`${message} ${JSON.stringify(issues)}`);
+  }
+
+  const { captureError } = await import('../sentry');
+  captureError(new Error(message), { endpoint, issues });
+}
+
 export async function apiFetch<T>(
   path: string,
-  options: FetchOptions = {},
+  options: FetchOptions<T> = {},
 ): Promise<T> {
   const method = options.method ?? 'GET';
   const policy = options.cachePolicy ?? (method === 'GET' ? 'stale-while-revalidate' : 'network-only');
@@ -225,7 +252,10 @@ export async function apiFetch<T>(
   let freshData: T;
   // network-only는 "지금 서버 값을 다시 받아라"는 뜻이므로 합치지 않는다 —
   // mutation 직후의 refresh가 mutation 이전에 시작된 요청에 합쳐지면 옛 데이터를 받는다.
-  if (method === 'GET' && policy !== 'network-only') {
+  //
+  // signal을 준 요청도 합치기에서 뺀다. 합쳐 놓으면 한 호출자의 abort가 같이 기다리던
+  // 다른 호출자의 약속까지 거부시킨다 — 검색창의 취소가 남의 조회를 죽이는 셈이다.
+  if (method === 'GET' && policy !== 'network-only' && !options.signal) {
     // 같은 경로의 GET이 이미 날아가 있으면 그 약속을 함께 기다린다(중복 요청 제거).
     // 캐시가 아직 비어 있는 첫 렌더에서 여러 컴포넌트가 같은 목록을 각자 요청하던 구간을 없앤다.
     const pending = inFlightGets.get(path) as Promise<T> | undefined;
@@ -239,6 +269,14 @@ export async function apiFetch<T>(
     freshData = await p;
   } else {
     freshData = await executeFetch<T>(path, options);
+  }
+
+  // 캐시에 넣기 전에 검증한다 — 어긋난 응답을 캐시에 눌러앉히지 않기 위해서다.
+  if (options.schema) {
+    const parsed = options.schema.safeParse(freshData);
+    if (!parsed.success) {
+      await reportSchemaMismatch(path, parsed.error.issues);
+    }
   }
 
   if (method !== 'GET') {

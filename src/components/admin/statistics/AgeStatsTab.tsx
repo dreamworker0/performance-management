@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { CategoryTreeView } from './shared/CategoryTreeView';
 import { getGroupKey } from './shared/categoryTreeUtils';
@@ -7,6 +7,7 @@ import type { CategoryTreeItem } from '../../../types/category';
 import { getAgeStats, type AgeStatRow } from '../../../lib/api/statistics';
 import { useAuth } from '../../../hooks/useAuth';
 import type { AgeTableEntry, AgeTableGroupedRow } from '../../../lib/excelExport';
+import { useStatsTab } from './shared/useStatsTab';
 
 interface Props {
   tree: CategoryTreeItem[];
@@ -25,48 +26,33 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     isLeafLevel, headerCols, myLeafIds, checkedIdsKey,
     handleCheck, handleCheckSubtree, handleClearAll, handleSelectAll,
   } = useCategorySelection({ tree, levelLabels, userId: user?.uid });
-  const [rows, setRows] = useState<AgeStatRow[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [exporting, setExporting] = useState(false);
+  const { rows, loading, exporting, runExport, isSidebarOpen, setIsSidebarOpen } =
+    useStatsTab<AgeStatRow>({
+      from: startDate,
+      to: endDate,
+      categoryIds: checkedIds.size > 0 ? [...checkedIds] : undefined,
+      selectionKey: checkedIdsKey,
+      fetcher: getAgeStats,
+      errorMessage: '나이대별 통계를 불러오지 못했습니다.',
+    });
 
-  // 엑셀 집계표 다운로드 핸들러
-  async function handleExportStatsExcel() {
-    setExporting(true);
-    try {
+  // 엑셀 집계표 다운로드 — 상태·에러 처리는 useStatsTab이 맡는다.
+  function handleExportStatsExcel() {
+    return runExport(async () => {
       const { downloadAgeStatsExcel } = await import('../../../lib/excelExport');
       const showGroups = isLeafLevel && checkedIds.size > 1;
       const entries = buildAgeGroupedEntries(processedRows, showGroups, groupDepth, isLeafLevel);
-
       const levelLabel = `${levelLabels[groupDepth - 1] ?? `${groupDepth}단계`}별`;
 
-      const success = await downloadAgeStatsExcel(
+      return downloadAgeStatsExcel(
         entries,
         headerCols,
         isLeafLevel,
         `나이대별_실적집계표_${levelLabel}_${startDate}_${endDate}`,
         { onError: (msg) => toast.error(msg) }
       );
-      if (success) toast.success('엑셀 나이대별 집계 보고서가 다운로드되었습니다.');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '다운로드 중 오류가 발생했습니다.');
-    } finally {
-      setExporting(false);
-    }
+    }, '엑셀 나이대별 집계 보고서가 다운로드되었습니다.');
   }
-
-  // 선택 변경 시 통계 API 호출
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const ids = checkedIds.size > 0 ? [...checkedIds] : undefined;
-    getAgeStats({ from: startDate, to: endDate, categoryIds: ids })
-      .then((res) => { if (!cancelled) setRows(res.rows); })
-      .catch(() => { if (!cancelled) toast.error('나이대별 통계를 불러오지 못했습니다.'); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startDate, endDate, checkedIdsKey]);
 
   // groupDepth에 따른 로우 가공(데이터 그룹화 및 합산)
   const processedRows = useMemo(() => {
@@ -175,7 +161,7 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
             <button
               type="button"
               onClick={() => setIsSidebarOpen(false)}
-              className="p-1 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-600 transition-colors flex items-center justify-center shrink-0"
+              className="p-1 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 text-surface-400 dark:text-surface-500 hover:text-gray-600 transition-colors flex items-center justify-center shrink-0"
               title="사업 선택 접기"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
@@ -205,7 +191,7 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
 
         <div className="overflow-x-hidden">
           {tree.length === 0 ? (
-            <p className="text-sm text-gray-500">등록된 사업이 없습니다.</p>
+            <p className="text-sm text-surface-500 dark:text-surface-400">등록된 사업이 없습니다.</p>
           ) : (
             <CategoryTreeView
               nodes={tree}
@@ -236,7 +222,7 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
                 사업 선택
               </button>
             )}
-            <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 flex items-center gap-1">
+            <span className="text-xs font-semibold text-surface-500 dark:text-surface-400 dark:text-gray-400 flex items-center gap-1">
               📊 집계 기준:
             </span>
             <div className="flex bg-gray-200/60 dark:bg-gray-950 p-0.5 rounded-xl border border-gray-300/40 dark:border-gray-850">
@@ -271,9 +257,9 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
 
         <div className="flex-1 overflow-auto">
           {loading ? (
-            <div className="text-gray-500 py-4">불러오는 중...</div>
+            <div className="text-surface-500 dark:text-surface-400 py-4">불러오는 중...</div>
           ) : rows.length === 0 ? (
-            <div className="text-gray-500 py-4">데이터가 없습니다.</div>
+            <div className="text-surface-500 dark:text-surface-400 py-4">데이터가 없습니다.</div>
           ) : (
             <GroupedAgeStatsTable
               entries={tableEntries}
@@ -296,7 +282,7 @@ function GroupLevelButton({ active, onClick, children }: { active: boolean; onCl
       className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
         active
           ? 'bg-white dark:bg-gray-800 text-primary-600 dark:text-primary-400 shadow-sm'
-          : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+          : 'text-surface-500 dark:text-surface-400 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
       }`}
     >
       {children}
@@ -441,7 +427,7 @@ function GroupedAgeStatsTable({ entries, hierarchyColsCount, isLeafLevel, header
               </tr>
             );
           })}
-          <tr className="bg-gray-50 dark:bg-gray-800 font-semibold border-t-2 border-gray-400">
+          <tr className="bg-gray-50 dark:bg-gray-800 font-semibold border-t-2 border-surface-400 dark:border-surface-600">
             <td colSpan={hierarchyColsCount + 1} className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-center">합계</td>
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.uniquePaidMale}</td>
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.uniquePaidFemale}</td>

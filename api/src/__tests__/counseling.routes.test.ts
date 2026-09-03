@@ -20,13 +20,22 @@ vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
 import router from '../routes/counseling.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
+import { resolveRolePermissions } from '../lib/pagePermissions.js';
+import type { AdminPagePermissions } from '../lib/pagePermissions.js';
 import type { Role } from '../middleware/auth.js';
 
-function makeApp(opts: { role?: Role; uid?: string; organizationId?: string | null; teamId?: string | null }) {
+function makeApp(opts: {
+  role?: Role; uid?: string; organizationId?: string | null; teamId?: string | null;
+  pagePermissions?: AdminPagePermissions;
+}) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
-    Object.assign(req, opts);
+    // authenticate와 동일하게 역할 기본 권한을 해석해 주입한다. 넣지 않으면 라우터의
+    // 페이지 게이트가 fail-closed로 403을 내, 소유권 검증 테스트가 엉뚱한 이유로 통과한다.
+    const pagePermissions = opts.pagePermissions
+      ?? (opts.role ? resolveRolePermissions(opts.role, null, null) : undefined);
+    Object.assign(req, { ...opts, pagePermissions });
     next();
   });
   app.use('/api/counseling', router);
@@ -163,6 +172,44 @@ describe('counseling routes', () => {
 
       expect(res.status).toBe(403);
       expect(prisma.counselingRecord.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET / — 조회 상한', () => {
+    it('limit 없이 호출하면 기본 상한(1000)이 걸린다', async () => {
+      vi.mocked(prisma.counselingRecord.findMany).mockResolvedValueOnce([] as never);
+
+      const res = await request(adminApp).get('/api/counseling');
+
+      expect(res.status).toBe(200);
+      expect(vi.mocked(prisma.counselingRecord.findMany).mock.calls[0]?.[0])
+        .toMatchObject({ take: 1000, skip: 0 });
+    });
+
+    it('limit·offset을 주면 그대로 반영한다', async () => {
+      vi.mocked(prisma.counselingRecord.findMany).mockResolvedValueOnce([] as never);
+
+      const res = await request(adminApp).get('/api/counseling?limit=50&offset=100');
+
+      expect(res.status).toBe(200);
+      expect(vi.mocked(prisma.counselingRecord.findMany).mock.calls[0]?.[0])
+        .toMatchObject({ take: 50, skip: 100 });
+    });
+
+    it('limit이 상한을 넘으면 1000으로 깎는다', async () => {
+      vi.mocked(prisma.counselingRecord.findMany).mockResolvedValueOnce([] as never);
+
+      await request(adminApp).get('/api/counseling?limit=99999');
+
+      expect(vi.mocked(prisma.counselingRecord.findMany).mock.calls[0]?.[0])
+        .toMatchObject({ take: 1000 });
+    });
+
+    it('숫자가 아닌 limit은 400', async () => {
+      const res = await request(adminApp).get('/api/counseling?limit=abc');
+
+      expect(res.status).toBe(400);
+      expect(prisma.counselingRecord.findMany).not.toHaveBeenCalled();
     });
   });
 

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 import { isHttpError } from '../lib/httpError.js';
+import { getLogger } from '../middleware/requestContext.js';
 
 const router = Router();
 
@@ -17,7 +18,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
 
     const apiKey = process.env.HOLIDAY_API_KEY;
     if (!apiKey) {
-      console.error('[holiday] HOLIDAY_API_KEY 환경변수가 설정되지 않았습니다.');
+      getLogger(req).error('HOLIDAY_API_KEY 미설정');
       throw { status: 503, message: '공휴일 조회 서비스가 설정되지 않았습니다. HOLIDAY_API_KEY 환경변수를 확인해주세요.' };
     }
 
@@ -29,7 +30,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const response = await fetch(url);
 
     if (!response.ok) {
-      console.error('[holiday] 공공데이터 API 호출 실패. 상태코드:', response.status);
+      getLogger(req).error({ status: response.status }, '공공데이터 공휴일 API 호출 실패');
       throw { status: response.status, message: '공공데이터 API 호출에 실패했습니다.' };
     }
 

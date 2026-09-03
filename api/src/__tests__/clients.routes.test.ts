@@ -320,6 +320,69 @@ describe('clients routes', () => {
       const res = await request(app).get('/api/clients');
       expect(res.status).toBe(403);
     });
+
+    // /export는 목록과 달리 연락처·주소·비고를 복호화해 최대 1만 건을 내려준다.
+    // records 권한(직원 기본값)으로 통과되던 탓에, 담당 스코프가 없는 employee가
+    // 기관 전체 이용자의 PII를 통째로 받아갈 수 있었다.
+    it('records 권한만 있는 employee의 이용자 내보내기는 403이다', async () => {
+      const app = makeApp({
+        role: 'employee', uid: 'emp-uid', organizationId: 'org1',
+        pagePermissions: { records: 'write' },
+      });
+
+      const res = await request(app).get('/api/clients/export');
+      expect(res.status).toBe(403);
+      expect(prisma.client.findMany).not.toHaveBeenCalled();
+    });
+
+    it('clients read 권한이 있으면 내보내기가 허용된다', async () => {
+      const app = makeApp({
+        role: 'employee', uid: 'emp-uid', organizationId: 'org1',
+        pagePermissions: { clients: 'read' },
+      });
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(app).get('/api/clients/export');
+      expect(res.status).toBe(200);
+    });
+  });
+
+  describe('GET / 쿼리 검증', () => {
+    it('limit이 상한(1000)을 넘으면 1000으로 깎아 조회한다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+      vi.mocked(prisma.client.count).mockResolvedValueOnce(0);
+
+      const res = await request(adminApp).get('/api/clients?page=1&limit=99999');
+
+      expect(res.status).toBe(200);
+      expect(vi.mocked(prisma.client.findMany).mock.calls[0]?.[0]).toMatchObject({ take: 1000 });
+      expect(res.body.limit).toBe(1000);
+    });
+
+    it('숫자가 아닌 page·limit은 400', async () => {
+      const res = await request(adminApp).get('/api/clients?page=abc&limit=xyz');
+
+      expect(res.status).toBe(400);
+      expect(prisma.client.findMany).not.toHaveBeenCalled();
+    });
+
+    it('알 수 없는 status 값은 400', async () => {
+      const res = await request(adminApp).get('/api/clients?status=deleted');
+
+      expect(res.status).toBe(400);
+    });
+
+    it('유효한 필터는 그대로 전달된다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(adminApp)
+        .get('/api/clients?status=active&gender=female&adminDistrictId=d1&incomeBracketId=i1');
+
+      expect(res.status).toBe(200);
+      const where = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0]?.where as Record<string, unknown>;
+      expect(where).toMatchObject({ status: 'active' });
+      expect(where.profile).toMatchObject({ is: { adminDistrictId: 'd1', incomeBracketId: 'i1', gender: 'female' } });
+    });
   });
 
   describe('POST /', () => {

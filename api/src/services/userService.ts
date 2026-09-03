@@ -1,5 +1,33 @@
 import { prisma } from '../lib/prisma.js';
 import { auth } from '../lib/firebaseAdmin.js';
+import { mirrorOrgUpdate } from './organizationService.js';
+import type { Logger } from '../lib/logger.js';
+import { logger as rootLogger } from '../lib/logger.js';
+
+/** 가입 문서에서 수용하는 역할 화이트리스트. 밖의 값(superAdmin 포함)은 employee로 강제. */
+export const JOINABLE_ROLES = ['admin', 'teamLeader', 'employee', 'instructor', 'nutritionist'] as const;
+export type JoinableRole = (typeof JOINABLE_ROLES)[number];
+
+/** 라우트가 그대로 응답으로 바꿀 수 있는 4xx. errorHandler가 status를 읽어 매핑한다. */
+function httpError(status: number, message: string): Error & { status: number } {
+  return Object.assign(new Error(message), { status });
+}
+
+/** 직원 목록 화면이 쓰는 필드. 연락처·상태가 포함되므로 관리자 경로에서만 쓴다. */
+const STAFF_SELECT = {
+  id: true,
+  email: true,
+  name: true,
+  role: true,
+  organizationId: true,
+  teamId: true,
+  phone: true,
+  status: true,
+  disabledAt: true,
+  createdAt: true,
+  adminPagePermissions: true,
+} as const;
+
 
 /**
  * 기관 탈퇴(본인)·직원 제거(슈퍼관리자) 공통 처리.
@@ -30,4 +58,482 @@ export async function removeUserFromOrg(uid: string): Promise<boolean> {
   const { getFirestore } = await import('firebase-admin/firestore');
   await getFirestore().collection('users').doc(uid).delete();
   return true;
+}
+
+// ── 조회 ────────────────────────────────────────────────────────
+
+/**
+ * 내 정보. 무소속(기관을 나간·삭제된 기관 소속)도 조회할 수 있어야 한다 —
+ * 프론트 useAuth가 organizationId=null을 보고 초대 페이지로 보낸다.
+ */
+export async function getMyProfile(uid: string) {
+  return prisma.user.findUnique({
+    where: { id: uid },
+    include: {
+      organization: {
+        select: { id: true, name: true, code: true, rolePermissionTemplates: true, mobilePagePermissionTemplates: true },
+      },
+    },
+  });
+}
+
+/** FCM 푸시 토큰 저장/해제. 정본은 PG users.fcmToken (Firestore 미러 제거, 2026-07-06). */
+export async function saveFcmToken(uid: string, fcmToken: string | null) {
+  await prisma.user.update({ where: { id: uid }, data: { fcmToken } });
+}
+
+/** 같은 기관 멤버 라이트 조회 — 사업별 담당 강사 표기 등 비기밀 용도. */
+export async function listOrgMembersLite(organizationId: string) {
+  return prisma.user.findMany({
+    where: { organizationId, status: 'active' },
+    select: { id: true, name: true, role: true, teamId: true },
+    orderBy: { name: 'asc' },
+  });
+}
+
+/**
+ * 직원 목록. 팀장은 자기 팀만, 팀 미배정 팀장은 본인만 본다.
+ * take 상한은 사고 방지용 안전망 — 한 기관 직원 수는 수십 명 규모다.
+ */
+export async function listStaff(params: {
+  organizationId: string;
+  role: string;
+  teamId: string | null;
+  uid: string;
+}) {
+  const teamFilter: Record<string, unknown> =
+    params.role === 'teamLeader'
+      ? (params.teamId ? { teamId: params.teamId } : { id: params.uid })
+      : {};
+
+  return prisma.user.findMany({
+    where: { organizationId: params.organizationId, ...teamFilter },
+    select: STAFF_SELECT,
+    orderBy: { name: 'asc' },
+    take: 500,
+  });
+}
+
+// ── 가입·등록 ───────────────────────────────────────────────────
+
+/**
+ * 기관 행 보장 (Firestore → PostgreSQL 동기화 브리지).
+ *
+ * 기관 신청·승인 워크플로가 Firestore에 남아 있던 시절의 잔재다. 초대 코드로 가입할 때
+ * Firestore 기관 id가 PG Organization에 없으면 User.organizationId FK가 깨져 가입이
+ * 500으로 실패한다. 그래서 가입 직전 1회 동기화한다.
+ *
+ * @returns Firestore에도 기관이 없으면 false
+ */
+export async function ensureOrganizationExists(organizationId: string): Promise<boolean> {
+  const existing = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { id: true },
+  });
+  if (existing) return true;
+
+  const { getFirestore } = await import('firebase-admin/firestore');
+  const snap = await getFirestore().collection('organizations').doc(organizationId).get();
+  if (!snap.exists) return false;
+
+  const d = snap.data() ?? {};
+  const name = ((d.name as string) || '이름 미정 기관').slice(0, 100);
+  const baseCode = ((d.inviteCode as string) || organizationId.slice(0, 8)).toUpperCase().slice(0, 20);
+
+  try {
+    await prisma.organization.upsert({
+      where: { id: organizationId },
+      update: {},
+      create: { id: organizationId, name, code: baseCode },
+    });
+  } catch (err) {
+    // code는 unique 제약 — 다른 기관이 같은 초대 코드를 이미 쓰는 드문 경우 id 조각을 붙여 유일화.
+    if ((err as { code?: string }).code === 'P2002') {
+      const uniqueCode = `${baseCode}-${organizationId.slice(0, 4)}`.toUpperCase().slice(0, 20);
+      await prisma.organization.upsert({
+        where: { id: organizationId },
+        update: {},
+        create: { id: organizationId, name, code: uniqueCode },
+      });
+    } else {
+      throw err;
+    }
+  }
+  return true;
+}
+
+/** 가입 문서의 teamId는 PG Team 존재·기관 일치를 확인한 뒤에만 반영한다. */
+async function resolveTeamId(candidate: unknown, organizationId: string): Promise<string | null> {
+  if (typeof candidate !== 'string' || !candidate) return null;
+  const team = await prisma.team.findUnique({
+    where: { id: candidate },
+    select: { id: true, organizationId: true },
+  });
+  return team && team.organizationId === organizationId ? team.id : null;
+}
+
+/**
+ * 사용자 등록 (초대 코드 가입 직후 자동 호출).
+ *
+ * 신뢰 경계: body의 role·organizationId는 클라이언트가 중계한 값이라 신뢰하지 않는다.
+ * joinOrganization이 기록한 Firestore users/{uid} 가입 문서를 서버가 직접 읽어 정본으로
+ * 삼는다 — Firestore rules가 클라이언트의 role·organizationId 기록을 차단하므로
+ * 이 문서는 서버만 쓸 수 있다. (docs/plans/2026-07-06-data-boundary-unify.md)
+ */
+export async function registerUser(params: { uid: string; email: string; fallbackName: string }) {
+  const { uid, email, fallbackName } = params;
+
+  const { getFirestore } = await import('firebase-admin/firestore');
+  const joinSnap = await getFirestore().collection('users').doc(uid).get();
+  const join = (joinSnap.exists ? joinSnap.data() : undefined) ?? {};
+
+  const role: JoinableRole = (JOINABLE_ROLES as readonly string[]).includes(join.role as string)
+    ? (join.role as JoinableRole)
+    : 'employee';
+  const organizationId =
+    typeof join.organizationId === 'string' && join.organizationId ? join.organizationId : null;
+  const name =
+    typeof join.name === 'string' && join.name.trim() ? join.name.trim().slice(0, 50) : fallbackName;
+
+  // 소속 기관이 PG에 없으면 Firestore에서 동기화(없는 FK로 인한 500 방지).
+  if (organizationId && !(await ensureOrganizationExists(organizationId))) {
+    throw httpError(404, '기관을 찾을 수 없습니다.');
+  }
+
+  const teamId = organizationId ? await resolveTeamId(join.teamId, organizationId) : null;
+  const existing = await prisma.user.findUnique({ where: { id: uid } });
+
+  if (!existing) {
+    return prisma.user.create({ data: { id: uid, email, name, role, organizationId, teamId } });
+  }
+
+  if (existing.organizationId === organizationId) {
+    // 같은 기관 재시도(멱등) — status를 유지해 차단(disabled/resigned) 우회를 막는다.
+    return prisma.user.update({ where: { id: uid }, data: { name } });
+  }
+
+  // 재가입(기관 이동): 소속·팀·역할 갱신, 이전 기관 기준 차단은 해제.
+  // superAdmin은 기관 가입으로 강등되지 않는다.
+  return prisma.user.update({
+    where: { id: uid },
+    data: {
+      organizationId,
+      teamId,
+      name,
+      ...(existing.role !== 'superAdmin' && { role }),
+      status: 'active',
+      disabledAt: null,
+    },
+  });
+}
+
+/**
+ * 초대 코드 가입 (Functions joinOrganization 이관, 2026-07-06).
+ *
+ * 정본 배치: 멤버십·역할 판단 = PG, 초대 코드·사전 등록 = Firestore.
+ * 클레임은 트리거 없이 여기서 직접 설정한다(setCustomClaims 트리거 대체).
+ */
+export async function joinOrganizationByCode(params: {
+  uid: string;
+  email: string;
+  displayName?: string;
+  code: string;
+  log?: Logger;
+}) {
+  const { uid, email, displayName, code } = params;
+  const log = params.log ?? rootLogger;
+  const upperCode = code.toUpperCase();
+
+  const { getFirestore } = await import('firebase-admin/firestore');
+  const dbFs = getFirestore();
+
+  // 1) 초대 코드로 기관 검색 (승인된 기관만) — 정본: PG
+  const org = await prisma.organization.findFirst({
+    where: { inviteCode: upperCode, status: 'approved', purgedAt: null },
+  });
+  if (!org) throw httpError(404, '유효하지 않은 초대 코드입니다.');
+  const orgId = org.id;
+
+  // 2) 기존 멤버십 검사 (정본: PG)
+  const existing = await prisma.user.findUnique({ where: { id: uid } });
+  if (existing?.organizationId) {
+    if (existing.organizationId === orgId) {
+      // 멱등 재시도 — 클레임만 보정하고 성공 응답.
+      // alreadyMember로 알려 라우트가 201이 아니라 200을 내게 한다(기존 동작 유지).
+      await auth.setCustomUserClaims(uid, { role: existing.role, orgId });
+      return { orgId, orgName: org.name, role: existing.role, alreadyMember: true };
+    }
+    throw httpError(409, '이미 기관에 소속되어 있습니다.');
+  }
+
+  // 3) preRegistered 매칭 — 사전 등록된 이름·팀 승계
+  let preRegName = '';
+  let preRegTeamId = '';
+  let preRegDocId = '';
+  const preSnap = await dbFs
+    .collection('organizations').doc(orgId)
+    .collection('preRegistered')
+    .where('email', '==', email.toLowerCase())
+    .get();
+  if (!preSnap.empty) {
+    const preDoc = preSnap.docs[0]!;
+    const preData = (preDoc.data() ?? {}) as Record<string, unknown>;
+    preRegName = (preData.name as string) || '';
+    preRegTeamId = (preData.teamId as string) || '';
+    preRegDocId = preDoc.id;
+  }
+
+  // 4) 역할 결정 — admin(또는 superAdmin)이 이미 있으면 employee, 없으면 admin (정본: PG)
+  const memberCountBefore = await prisma.user.count({ where: { organizationId: orgId } });
+  const hasAdmin = (await prisma.user.findFirst({
+    where: { organizationId: orgId, role: { in: ['admin', 'superAdmin'] } },
+    select: { id: true },
+  })) !== null;
+  const role: JoinableRole = hasAdmin ? 'employee' : 'admin';
+
+  const teamId = await resolveTeamId(preRegTeamId, orgId);
+  const name = (preRegName || displayName || email.split('@')[0] || '사용자').slice(0, 50);
+
+  // 5) PG 반영 — 신규 생성 또는 무소속 사용자(탈퇴 후 재가입) 갱신
+  if (!existing) {
+    await prisma.user.create({
+      data: { id: uid, email, name, role, organizationId: orgId, teamId },
+    });
+  } else {
+    // 이전 기관 기준 차단은 해제, superAdmin은 강등하지 않는다
+    await prisma.user.update({
+      where: { id: uid },
+      data: {
+        organizationId: orgId,
+        teamId,
+        name,
+        ...(existing.role !== 'superAdmin' && { role }),
+        status: 'active',
+        disabledAt: null,
+      },
+    });
+  }
+
+  // 6) 클레임 직접 설정
+  const claimRole = existing?.role === 'superAdmin' ? 'superAdmin' : role;
+  await auth.setCustomUserClaims(uid, { role: claimRole, orgId });
+
+  // 7) 매칭된 preRegistered 문서 삭제 (best-effort)
+  if (preRegDocId) {
+    try {
+      await dbFs.collection('organizations').doc(orgId)
+        .collection('preRegistered').doc(preRegDocId).delete();
+    } catch (err) {
+      log.warn({ err }, '가입 — 사전 등록 문서 삭제 실패');
+    }
+  }
+
+  // 8) 첫 멤버면 기관에 스탬프 (trackFirstEmployee 대체 — PG 정본 + FS 미러, best-effort)
+  if (memberCountBefore === 0 && claimRole !== 'superAdmin' && !org.firstEmployeeRegisteredAt) {
+    try {
+      const now = new Date();
+      const baseDate = org.approvedAt ?? org.createdAt;
+      const stamp: { firstEmployeeRegisteredAt: Date; timeToFirstEmployeeDays?: number } = {
+        firstEmployeeRegisteredAt: now,
+      };
+      if (baseDate && !isNaN(baseDate.getTime())) {
+        stamp.timeToFirstEmployeeDays = Math.max(
+          0, Math.round((now.getTime() - baseDate.getTime()) / (1000 * 60 * 60 * 24)),
+        );
+      }
+      await prisma.organization.update({ where: { id: orgId }, data: stamp });
+      await mirrorOrgUpdate(orgId, stamp);
+    } catch (err) {
+      log.warn({ err }, '가입 — 첫 직원 기록 실패');
+    }
+  }
+
+  return { orgId, orgName: org.name, role: claimRole, alreadyMember: false };
+}
+
+/**
+ * 비활성 계정 복원 (슈퍼관리자 기관관리 — Functions restoreUser 이관).
+ * Auth re-enable + PG User 복원 + 클레임 설정. Firestore users 문서는 만들지 않는다.
+ */
+export async function restoreUser(params: { email: string; organizationId: string; name?: string }) {
+  const { email, organizationId, name } = params;
+
+  // 1) 대상 기관 승인 상태 검증 (정본: PG)
+  const targetOrg = await prisma.organization.findFirst({
+    where: { id: organizationId, status: 'approved', purgedAt: null },
+    select: { id: true },
+  });
+  if (!targetOrg) {
+    throw httpError(404, '유효하지 않은 기관입니다. 승인된 기관만 복원 대상이 됩니다.');
+  }
+
+  // 2) Auth 계정 조회
+  let authUser: { uid: string; disabled: boolean; displayName?: string };
+  try {
+    authUser = await auth.getUserByEmail(email);
+  } catch (err) {
+    if ((err as { code?: string }).code === 'auth/user-not-found') {
+      throw httpError(404, '해당 이메일로 등록된 계정이 없습니다.');
+    }
+    throw err;
+  }
+
+  // 3) 이미 활성 + PG 소속 존재면 복원 불필요
+  const pgUser = await prisma.user.findUnique({ where: { id: authUser.uid } });
+  if (!authUser.disabled && pgUser?.organizationId) {
+    throw httpError(409, '이 계정은 이미 활성 상태입니다.');
+  }
+
+  // 4) Auth re-enable
+  if (authUser.disabled) {
+    await auth.updateUser(authUser.uid, { disabled: false });
+  }
+
+  // 5) User 복원 (superAdmin 강등 방지)
+  const finalName = (name || authUser.displayName || email.split('@')[0] || '사용자').slice(0, 50);
+  const restoreRole = pgUser?.role === 'superAdmin' ? 'superAdmin' : 'employee';
+  const user = await prisma.user.upsert({
+    where: { id: authUser.uid },
+    create: { id: authUser.uid, email, name: finalName, role: 'employee', organizationId },
+    update: {
+      organizationId,
+      name: finalName,
+      status: 'active',
+      disabledAt: null,
+      ...(restoreRole !== 'superAdmin' && { role: 'employee' }),
+    },
+  });
+
+  // 6) 클레임 설정
+  await auth.setCustomUserClaims(authUser.uid, { role: restoreRole, orgId: organizationId });
+
+  return { uid: authUser.uid, name: user.name ?? finalName, email };
+}
+
+// ── 변경·삭제 ───────────────────────────────────────────────────
+
+/** 역할 변경. 기관 격리: 일반 admin은 같은 기관만, superAdmin은 교차 기관 허용. */
+export async function changeUserRole(params: {
+  targetId: string;
+  role: JoinableRole;
+  actorRole: string;
+  actorOrganizationId: string | null;
+}) {
+  const { targetId, role, actorRole, actorOrganizationId } = params;
+
+  const target = await prisma.user.findUnique({ where: { id: targetId } });
+  if (!target) throw httpError(404, '사용자를 찾을 수 없습니다.');
+  if (actorRole !== 'superAdmin' && target.organizationId !== actorOrganizationId) {
+    throw httpError(404, '사용자를 찾을 수 없습니다.');
+  }
+
+  const updated = await prisma.user.update({ where: { id: targetId }, data: { role } });
+
+  // 클레임 orgId는 항상 대상 본인의 기관으로 설정한다.
+  // (superAdmin은 organizationId=null이므로 actor 기준으로 쓰면 클레임이 깨진다.)
+  await auth.setCustomUserClaims(targetId, { role, orgId: target.organizationId });
+
+  return updated;
+}
+
+/** 직원 완전 삭제 — PG + Firestore 문서 + Auth 계정. */
+export async function deleteUserCompletely(params: {
+  targetId: string;
+  actorUid: string;
+  actorRole: string;
+  actorOrganizationId: string | null;
+  log?: Logger;
+}) {
+  const { targetId, actorUid, actorRole, actorOrganizationId } = params;
+  const log = params.log ?? rootLogger;
+
+  if (targetId === actorUid) throw httpError(400, '자기 자신은 삭제할 수 없습니다.');
+
+  const target = await prisma.user.findUnique({ where: { id: targetId } });
+  if (!target) throw httpError(404, '사용자를 찾을 수 없습니다.');
+  if (actorRole !== 'superAdmin' && target.organizationId !== actorOrganizationId) {
+    throw httpError(403, '다른 기관의 직원을 삭제할 권한이 없습니다.');
+  }
+
+  await prisma.user.delete({ where: { id: targetId } });
+
+  // Firestore 잔존 문서 정리는 best-effort — 없으면 no-op이고, 실패해도 삭제는 끝났다.
+  try {
+    const { getFirestore } = await import('firebase-admin/firestore');
+    await getFirestore().collection('users').doc(targetId).delete();
+  } catch (fsErr) {
+    log.error({ err: fsErr, userId: targetId }, 'Firestore 사용자 문서 삭제 실패');
+  }
+
+  await auth.deleteUser(targetId);
+}
+
+export interface UserProfilePatch {
+  name?: string;
+  role?: JoinableRole;
+  teamId?: string | null;
+  phone?: string | null;
+  status?: 'active' | 'onLeave' | 'resigned' | 'disabled';
+}
+
+/**
+ * 직원 정보 통합 수정 (관리자 / 팀장).
+ * 팀장은 자기 팀 소속 직원의 연락처·상태·이름만 수정 가능 —
+ * 직책·소속 팀 변경은 팀 경계를 바꾸는 권한 상승이라 관리자 전용.
+ */
+export async function updateUserProfile(params: {
+  targetId: string;
+  patch: UserProfilePatch;
+  actorRole: string;
+  actorOrganizationId: string | null;
+  actorTeamId: string | null;
+}) {
+  const { targetId, patch, actorRole, actorOrganizationId, actorTeamId } = params;
+  const { name, role, teamId, phone, status } = patch;
+
+  const target = await prisma.user.findUnique({ where: { id: targetId } });
+  if (!target || target.organizationId !== actorOrganizationId) {
+    throw httpError(404, '사용자를 찾을 수 없습니다.');
+  }
+
+  if (actorRole === 'teamLeader') {
+    if (!actorTeamId || target.teamId !== actorTeamId) {
+      throw httpError(403, '자기 팀 소속 직원만 수정할 수 있습니다.');
+    }
+    if (role !== undefined || teamId !== undefined) {
+      throw httpError(403, '직책·소속 팀 변경은 관리자만 할 수 있습니다.');
+    }
+  }
+
+  if (teamId) {
+    const team = await prisma.team.findUnique({ where: { id: teamId } });
+    if (!team || team.organizationId !== actorOrganizationId) {
+      throw httpError(400, '유효하지 않은 부서/팀입니다.');
+    }
+  }
+
+  // 차단 상태로 바뀌는 순간을 남긴다 — 복원 시 되돌린다.
+  const disabledAtData =
+    status === undefined
+      ? undefined
+      : { disabledAt: status === 'disabled' || status === 'resigned' ? new Date() : null };
+
+  const updated = await prisma.user.update({
+    where: { id: targetId },
+    data: {
+      ...(name !== undefined && { name }),
+      ...(role !== undefined && { role }),
+      ...(teamId !== undefined && { teamId }),
+      ...(phone !== undefined && { phone }),
+      ...(status !== undefined && { status }),
+      ...disabledAtData,
+    },
+  });
+
+  // Firebase Custom Claims 동기화 (역할이 변경되었을 때만)
+  if (role) {
+    await auth.setCustomUserClaims(targetId, { role, orgId: actorOrganizationId });
+  }
+
+  return updated;
 }

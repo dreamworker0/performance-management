@@ -4,6 +4,16 @@ import { encryptProfileWriteData, encryptNestedProfileWrite, decryptResultDeep }
 // ── soft delete: 읽기 시 삭제된 레코드 자동 제외 ────────────────────────
 // 확장이 모든 쿼리에 적용되므로 "서비스마다 필터를 흩뿌리다 하나 빠뜨려 누출"되는 위험이 없다.
 // 복구·감사 등으로 삭제분을 조회하려면 where에 deletedAt를 명시하면(escape hatch) 유지된다.
+//
+// ⚠️ 저장소에 "삭제됨"을 나타내는 방식이 네 가지 병존한다(2026-09-03 전수 감사, DB 스키마 7.0).
+//   1. PerformanceRecord — deletedAt + 아래 확장이 자동 제외 (이 파일)
+//   2. Organization      — status + deletedAt + purgedAt (3단계 생애주기, 30일 유예 후 파기)
+//   3. User              — status(EmploymentStatus) + disabledAt (재직 상태가 곧 차단)
+//   4. Feedback          — 하드 삭제
+// 각각 이유가 있어 생긴 차이지만(기관은 복구 기간이 필요하고, 직원은 재직 상태 자체가
+// 도메인 개념이다), 새 모델을 추가할 때 어느 쪽을 따를지 판단할 기준이 없다.
+// 통일 방향은 정하지 않았다 — 정할 때는 조회 경로(확장 자동 제외 vs 명시 필터)와
+// 복구 요구사항을 같이 봐야 한다. 지금 손대면 네 도메인의 조회 규칙이 한꺼번에 바뀐다.
 const SOFT_DELETE_MODELS = new Set(['PerformanceRecord']);
 const SOFT_DELETE_READ_OPS = new Set([
   'findMany', 'findFirst', 'findFirstOrThrow', 'count', 'aggregate', 'groupBy',

@@ -18,6 +18,7 @@ import { getMyOrganization, regenerateInviteCode } from '../lib/api/organization
 import type { MasterItem } from '../types/master';
 import type { Organization } from '../types/organization';
 import { captureError } from '../lib/sentry';
+import { getApiErrorMessage } from '../lib/api/errorMessage';
 
 export default function useEmployeeManager() {
     const { userData } = useAuth();
@@ -31,6 +32,8 @@ export default function useEmployeeManager() {
     const [teams, setTeams] = useState<MasterItem[]>([]);
     const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
+    // 목록 페칭 실패를 화면에 남긴다 — 지금까지는 Sentry로만 가고 화면은 빈 목록이었다.
+    const [error, setError] = useState<string | null>(null);
     const [showAddForm, setShowAddForm] = useState(false);
     const [newEmployee, setNewEmployee] = useState({ name: '', email: '', teamId: '' });
     const [copiedType, setCopiedType] = useState<'none' | 'link' | 'code'>('none');
@@ -103,6 +106,7 @@ export default function useEmployeeManager() {
         } catch (err) {
             console.error('데이터 로드 실패:', err);
             captureError(err, { context: 'useEmployeeManager.fetchData', orgId: orgId || resolvedOrgId });
+            setError(getApiErrorMessage(err, '직원 목록을 불러오지 못했습니다.'));
         } finally {
             if (!silent) setLoading(false);
         }
@@ -378,6 +382,7 @@ export default function useEmployeeManager() {
 
     return {
         employees, disabledEmployees, preRegisteredEmployees, organization, loading,
+        error, retry: () => { void fetchData(); },
         showAddForm, setShowAddForm,
         newEmployee, setNewEmployee,
         copiedType, regenerating,

@@ -186,11 +186,26 @@ describe('피드백 & 기관 신청', () => {
   });
 
   it('기관 신청은 본인 이메일로만 생성/조회할 수 있다', async () => {
-    const applicant = testEnv.authenticatedContext('appl', { email: 'me@x.com' }).firestore();
+    const applicant = testEnv
+      .authenticatedContext('appl', { email: 'me@x.com', email_verified: true })
+      .firestore();
     await assertSucceeds(setDoc(doc(applicant, 'orgApplications/a1'), { applicantEmail: 'me@x.com', name: '기관' }));
     await assertFails(setDoc(doc(applicant, 'orgApplications/a2'), { applicantEmail: 'other@x.com', name: '기관' }));
     // superAdmin만 삭제 가능
     await assertFails(deleteDoc(doc(applicant, 'orgApplications/a1')));
     await assertSucceeds(deleteDoc(doc(db('sa', superAdmin), 'orgApplications/a1')));
+  });
+
+  it('이메일 미인증 계정은 같은 이메일이어도 신청서를 읽거나 쓰지 못한다', async () => {
+    // 이메일 일치만 보면, 검증되지 않은 주소를 단 계정이 남의 신청서를 열 수 있다.
+    const unverified = testEnv
+      .authenticatedContext('appl2', { email: 'me@x.com', email_verified: false })
+      .firestore();
+    await seed('orgApplications/a9', { applicantEmail: 'me@x.com', name: '기관' });
+
+    await assertFails(getDoc(doc(unverified, 'orgApplications/a9')));
+    await assertFails(
+      setDoc(doc(unverified, 'orgApplications/a10'), { applicantEmail: 'me@x.com', name: '기관' }),
+    );
   });
 });

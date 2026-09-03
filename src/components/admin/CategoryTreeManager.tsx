@@ -15,6 +15,7 @@ import {
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import NodeEditor from './NodeEditor';
 import CategoryBulkEditModal from './CategoryBulkEditModal';
+import ListStateView from '../common/ListStateView';
 
 export default function CategoryTreeManager() {
   // 팀장은 자기 팀 사업의 메타데이터만 수정 가능. 트리 골격(생성·삭제·일괄등록)은 관리자 전용.
@@ -29,6 +30,8 @@ export default function CategoryTreeManager() {
   const {
     year,
     setYear,
+    error,
+    retry,
     availableYears,
     levelLabels,
     maxLevel,
@@ -321,19 +324,21 @@ export default function CategoryTreeManager() {
             <div className="text-center">상태</div>
           </div>
 
-          {loading ? (
-            <p className="p-6 text-sm text-surface-500 text-center">불러오는 중...</p>
-          ) : displayedLeafs.length === 0 ? (
-            <p className="p-6 text-sm text-surface-500 text-center">
-              {search.trim()
+          <ListStateView
+            loading={loading}
+            error={error}
+            isEmpty={displayedLeafs.length === 0}
+            emptyMessage={
+              search.trim()
                 ? '검색 결과가 없습니다.'
                 : viewScope === 'mine'
                   ? '담당으로 지정된 사업이 없습니다.'
                   : viewScope === 'unassigned'
                     ? '모든 사업에 담당이 지정되어 있습니다.'
-                    : `${year}년도에 등록된 사업이 없습니다. ${labelOf(1)}을(를) 먼저 추가하거나, 마스터 데이터에서 직전 년도 트리를 복제하세요.`}
-            </p>
-          ) : (
+                    : `${year}년도에 등록된 사업이 없습니다. ${labelOf(1)}을(를) 먼저 추가하거나, 마스터 데이터에서 직전 년도 트리를 복제하세요.`
+            }
+            onRetry={retry}
+          >
             <ul className="divide-y divide-surface-100 dark:divide-surface-700">
               {displayedLeafs.map((node) => (
                 <FlatRow
@@ -349,7 +354,7 @@ export default function CategoryTreeManager() {
                 />
               ))}
             </ul>
-          )}
+          </ListStateView>
         </div>
 
         <aside className="lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">

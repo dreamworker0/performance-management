@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma.js';
 import { requireRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import { sendPushToOrgMembers, createInAppNotification } from '../lib/notification.js';
 import type { Request, Response, NextFunction } from 'express';
+import { getLogger } from '../middleware/requestContext.js';
 
 // 알림 발송 — Functions sendAdminNotice 이관 (users 미러 제거, 2026-07-06).
 // 멤버 조회는 PG 정본, 인앱 알림은 Firestore notifications 컬렉션(경계 유지).
@@ -28,7 +29,9 @@ const noticeLimiter = rateLimit({
 // ── 기관 전체 공지 (인앱 알림 + 푸시) ─────────────────────────────
 router.post(
   '/admin-notice',
-  requireRole('superAdmin', 'admin', 'employee'),
+  // 기관 전체에 관리자 명의로 나가는 공지다. 'employee'가 들어 있어 일반 직원이
+  // 발송할 수 있었고, 정작 프론트가 버튼을 그려 주는 teamLeader는 403이었다.
+  requireRole('superAdmin', 'admin', 'teamLeader'),
   noticeLimiter,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -59,7 +62,10 @@ router.post(
       );
 
       // 발신자는 이름 대신 uid로 기록 (로그 PII 최소화 — 추적성은 uid로 충분)
-      console.log(`[admin-notice] org=${r.organizationId}, title="${title}", by=${r.uid}, pushed=${pushed}`);
+      getLogger(req).info(
+        { event: 'admin_notice', organizationId: r.organizationId, title, by: r.uid, pushed },
+        '기관 공지 발송',
+      );
       res.json({ success: true, notified: members.length, pushed });
     } catch (err) { next(err); }
   },

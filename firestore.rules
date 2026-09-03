@@ -111,10 +111,15 @@ service cloud.firestore {
     }
 
     // === 기관 신청 ===
+    // 이메일 일치만으로 열어 주면 미인증 이메일을 단 계정이 남의 신청서를 읽을 수 있다.
+    // 검증된 이메일일 때만 본인 신청서로 인정한다.
     match /orgApplications/{appId} {
       allow read: if isSuperAdmin()
-                  || (isSignedIn() && resource.data.applicantEmail == request.auth.token.email);
+                  || (isSignedIn()
+                      && request.auth.token.email_verified == true
+                      && resource.data.applicantEmail == request.auth.token.email);
       allow create: if isSignedIn()
+                    && request.auth.token.email_verified == true
                     && request.resource.data.applicantEmail == request.auth.token.email;
       allow update: if isSuperAdmin();
       allow delete: if isSuperAdmin();

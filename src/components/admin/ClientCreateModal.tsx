@@ -16,6 +16,7 @@ import { lookupAdminDistrict } from '../../lib/api/addressLookup';
 import { useConfirm } from '../../hooks/useConfirm';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import Modal from '../common/Modal';
+import Field from '../common/Field';
 
 interface ClientCreateModalProps {
   open: boolean;
@@ -168,32 +169,36 @@ export default function ClientCreateModal({
               <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">기본 정보</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
-                    이름 <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    autoFocus
-                    maxLength={50}
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
-                  />
+                  <Field label="이름" required>
+                    {(id) => (
+                      <input
+                        id={id}
+                        type="text"
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        autoFocus
+                        maxLength={50}
+                        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                      />
+                    )}
+                  </Field>
                 </div>
 
                 {allowClientNumberInput && (
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
-                      이용자번호 {requireClientNumber ? <span className="text-red-500">*</span> : <span className="text-surface-400">(선택)</span>}
-                    </label>
-                    <input
-                      type="text"
-                      value={newClientNumber}
-                      onChange={(e) => setNewClientNumber(e.target.value)}
-                      maxLength={20}
-                      placeholder={requireClientNumber ? '예: 2026-001' : '비우면 자동 생성됩니다'}
-                      className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
-                    />
+                    <Field label="이용자번호" required={requireClientNumber}>
+                      {(id) => (
+                        <input
+                          id={id}
+                          type="text"
+                          value={newClientNumber}
+                          onChange={(e) => setNewClientNumber(e.target.value)}
+                          maxLength={20}
+                          placeholder={requireClientNumber ? '예: 2026-001' : '비우면 자동 생성됩니다'}
+                          className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                        />
+                      )}
+                    </Field>
                   </div>
                 )}
                 {policy === 'AUTO' && (
@@ -208,40 +213,52 @@ export default function ClientCreateModal({
                 )}
 
                 <div>
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">생년월일</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={newProfile.birthDate ?? ''}
-                    onChange={(e) => setNewProfile({ ...newProfile, birthDate: formatBirthDate(e.target.value) || null })}
-                    placeholder="예: 19620921"
-                    maxLength={10}
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
-                  />
+                  <Field label="생년월일">
+                    {(id) => (
+                      <input
+                        id={id}
+                        type="text"
+                        inputMode="numeric"
+                        value={newProfile.birthDate ?? ''}
+                        onChange={(e) => setNewProfile({ ...newProfile, birthDate: formatBirthDate(e.target.value) || null })}
+                        placeholder="예: 19620921"
+                        maxLength={10}
+                        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                      />
+                    )}
+                  </Field>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">성별</label>
-                  <select
-                    value={newProfile.gender ?? ''}
-                    onChange={(e) => setNewProfile({ ...newProfile, gender: (e.target.value || null) as Gender | null })}
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
-                  >
+                  <Field label="성별">
+                    {(id) => (
+                      <select
+                        id={id}
+                        value={newProfile.gender ?? ''}
+                        onChange={(e) => setNewProfile({ ...newProfile, gender: (e.target.value || null) as Gender | null })}
+                        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                      >
                     <option value="">선택 안 함</option>
                     <option value="male">남</option>
                     <option value="female">여</option>
-                    <option value="other">기타</option>
-                  </select>
+                        <option value="other">기타</option>
+                      </select>
+                    )}
+                  </Field>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">연락처</label>
-                  <input
-                    type="text"
-                    value={newProfile.phone ?? ''}
-                    onChange={(e) => setNewProfile({ ...newProfile, phone: formatPhoneNumber(e.target.value) || null })}
-                    placeholder="010-0000-0000"
-                    maxLength={20}
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
-                  />
+                  <Field label="연락처">
+                    {(id) => (
+                      <input
+                        id={id}
+                        type="text"
+                        value={newProfile.phone ?? ''}
+                        onChange={(e) => setNewProfile({ ...newProfile, phone: formatPhoneNumber(e.target.value) || null })}
+                        placeholder="010-0000-0000"
+                        maxLength={20}
+                        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                      />
+                    )}
+                  </Field>
                 </div>
               </div>
             </section>
@@ -250,50 +267,66 @@ export default function ClientCreateModal({
             <section className="space-y-3 border-t border-surface-200 dark:border-surface-700 pt-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">주소</label>
-                  <input
-                    type="text"
-                    value={newProfile.address ?? ''}
-                    onChange={(e) => setNewProfile({ ...newProfile, address: e.target.value || null })}
-                    onBlur={() => handleLookupDistrictForNew(true)}
-                    placeholder="예: 인천광역시 미추홀구 주안로 100"
-                    maxLength={200}
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
-                  />
+                  <Field label="주소">
+                    {(id) => (
+                      <input
+                        id={id}
+                        type="text"
+                        value={newProfile.address ?? ''}
+                        onChange={(e) => setNewProfile({ ...newProfile, address: e.target.value || null })}
+                        onBlur={() => handleLookupDistrictForNew(true)}
+                        placeholder="예: 인천광역시 미추홀구 주안로 100"
+                        maxLength={200}
+                        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                      />
+                    )}
+                  </Field>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">행정동</label>
-                  <input
-                    type="text"
-                    value={newProfile.adminDistrictName ?? ''}
-                    onChange={(e) => setNewProfile({ ...newProfile, adminDistrictName: e.target.value || null })}
-                    placeholder={newLookingUpDistrict ? '찾는 중...' : '주소 입력 시 자동 추론'}
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
-                  />
+                  <Field label="행정동">
+                    {(id) => (
+                      <input
+                        id={id}
+                        type="text"
+                        value={newProfile.adminDistrictName ?? ''}
+                        onChange={(e) => setNewProfile({ ...newProfile, adminDistrictName: e.target.value || null })}
+                        placeholder={newLookingUpDistrict ? '찾는 중...' : '주소 입력 시 자동 추론'}
+                        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                      />
+                    )}
+                  </Field>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">소득구분</label>
-                  <select
-                    value={newProfile.incomeBracketId ?? ''}
-                    onChange={(e) => setNewProfile({ ...newProfile, incomeBracketId: e.target.value || null })}
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
-                  >
+                  <Field label="소득구분">
+                    {(id) => (
+                      <select
+                        id={id}
+                        value={newProfile.incomeBracketId ?? ''}
+                        onChange={(e) => setNewProfile({ ...newProfile, incomeBracketId: e.target.value || null })}
+                        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                      >
                     <option value="">선택 안 함</option>
                     {incomes.map((i) => (
-                      <option key={i.id} value={i.id}>{i.name}</option>
-                    ))}
-                  </select>
+                        <option key={i.id} value={i.id}>{i.name}</option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">메모</label>
-                  <textarea
-                    value={newProfile.note ?? ''}
-                    onChange={(e) => setNewProfile({ ...newProfile, note: e.target.value || null })}
-                    rows={2}
-                    maxLength={500}
-                    className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
-                  />
+                  <Field label="메모">
+                    {(id) => (
+                      <textarea
+                        id={id}
+                        value={newProfile.note ?? ''}
+                        onChange={(e) => setNewProfile({ ...newProfile, note: e.target.value || null })}
+                        rows={2}
+                        maxLength={500}
+                        className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                      />
+                    )}
+                  </Field>
                 </div>
               </div>
             </section>
