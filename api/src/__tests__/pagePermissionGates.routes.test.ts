@@ -38,7 +38,7 @@ vi.mock('../services/statisticsService.js', () => ({
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     counselingRecord: { findMany: vi.fn(), create: vi.fn(), findFirst: vi.fn(), update: vi.fn(), delete: vi.fn() },
-    performanceRecord: { findMany: vi.fn() },
+    performanceRecord: { findMany: vi.fn(), count: vi.fn() },
     client: { findFirst: vi.fn() },
     user: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
     category: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn() },
@@ -163,9 +163,11 @@ describe('내보내기 라우터(exports) 페이지 권한 게이트', () => {
   });
 
   it('admin은 그대로 CSV를 받는다', async () => {
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(0 as never);
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
 
-    const res = await request(admin).get('/api/exports/performance.csv');
+    // 내보내기는 기간이 필수다(routes/exports.ts)
+    const res = await request(admin).get(`/api/exports/performance.csv${RANGE}`);
 
     expect(res.status).toBe(200);
   });
