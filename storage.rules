@@ -9,14 +9,22 @@ function isOrgMember(orgId) {
   return request.auth != null && request.auth.token.orgId == orgId;
 }
 
+// 기관 증빙 서류(고유번호증 등)를 열람할 수 있는 사람.
+// 소속 멤버 전원에게 열려 있었는데, 대표자명·고유번호가 담긴 서류라
+// 일반 직원·강사·영양사가 볼 이유가 없다. 기관 운영 책임자로 좁힌다.
+function isOrgDocumentReader(orgId) {
+  return isOrgMember(orgId)
+         && (request.auth.token.role == 'admin' || request.auth.token.role == 'teamLeader');
+}
+
 service firebase.storage {
   match /b/{bucket}/o {
     // 기관 고유번호증 사본
     // 신청 서류 업로드는 서버(POST /api/organizations/applications, Admin SDK)가 수행한다
     // (2026-07-06 워크플로 PG 이관) — 클라이언트 쓰기·신청자 Firestore fallback 제거.
-    // 열람은 슈퍼관리자(심사 화면)와 소속 기관 멤버만.
+    // 열람은 슈퍼관리자(심사 화면)와 소속 기관의 운영 책임자(admin·teamLeader)만.
     match /organizations/{orgId}/{allPaths=**} {
-      allow read: if isOrgMember(orgId) || isSuperAdmin();
+      allow read: if isOrgDocumentReader(orgId) || isSuperAdmin();
       allow write: if false;
     }
 
