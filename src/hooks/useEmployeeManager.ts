@@ -8,6 +8,8 @@ import { useToast } from './useToast';
 import { useConfirm } from './useConfirm';
 import useRetry from './useRetry';
 import { getPreRegisteredEmployees, addPreRegisteredEmployee, deletePreRegisteredEmployee } from '../lib/firestore';
+import type { PreRegisteredEmployee } from '../lib/firestore';
+import type { UnifiedMember } from '../components/admin/EmployeeListItem';
 import type { User, UserRole, EmploymentStatus, AdminPagePermissions } from '../types/user';
 import { getMasterItems } from '../lib/api/master';
 import { getUsers, updateEmployee, updatePagePermissions } from '../lib/api/users';
@@ -24,7 +26,7 @@ export default function useEmployeeManager() {
     const { runWithRetry } = useRetry();
     const [employees, setEmployees] = useState<User[]>([]);
     const [disabledEmployees, setDisabledEmployees] = useState<User[]>([]);
-    const [preRegisteredEmployees, setPreRegisteredEmployees] = useState<{ id: string; name: string; email: string; teamId?: string | null; createdAt: unknown }[]>([]);
+    const [preRegisteredEmployees, setPreRegisteredEmployees] = useState<PreRegisteredEmployee[]>([]);
     const [organization, setOrganization] = useState<Organization | null>(null);
     const [teams, setTeams] = useState<MasterItem[]>([]);
     const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
@@ -325,42 +327,34 @@ export default function useEmployeeManager() {
     const regularEmployees = useMemo(() => employees.filter(e => e.role === 'employee'), [employees]);
 
     // ── 통합 목록: 활성 + 가입대기 + 비활성 ──
-    type MemberStatus = 'active' | 'pending' | 'disabled';
-    interface UnifiedMember {
-        id: string;
-        name: string;
-        email: string;
-        role?: string;
-        memberStatus: MemberStatus;
-        original: User; // 원본 데이터 참조 (가입대기는 사용하지 않음)
-    }
-
+    // 타입은 EmployeeListItem이 내보내는 UnifiedMember 하나만 쓴다. 예전에는 훅이 같은
+    // 이름의 정의를 따로 갖고 있었고, 그 드리프트 때문에 가입 대기 항목을 `pre as User`로
+    // 캐스팅해 직원 수정 API로 흘려보냈다(Sentry JAVASCRIPT-REACT-67).
     const unifiedList = useMemo<UnifiedMember[]>(() => [
         // 1) 활성 직원 — 관리자 먼저, 이름순
-        ...employees.map(emp => ({
+        ...employees.map((emp): UnifiedMember => ({
             id: emp.id,
             name: emp.name || '',
             email: emp.email || '',
             role: emp.role,
-            memberStatus: 'active' as MemberStatus,
+            memberStatus: 'active',
             original: emp,
         })),
-        // 2) 가입 대기
-        ...preRegisteredEmployees.map(pre => ({
+        // 2) 가입 대기 — Firestore preRegistered 문서다. 캐스팅 없이 그대로 담는다.
+        ...preRegisteredEmployees.map((pre): UnifiedMember => ({
             id: pre.id,
             name: pre.name || '',
             email: pre.email || '',
-            role: undefined,
-            memberStatus: 'pending' as MemberStatus,
-            original: pre as User,
+            memberStatus: 'pending',
+            original: pre,
         })),
         // 3) 비활성 직원
-        ...disabledEmployees.map(emp => ({
+        ...disabledEmployees.map((emp): UnifiedMember => ({
             id: emp.id,
             name: emp.name || '',
             email: emp.email || '',
             role: emp.role,
-            memberStatus: 'disabled' as MemberStatus,
+            memberStatus: 'disabled',
             original: emp,
         })),
     ], [employees, preRegisteredEmployees, disabledEmployees]);
