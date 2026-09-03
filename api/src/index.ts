@@ -198,8 +198,14 @@ const swaggerOptions: swaggerJSDoc.Options = {
   ],
 };
 
-const swaggerSpec = swaggerJSDoc(swaggerOptions);
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+// Swagger UI는 전체 엔드포인트·스키마 목록을 무인증으로 공개한다. 운영에서는
+// 공격 표면 지도를 그대로 내주는 셈이라 끈다. 로컬·CI에서는 그대로 쓴다.
+if (process.env.NODE_ENV !== 'production') {
+  const swaggerSpec = swaggerJSDoc(swaggerOptions);
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+} else {
+  console.log('[API] /api-docs 비활성 (NODE_ENV=production)');
+}
 
 // ── API 라우트 ───────────────────────────────────────────────────
 app.use('/api', apiRouter);
@@ -210,9 +216,10 @@ app.use(errorHandler);
 const server = app.listen(PORT, () => {
   console.log(`[API] 실적관리 API 서버 시작 — port ${PORT}`);
   // 주요 외부 의존성 환경변수 로드 상태 — 누락 시 운영자가 즉시 알 수 있게 표시.
+  // 키 길이도 단서가 되므로 로드 여부만 남긴다.
   const kakaoKey = process.env.KAKAO_REST_API_KEY;
   if (kakaoKey && kakaoKey.length > 0) {
-    console.log(`[API] KAKAO_REST_API_KEY: 로드됨 (길이 ${kakaoKey.length})`);
+    console.log('[API] KAKAO_REST_API_KEY: 로드됨');
   } else {
     console.warn('[API] ⚠ KAKAO_REST_API_KEY 미설정 — 행정동 자동 추론 비활성');
   }
