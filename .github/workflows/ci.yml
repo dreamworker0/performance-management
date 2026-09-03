@@ -221,15 +221,28 @@ jobs:
       # (users.status 없음 → P2022). 20260903120000_baseline_drift_repair로 보정했고,
       # 이제 다시 차단이다 — 같은 종류의 드리프트가 또 생기면 여기서 잡힌다.
       - name: DB 통합 테스트 (skip되면 실패)
+        # 이 스텝이 막으려는 것은 단 하나 — TEST_DATABASE_URL 배선이 끊겨 통합 테스트가
+        # 통째로 skip되는데 CI는 초록으로 보이는 상황이다. 과거에 그 상태로 오래 있었다.
+        #
+        # 판정은 "Test Files" 줄로 한다. SKIP_DB_TESTS면 describe.skipIf가 파일 전체를
+        # 건너뛰어 그 줄에 skipped가 찍힌다. 개별 it.skip(SQL 이관 자리표시자 등)은
+        # "Tests" 줄에만 나타나므로 여기 걸리지 않는다 — 로그 전체에 grep을 걸면
+        # 정당한 skip 하나에 빌드가 죽는다. 실제로 그랬다.
+        #
         # NO_COLOR: vitest가 색상 escape를 섞으면 아래 grep이 "Tests 10 passed"를 놓쳐
-        # 통과한 실행을 실패로 만든다. 실제로 한 번 그랬다.
+        # 통과한 실행을 실패로 만든다. 이것도 실제로 한 번 그랬다.
         env:
           NO_COLOR: "1"
         run: |
           set -o pipefail
           npx vitest run src/__tests__/integration --reporter=verbose 2>&1 | tee "$RUNNER_TEMP/integration.log"
-          if grep -qi "skipped" "$RUNNER_TEMP/integration.log"; then
-            echo "::error::통합 테스트가 skip됐다 — TEST_DATABASE_URL 배선을 확인하라"
+          files_line=$(grep -E "^ *Test Files +" "$RUNNER_TEMP/integration.log" | tail -1)
+          if [ -z "$files_line" ]; then
+            echo "::error::vitest 요약의 Test Files 줄을 찾지 못했다"
+            exit 1
+          fi
+          if echo "$files_line" | grep -qi "skipped"; then
+            echo "::error::통합 테스트 파일이 통째로 skip됐다 — TEST_DATABASE_URL 배선을 확인하라 ($files_line)"
             exit 1
           fi
           if ! grep -qE "Tests +[0-9]+ passed" "$RUNNER_TEMP/integration.log"; then
