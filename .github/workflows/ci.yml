@@ -155,13 +155,37 @@ jobs:
 
   # ── 3. Cloud Run API ──────────────────────────────────────────────
   api:
-    name: API (단위·빌드)
+    name: API (단위·통합·빌드)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     # api/는 자체 의존성·Prisma client가 필요해 루트 vitest에서 제외되어 있음 (vitest.config.js)
     defaults:
       run:
         working-directory: api
+
+    # DB 통합 테스트(src/__tests__/integration/)용 일회성 PostgreSQL.
+    # 라우트 테스트는 전부 Prisma를 모킹하므로 복합 테넌트 FK·부분 UNIQUE·CHECK 제약과
+    # lib/prisma.ts 확장(soft delete·PII)은 여기서만 실제로 실행된다. Neon 시크릿이 아니라
+    # 러너 안의 컨테이너를 쓰므로 자격증명이 필요 없고, PR 런에서도 그대로 돈다.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: perfmgmt_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # setup.ts의 운영 DB 가드(/prod|production|main/)에 걸리지 않는 이름이어야 한다.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/perfmgmt_ci
+
     steps:
       - uses: actions/checkout@v4
 
@@ -178,8 +202,34 @@ jobs:
       - name: Prisma generate
         run: npx prisma generate
 
+      # 일회성 컨테이너 DB에만 쓰이는 키. 운영 키(Secret Manager)와 무관하며 런이 끝나면 사라진다.
+      # 없으면 PII 확장이 no-op이 되어 암·복호화 검증이 조용히 건너뛰어진다.
+      - name: 통합 테스트용 임시 PII 키 생성
+        run: echo "PII_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      # 빈 DB에 마이그레이션 25개가 순서대로 적용되는지가 여기서 처음 검증된다.
+      # (그동안은 운영 DB에 적용해 보는 것이 유일한 검증이었다)
+      - name: 테스트 DB에 마이그레이션 적용
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+
+      # skip을 성공으로 오해하지 않도록 통합 테스트를 따로 한 번 돌려 결과를 확인한다.
+      # TEST_DATABASE_URL 배선이 끊기면 전부 skip되면서 조용히 초록이 되기 때문이다.
+      - name: DB 통합 테스트 (skip되면 실패)
+        run: |
+          set -o pipefail
+          npx vitest run src/__tests__/integration --reporter=verbose 2>&1 | tee "$RUNNER_TEMP/integration.log"
+          if grep -qi "skipped" "$RUNNER_TEMP/integration.log"; then
+            echo "::error::통합 테스트가 skip됐다 — TEST_DATABASE_URL 배선을 확인하라"
+            exit 1
+          fi
+          if ! grep -qE "Tests +[0-9]+ passed" "$RUNNER_TEMP/integration.log"; then
+            echo "::error::통합 테스트 pass 카운트를 찾지 못했다"
+            exit 1
+          fi
+
       - name: API unit tests (with coverage gate)
-        # DB 통합 테스트(src/__tests__/integration/)는 TEST_DATABASE_URL이 없으면 skip된다.
         run: npx vitest run --coverage
 
       # Cloud Run 배포 전 API TypeScript 컴파일 회귀 차단

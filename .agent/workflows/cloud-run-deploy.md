@@ -17,6 +17,10 @@ description: Cloud Run API(performance-management-api) 배포, 환경변수 등�
 
 ## 1. GitHub Actions 배포 (기본 경로)
 
+> 자동 배포(`api/**` push → `deploy_only`)는 `deploy-api.yml`의 `on: push` 블록이 주석 처리돼 있어 아직 꺼져 있다.
+> 보류 사유였던 DB 통합 테스트는 2026-09-03 CI(`api` 잡 + postgres:16 컨테이너)에 편성됐다.
+> 켜는 절차와 남은 판단은 그 파일의 `on:` 블록 주석 참고.
+
 GitHub Actions → **Deploy API — Cloud Run** → **Run workflow**에서 `operation=deploy_only`를 선택한다. 이 job이 API 테스트·빌드·Cloud Run 배포 후 `/health/ready`와 최신 ready revision의 트래픽 100%를 검증한다.
 
 ### 비상 직접 소스 배포

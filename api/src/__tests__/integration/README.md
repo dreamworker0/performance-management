@@ -17,7 +17,16 @@
 
 ## 실행 방법
 
-`TEST_DATABASE_URL`이 없으면 **전부 skip된다.** CI·로컬 기본 실행을 막지 않는다.
+`TEST_DATABASE_URL`이 없으면 **전부 skip된다.** 로컬 기본 실행을 막지 않는다.
+
+### CI
+
+`.github/workflows/ci.yml`의 `api` 잡이 `postgres:16` service container를 띄우고
+`TEST_DATABASE_URL`을 거기에 물린다. Neon 시크릿이 필요 없어 PR 런에서도 그대로 돈다.
+
+- 마이그레이션 25개가 **빈 DB에 순서대로** 적용되는지도 여기서 검증된다.
+- PII 확장 검증이 no-op으로 넘어가지 않도록 런마다 임시 `PII_ENCRYPTION_KEY`를 만든다.
+- 배선이 끊겨 전부 skip되면 조용히 초록이 되므로, 전용 스텝이 skip을 실패로 처리한다.
 
 ```bash
 # Neon 테스트 브랜치를 하나 만들어 쓴다 (운영 DB를 절대 쓰지 말 것)
