@@ -90,12 +90,15 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
       ],
     });
 
+    // clientNumber는 VarChar(20)이다. fixtureId가 이미 20자에 가까워 접미사를 붙이면 넘친다.
+    // (organizationId, clientNumber) 유일성만 지키면 되므로 픽스처 id의 뒤 8자를 쓴다.
+    const num = (id: string) => id.slice(-8);
     await prisma.client.createMany({
       data: [
-        { id: c1, organizationId: orgA, clientNumber: `${c1}-N`, name: '남성이용자', status: 'active' },
-        { id: c2, organizationId: orgA, clientNumber: `${c2}-N`, name: '여성이용자', status: 'active' },
-        { id: c3, organizationId: orgA, clientNumber: `${c3}-N`, name: '미상이용자', status: 'active' },
-        { id: cB, organizationId: orgB, clientNumber: `${cB}-N`, name: '타기관이용자', status: 'active' },
+        { id: c1, organizationId: orgA, clientNumber: num(c1), name: '남성이용자', status: 'active' },
+        { id: c2, organizationId: orgA, clientNumber: num(c2), name: '여성이용자', status: 'active' },
+        { id: c3, organizationId: orgA, clientNumber: num(c3), name: '미상이용자', status: 'active' },
+        { id: cB, organizationId: orgB, clientNumber: num(cB), name: '타기관이용자', status: 'active' },
       ],
     });
     await prisma.clientProfile.createMany({
