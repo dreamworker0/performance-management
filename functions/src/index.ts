@@ -1,3 +1,21 @@
+/**
+ * Cloud Functions 진입점 — 모든 함수는 여기서 export 되어야 배포된다.
+ *
+ * ## 배포가 "성공"인데 코드가 안 바뀌었을 때 (2026-09-04에 겪음)
+ *
+ * firebase-tools는 함수마다 `firebase-functions-hash` 라벨을 달아 두고, 그 값이 현재
+ * 소스 해시와 같으면 배포를 건너뛰면서 `Skipped (No changes detected)` 로 **성공** 처리한다.
+ *
+ * 문제는 빌드가 실패했을 때다. 실패한 업데이트도 라벨은 갱신하고 컨테이너만 롤백하므로,
+ * 원인을 고친 뒤 재배포해도 firebase가 "이미 배포됨"으로 보고 건너뛴다. 배포는 계속
+ * 초록인데 운영에는 옛 코드가 도는 상태로 고착된다.
+ *
+ * 확인 방법 — updateTime 은 롤백에도 갱신되므로 근거가 못 된다. 실제로 도는 빌드는 이것:
+ *   gcloud functions describe <이름> --gen2 --region asia-northeast3  *     --format="value(buildConfig.build)"
+ *
+ * 풀어내는 법 — functions 소스를 실제로 바꿔 해시를 다르게 만든다.
+ * (functions/.env 변경은 해시에 반영되지 않는다 — 확인함)
+ */
 import { initializeApp } from "firebase-admin/app";
 import { setGlobalOptions } from "firebase-functions/v2";
 
