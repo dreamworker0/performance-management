@@ -48,31 +48,54 @@ describe('Cloud Run API 배포 계약', () => {
     );
   });
 
-  it('자동 배포는 비활성이지만 재개 배선은 갖춰져 있다', () => {
-    // 배포 전용 SA가 없어 자동 트리거는 주석 상태다(README 아닌 워크플로 주석에 사유 기록).
-    // 경로는 api/**로 좁혀둔다 — 프론트 전용 push가 컨테이너를 재빌드하지 않게.
-    expect(workflow).toMatch(/#\s*push:/);
-    expect(workflow).toMatch(/#\s+- 'api\/\*\*'/);
+  it('자동 배포는 CI가 성공한 master 커밋에만 반응한다', () => {
+    // push 직결이 아니라 workflow_run이다 — CI(린트·테스트·빌드)가 초록일 때만 이어진다.
+    // deploy.yml과 같은 방식이라 두 파이프라인의 게이트가 어긋나지 않는다.
+    expect(workflow).toContain('workflow_run:');
+    expect(workflow).toContain('workflows: ["CI — 린트 · 테스트 · 빌드"]');
+    expect(workflow).toContain('branches: [master]');
+    // push 트리거는 남기지 않는다 — 남으면 CI를 우회하는 두 번째 경로가 된다.
+    expect(workflow).not.toMatch(/^\s{2}push:/m);
 
-    // 재개 시 곧바로 동작하도록 배선은 유지한다.
+    // 배선: 가드 통과 없이는 자동 배포가 없다.
     expect(deployJob).toContain('needs: [migration-guard]');
-    expect(deployJob).toContain(
-      "github.event_name == 'push' || inputs.operation == 'deploy_only'",
-    );
-    // 가드가 skip(수동 실행)인 경우는 통과, failure인 경우만 배포를 막는다.
+    // 자동 경로는 가드 성공 + api 변경이 둘 다 있어야 한다(성공을 명시적으로 요구 — 설정
+    // 실수로 가드가 skip돼도 배포되지 않는다).
+    expect(deployJob).toContain("needs.migration-guard.result == 'success'");
+    expect(deployJob).toContain("needs.migration-guard.outputs.api_changed == 'true'");
+    // 수동 경로는 가드가 skip되므로 failure만 막는다.
     expect(deployJob).toContain("needs.migration-guard.result != 'failure'");
+    expect(deployJob).toContain("inputs.operation == 'deploy_only'");
   });
 
-  it('새 마이그레이션이 섞인 push는 자동 배포를 중단시킨다 (판정 불가도 실패 처리)', () => {
-    expect(guardJob).toContain("if: ${{ github.event_name == 'push' }}");
+  it('workflow_run에서 CI가 검증한 커밋을 체크아웃한다', () => {
+    // workflow_run의 기본 체크아웃은 기본 브랜치 최신이라 CI가 검증한 커밋과 다를 수 있다.
+    // 세 잡 전부 head_sha를 명시해야 "검증한 것과 배포한 것"이 어긋나지 않는다.
+    for (const job of [guardJob, deployJob, migrateJob]) {
+      expect(job).toContain('ref: ${{ github.event.workflow_run.head_sha || github.sha }}');
+    }
+  });
+
+  it('새 마이그레이션이 섞이면 자동 배포를 중단시킨다 (판정 불가도 실패 처리)', () => {
+    expect(guardJob).toContain(
+      "if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' }}",
+    );
     // 마이그레이션 디렉토리 변경 여부로 판정한다.
     expect(guardJob).toContain('api/prisma/migrations');
-    // 이전 SHA를 못 찾으면 통과시키지 않는다 — fail-closed.
+    // 기준점은 운영 리비전에 새겨진 SENTRY_RELEASE — github.event.before(push 전용)가 아니다.
+    expect(guardJob).toContain('SENTRY_RELEASE');
+    // 기준 커밋을 못 찾으면 통과시키지 않는다 — fail-closed.
     expect(guardJob).toContain('git cat-file -e');
     expect(guardJob).toMatch(/exit 1/);
     // 가드 자신은 배포도 마이그레이션도 수행하지 않는다.
     expect(guardJob).not.toContain('gcloud run deploy');
     expect(guardJob).not.toContain('prisma migrate deploy');
+  });
+
+  it('운영보다 앞서지 않은 커밋으로는 자동 배포하지 않는다', () => {
+    // CI 재실행 등으로 옛 커밋이 흘러들면 diff 방향이 뒤집혀 되돌림 배포가 된다.
+    // 조상 관계를 확인해 그 경우를 배포 대상에서 뺀다(실패가 아니라 skip).
+    expect(guardJob).toContain('git merge-base --is-ancestor');
   });
 
   it('deploy_only가 readiness와 최신 revision 트래픽을 검증한다', () => {
