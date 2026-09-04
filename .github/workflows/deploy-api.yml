@@ -8,10 +8,10 @@ name: Deploy API — Cloud Run
 # 한 run에 하나의 operation만 실행한다(CLAUDE.md 절대 규칙 2).
 # 파괴적 migration은 deploy_only 검증 후 별도 run의 migrate_only로 적용한다.
 #
-# 2026-08-06 추가 — api/ 변경이 master에 올라오면 deploy_only를 자동 수행한다.
+# 2026-09-04 — 자동 배포를 켰다. CI(린트·테스트·빌드)가 성공한 master 커밋에만 이어진다.
 # 그전에는 수동 트리거뿐이라 "api를 고쳐 push했는데 API는 배포되지 않는" 조용한 실패가 있었다
 # (실제 발생: 날짜 검증·이용자 삭제 500 수정이 push로는 나가지 않아 수동 배포로 반영).
-# 마이그레이션 순서 제약은 그대로 지킨다 — 새 마이그레이션이 섞인 push는 자동 배포를
+# 마이그레이션 순서 제약은 그대로 지킨다 — 새 마이그레이션이 섞이면 자동 배포를
 # 중단시키고(migration-guard) 수동 순서를 요구한다.
 #
 # 필요한 저장소 시크릿:
@@ -26,26 +26,20 @@ name: Deploy API — Cloud Run
 # 경위(2026-08-07): 이 워크플로는 오랫동안 존재하지 않는 시크릿을 참조해 한 번도 인증에
 # 성공한 적이 없었고, 아무도 호출하지 않아 깨진 사실조차 드러나지 않았다. 배포는 계속
 # 로컬 gcloud 수동 경로로 이뤄지고 있었다. 이후 GCP_SA_KEY가 등록되어 자격증명 문제는
-# 해소됐다 — 현재 상태와 자동 배포를 켜는 조건은 아래 on: 블록 주석 참고.
+# 해소됐다.
+#
+# 후속 과제: 장기 유효 키를 없애는 Workload Identity Federation 전환.
+#
+# 트리거를 push가 아니라 workflow_run으로 둔 이유
+#   push 직결이면 CI가 빨간 커밋도 배포된다. deploy.yml(Hosting·Functions)이 이미
+#   "CI 성공 → 배포" 사슬을 쓰고 있어, API만 다른 규칙을 갖는 것이 더 위험하다.
+#   대신 workflow_run은 paths: 필터를 지원하지 않으므로 api/ 변경 여부를
+#   migration-guard가 diff로 판정한다(아래 api_changed 출력).
 on:
-  # 자동 배포를 켜려면 아래 push 블록의 주석을 해제하면 된다.
-  #
-  # 준비 상태(2026-08-22 확인):
-  #   ✅ 배포 전용 SA(api-deployer@) 키가 GCP_SA_KEY로 등록됨 (2026-08-07)
-  #   ✅ deploy-api 잡이 credentials_json으로 그 키를 사용 중
-  #   ✅ migration-guard → deploy-api 배선 완성, 계약 테스트가 지키고 있음
-  # 즉 원래의 보류 이유(최소 권한 SA 미비)는 해소됐고, 남은 것은 이 주석 해제뿐이다.
-  #
-  # 그래도 아직 켜지 않은 이유: api/의 회귀를 잡아 줄 DB 통합 테스트가 이제 막 하네스만
-  # 올라온 상태다(api/src/__tests__/integration/ — TEST_DATABASE_URL 필요). 자동 배포는
-  # 안전망이 있을 때 가치가 있으므로, 그 테스트가 CI에서 실제로 도는 시점에 켠다.
-  #
-  # 후속 과제: 장기 유효 키를 없애는 Workload Identity Federation 전환.
-  #
-  # push:
-  #   branches: [master]
-  #   paths:
-  #     - 'api/**'
+  workflow_run:
+    workflows: ["CI — 린트 · 테스트 · 빌드"]
+    types: [completed]
+    branches: [master]
   workflow_dispatch:
     inputs:
       operation:
@@ -66,48 +60,113 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 자동 배포(push) 전용 안전장치 — 새 Prisma 마이그레이션이 섞여 있으면 자동 경로를 끊는다.
-  # migration과 배포의 안전한 순서는 변경 종류(additive/파괴적)마다 달라 사람이 정해야 한다.
-  # 판정 불가(force push 등으로 이전 SHA를 못 찾는 경우)도 실패로 처리한다 — fail-closed.
+  # 자동 배포 전용 안전장치. 두 가지를 판정한다.
+  #   1) 새 Prisma 마이그레이션이 섞였는가 → 섞였으면 자동 경로를 끊는다(fail).
+  #      migration과 배포의 안전한 순서는 변경 종류(additive/파괴적)마다 달라 사람이 정한다.
+  #   2) api/ 가 바뀌었는가 → 안 바뀌었으면 배포를 건너뛴다(api_changed=false).
+  #      workflow_run은 paths: 필터가 없어 여기서 대신한다. 프론트 전용 머지마다
+  #      컨테이너를 재빌드하고 리비전을 늘릴 이유가 없다.
+  #
+  # 기준 커밋을 무엇으로 잡는가 — github.event.before를 쓰지 않는 이유
+  #   before는 push 이벤트에만 있고, workflow_run에는 아예 없다. 그리고 before를 쓰던
+  #   시절에는 구멍이 있었다: 마이그레이션이 섞여 가드가 배포를 막으면 그 push는 배포되지
+  #   않는데, 다음 push의 before..after 범위에는 그 마이그레이션이 없으므로 가드가 통과해
+  #   "마이그레이션이 아직 적용 안 된 채 그 커밋을 포함한 코드"가 배포된다.
+  #   그래서 기준을 운영 리비전에 새겨 둔 SENTRY_RELEASE(=배포된 커밋 SHA)로 잡는다.
+  #   실제로 무엇이 돌고 있는지가 유일한 진실이고, 배포가 막힌 동안 범위가 누적된다.
   migration-guard:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    outputs:
+      api_changed: ${{ steps.judge.outputs.api_changed }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: 새 마이그레이션 포함 여부 확인
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: 운영 리비전에 배포된 커밋 확인
+        id: deployed
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(gcloud run services describe performance-management-api \
+            --region asia-northeast3 \
+            --project performance-management-e52ed \
+            --format=json \
+            | jq -r '.spec.template.spec.containers[0].env[]? | select(.name == "SENTRY_RELEASE") | .value')"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "운영 리비전 커밋: ${sha:-(없음)}"
+
+      - name: 마이그레이션·변경 판정
+        id: judge
         shell: bash
         env:
-          BEFORE_SHA: ${{ github.event.before }}
-          AFTER_SHA: ${{ github.sha }}
+          BASE_SHA: ${{ steps.deployed.outputs.sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
 
-          if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-            echo "::error::push 이전 커밋(${BEFORE_SHA})을 찾을 수 없어 마이그레이션 포함 여부를 판정할 수 없습니다. 자동 배포를 중단합니다 — workflow_dispatch로 수동 실행하세요."
+          # 같은 키를 두 번 쓰지 않는다 — 어느 쪽이 이기는지에 기대지 않기 위해
+          # 종료 직전 한 번만 기록한다(값은 기본 false, fail-closed).
+          api_changed=false
+          trap 'echo "api_changed=${api_changed}" >> "$GITHUB_OUTPUT"' EXIT
+
+          if [ -z "${BASE_SHA}" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "::error::운영 리비전의 커밋(${BASE_SHA:-미설정})을 저장소에서 찾을 수 없어 마이그레이션 포함 여부를 판정할 수 없습니다. 자동 배포를 중단합니다 — workflow_dispatch로 수동 실행하세요."
             exit 1
           fi
 
-          migrations="$(git diff --name-only "${BEFORE_SHA}" "${AFTER_SHA}" -- api/prisma/migrations)"
+          # 운영보다 앞서지 않은 커밋(CI 재실행 등)이면 diff 방향이 뒤집혀 되돌림 배포가 된다.
+          # 실패는 아니다 — 배포 대상이 아닐 뿐이므로 api_changed=false로 두고 끝낸다.
+          if ! git merge-base --is-ancestor "${BASE_SHA}" "${HEAD_SHA}"; then
+            echo "::notice::이 커밋(${HEAD_SHA})은 운영 리비전(${BASE_SHA})보다 앞서 있지 않습니다 — 자동 배포 대상이 아닙니다."
+            exit 0
+          fi
+
+          migrations="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" -- api/prisma/migrations)"
 
           if [ -n "${migrations}" ]; then
-            echo "::error::새 Prisma 마이그레이션이 포함돼 자동 배포를 중단합니다. deploy_only와 migrate_only를 변경 종류에 맞는 순서로 수동 실행하세요 (CLAUDE.md 절대 규칙 2, .agent/workflows/cloud-run-deploy.md §6)."
+            echo "::error::운영에 배포되지 않은 Prisma 마이그레이션이 있어 자동 배포를 중단합니다. deploy_only와 migrate_only를 변경 종류에 맞는 순서로 수동 실행하세요 (CLAUDE.md 절대 규칙 2, .agent/workflows/cloud-run-deploy.md §6)."
             echo "${migrations}"
             exit 1
           fi
 
-          echo "새 마이그레이션 없음 — 자동 deploy_only로 진행합니다."
+          changed="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" -- api)"
+
+          if [ -z "${changed}" ]; then
+            echo "api/ 변경 없음 — 자동 배포를 건너뜁니다."
+            exit 0
+          fi
+
+          api_changed=true
+          echo "새 마이그레이션 없음 · api/ 변경 있음 — 자동 deploy_only로 진행합니다."
+          echo "${changed}"
 
   deploy-api:
     needs: [migration-guard]
-    # migration-guard는 workflow_dispatch에서 skip된다 — skip은 통과로 보고 failure만 막는다.
+    # 자동 경로(workflow_run)는 가드 성공 + api 변경을 둘 다 요구한다. 여기서 skip을
+    # 통과로 보면, 가드가 설정 실수로 안 돌았을 때 판정 없이 배포된다.
+    # 수동 경로(workflow_dispatch)는 가드가 원래 skip이므로 failure만 막는다 — 순서는 사람이 정한다.
     if: >-
       ${{ !cancelled()
-          && needs.migration-guard.result != 'failure'
-          && (github.event_name == 'push' || inputs.operation == 'deploy_only') }}
+          && (
+               (github.event_name == 'workflow_run'
+                && needs.migration-guard.result == 'success'
+                && needs.migration-guard.outputs.api_changed == 'true')
+            || (github.event_name == 'workflow_dispatch'
+                && needs.migration-guard.result != 'failure'
+                && inputs.operation == 'deploy_only')
+             ) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -118,6 +177,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # CI가 검증한 커밋을 배포한다 — workflow_run의 기본 체크아웃은 기본 브랜치
+          # 최신이라 검증한 것과 배포한 것이 어긋날 수 있다.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node 22
         uses: actions/setup-node@v4
@@ -235,6 +298,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # CI가 검증한 커밋을 배포한다 — workflow_run의 기본 체크아웃은 기본 브랜치
+          # 최신이라 검증한 것과 배포한 것이 어긋날 수 있다.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node 22
         uses: actions/setup-node@v4
