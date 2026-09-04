@@ -25,7 +25,7 @@ description: "레거시 Firestore 컬렉션(organizations·users·holidays·meal
 - 절대 클라이언트(React 앱)에서 돌리지 않는다 (실수 실행 방지, 권한 초과).
 - 루트 [`scripts/`](../../../scripts) 에 `.ts` 파일로 만들고 `tsx`로 실행한다. (예: `npx tsx scripts/backfill-meal-personnel.ts`)
 - 서버 SDK는 모듈형 `firebase-admin`을 쓴다 (`firebase-admin/app`, `firebase-admin/firestore`). 자격 증명은 `applicationDefault()` 또는 서비스 계정 `cert(...)`.
-- 기존 실제 예시가 좋은 참고자료다: [scripts/migrateCustomClaims.ts](../../../scripts/migrateCustomClaims.ts), [scripts/backfillFirstEmployee.ts](../../../scripts/backfillFirstEmployee.ts).
+- 기존 실제 예시가 좋은 참고자료다: [scripts/archive/migrateCustomClaims.ts](../../../scripts/archive/migrateCustomClaims.ts), [scripts/archive/backfillFirstEmployee.ts](../../../scripts/archive/backfillFirstEmployee.ts).
 
 ## 2. 배치 스크립트 패턴 예시
 > [!CAUTION]
