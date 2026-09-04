@@ -10,6 +10,7 @@
  */
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import Modal from '../common/Modal';
 import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
 import {
   createBulkAggregate,
@@ -309,32 +310,23 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={close}>
-      <div
-        className="bg-white dark:bg-surface-900 rounded-lg w-full max-w-7xl max-h-[92vh] flex flex-col border border-surface-200 dark:border-surface-700"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* 헤더 */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-surface-200 dark:border-surface-700">
-          <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100 flex items-center gap-1.5">
-            <svg className="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            실적 일괄 등록
-            <span className="text-xs font-normal text-surface-500">· 엑셀 붙여넣기 지원</span>
-          </h2>
-          <button
-            type="button"
-            onClick={close}
-            className="p-1.5 rounded text-surface-400 hover:text-surface-600 hover:bg-surface-100 dark:hover:text-surface-300 dark:hover:bg-surface-800"
-            aria-label="닫기"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18 18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
+    <Modal
+      open={open}
+      onClose={close}
+      disableClose={saving}
+      size="7xl"
+      className="border border-surface-200 dark:border-surface-700"
+      title={
+        <span className="flex items-center gap-1.5">
+          <svg className="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          실적 일괄 등록
+          <span className="text-xs font-normal text-surface-500">· 엑셀 붙여넣기 지원</span>
+        </span>
+      }
+    >
+      <>
         {/* 중복으로 빠진 행 — 등록 직후 한 번 보여주고, 확인하면 닫는다 */}
         {skipResult && (
           <div className="px-5 pt-4">
@@ -598,7 +590,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </>
+    </Modal>
   );
 }
