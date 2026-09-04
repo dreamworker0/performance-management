@@ -89,6 +89,7 @@ jobs:
       - name: Deploy Functions & Rules
         run: npx firebase-tools deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed
 
+
       # Hosting은 마지막. 프론트 산출물이 현재 라이브와 동일하면 firebase-tools가
       # "is the current active version" 400을 반환하는데, 이는 재배포할 내용이 없다는
       # 정상 상태다. 그 경우에만 성공 처리하고, 그 외 오류는 그대로 실패시킨다.
@@ -103,6 +104,29 @@ jobs:
             exit 0
           fi
           exit "$code"
+
+      # firebase-tools는 함수 배포가 깨지면 "Failed to update function X"만 남기고
+      # 진짜 원인(대개 Cloud Build 단계 실패)은 삼킨다. 2026-09-03에 함수 14개가 전부
+      # 실패했을 때 워크플로 로그만으로는 이유를 알 수 없었고, gcloud로 오퍼레이션 로그 →
+      # Cloud Build ID → 빌드 상세까지 따라가서야 npm install 실패라는 걸 알았다. 30분이 걸렸다.
+      #
+      # 원인은 firebase-debug.log에 이미 들어 있다. 실패했을 때만 꺼내 놓는다.
+      # 스텝 순서상 마지막에 둬야 Functions·Hosting 어느 쪽이 깨져도 잡힌다
+      # (앞 스텝이 실패하면 뒤 스텝은 건너뛰지만 failure() 조건은 그대로 참이다).
+      - name: 배포 실패 원인 덤프
+        if: failure()
+        run: |
+          if [ -f firebase-debug.log ]; then
+            echo "::group::Cloud Build 로그 링크"
+            grep -oE 'https://console\.cloud\.google\.com/cloud-build/builds[^ "]*' firebase-debug.log \
+              | sort -u || echo "(추출된 링크 없음)"
+            echo "::endgroup::"
+            echo "::group::firebase-debug.log — 마지막 300줄"
+            tail -300 firebase-debug.log
+            echo "::endgroup::"
+          else
+            echo "firebase-debug.log 가 없다 — 배포 스텝 이전에 끊겼을 가능성이 크다"
+          fi
 
       # Cloud Run API(api/)는 이 파이프라인에 포함하지 않는다 — Prisma 마이그레이션 선행이
       # 필요하고, 프론트 전용 push마다 컨테이너를 재빌드할 이유가 없다. 배포는 별도 수동:
