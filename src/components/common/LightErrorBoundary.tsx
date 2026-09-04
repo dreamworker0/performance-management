@@ -20,7 +20,7 @@ interface State {
  * Sentry가 정상 동작한다.
  */
 export default class LightErrorBoundary extends Component<Props, State> {
-    state: State = { hasError: false };
+    override state: State = { hasError: false };
 
     static getDerivedStateFromError(): State {
         return { hasError: true };
@@ -30,7 +30,7 @@ export default class LightErrorBoundary extends Component<Props, State> {
         window.location.reload();
     };
 
-    render() {
+    override render() {
         if (!this.state.hasError) return this.props.children;
 
         return (

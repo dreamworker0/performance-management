@@ -37,13 +37,13 @@ export default class ErrorBoundary extends Component<Props, State> {
         return { hasError: true, error };
     }
 
-    componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    override componentDidCatch(error: Error, errorInfo: ErrorInfo) {
         // DOM NotFoundError는 Sentry에도 보내지 않음 (sentry.ts에서도 필터링하지만 이중 방어)
         if (ErrorBoundary.isDomNotFoundError(error)) return;
         captureError(error, { componentStack: errorInfo?.componentStack });
     }
 
-    componentDidUpdate(prevProps: Props) {
+    override componentDidUpdate(prevProps: Props) {
         // 라우트 이동 등으로 resetKey가 바뀌면 에러를 해제해 새 화면이 정상 렌더되도록 한다.
         // (subtree를 remount하지 않으므로 이미 로드된 청크의 Suspense 폴백 깜빡임이 없다)
         if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
@@ -56,7 +56,7 @@ export default class ErrorBoundary extends Component<Props, State> {
         window.location.reload();
     };
 
-    render() {
+    override render() {
         if (this.state.hasError) {
             const { inline } = this.props;
             const container = inline
