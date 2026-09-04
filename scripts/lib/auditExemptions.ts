@@ -23,18 +23,13 @@ export interface Exemption {
 }
 
 export const EXEMPTIONS: Exemption[] = [
-    {
-        ghsa: 'GHSA-qwww-vcr4-c8h2',
-        package: 'react-router / react-router-dom',
-        reason:
-            'RSC 모드 CSRF 우회 권고. 이 앱은 BrowserRouter 기반 클라이언트 SPA로 RSC 모드와 '
-            + '데이터 라우터 loader/action을 쓰지 않아 취약 코드 경로가 존재하지 않는다(라우터 사용처 '
-            + 'src/appEntry.tsx·src/lightEntry.tsx, 29개 파일 모두 react-router-dom 선언적 API만 사용). '
-            + '정상 수정도 불가: react-router-dom은 7.18.2가 최신이라 전진 수정본이 없고(패치본은 코어 '
-            + 'react-router 8.3.0뿐), npm이 권하는 7.11.0 다운그레이드는 마이너 7개 회귀를 유발한다. '
-            + 'react-router-dom에 패치된 7.x가 나오면 즉시 올리고 이 면제를 제거한다.',
-        expires: '2026-11-30',
-    },
+    // 현재 적용 중인 면제 없음.
+    //
+    // 직전 항목이었던 GHSA-qwww-vcr4-c8h2(react-router RSC 모드 CSRF 우회)는 2026-09-04에
+    // 뺐다. 면제 사유가 "패치된 7.x가 없다"였는데, 권고가 2026-08-22에 갱신되면서 7.18.2가
+    // 수정본으로 등재됐고 이 저장소는 7.18.3을 쓴다. 그 항목이 스스로 적어 둔 제거 조건
+    // ("패치된 7.x가 나오면 즉시 올리고 이 면제를 제거한다")이 충족된 것이다.
+    // 남겨 뒀다면 아무것도 걸러내지 않으면서 리포트에만 "적용 중"으로 뜬다.
 ];
 
 export type Severity = 'critical' | 'high' | 'moderate' | 'low';
