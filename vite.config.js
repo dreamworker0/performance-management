@@ -62,7 +62,11 @@ export default defineConfig({
   },
   build: {
     reportCompressedSize: true,
-    chunkSizeWarningLimit: 500,
+    // 상위 4청크(firebase-db·recharts·react-vendor·xlsx)가 500KB를 상시 넘겨 경고가
+    // 매 빌드마다 떴다. 늘 떠 있는 경고는 아무도 읽지 않아 진짜 회귀를 놓치게 만든다.
+    // 실제 번들 예산은 scripts/check-bundle-size.ts가 초기 페이로드 기준으로 지킨다 —
+    // 이 값은 그 게이트가 아니라 빌드 로그의 잡음 기준선일 뿐이다.
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         // vite 8(Rolldown)은 객체 형태 manualChunks를 지원하지 않아 함수 형태로 변환.

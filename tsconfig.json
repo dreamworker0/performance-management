@@ -9,6 +9,8 @@
         "jsx": "react-jsx",
         "strict": true,
         "noImplicitAny": true,
+        "noImplicitOverride": true,
+        "noFallthroughCasesInSwitch": true,
         "allowJs": true,
         "checkJs": false,
         "esModuleInterop": true,

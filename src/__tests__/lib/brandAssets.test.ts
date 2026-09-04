@@ -112,7 +112,7 @@ describe('차량 도메인 제거 계약', () => {
     'src/schemas/organization.ts',
     'api/src/routes/organizations.ts',
     'api/prisma/schema.prisma',
-    'scripts/migrateOrgWorkflowToPg.ts',
+    'scripts/archive/migrateOrgWorkflowToPg.ts',
     'e2e/offline-pwa.spec.ts',
   ];
 

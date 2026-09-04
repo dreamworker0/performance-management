@@ -2,13 +2,26 @@
  * Firestore — 커스텀 휴일 (Custom Holidays) 관련 함수
  */
 import {
-    doc, deleteDoc,
+    doc, deleteDoc, getDoc,
     collection, query, getDocs, addDoc,
     orderBy, serverTimestamp,
     type DocumentData,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { captureError } from '../sentry';
+
+/**
+ * 전국 공휴일 캐시 — system/holidays 문서의 연도별 맵.
+ * Functions의 syncHolidaysScheduled가 채워 둔다. 해당 연도가 없으면 null을 돌려주고,
+ * 호출부(lib/holidayApi.ts)가 공공데이터 API로 폴백한다.
+ */
+export const getSystemHolidays = async (year: number): Promise<Record<string, string> | null> => {
+    const snap = await getDoc(doc(db, 'system', 'holidays'));
+    if (!snap.exists()) return null;
+
+    const forYear = (snap.data() as Record<string, unknown>)[String(year)];
+    return forYear ? (forYear as Record<string, string>) : null;
+};
 
 // 기관 커스텀 휴일 목록 조회
 export const getCustomHolidays = async (orgId: string) => {

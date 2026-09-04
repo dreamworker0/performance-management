@@ -36,12 +36,14 @@ export default function useFeedbackManagement() {
         let isMounted = true;
         getAllFeedbacks().then((data) => {
             if (!isMounted) return;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const mappedData = data.map((d: any) => ({
+            // getAllFeedbacks는 ApiFeedback[]을 준다 — any로 열어 둘 이유가 없었다.
+            // authorName/authorEmail/content가 정본이고, userName·userEmail·message는
+            // 화면이 쓰는 이름이라 여기서 맞춰 준다(과거 Firestore 시절 필드명).
+            const mappedData = data.map((d) => ({
                 ...d,
-                userName: d.authorName || d.userName,
-                userEmail: d.authorEmail || d.userEmail,
-                message: d.content || d.message,
+                userName: d.authorName || undefined,
+                userEmail: d.authorEmail || undefined,
+                message: d.content,
             }));
             setFeedbacks(mappedData as Feedback[]);
             setLoading(false);

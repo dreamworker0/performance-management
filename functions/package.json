@@ -18,7 +18,6 @@
   },
   "main": "lib/functions/src/index.js",
   "dependencies": {
-    "@emailjs/nodejs": "^5.0.2",
     "@google/genai": "^2.8.0",
     "@sentry/node": "^10.70.0",
     "firebase-admin": "^13.0.0",

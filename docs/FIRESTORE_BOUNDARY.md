@@ -110,7 +110,7 @@
 | 폐기된 Functions | setCustomClaims, joinOrganization, trackFirstEmployee, notifyRoleChange, onUserDelete, restoreUser, disableUser, sendAdminNotice (+sendNotification 헬퍼) |
 
 알려진 한계: Firebase 콘솔에서 Auth 계정을 직접 삭제하면 PG 행이 잔존한다(onUserDelete 폐기).
-표준 삭제 경로는 `DELETE /api/users/:id`. 데이터 정리는 `scripts/migrateUsersMirrorRemoval.ts`.
+표준 삭제 경로는 `DELETE /api/users/:id`. 데이터 정리는 `scripts/archive/migrateUsersMirrorRemoval.ts`.
 
 ### §7-2. organizations 신청 워크플로 PG 이관 (2026-07-06, 3차)
 
@@ -130,7 +130,7 @@
 | 초대 코드 가입 검증 (join) | PG `inviteCode` unique 컬럼 조회 |
 | 삭제 기관 멤버 접근 차단 | authenticate가 기관 status=deleted면 무소속 취급 (구 FS의 users 문서 삭제 대응) |
 
-데이터 백필: `scripts/migrateOrgWorkflowToPg.ts` (FS 전 상태 → PG, 배포 게이트에서 실행).
+데이터 백필: `scripts/archive/migrateOrgWorkflowToPg.ts` (FS 전 상태 → PG, 배포 게이트에서 실행).
 storage.rules: 신청자 fallback(`firestore.get(applicantUid)`) 제거 — 서류 쓰기는 서버 전용.
 
 ---

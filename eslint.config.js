@@ -99,21 +99,62 @@ export default defineConfig([
   // src/lib/api/ 의 apiFetch 래퍼를 통해서만 HTTP 요청할 것.
   // ─────────────────────────────────────────────────────────────────────
   {
-    files: ['src/components/**/*.{ts,tsx}'],
+    // src/** 전체로 넓힌다. 컴포넌트만 막아 두는 동안 lib/holidayApi.ts가 fetch를 직접
+    // 부르고 Firestore도 직접 읽는 상태로 오래 남아 있었다 — 규칙이 닿지 않는 곳이었다.
+    // src/lib/api/** 는 예외다. HTTP를 실제로 수행하는 자리이므로 여기서 fetch를 부른다.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      // HTTP를 실제로 수행하는 자리.
+      'src/lib/api/**/*.{ts,tsx}',
+      // public/data/ 의 정적 JSON을 읽는다 — 백엔드 API가 아니라 번들에 딸린 자산이라
+      // apiFetch(/api 프리픽스·인증 헤더·캐시 정책)를 태울 대상이 아니다.
+      'src/lib/manualSections.ts',
+      'src/lib/releaseNotes.ts',
+    ],
     rules: {
+      // no-restricted-syntax가 아니라 no-restricted-globals를 쓰는 이유:
+      // 전자는 AST 이름만 보므로 `const fetch = async () => {...}; fetch();` 처럼
+      // 지역 함수를 fetch라고 이름 붙인 코드까지 잡는다(useSettings.ts에서 실제로 그랬다).
+      // 후자는 스코프를 보고 진짜 전역 참조일 때만 잡는다.
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message:
+            '[GUARD-3] fetch() 직접 호출 금지 (CLAUDE.md 절대 규칙 #6). ' +
+            'src/lib/api/ 의 apiFetch 래퍼를 사용하세요.',
+        },
+      ],
       'no-restricted-syntax': [
         'error',
         {
-          selector: "CallExpression[callee.name='fetch']",
-          message:
-            '[GUARD-3] 컴포넌트에서 fetch() 직접 호출 금지 (CLAUDE.md 절대 규칙 #6). ' +
-            'src/lib/api/ 의 apiFetch 래퍼를 사용하세요.',
-        },
-        {
           selector: "CallExpression[callee.object.name='axios']",
           message:
-            '[GUARD-3] 컴포넌트에서 axios() 직접 호출 금지 (CLAUDE.md 절대 규칙 #6). ' +
+            '[GUARD-3] axios() 직접 호출 금지 (CLAUDE.md 절대 규칙 #6). ' +
             'src/lib/api/ 의 apiFetch 래퍼를 사용하세요.',
+        },
+      ],
+    },
+  },
+  // ─────────────────────────────────────────────────────────────────────
+  // [GUARD-4] 컴포넌트·훅에서 Firestore 직접 import 금지 — CLAUDE.md 절대 규칙 #7
+  // Firestore 접근은 src/lib/firestore/ 모듈에 캡슐화한다. 화면이 컬렉션 경로와
+  // 쿼리 모양을 직접 알고 있으면 저장소를 옮길 때마다 화면을 전부 뜯어야 한다.
+  // ─────────────────────────────────────────────────────────────────────
+  {
+    files: ['src/components/**/*.{ts,tsx}', 'src/hooks/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'firebase/firestore',
+              message:
+                '[GUARD-4] 컴포넌트·훅에서 firebase/firestore 직접 import 금지 ' +
+                '(CLAUDE.md 절대 규칙 #7). src/lib/firestore/ 모듈을 경유하세요.',
+            },
+          ],
         },
       ],
     },
