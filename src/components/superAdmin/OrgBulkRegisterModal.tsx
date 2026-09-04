@@ -27,7 +27,7 @@ export default function OrgBulkRegisterModal({ open, onClose, onCreated }: Props
             open={open}
             onClose={handleClose}
             disableClose={saving}
-            size="4xl"
+            size="6xl"
             className="border border-surface-200 dark:border-surface-700 shadow-glass-lg"
             title={
                 <span className="flex items-center gap-1.5">

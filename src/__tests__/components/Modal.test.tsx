@@ -140,7 +140,7 @@ describe('Modal 이관 옵션', () => {
   });
 
   it('넓은 표 모달을 위한 size를 지원한다', () => {
-    render(<Modal open onClose={() => {}} size="5xl"><p>본문</p></Modal>);
+    render(<Modal open onClose={() => {}} size="7xl"><p>본문</p></Modal>);
     expect(panel().className).toContain('max-w-7xl');
   });
 });
