@@ -17,10 +17,22 @@ description: Cloud Run API(performance-management-api) 배포, 환경변수 등�
 
 ## 1. GitHub Actions 배포 (기본 경로)
 
-> 자동 배포(`api/**` push → `deploy_only`)는 `deploy-api.yml`의 `on: push` 블록이 주석 처리돼 있어 아직 꺼져 있다.
-> 보류 사유였던 DB 통합 테스트는 2026-09-03 CI(`api` 잡 + postgres:16 컨테이너)에 편성됐다.
-> 켜는 절차와 남은 판단은 그 파일의 `on:` 블록 주석 참고.
+> **자동 배포가 켜져 있다(2026-09-04~).** `master`의 CI(`CI — 린트 · 테스트 · 빌드`)가 성공하면
+> `deploy-api.yml`이 `workflow_run`으로 이어받아 `deploy_only`를 수행한다. push 직결이 아니라
+> CI 성공 뒤라, 빨간 커밋은 배포되지 않는다.
+>
+> 자동 경로가 실제로 배포하는 조건은 둘 다 참일 때뿐이다.
+>
+> | 조건 | 판정 주체 | 아니면 |
+> |---|---|---|
+> | 운영 리비전 이후 `api/`가 바뀌었다 | `migration-guard`의 `api_changed` | 배포 skip(정상) |
+> | 운영에 미적용 Prisma 마이그레이션이 없다 | `migration-guard` | 잡 실패 → 아래 수동 순서 |
+>
+> 기준점은 `github.event.before`가 아니라 **운영 리비전의 `SENTRY_RELEASE`**(= 배포된 커밋 SHA)다.
+> 실제로 무엇이 돌고 있는지가 유일한 진실이고, 배포가 막혀 있는 동안 비교 범위가 누적된다.
+> 그 SHA를 저장소에서 찾을 수 없으면 판정을 포기하지 않고 **잡을 실패시킨다**(fail-closed).
 
+자동 배포가 막혔거나 마이그레이션 순서를 사람이 정해야 할 때는 수동 실행한다.
 GitHub Actions → **Deploy API — Cloud Run** → **Run workflow**에서 `operation=deploy_only`를 선택한다. 이 job이 API 테스트·빌드·Cloud Run 배포 후 `/health/ready`와 최신 ready revision의 트래픽 100%를 검증한다.
 
 ### 비상 직접 소스 배포

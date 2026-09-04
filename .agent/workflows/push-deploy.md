@@ -6,10 +6,14 @@ description: master push 자동 배포 — 모니터링·실패 단계별 진단
 
 `master`에 push하면 GitHub Actions(저장소 `dreamworker0/performance-management`)가 **CI 검증 → Hosting + Functions + Rules 자동 배포**를 수행한다. 이 워크플로는 push 이후의 모니터링과 실패 대응 절차다. 파이프라인 구성은 [rules/ci-cd.md](../rules/ci-cd.md) 참고.
 
-> ⚠️ Cloud Run API(`api/`)와 Prisma 마이그레이션은 포함되지 않는다 — [cloud-run-deploy.md](cloud-run-deploy.md)로 별도.
+> ⚠️ Cloud Run API(`api/`)는 **이 워크플로(`Deploy`)가 아니라 별도 워크플로(`Deploy API — Cloud Run`)**로
+> 나간다. 같은 CI 성공을 받아 나란히 도는 두 번째 사슬이므로, push 후에는 두 run을 **모두** 확인한다.
+> 절차·게이트 조건은 [cloud-run-deploy.md](cloud-run-deploy.md).
 >
-> **자동화가 보류 중인 이유(2026-08-07 확인).** `deploy-api.yml`은 오랫동안 존재하지 않는 시크릿(`GCP_SA_KEY`)을 참조해 **한 번도 인증에 성공한 적이 없었다.** 실재하는 `FIREBASE_SERVICE_ACCOUNT`로 바꾸자 인증은 통과했지만, 그 SA(`firebase-adminsdk-fbsvc`)에는 `run.viewer`뿐이라 소스 배포가 막힌다(`cloudbuild.builds.create` 거부). 이 SA에 배포 권한을 얹으면 `firebaseauth.admin`과 임의 코드 배포 권한이 키 하나에 모여 위험해서 보류했다.
-> **재개 조건**: 최소 권한 배포 전용 SA를 만들어 `GCP_SA_KEY`로 등록 → `credentials_json` 교체 → `deploy-api.yml`의 `on.push` 주석 해제. 배선(`migration-guard` → `deploy-api`)과 계약 테스트는 이미 준비돼 있다.
+> Prisma 마이그레이션은 여전히 수동이다(CLAUDE.md 절대 규칙 2). 운영에 미적용 마이그레이션이
+> 섞이면 `migration-guard`가 API 자동 배포를 **실패시킨다** — 조용히 건너뛰지 않는다.
+>
+> 경위(2026-08-07~09-04): `deploy-api.yml`은 오랫동안 존재하지 않는 시크릿(`GCP_SA_KEY`)을 참조해 한 번도 인증에 성공한 적이 없었고, 배포 권한을 `firebase-adminsdk-fbsvc`에 얹는 것은 `firebaseauth.admin`과 임의 코드 배포 권한을 키 하나에 모으는 일이라 보류했다. 최소 권한 배포 전용 SA(`api-deployer@`)가 등록되고 DB 통합 테스트가 CI에 편성되면서 두 보류 사유가 모두 해소돼 자동 배포를 켰다.
 
 ## 1. push 후 모니터링
 
