@@ -11,10 +11,11 @@
  * - 같은 경로(leaf)가 이미 있으면 건너뜀.
  * - 대상/유료무료/상태는 추가/편집 후 NodeEditor에서 개별 설정.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { bulkCreateCategories, type BulkCategoryRow, type BulkCategoryResult } from '../../lib/api/categories';
 import { useCategoryBulkAssign } from '../../hooks/useCategoryBulkAssign';
+import Modal from '../common/Modal';
 import CategoryBulkAssignSection from './CategoryBulkAssignSection';
 
 type Row = {
@@ -79,6 +80,7 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
   const [saving, setSaving] = useState(false);
   // 담당 지정 — 팀명 자동 매칭 + 이 표 전체에 적용할 담당팀·담당자
   const assign = useCategoryBulkAssign();
+  const firstCellRef = useRef<HTMLInputElement>(null);
 
   const columnOrder: ColumnKey[] = useMemo(() => {
     const names: ColumnKey[] = Array.from({ length: maxLevel }, (_, i) => ({ kind: 'name', index: i }));
@@ -225,11 +227,25 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
   const headerLabels = levelLabels.slice(0, maxLevel).join(' · ');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={handleClose}>
-      <div
-        className="relative bg-white dark:bg-surface-900 rounded-lg w-full max-w-5xl max-h-[90vh] flex flex-col border border-surface-200 dark:border-surface-700"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Modal
+      open={open}
+      onClose={handleClose}
+      disableClose={saving}
+      initialFocusRef={firstCellRef}
+      size="5xl"
+      // relative — 아래 저장 중 오버레이가 이 패널을 기준으로 깔린다.
+      className="relative border border-surface-200 dark:border-surface-700"
+      title={
+        <span className="flex items-center gap-1.5">
+          <svg className="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          사업 일괄 등록
+          <span className="text-xs font-normal text-surface-500">· {year}년도 · 엑셀 붙여넣기 지원</span>
+        </span>
+      }
+    >
+      <>
         {/* 저장 중 오버레이 */}
         {saving && (
           <div
@@ -249,26 +265,6 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
             </p>
           </div>
         )}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-surface-200 dark:border-surface-700">
-          <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100 flex items-center gap-1.5">
-            <svg className="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            사업 일괄 등록
-            <span className="text-xs font-normal text-surface-500">· {year}년도 · 엑셀 붙여넣기 지원</span>
-          </h2>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="p-1.5 rounded text-surface-400 hover:text-surface-600 hover:bg-surface-100 dark:hover:text-surface-300 dark:hover:bg-surface-800"
-            aria-label="닫기"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18 18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
         <div className="px-5 pt-4">
           <div className="border border-primary-200 dark:border-primary-900/50 bg-primary-50/60 dark:bg-primary-950/20 rounded-md px-4 py-3 text-xs text-surface-700 dark:text-surface-300 space-y-1.5">
             <p className="flex items-center gap-1.5 font-semibold text-surface-900 dark:text-surface-100">
@@ -324,6 +320,9 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
                       return (
                         <td key={lvlIdx} className="px-1 py-1">
                           <input
+                            // 열자마자 이름부터 치는 화면이다. 담당 지정 블록의 체크박스가
+                            // DOM상 먼저라 기본 휴리스틱으로는 그쪽이 잡힌다.
+                            ref={idx === 0 && lvlIdx === 0 ? firstCellRef : undefined}
                             type="text"
                             value={row.names[lvlIdx] ?? ''}
                             onChange={(e) => updateName(row.id, lvlIdx, e.target.value)}
@@ -440,7 +439,7 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </>
+    </Modal>
   );
 }

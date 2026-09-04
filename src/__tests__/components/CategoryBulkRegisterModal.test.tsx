@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import toast from 'react-hot-toast';
 import CategoryBulkRegisterModal from '../../components/admin/CategoryBulkRegisterModal';
 
@@ -270,5 +270,34 @@ describe('CategoryBulkRegisterModal — 담당 지정', () => {
     const rows = mockBulkCreate.mock.calls[0]?.[0] as Array<Record<string, unknown>>;
     expect(rows[0]).not.toHaveProperty('assignedTeamIds');
     expect(rows[0]).not.toHaveProperty('assignedUserIds');
+  });
+});
+
+// 이 모달은 fixed inset-0으로 직접 만든 껍데기였다 — Escape·포커스 트랩·포커스 복원·
+// 배경 스크롤 잠금이 전부 없었다. common/Modal로 옮기면서 계약을 여기에 고정한다.
+describe('CategoryBulkRegisterModal 접근성', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('Escape로 닫힌다', () => {
+    const { onClose } = renderModal();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('열리면 첫 입력 칸으로 포커스가 간다', () => {
+    renderModal();
+    act(() => { vi.advanceTimersByTime(60); });
+
+    const first = document.querySelector<HTMLInputElement>('table input');
+    expect(first).not.toBeNull();
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('dialog 역할과 제목 연결을 갖는다', () => {
+    renderModal();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAccessibleName(/사업 일괄 등록/);
   });
 });

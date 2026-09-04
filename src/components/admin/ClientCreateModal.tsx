@@ -159,7 +159,7 @@ export default function ClientCreateModal({
       open={open}
       onClose={handleClose}
       title="신규 이용자 등록"
-      size="xl"
+      size="2xl"
       disableClose={creating}
     >
         <form onSubmit={handleCreate} className="flex flex-col overflow-hidden">
