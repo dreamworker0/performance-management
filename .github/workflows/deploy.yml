@@ -24,7 +24,9 @@ jobs:
     # workflow_run 이벤트는 CI 성공 시에만 배포. 수동 트리거는 그대로 허용.
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 15분이던 시절 실제로 15분 16초가 걸려 배포가 통째로 취소된 적이 있다(2026-09-04).
+    # 취소는 실패처럼 보이지만 원인이 로그에 남지 않아 진단이 더 어렵다. 여유를 둔다.
+    timeout-minutes: 25
     env:
       TZ: "Asia/Seoul"
 
@@ -40,11 +42,20 @@ jobs:
           node-version: 22
           cache: npm
 
+      # --no-audit 인 이유
+      #   npm ci는 설치가 끝나면 기본으로 npm의 advisories 엔드포인트에 취약점을 물어본다.
+      #   그 엔드포인트가 아플 때 설치가 통째로 매달린다 — 2026-09-04 배포에서 root 5분 35초,
+      #   functions 5분 8초가 걸려 잡 타임아웃(15분)에 부딪혔다. 같은 lockfile을 --no-audit로
+      #   설치하면 11초, 붙이면 53초였다(로컬 실측). 러너에서는 그 격차가 더 벌어진다.
+      #
+      #   취약점 검사를 포기하는 것이 아니다. 아래 "Security audit" 스텝이 npm run audit으로
+      #   명시적으로 수행하고, 그쪽은 npm이 죽으면 OSV.dev로 넘어간다(scripts/security-audit.ts).
+      #   설치 단계까지 같은 엔드포인트에 매달릴 이유가 없다.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       - name: Install functions dependencies
-        run: cd functions && npm ci --legacy-peer-deps
+        run: cd functions && npm ci --legacy-peer-deps --no-audit
 
       - name: Create .env files
         run: |
@@ -69,7 +80,7 @@ jobs:
       - name: API unit tests
         working-directory: api
         run: |
-          npm ci
+          npm ci --no-audit
           npx prisma generate
           npx vitest run
 
@@ -89,6 +100,7 @@ jobs:
       - name: Deploy Functions & Rules
         run: npx firebase-tools deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed
 
+
       # Hosting은 마지막. 프론트 산출물이 현재 라이브와 동일하면 firebase-tools가
       # "is the current active version" 400을 반환하는데, 이는 재배포할 내용이 없다는
       # 정상 상태다. 그 경우에만 성공 처리하고, 그 외 오류는 그대로 실패시킨다.
@@ -103,6 +115,29 @@ jobs:
             exit 0
           fi
           exit "$code"
+
+      # firebase-tools는 함수 배포가 깨지면 "Failed to update function X"만 남기고
+      # 진짜 원인(대개 Cloud Build 단계 실패)은 삼킨다. 2026-09-03에 함수 14개가 전부
+      # 실패했을 때 워크플로 로그만으로는 이유를 알 수 없었고, gcloud로 오퍼레이션 로그 →
+      # Cloud Build ID → 빌드 상세까지 따라가서야 npm install 실패라는 걸 알았다. 30분이 걸렸다.
+      #
+      # 원인은 firebase-debug.log에 이미 들어 있다. 실패했을 때만 꺼내 놓는다.
+      # 스텝 순서상 마지막에 둬야 Functions·Hosting 어느 쪽이 깨져도 잡힌다
+      # (앞 스텝이 실패하면 뒤 스텝은 건너뛰지만 failure() 조건은 그대로 참이다).
+      - name: 배포 실패 원인 덤프
+        if: failure()
+        run: |
+          if [ -f firebase-debug.log ]; then
+            echo "::group::Cloud Build 로그 링크"
+            grep -oE 'https://console\.cloud\.google\.com/cloud-build/builds[^ "]*' firebase-debug.log \
+              | sort -u || echo "(추출된 링크 없음)"
+            echo "::endgroup::"
+            echo "::group::firebase-debug.log — 마지막 300줄"
+            tail -300 firebase-debug.log
+            echo "::endgroup::"
+          else
+            echo "firebase-debug.log 가 없다 — 배포 스텝 이전에 끊겼을 가능성이 크다"
+          fi
 
       # Cloud Run API(api/)는 이 파이프라인에 포함하지 않는다 — Prisma 마이그레이션 선행이
       # 필요하고, 프론트 전용 push마다 컨테이너를 재빌드할 이유가 없다. 배포는 별도 수동:
