@@ -1,4 +1,5 @@
 // xlsx는 사용 시점에 동적 import한다(초기 번들에서 제외 — excelExport.ts 패턴).
+import { useRef } from 'react';
 import type { useClientBulkUpload } from '../../hooks/useClientBulkUpload';
 import { getClientsForExport } from '../../lib/api/clients';
 import { toLocalDateStr } from '../../lib/dateUtils';
@@ -8,7 +9,10 @@ import type { ClientNumberPolicy } from '../../lib/api/organizations';
 import { useToast } from '../../hooks/useToast';
 import { useExcelDrop } from '../../hooks/useExcelDrop';
 import { ID_COLUMN_HEADER } from '../../hooks/utils/clientBulkParse';
+import Modal from '../common/Modal';
 import { BulkPreviewView } from './ClientBulkUploadPreview';
+
+const TITLE_ID = 'client-bulk-upload-title';
 
 type BulkUpload = ReturnType<typeof useClientBulkUpload>;
 
@@ -119,6 +123,13 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
     handleBulkConfirm,
   } = bulkUpload;
 
+  // 업로드·저장 중에는 닫기를 막는다(배경 클릭·Escape·닫기 버튼 모두).
+  const busy = bulkUploading || bulkSubmitting;
+  const close = () => { if (!busy) { setShowBulk(false); resetBulk(); } };
+  // 숨은 file input이 DOM상 먼저라 기본 자동 포커스 휴리스틱이 그쪽을 잡는다.
+  // 사용자의 첫 동작은 빈 틀 내려받기다.
+  const firstActionRef = useRef<HTMLButtonElement>(null);
+
   // 파일 첨부 영역에 엑셀을 끌어다 놓을 수 있게 한다.
   const { dragOver, dropProps } = useExcelDrop({
     onFile: (file) => { void handleBulkUpload(file); },
@@ -129,16 +140,19 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
   if (!showBulk) return null;
 
   return (
-    <div
-      className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-      onClick={() => { if (!bulkUploading && !bulkSubmitting) { setShowBulk(false); resetBulk(); } }}
+    <Modal
+      open
+      onClose={close}
+      disableClose={busy}
+      size={bulkStep === 'preview' ? '3xl' : 'xl'}
+      // 헤더를 title로 넘기지 않는다 — 이 모달만 primary-600 색 헤더를 쓴다.
+      // 대신 제목 id를 직접 연결한다.
+      labelledById={TITLE_ID}
+      initialFocusRef={firstActionRef}
     >
-      <div
-        className={`bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full ${bulkStep === 'preview' ? 'max-w-3xl' : 'max-w-xl'} max-h-[90vh] overflow-hidden flex flex-col`}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <>
         <div className="flex items-center justify-between px-5 py-3 bg-primary-600 text-white">
-          <h2 className="text-base font-semibold flex items-center gap-2">
+          <h2 id={TITLE_ID} className="text-base font-semibold flex items-center gap-2">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
@@ -146,12 +160,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
             {bulkStep === 'preview' && <span className="text-xs font-normal opacity-80">· 중복 확인</span>}
             {bulkStep === 'result' && <span className="text-xs font-normal opacity-80">· 결과</span>}
           </h2>
-          <button
-            onClick={() => { if (!bulkUploading && !bulkSubmitting) { setShowBulk(false); resetBulk(); } }}
-            className="hover:bg-white/10 rounded p-1"
-            disabled={bulkUploading || bulkSubmitting}
-            aria-label="닫기"
-          >
+          <button onClick={close} className="hover:bg-white/10 rounded p-1" disabled={busy} aria-label="닫기">
             ×
           </button>
         </div>
@@ -169,6 +178,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
+                      ref={firstActionRef}
                       onClick={() => { void downloadTemplate(policy, false, extraFields); }}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium rounded"
                     >
@@ -379,7 +389,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
             </div>
           </>
         )}
-      </div>
-    </div>
+      </>
+    </Modal>
   );
 }
