@@ -80,7 +80,10 @@ function tallyVulns(vulns: Record<string, AuditVuln>): AuditCounts {
 // 통과했다 — 취약점 문제가 아니라 여유 시간 문제였다.
 //
 // 게이트는 fail-closed 그대로 둔다. 타임아웃만 현실적인 값으로 올리고 한 번 재시도한다.
-const AUDIT_TIMEOUT_MS = 120_000;
+// 60초로 잡는 이유 — 건강한 npm은 5초면 끝난다. 그보다 오래 끄는 건 레지스트리가
+// 아픈 상태이고, 그때는 기다리는 것보다 OSV로 넘어가는 편이 빠르고 확실하다.
+// 120초로 뒀더니 디렉토리 셋에서 최대 12분이 걸려 CI 보안 감사 잡(10분)이 취소됐다.
+const AUDIT_TIMEOUT_MS = 60_000;
 const AUDIT_RETRIES = 1;
 
 /** 한 디렉토리라도 대체 소스로 판정했는지 — 마지막 요약에 표시한다. */
