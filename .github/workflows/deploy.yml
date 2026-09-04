@@ -62,30 +62,26 @@ jobs:
         run: |
           echo "${{ secrets.ENV_FILE }}" > .env
           echo "${{ secrets.FUNCTIONS_ENV_FILE }}" > functions/.env
+          # Functions 런타임에도 같은 릴리스 이름을 남긴다 — firebase-tools가 배포 시
+          # functions/.env를 런타임 환경변수로 싣는다. 프론트·API와 이름이 같아야
+          # 한 배포본의 에러를 세 곳에서 묶어 볼 수 있다.
+          echo "" >> functions/.env
+          echo "SENTRY_RELEASE=${{ github.event.workflow_run.head_sha || github.sha }}" >> functions/.env
 
-      # Functions 릴리스 태깅(SENTRY_RELEASE)을 뺀 이유 — 2026-09-04
+      # 이 두 줄을 한 번 뺐다가 되돌린 이력 — 2026-09-04
       #
-      #   PR #94(2026-09-03)에서 functions/.env 에 SENTRY_RELEASE 두 줄을 덧붙였다.
-      #   그 머지 커밋부터 Cloud Functions 배포가 함수 14개 전부 실패한다.
+      #   Cloud Functions 배포가 09-03부터 함수 14개 전부 실패했을 때, 배포 입력에서
+      #   바뀐 것이 이 두 줄뿐이라 원인으로 지목하고 제거했다. 제거해도 결과는 같았다.
       #
-      #     bd4c5e3  2026-09-03T05:31  success   ← 덧붙이기 전 마지막 성공
-      #     44c5c5b  2026-09-03T22:02  failure   ← PR #94 머지
-      #     b721d56  2026-09-04T07:32  failure
+      #   진짜 원인은 IAM이었다. 빌드를 수행하는 서비스 계정
+      #   (909413375963-compute@developer.gserviceaccount.com)에 roles/logging.logWriter
+      #   가 없어서, CLOUD_LOGGING_ONLY 로 설정된 빌드가 로그를 쓰지 못해 시작 1초 만에
+      #   죽었다. 컴파일도 설치도 아니었다 — 그래서 빌드 로그가 아예 존재하지 않았고,
+      #   gcloud 로 아무리 찾아도 나오지 않았다. 권한을 부여한 뒤 빌드가 통과한다.
       #
-      #   실패는 Cloud Build의 nodejs 빌드팩 스텝에서 약 20초 만에 난다(감사 status 9,
-      #   FAILED_PRECONDITION). PR #94가 배포 입력에서 바꾼 것은 이 워크플로 8줄뿐이고
-      #   (functions/package.json·package-lock.json·firebase.json·.gcloudignore·
-      #   tsconfig.json 전부 그대로), 그중 Functions 빌드에 닿는 것은 이 두 줄뿐이다.
-      #   함수 소스는 predeploy tsc 가 매번 통과하므로 컴파일 문제도 아니다.
-      #
-      #   원인을 소거법으로 여기까지 좁혔다. 빌드 스텝의 stdout 은 Cloud Logging 에
-      #   남지 않아(CLOUD_LOGGING_ONLY 인데 cloudbuild 로그가 없다) 콘솔에서만 볼 수 있다.
-      #   되돌려서 배포가 통과하면 원인이 확정된다.
-      #
-      #   릴리스 태깅을 되살릴 때는 .env 경유가 아닌 다른 경로를 쓴다 — 예를 들어
-      #   빌드 전에 생성하는 소스 상수, 또는 배포 후 gcloud functions 로 환경변수 주입.
-      #   프론트엔드의 VITE_SENTRY_RELEASE 는 이 문제와 무관하므로 그대로 둔다.
-
+      #   교훈: "배포 입력에서 바뀐 것이 이것뿐"이라는 소거법은 우리 저장소 밖(프로젝트
+      #   IAM, 빌더 이미지)을 보지 못한다. 실패가 초 단위로 끝나면 빌드 내용이 아니라
+      #   빌드 실행 환경을 먼저 의심할 것.
       # 배포 대상 커밋 SHA를 번들에 새긴다 — 브라우저 에러를 배포본에 묶기 위한 Sentry release.
       # checkout과 같은 식(workflow_run.head_sha 우선)이어야 실제 배포된 코드와 일치한다.
       - name: Build
