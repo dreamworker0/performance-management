@@ -7,97 +7,12 @@
  *   - 같은 백엔드 bulk 엔드포인트(/bulk-individual, /bulk-aggregate, /bulk-partner)로 전송.
  *
  * 행 1건당 한 실적이며, 세부사업명이 비어 있으면 저장 대상에서 자동 제외.
+ * 표 상태·검증·제출은 useRecordBulkRegister가 맡는다 — 이 파일은 그리기만 한다.
  */
-import { useMemo, useState } from 'react';
-import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
 import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
-import {
-  createBulkAggregate,
-  createBulkIndividual,
-  createBulkPartner,
-  type BulkSkippedRow,
-  type BulkAggregateRow,
-  type BulkIndividualRow,
-  type BulkPartnerRow,
-} from '../../lib/api/performance';
+import { useRecordBulkRegister, type Row, type UploadType } from '../../hooks/useRecordBulkRegister';
 import type { CategoryNode } from '../../types/category';
-
-type UploadType = 'INDIVIDUAL' | 'AGGREGATE' | 'PARTNER';
-
-const DEFAULT_ROW_COUNT = 15;
-
-interface Row {
-  id: string;
-  categoryName: string; // leaf name
-  date: string; // YYYY-MM-DD
-  session: string; // 텍스트 보관 후 제출 시 number 변환
-  // INDIVIDUAL
-  clientNumber: string;
-  clientName: string;
-  clientBirthDate: string;
-  isPaid: '' | 'paid' | 'free';
-  // AGGREGATE
-  freeMale: string;
-  freeFemale: string;
-  paidMale: string;
-  paidFemale: string;
-  // PARTNER
-  partnerName: string;
-  headCount: string;
-  // 공통
-  note: string;
-}
-
-function makeEmptyRow(): Row {
-  return {
-    id: `row-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-    categoryName: '',
-    date: '',
-    session: '1',
-    clientNumber: '',
-    clientName: '',
-    clientBirthDate: '',
-    isPaid: '',
-    freeMale: '',
-    freeFemale: '',
-    paidMale: '',
-    paidFemale: '',
-    partnerName: '',
-    headCount: '',
-    note: '',
-  };
-}
-
-function makeRows(count: number): Row[] {
-  return Array.from({ length: count }, () => makeEmptyRow());
-}
-
-function normalizeDate(raw: string): string {
-  const v = raw.trim();
-  if (!v) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-  if (/^\d{8}$/.test(v)) return `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
-  const cleaned = v.replace(/[./]/g, '-').replace(/\s+/g, '');
-  const m = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (m) return `${m[1]}-${m[2]!.padStart(2, '0')}-${m[3]!.padStart(2, '0')}`;
-  return v;
-}
-
-function normalizePaid(raw: string): '' | 'paid' | 'free' {
-  const v = raw.trim().toLowerCase();
-  if (!v) return '';
-  if (['유료', 'paid', 'true', 'o', 'y', 'yes', '1'].includes(v)) return 'paid';
-  if (['무료', 'free', 'false', 'x', 'n', 'no', '0'].includes(v)) return 'free';
-  return '';
-}
-
-function toInt(raw: string): number {
-  if (!raw.trim()) return 0;
-  const n = Number(raw.trim().replace(/,/g, ''));
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(0, Math.floor(n));
-}
 
 interface Props {
   open: boolean;
@@ -113,201 +28,23 @@ const TYPE_TABS: Array<{ key: UploadType; label: string }> = [
 ];
 
 export default function RecordBulkRegisterModal({ open, onClose, categories, onCompleted }: Props) {
-  const [uploadType, setUploadType] = useState<UploadType>('INDIVIDUAL');
-  const [rows, setRows] = useState<Row[]>(() => makeRows(DEFAULT_ROW_COUNT));
-  const [saving, setSaving] = useState(false);
-  // 중복으로 빠진 행이 있으면 모달을 닫지 않고 여기에 보여준다.
-  const [skipResult, setSkipResult] = useState<
-    { added: number; requested: number; skipped: BulkSkippedRow[] } | null
-  >(null);
-
-  const leaves = useMemo(
-    () => categories.filter((c) => c.isLeaf && c.isActive).sort((a, b) => a.name.localeCompare(b.name, 'ko')),
-    [categories],
-  );
-
-  const nameToCategoryId = useMemo(() => {
-    const m = new Map<string, string>();
-    leaves.forEach((c) => { if (!m.has(c.name)) m.set(c.name, c.id); });
-    return m;
-  }, [leaves]);
-
-  // 행이 "유효"한지 — categoryName만 채워져 있으면 저장 후보
-  const validCount = useMemo(() => rows.filter((r) => r.categoryName.trim() && r.date.trim()).length, [rows]);
+  const {
+    uploadType,
+    switchType,
+    rows,
+    saving,
+    skipResult,
+    leaves,
+    validCount,
+    updateCell,
+    deleteRow,
+    addRows,
+    handlePaste,
+    handleSubmit,
+    close,
+  } = useRecordBulkRegister({ categories, onClose, onCompleted });
 
   if (!open) return null;
-
-  function updateCell<K extends keyof Row>(rowId: string, key: K, value: Row[K]) {
-    setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, [key]: value } : r)));
-  }
-
-  function deleteRow(rowId: string) {
-    setRows((prev) => (prev.length <= 1 ? [makeEmptyRow()] : prev.filter((r) => r.id !== rowId)));
-  }
-
-  function addRows(count = 5) {
-    setRows((prev) => [...prev, ...makeRows(count)]);
-  }
-
-  function switchType(t: UploadType) {
-    if (saving || t === uploadType) return;
-    setUploadType(t);
-  }
-
-  function close() {
-    if (saving) return;
-    setRows(makeRows(DEFAULT_ROW_COUNT));
-    setUploadType('INDIVIDUAL');
-    setSkipResult(null);
-    onClose();
-  }
-
-  async function handleSubmit() {
-    const candidates = rows.filter((r) => r.categoryName.trim() && r.date.trim());
-    if (candidates.length === 0) {
-      toast.error('세부사업명과 날짜는 모든 행에 필요합니다.');
-      return;
-    }
-
-    // 사전 검증 (categoryName 매칭, 유형별 필수)
-    const errors: string[] = [];
-    candidates.forEach((r, i) => {
-      const rowNo = i + 1;
-      if (!nameToCategoryId.has(r.categoryName.trim())) {
-        errors.push(`${rowNo}행: 세부사업명 "${r.categoryName}"을 찾을 수 없습니다.`);
-        return;
-      }
-      const date = normalizeDate(r.date);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        errors.push(`${rowNo}행: 날짜 형식이 올바르지 않습니다.`);
-        return;
-      }
-      if (uploadType === 'INDIVIDUAL') {
-        if (!r.clientNumber.trim() && !r.clientName.trim()) {
-          errors.push(`${rowNo}행: 이용자번호 또는 이름 중 하나는 필요합니다.`);
-        }
-      } else if (uploadType === 'PARTNER') {
-        if (!r.partnerName.trim()) errors.push(`${rowNo}행: 단체명이 비어 있습니다.`);
-        else if (toInt(r.headCount) < 1) errors.push(`${rowNo}행: 참여인원은 1명 이상이어야 합니다.`);
-      } else {
-        const sum = toInt(r.freeMale) + toInt(r.freeFemale) + toInt(r.paidMale) + toInt(r.paidFemale);
-        if (sum === 0 && !r.note.trim()) {
-          errors.push(`${rowNo}행: 인원(4칸) 또는 메모는 최소 하나 필요합니다.`);
-        }
-      }
-    });
-    if (errors.length > 0) {
-      toast.error(errors[0]!);
-      return;
-    }
-
-    setSaving(true);
-    setSkipResult(null);
-    try {
-      let added = 0;
-      let skipped: BulkSkippedRow[] = [];
-      if (uploadType === 'INDIVIDUAL') {
-        const payload: BulkIndividualRow[] = candidates.map((r) => ({
-          categoryId: nameToCategoryId.get(r.categoryName.trim())!,
-          date: normalizeDate(r.date),
-          session: Math.max(1, toInt(r.session) || 1),
-          clientNumber: r.clientNumber.trim() || undefined,
-          clientName: r.clientName.trim() || undefined,
-          clientBirthDate: normalizeDate(r.clientBirthDate) || undefined,
-          isPaid: r.isPaid === 'paid' ? true : r.isPaid === 'free' ? false : null,
-          note: r.note.trim() || null,
-        }));
-        const res = await createBulkIndividual(payload);
-        added = res.added;
-        skipped = res.skipped ?? [];
-      } else if (uploadType === 'AGGREGATE') {
-        const payload: BulkAggregateRow[] = candidates.map((r) => ({
-          categoryId: nameToCategoryId.get(r.categoryName.trim())!,
-          date: normalizeDate(r.date),
-          session: Math.max(1, toInt(r.session) || 1),
-          freeMaleCount: toInt(r.freeMale),
-          freeFemaleCount: toInt(r.freeFemale),
-          paidMaleCount: toInt(r.paidMale),
-          paidFemaleCount: toInt(r.paidFemale),
-          note: r.note.trim() || null,
-        }));
-        const res = await createBulkAggregate(payload);
-        added = res.added;
-      } else {
-        const payload: BulkPartnerRow[] = candidates.map((r) => ({
-          categoryId: nameToCategoryId.get(r.categoryName.trim())!,
-          date: normalizeDate(r.date),
-          session: Math.max(1, toInt(r.session) || 1),
-          partnerName: r.partnerName.trim(),
-          headCount: toInt(r.headCount),
-          isPaid: r.isPaid === 'paid' ? true : r.isPaid === 'free' ? false : null,
-          note: r.note.trim() || null,
-        }));
-        const res = await createBulkPartner(payload);
-        added = res.added;
-        skipped = res.skipped ?? [];
-      }
-      onCompleted?.(added);
-      if (skipped.length > 0) {
-        // 무엇이 빠졌는지 읽을 시간을 준다 — 토스트로 흘려보내면 그대로 놓친다.
-        toast.success(`${added}건 등록 · ${skipped.length}건 중복 제외`);
-        setSkipResult({ added, requested: candidates.length, skipped });
-        setRows(makeRows(DEFAULT_ROW_COUNT));
-        return;
-      }
-      toast.success(`${added}건 일괄 등록 완료`);
-      setRows(makeRows(DEFAULT_ROW_COUNT));
-      onClose();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '일괄 등록에 실패했습니다.';
-      toast.error(msg);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // 엑셀 셀에서 Ctrl+V 시 다중 셀 자동 분배 — 컬럼 순서는 유형별로 다름
-  const COLUMN_ORDER_BY_TYPE: Record<UploadType, Array<keyof Row>> = {
-    INDIVIDUAL: ['categoryName', 'date', 'session', 'clientNumber', 'clientName', 'clientBirthDate', 'isPaid', 'note'],
-    AGGREGATE: ['categoryName', 'date', 'session', 'freeMale', 'freeFemale', 'paidMale', 'paidFemale', 'note'],
-    PARTNER: ['categoryName', 'date', 'session', 'partnerName', 'headCount', 'isPaid', 'note'],
-  };
-
-  function handlePaste(
-    e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>,
-    rowIndex: number,
-    colKey: keyof Row,
-  ) {
-    const text = e.clipboardData.getData('text');
-    if (!text || (!text.includes('\t') && !text.includes('\n'))) return;
-    e.preventDefault();
-    const rawLines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-    const lines = rawLines[rawLines.length - 1] === '' ? rawLines.slice(0, -1) : rawLines;
-    const delimiter = text.includes('\t') ? '\t' : ',';
-    const grid = lines.map((line) => line.split(delimiter));
-    const order = COLUMN_ORDER_BY_TYPE[uploadType];
-    const startColIdx = order.indexOf(colKey);
-    if (startColIdx < 0) return;
-
-    setRows((prev) => {
-      const needed = rowIndex + grid.length;
-      const extended = prev.length < needed ? [...prev, ...makeRows(needed - prev.length)] : [...prev];
-      grid.forEach((cells, rOff) => {
-        const tRow = rowIndex + rOff;
-        cells.forEach((rawCell, cOff) => {
-          const cIdx = startColIdx + cOff;
-          if (cIdx >= order.length) return;
-          const targetCol = order[cIdx]!;
-          const cell = rawCell.trim();
-          let value: string = cell;
-          if (targetCol === 'date' || targetCol === 'clientBirthDate') value = normalizeDate(cell);
-          else if (targetCol === 'isPaid') value = normalizePaid(cell);
-          extended[tRow] = { ...extended[tRow]!, [targetCol]: value };
-        });
-      });
-      return extended;
-    });
-  }
 
   return (
     <Modal

@@ -1,0 +1,191 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
+import toast from 'react-hot-toast';
+import type { CategoryNode } from '../../types/category';
+
+vi.mock('react-hot-toast', () => {
+  const fn = Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() });
+  return { default: fn };
+});
+
+const mockIndividual = vi.fn();
+const mockAggregate = vi.fn();
+const mockPartner = vi.fn();
+vi.mock('../../lib/api/performance', () => ({
+  createBulkIndividual: (...a: unknown[]) => mockIndividual(...a),
+  createBulkAggregate: (...a: unknown[]) => mockAggregate(...a),
+  createBulkPartner: (...a: unknown[]) => mockPartner(...a),
+}));
+
+import { useRecordBulkRegister } from '../../hooks/useRecordBulkRegister';
+
+const CATEGORIES = [
+  { id: 'cat-1', name: '한글교실', isLeaf: true, isActive: true },
+  { id: 'cat-2', name: '컴퓨터교실', isLeaf: true, isActive: false },
+  { id: 'cat-3', name: '교육사업', isLeaf: false, isActive: true },
+] as unknown as CategoryNode[];
+
+function setup() {
+  const onClose = vi.fn();
+  const onCompleted = vi.fn();
+  const view = renderHook(() => useRecordBulkRegister({ categories: CATEGORIES, onClose, onCompleted }));
+  return { ...view, onClose, onCompleted };
+}
+
+/** 첫 행에 값을 채운다 */
+function fillFirstRow(result: { current: ReturnType<typeof useRecordBulkRegister> }, values: Record<string, string>) {
+  const id = result.current.rows[0]!.id;
+  act(() => {
+    for (const [k, v] of Object.entries(values)) {
+      result.current.updateCell(id, k as never, v as never);
+    }
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('useRecordBulkRegister', () => {
+  it('활성 leaf만 선택 후보로 내놓는다', () => {
+    const { result } = setup();
+    expect(result.current.leaves.map((c) => c.name)).toEqual(['한글교실']);
+  });
+
+  it('세부사업명과 날짜가 모두 찬 행만 저장 후보로 센다', () => {
+    const { result } = setup();
+    expect(result.current.validCount).toBe(0);
+
+    fillFirstRow(result, { categoryName: '한글교실' });
+    expect(result.current.validCount).toBe(0); // 날짜가 없다
+
+    fillFirstRow(result, { date: '2026-03-01' });
+    expect(result.current.validCount).toBe(1);
+  });
+
+  it('정상 제출하면 개별 실적 엔드포인트로 보내고 완료를 알린다', async () => {
+    mockIndividual.mockResolvedValue({ added: 1, skipped: [] });
+    const { result, onClose, onCompleted } = setup();
+
+    fillFirstRow(result, { categoryName: '한글교실', date: '2026-03-01', clientName: '홍길동' });
+    await act(async () => { await result.current.handleSubmit(); });
+
+    expect(mockIndividual).toHaveBeenCalledTimes(1);
+    const payload = mockIndividual.mock.calls[0]![0] as Array<Record<string, unknown>>;
+    expect(payload).toHaveLength(1);
+    expect(payload[0]).toMatchObject({ categoryId: 'cat-1', date: '2026-03-01', clientName: '홍길동' });
+    expect(onCompleted).toHaveBeenCalledWith(1);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('날짜를 20260301처럼 붙여 써도 정규화해서 보낸다', async () => {
+    mockIndividual.mockResolvedValue({ added: 1, skipped: [] });
+    const { result } = setup();
+
+    fillFirstRow(result, { categoryName: '한글교실', date: '20260301', clientName: '홍길동' });
+    await act(async () => { await result.current.handleSubmit(); });
+
+    const payload = mockIndividual.mock.calls[0]![0] as Array<Record<string, unknown>>;
+    expect(payload[0]!.date).toBe('2026-03-01');
+  });
+
+  it('검증에 걸리면 API를 부르지 않고 첫 오류만 알린다', async () => {
+    const { result, onClose } = setup();
+
+    // 이용자번호도 이름도 없다 — 개별 유형의 필수 조건 위반
+    fillFirstRow(result, { categoryName: '한글교실', date: '2026-03-01' });
+    await act(async () => { await result.current.handleSubmit(); });
+
+    expect(mockIndividual).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('이용자번호 또는 이름'));
+  });
+
+  it('없는 세부사업명을 쓰면 저장하지 않는다', async () => {
+    const { result } = setup();
+
+    fillFirstRow(result, { categoryName: '없는교실', date: '2026-03-01', clientName: '홍길동' });
+    await act(async () => { await result.current.handleSubmit(); });
+
+    expect(mockIndividual).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('찾을 수 없습니다'));
+  });
+
+  it('저장할 행이 하나도 없으면 API를 부르지 않는다', async () => {
+    const { result } = setup();
+    await act(async () => { await result.current.handleSubmit(); });
+
+    expect(mockIndividual).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('세부사업명과 날짜'));
+  });
+
+  it('API가 실패하면 창을 닫지 않고 사유를 알린다', async () => {
+    mockIndividual.mockRejectedValue(new Error('서버가 응답하지 않습니다'));
+    const { result, onClose, onCompleted } = setup();
+
+    fillFirstRow(result, { categoryName: '한글교실', date: '2026-03-01', clientName: '홍길동' });
+    await act(async () => { await result.current.handleSubmit(); });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onCompleted).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('서버가 응답하지 않습니다');
+    expect(result.current.saving).toBe(false);
+  });
+
+  it('중복으로 빠진 행이 있으면 창을 닫지 않고 결과를 남긴다', async () => {
+    mockIndividual.mockResolvedValue({
+      added: 1,
+      skipped: [{ row: 2, reason: '같은 날짜에 이미 등록됨' }],
+    });
+    const { result, onClose } = setup();
+
+    fillFirstRow(result, { categoryName: '한글교실', date: '2026-03-01', clientName: '홍길동' });
+    await act(async () => { await result.current.handleSubmit(); });
+
+    // 무엇이 빠졌는지 읽을 시간을 준다 — 토스트로 흘려보내면 놓친다
+    expect(onClose).not.toHaveBeenCalled();
+    expect(result.current.skipResult).toMatchObject({ added: 1 });
+    expect(result.current.skipResult!.skipped).toHaveLength(1);
+  });
+
+  it('단체 유형은 참여인원이 0이면 저장하지 않는다', async () => {
+    const { result } = setup();
+    act(() => { result.current.switchType('PARTNER'); });
+
+    fillFirstRow(result, { categoryName: '한글교실', date: '2026-03-01', partnerName: '이웃센터', headCount: '0' });
+    await act(async () => { await result.current.handleSubmit(); });
+
+    expect(mockPartner).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('참여인원'));
+  });
+
+  it('인원·건수 유형은 4칸이 모두 0이고 메모도 없으면 저장하지 않는다', async () => {
+    const { result } = setup();
+    act(() => { result.current.switchType('AGGREGATE'); });
+
+    fillFirstRow(result, { categoryName: '한글교실', date: '2026-03-01' });
+    await act(async () => { await result.current.handleSubmit(); });
+
+    expect(mockAggregate).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('메모는 최소 하나'));
+  });
+
+  it('저장 중에는 close()가 창을 닫지 않는다', async () => {
+    let release: (v: unknown) => void = () => {};
+    mockIndividual.mockReturnValue(new Promise((r) => { release = r; }));
+    const { result, onClose } = setup();
+
+    fillFirstRow(result, { categoryName: '한글교실', date: '2026-03-01', clientName: '홍길동' });
+    let submitted: Promise<void>;
+    act(() => { submitted = result.current.handleSubmit(); });
+
+    expect(result.current.saving).toBe(true);
+    act(() => { result.current.close(); });
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      release({ added: 1, skipped: [] });
+      await submitted!;
+    });
+  });
+});
