@@ -117,7 +117,19 @@ jobs:
       # 백엔드(Functions·Rules)를 Hosting보다 먼저 배포한다.
       # 과거엔 Hosting 스텝이 먼저였는데, 프론트 변경이 없는 push에서 Hosting이
       # 실패(아래 참고)하면 이 스텝이 통째로 스킵돼 규칙·함수가 배포되지 않았다.
+      # continue-on-error 인 이유 — Functions 실패가 Hosting을 볼모로 잡지 않게 한다.
+      #
+      #   2026-09-04에 Google이 Cloud Functions 빌더를 nodejs_20260819_RC00 →
+      #   nodejs_20260825_RC00 으로 교체하면서 함수 14개 전부가 Cloud Build에서 깨졌다.
+      #   우리 입력(functions의 package.json·lockfile·firebase.json·tsconfig)은 하나도
+      #   바뀌지 않았다. 그런데 이 스텝이 실패하면 뒤의 Hosting이 통째로 skip돼서,
+      #   전혀 무관한 프론트엔드 개선분까지 며칠째 나가지 못했다.
+      #
+      #   실패를 삼키는 것이 아니다. 아래 "Functions 실패를 최종 실패로 반영" 스텝이
+      #   잡을 그대로 실패시킨다. 바뀌는 것은 순서뿐 — Hosting이 먼저 나가고 나서 실패한다.
       - name: Deploy Functions & Rules
+        id: deploy_functions
+        continue-on-error: true
         run: npx firebase-tools deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed
 
 
@@ -135,6 +147,13 @@ jobs:
             exit 0
           fi
           exit "$code"
+
+      # Functions 실패는 삼키지 않는다 — Hosting을 먼저 내보낸 뒤 여기서 잡을 실패시킨다.
+      - name: Functions 실패를 최종 실패로 반영
+        if: steps.deploy_functions.outcome == 'failure'
+        run: |
+          echo "::error::Functions·Rules 배포가 실패했다. Hosting은 별도로 진행됐다 — 아래 원인 덤프 참고."
+          exit 1
 
       # firebase-tools는 함수 배포가 깨지면 "Failed to update function X"만 남기고
       # 진짜 원인(대개 Cloud Build 단계 실패)은 삼킨다. 2026-09-03에 함수 14개가 전부
