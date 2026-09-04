@@ -129,25 +129,19 @@ describe('Hosting·Functions 배포 릴리스 계약', () => {
     expect(read('src/lib/sentry.ts')).toContain('import.meta.env.VITE_SENTRY_RELEASE');
   });
 
-  it('functions/.env에는 아무것도 덧붙이지 않는다', () => {
-    // 원래 여기에 SENTRY_RELEASE를 덧붙여 Functions 런타임에도 같은 릴리스 이름을
-    // 실었다(PR #94). 그 머지 커밋부터 Cloud Functions 배포가 함수 14개 전부 실패했다.
+  it('Functions 런타임에도 같은 릴리스 이름을 싣는다', () => {
+    // firebase-tools가 functions/.env를 런타임 환경변수로 올린다. 프론트·API와 릴리스
+    // 이름이 같아야 한 배포본의 에러를 세 곳에서 같은 이름으로 묶어 볼 수 있다.
     //
-    //   bd4c5e3  2026-09-03T05:31  success   ← 덧붙이기 전 마지막 성공
-    //   44c5c5b  2026-09-03T22:02  failure   ← PR #94 머지
-    //   b721d56  2026-09-04T07:32  failure
-    //
-    // PR #94가 배포 입력에서 바꾼 것은 그 워크플로 8줄뿐이었고(functions의 package.json·
-    // lockfile·firebase.json·.gcloudignore·tsconfig 전부 그대로), 그중 Functions 빌드에
-    // 닿는 것은 그 두 줄뿐이었다. 되돌린 이유와 재도입 시 주의는 deploy.yml 주석에 있다.
-    //
-    // 이 테스트는 "무심코 다시 덧붙이는 것"을 막는다. 릴리스 태깅을 되살릴 때는
-    // .env가 아닌 다른 경로를 쓰고, 이 테스트도 그 경로에 맞춰 다시 쓴다.
+    // 이 두 줄을 2026-09-04에 한 번 뺐다가 되돌렸다. Cloud Functions 배포가 깨졌을 때
+    // 배포 입력에서 바뀐 것이 이것뿐이라 원인으로 지목했는데 틀렸다 — 진짜 원인은
+    // 빌드 서비스 계정에 roles/logging.logWriter가 없던 것이었다. 경위는 deploy.yml 주석.
     const envStep = deployWorkflow.slice(
       deployWorkflow.indexOf('- name: Create .env files'),
       deployWorkflow.indexOf('- name: Build'),
     );
-    expect(envStep).not.toContain('>> functions/.env');
+    expect(envStep).toContain('SENTRY_RELEASE=${{ github.event.workflow_run.head_sha || github.sha }}');
+    expect(read('functions/src/sentry.ts')).toContain('process.env.SENTRY_RELEASE');
   });
 });
 
