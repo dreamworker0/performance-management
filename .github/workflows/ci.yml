@@ -39,6 +39,12 @@ concurrency:
 env:
   TZ: "Asia/Seoul"
 
+# 모든 npm ci에 --no-audit이 붙어 있는 이유
+#   npm ci는 설치가 끝나면 기본으로 npm advisories 엔드포인트에 취약점을 물어본다.
+#   그 엔드포인트가 아프면 설치가 통째로 매달린다 — 2026-09-04에 배포 잡이 그렇게
+#   타임아웃으로 취소됐다. 취약점 검사는 아래 "보안 감사" 잡이 npm run audit으로
+#   명시적으로 하고, 거기서는 npm이 죽으면 OSV.dev로 넘어간다.
+
 jobs:
   # ── 1. 정적 검사 — 가장 빨리 깨지는 것부터 ─────────────────────────
   static:
@@ -59,7 +65,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       - name: Secret scan (GUARD-1 미러)
         # dependabot 토큰은 PR API 접근이 제한돼 403으로 실패 — 의존성 PR은 스킵 (ci-cd.md §3)
@@ -118,7 +124,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       - name: Unit tests (with coverage gate)
         run: npx vitest run --coverage
@@ -197,7 +203,7 @@ jobs:
           cache-dependency-path: api/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       - name: Prisma generate
         run: npx prisma generate
@@ -278,7 +284,7 @@ jobs:
           cache-dependency-path: functions/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       # 에뮬레이터 기반 테스트(*.emulator.test)는 npm test에서 제외되며 별도 실행이 필요.
       - name: Functions unit tests
@@ -303,7 +309,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       # Firestore 에뮬레이터는 최신 firebase-tools 기준 JDK 21+ 필요.
       # ubuntu-latest 기본 Java는 21 미만이라 명시적으로 설치한다.
@@ -340,7 +346,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       - name: Download dist
         uses: actions/download-artifact@v4
@@ -399,7 +405,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       - name: Security audit
         run: npm run audit
