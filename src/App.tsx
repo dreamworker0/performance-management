@@ -12,6 +12,7 @@ import { AuthGuard } from './components/auth/AuthGuard';
 // import { updateUserTheme } from './lib/api/users';
 import { isInAppBrowser } from './lib/inAppBrowser';
 import InAppBrowserWarning from './components/common/InAppBrowserWarning';
+import toast from 'react-hot-toast';
 
 // 레이아웃 (기존)
 const SuperAdminLayout = lazyWithRetry(() => import('./components/superAdmin/SuperAdminLayout'));
@@ -80,9 +81,6 @@ const legalRoutes = [
   <Route key="payment-success" path="/payment/success" element={<PaymentSuccess />} />,
   <Route key="payment-fail" path="/payment/fail" element={<PaymentFail />} />,
 ];
-
-
-import toast from 'react-hot-toast';
 
 export default function App() {
 
