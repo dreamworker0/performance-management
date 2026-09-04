@@ -26,6 +26,8 @@ interface ModalProps {
      * (예: 색이 다른 헤더)이 제목을 연결할 때 쓴다.
      */
     labelledById?: string;
+    /** aria-describedby id — 본문 설명 문단을 가진 모달(확인창 등)이 쓴다. */
+    describedById?: string;
     /**
      * 열릴 때 포커스할 요소. 지정하면 기본 휴리스틱(첫 입력 → 첫 버튼)을 건너뛴다.
      * DOM 순서가 원하는 포커스 순서와 다를 때만 쓴다(예: 취소가 확인보다 앞에 있는 확인창).
@@ -67,6 +69,7 @@ export default function Modal({
     closeOnEscape = true,
     disableClose = false,
     labelledById,
+    describedById,
     initialFocusRef,
     variant = 'panel',
     sheetOnMobile = false,
@@ -102,9 +105,15 @@ export default function Modal({
         const nodes = dialogRef.current.querySelectorAll<HTMLElement>(
             'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
         );
-        const focusable = Array.from(nodes).filter(
-            (el) => !el.hasAttribute('disabled') && el.offsetParent !== null,
-        );
+        // offsetParent로 보임 여부를 판정하면 두 군데서 틀린다.
+        //   · position: fixed 요소는 브라우저에서도 offsetParent가 null이라 트랩에서 빠진다.
+        //   · jsdom은 항상 null이라 테스트에서는 트랩이 통째로 죽는다(검증 불가).
+        // 계산된 스타일로 실제로 감춰진 것만 걸러낸다.
+        const focusable = Array.from(nodes).filter((el) => {
+            if (el.hasAttribute('disabled')) return false;
+            const style = window.getComputedStyle(el);
+            return style.display !== 'none' && style.visibility !== 'hidden';
+        });
         if (focusable.length === 0) return;
         const first = focusable[0]!;
         const last = focusable[focusable.length - 1]!;
@@ -181,6 +190,7 @@ export default function Modal({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={labelledById ?? (title ? titleId : undefined)}
+                aria-describedby={describedById}
                 className={`w-full ${SIZE[size]} animate-scale-in ${
                     variant === 'panel'
                         ? `bg-white dark:bg-surface-900 shadow-xl max-h-[90vh] overflow-hidden flex flex-col ${
