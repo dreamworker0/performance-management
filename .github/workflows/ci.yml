@@ -385,7 +385,10 @@ jobs:
   audit:
     name: 보안 감사
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # npm이 아플 때 디렉토리 셋을 훑고 OSV로 넘어가는 최악 경로에 여유를 준다.
+    # 10분이던 시절 실제로 10분 16초가 걸려 잡이 통째로 취소된 적이 있다 —
+    # 취소는 실패로 보이지만 원인이 로그에 남지 않아 진단이 더 어렵다.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
