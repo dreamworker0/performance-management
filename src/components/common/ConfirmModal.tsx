@@ -2,8 +2,16 @@
  * ConfirmModal — 범용 확인/입력 모달
  * - type="confirm": 단순 확인/취소 (삭제, 복원 등)
  * - type="input": 텍스트 입력 + 확인/취소 (폐차 사유 등)
+ *
+ * 껍데기(포커스 트랩·Escape·백드롭·포커스 복원·스크롤 잠금)는 Modal이 맡는다.
+ * 예전에는 트랩과 Escape 핸들러를 여기에 따로 갖고 있었다 — Modal의 것과 거의
+ * 같은 코드였고, 스크롤 잠금·포커스 복원은 이쪽에만 빠져 있었다.
  */
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import Modal from './Modal';
+
+const TITLE_ID = 'confirm-modal-title';
+const DESC_ID = 'confirm-modal-desc';
 
 interface Props {
     open: boolean;
@@ -37,53 +45,11 @@ export default function ConfirmModal({
     const [inputValue, setInputValue] = useState(inputDefault);
     const inputRef = useRef<HTMLInputElement>(null);
     const confirmBtnRef = useRef<HTMLButtonElement>(null);
-    const dialogRef = useRef<HTMLDivElement>(null);
 
-    // 모달 열릴 때 기본값 초기화 + 포커스
-     
+    // 열릴 때 입력값을 기본값으로 되돌린다. 포커스는 Modal이 initialFocusRef로 옮긴다.
     useEffect(() => {
-        if (open) {
-            setInputValue(inputDefault);
-            // input 타입이면 다음 렌더 후 input 포커스, 아니면 확인 버튼 포커스
-            setTimeout(() => {
-                if (type === 'input') inputRef.current?.focus();
-                else confirmBtnRef.current?.focus();
-            }, 50);
-        }
-    }, [open, inputDefault, type]);
-     
-
-    // 포커스 트랩: Tab 키로 모달 내부에서만 순환
-    const handleTrapFocus = useCallback((e: KeyboardEvent) => {
-        if (e.key !== 'Tab' || !dialogRef.current) return;
-        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-            e.preventDefault(); last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-            e.preventDefault(); first.focus();
-        }
-    }, []);
-
-    useEffect(() => {
-        if (!open) return;
-        window.addEventListener('keydown', handleTrapFocus);
-        return () => window.removeEventListener('keydown', handleTrapFocus);
-    }, [open, handleTrapFocus]);
-
-    // ESC 키로 닫기
-    useEffect(() => {
-        if (!open) return;
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onCancel?.();
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [open, onCancel]);
+        if (open) setInputValue(inputDefault);
+    }, [open, inputDefault]);
 
     if (!open) return null;
 
@@ -106,13 +72,25 @@ export default function ConfirmModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={onCancel} role="presentation">
-            <div ref={dialogRef} className="glass-card p-6 w-full max-w-sm animate-scale-in" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-desc">
+        <Modal
+            open={open}
+            onClose={() => onCancel?.()}
+            // 자체 유리 카드 룩을 쓴다 — 기본 패널 스타일이 함께 붙으면 유틸리티가 이겨서 지워진다.
+            variant="bare"
+            size="sm"
+            className="glass-card p-6"
+            labelledById={TITLE_ID}
+            describedById={DESC_ID}
+            // 확인 타입은 "확인" 버튼에 포커스한다. DOM 순서로는 취소가 먼저라
+            // 기본 휴리스틱으로는 Enter 한 번에 확인이 안 된다.
+            initialFocusRef={type === 'input' ? inputRef : confirmBtnRef}
+        >
+            <>
                 {title && (
-                    <h3 id="confirm-modal-title" className="text-lg font-semibold text-surface-900 dark:text-surface-100 mb-2">{title}</h3>
+                    <h3 id={TITLE_ID} className="text-lg font-semibold text-surface-900 dark:text-surface-100 mb-2">{title}</h3>
                 )}
                 {message && (
-                    <p id="confirm-modal-desc" className="text-sm text-surface-600 dark:text-surface-300 mb-4 whitespace-pre-line">{message}</p>
+                    <p id={DESC_ID} className="text-sm text-surface-600 dark:text-surface-300 mb-4 whitespace-pre-line">{message}</p>
                 )}
                 {type === 'input' && (
                     <div className="mb-4">
@@ -139,7 +117,7 @@ export default function ConfirmModal({
                         {confirmText}
                     </button>
                 </div>
-            </div>
-        </div>
+            </>
+        </Modal>
     );
 }
