@@ -6,14 +6,14 @@
  * 본문/푸터는 children으로 채운다. 스크롤 가능한 본문이 필요하면 children 쪽에서
  * flex-col + overflow-y-auto 구조를 구성한다(dialog가 max-h-[90vh] flex-col 제공).
  */
-import { useEffect, useId, useRef, useCallback, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useCallback, type ReactNode, type RefObject } from 'react';
 
 interface ModalProps {
     open: boolean;
     onClose: () => void;
     /** 헤더 제목. 지정하면 헤더(제목+닫기 버튼)를 렌더하고 aria-labelledby로 연결한다. */
     title?: ReactNode;
-    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl';
     /** 백드롭 클릭으로 닫기 (기본 true) */
     closeOnBackdrop?: boolean;
     /** Escape로 닫기 (기본 true) */
@@ -22,6 +22,18 @@ interface ModalProps {
     disableClose?: boolean;
     /** 커스텀 aria-labelledby id (기본 자동 생성) */
     labelledById?: string;
+    /**
+     * 열릴 때 포커스할 요소. 지정하면 기본 휴리스틱(첫 입력 → 첫 버튼)을 건너뛴다.
+     * DOM 순서가 원하는 포커스 순서와 다를 때만 쓴다(예: 취소가 확인보다 앞에 있는 확인창).
+     */
+    initialFocusRef?: RefObject<HTMLElement | null>;
+    /**
+     * 'bare'는 기본 패널 스타일(배경·모서리·그림자·max-h·flex)을 붙이지 않는다.
+     * 자체 룩(glass-card 등)을 쓰는 모달용 — 유틸리티가 이겨서 룩이 지워지는 것을 막는다.
+     */
+    variant?: 'panel' | 'bare';
+    /** 모바일에서 화면 아래에 붙는 시트로 띄운다(데스크톱은 그대로 가운데 정렬). */
+    sheetOnMobile?: boolean;
     children: ReactNode;
     /** dialog 컨테이너 추가 클래스 */
     className?: string;
@@ -33,6 +45,10 @@ const SIZE: Record<NonNullable<ModalProps['size']>, string> = {
     lg: 'max-w-lg',
     xl: 'max-w-2xl',
     '2xl': 'max-w-4xl',
+    // 아래 셋은 엑셀 붙여넣기용 넓은 표 모달들이 쓴다.
+    '3xl': 'max-w-5xl',
+    '4xl': 'max-w-6xl',
+    '5xl': 'max-w-7xl',
 };
 
 export default function Modal({
@@ -44,6 +60,9 @@ export default function Modal({
     closeOnEscape = true,
     disableClose = false,
     labelledById,
+    initialFocusRef,
+    variant = 'panel',
+    sheetOnMobile = false,
     children,
     className,
 }: ModalProps) {
@@ -58,10 +77,12 @@ export default function Modal({
     const onCloseRef = useRef(onClose);
     const disableCloseRef = useRef(disableClose);
     const closeOnEscapeRef = useRef(closeOnEscape);
+    const initialFocusRefRef = useRef(initialFocusRef);
     useEffect(() => {
         onCloseRef.current = onClose;
         disableCloseRef.current = disableClose;
         closeOnEscapeRef.current = closeOnEscape;
+        initialFocusRefRef.current = initialFocusRef;
     });
 
     const requestClose = useCallback(() => {
@@ -105,9 +126,11 @@ export default function Modal({
             // 첫 입력 대신 X 버튼이 잡혀, 한글 IME 조합 중 포커스가 X로 튄다.
             // 필드가 하나도 없을 때만 버튼류로 폴백한다.
             const el =
+                initialFocusRefRef.current?.current ??
                 root.querySelector<HTMLElement>(
                     'input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
-                ) ?? root.querySelector<HTMLElement>('button:not([disabled])');
+                ) ??
+                root.querySelector<HTMLElement>('button:not([disabled])');
             el?.focus();
         }, 50);
 
@@ -140,7 +163,9 @@ export default function Modal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+            className={`fixed inset-0 z-50 flex justify-center bg-black/50 ${
+                sheetOnMobile ? 'items-end sm:items-center sm:p-4' : 'items-center p-4'
+            }`}
             role="presentation"
             onClick={() => { if (closeOnBackdrop) requestClose(); }}
         >
@@ -149,7 +174,13 @@ export default function Modal({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={title ? titleId : undefined}
-                className={`bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full ${SIZE[size]} max-h-[90vh] overflow-hidden flex flex-col animate-scale-in ${className ?? ''}`}
+                className={`w-full ${SIZE[size]} animate-scale-in ${
+                    variant === 'panel'
+                        ? `bg-white dark:bg-surface-900 shadow-xl max-h-[90vh] overflow-hidden flex flex-col ${
+                              sheetOnMobile ? 'rounded-t-2xl sm:rounded-lg' : 'rounded-lg'
+                          }`
+                        : ''
+                } ${className ?? ''}`}
                 onClick={(e) => e.stopPropagation()}
             >
                 {title && (
