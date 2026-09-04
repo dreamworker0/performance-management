@@ -15,7 +15,8 @@ jobs:
   preview:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # npm이 느린 날 설치만으로 10분을 먹어 Deploy 스텝이 취소된 적이 있다(2026-09-04).
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +28,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       # 아래 두 단계도 dependabot PR에서 건너뛴다. 배포·코멘트 단계에는 이미 같은 가드가
       # 있었는데 .env·Build만 빠져 있어, secrets.ENV_FILE이 빈 값인 dependabot 런에서
