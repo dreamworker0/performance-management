@@ -13,14 +13,18 @@ interface ModalProps {
     onClose: () => void;
     /** 헤더 제목. 지정하면 헤더(제목+닫기 버튼)를 렌더하고 aria-labelledby로 연결한다. */
     title?: ReactNode;
-    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl';
+    /** Tailwind의 max-w-* 이름과 1:1로 대응한다(size="3xl" → max-w-3xl). */
+    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl';
     /** 백드롭 클릭으로 닫기 (기본 true) */
     closeOnBackdrop?: boolean;
     /** Escape로 닫기 (기본 true) */
     closeOnEscape?: boolean;
     /** 닫기 동작 비활성 (예: 저장 중). 백드롭·Escape·닫기(X) 모두 막는다. */
     disableClose?: boolean;
-    /** 커스텀 aria-labelledby id (기본 자동 생성) */
+    /**
+     * 커스텀 aria-labelledby id. title 없이 children에서 직접 헤더를 그리는 모달
+     * (예: 색이 다른 헤더)이 제목을 연결할 때 쓴다.
+     */
     labelledById?: string;
     /**
      * 열릴 때 포커스할 요소. 지정하면 기본 휴리스틱(첫 입력 → 첫 버튼)을 건너뛴다.
@@ -39,23 +43,26 @@ interface ModalProps {
     className?: string;
 }
 
+// Tailwind가 클래스명을 정적으로 스캔하므로 문자열을 조립하지 않고 전부 적는다.
+// 키와 값의 이름이 어긋나면(예전에 xl → max-w-2xl였다) 호출부에서 매번 표를 확인해야 한다.
 const SIZE: Record<NonNullable<ModalProps['size']>, string> = {
     sm: 'max-w-sm',
     md: 'max-w-md',
     lg: 'max-w-lg',
-    xl: 'max-w-2xl',
-    '2xl': 'max-w-4xl',
-    // 아래 셋은 엑셀 붙여넣기용 넓은 표 모달들이 쓴다.
-    '3xl': 'max-w-5xl',
-    '4xl': 'max-w-6xl',
-    '5xl': 'max-w-7xl',
+    xl: 'max-w-xl',
+    '2xl': 'max-w-2xl',
+    '3xl': 'max-w-3xl',
+    '4xl': 'max-w-4xl',
+    '5xl': 'max-w-5xl',
+    '6xl': 'max-w-6xl',
+    '7xl': 'max-w-7xl',
 };
 
 export default function Modal({
     open,
     onClose,
     title,
-    size = 'xl',
+    size = '2xl',
     closeOnBackdrop = true,
     closeOnEscape = true,
     disableClose = false,
@@ -173,7 +180,7 @@ export default function Modal({
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
-                aria-labelledby={title ? titleId : undefined}
+                aria-labelledby={labelledById ?? (title ? titleId : undefined)}
                 className={`w-full ${SIZE[size]} animate-scale-in ${
                     variant === 'panel'
                         ? `bg-white dark:bg-surface-900 shadow-xl max-h-[90vh] overflow-hidden flex flex-col ${

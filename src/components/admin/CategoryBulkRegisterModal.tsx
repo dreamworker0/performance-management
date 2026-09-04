@@ -232,7 +232,7 @@ export default function CategoryBulkRegisterModal({ open, onClose, levelLabels, 
       onClose={handleClose}
       disableClose={saving}
       initialFocusRef={firstCellRef}
-      size="3xl"
+      size="5xl"
       // relative — 아래 저장 중 오버레이가 이 패널을 기준으로 깔린다.
       className="relative border border-surface-200 dark:border-surface-700"
       title={
