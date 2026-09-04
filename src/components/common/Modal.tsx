@@ -6,44 +6,73 @@
  * 본문/푸터는 children으로 채운다. 스크롤 가능한 본문이 필요하면 children 쪽에서
  * flex-col + overflow-y-auto 구조를 구성한다(dialog가 max-h-[90vh] flex-col 제공).
  */
-import { useEffect, useId, useRef, useCallback, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useCallback, type ReactNode, type RefObject } from 'react';
 
 interface ModalProps {
     open: boolean;
     onClose: () => void;
     /** 헤더 제목. 지정하면 헤더(제목+닫기 버튼)를 렌더하고 aria-labelledby로 연결한다. */
     title?: ReactNode;
-    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+    /** Tailwind의 max-w-* 이름과 1:1로 대응한다(size="3xl" → max-w-3xl). */
+    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | '7xl';
     /** 백드롭 클릭으로 닫기 (기본 true) */
     closeOnBackdrop?: boolean;
     /** Escape로 닫기 (기본 true) */
     closeOnEscape?: boolean;
     /** 닫기 동작 비활성 (예: 저장 중). 백드롭·Escape·닫기(X) 모두 막는다. */
     disableClose?: boolean;
-    /** 커스텀 aria-labelledby id (기본 자동 생성) */
+    /**
+     * 커스텀 aria-labelledby id. title 없이 children에서 직접 헤더를 그리는 모달
+     * (예: 색이 다른 헤더)이 제목을 연결할 때 쓴다.
+     */
     labelledById?: string;
+    /** aria-describedby id — 본문 설명 문단을 가진 모달(확인창 등)이 쓴다. */
+    describedById?: string;
+    /**
+     * 열릴 때 포커스할 요소. 지정하면 기본 휴리스틱(첫 입력 → 첫 버튼)을 건너뛴다.
+     * DOM 순서가 원하는 포커스 순서와 다를 때만 쓴다(예: 취소가 확인보다 앞에 있는 확인창).
+     */
+    initialFocusRef?: RefObject<HTMLElement | null>;
+    /**
+     * 'bare'는 기본 패널 스타일(배경·모서리·그림자·max-h·flex)을 붙이지 않는다.
+     * 자체 룩(glass-card 등)을 쓰는 모달용 — 유틸리티가 이겨서 룩이 지워지는 것을 막는다.
+     */
+    variant?: 'panel' | 'bare';
+    /** 모바일에서 화면 아래에 붙는 시트로 띄운다(데스크톱은 그대로 가운데 정렬). */
+    sheetOnMobile?: boolean;
     children: ReactNode;
     /** dialog 컨테이너 추가 클래스 */
     className?: string;
 }
 
+// Tailwind가 클래스명을 정적으로 스캔하므로 문자열을 조립하지 않고 전부 적는다.
+// 키와 값의 이름이 어긋나면(예전에 xl → max-w-2xl였다) 호출부에서 매번 표를 확인해야 한다.
 const SIZE: Record<NonNullable<ModalProps['size']>, string> = {
     sm: 'max-w-sm',
     md: 'max-w-md',
     lg: 'max-w-lg',
-    xl: 'max-w-2xl',
-    '2xl': 'max-w-4xl',
+    xl: 'max-w-xl',
+    '2xl': 'max-w-2xl',
+    '3xl': 'max-w-3xl',
+    '4xl': 'max-w-4xl',
+    '5xl': 'max-w-5xl',
+    '6xl': 'max-w-6xl',
+    '7xl': 'max-w-7xl',
 };
 
 export default function Modal({
     open,
     onClose,
     title,
-    size = 'xl',
+    size = '2xl',
     closeOnBackdrop = true,
     closeOnEscape = true,
     disableClose = false,
     labelledById,
+    describedById,
+    initialFocusRef,
+    variant = 'panel',
+    sheetOnMobile = false,
     children,
     className,
 }: ModalProps) {
@@ -58,10 +87,12 @@ export default function Modal({
     const onCloseRef = useRef(onClose);
     const disableCloseRef = useRef(disableClose);
     const closeOnEscapeRef = useRef(closeOnEscape);
+    const initialFocusRefRef = useRef(initialFocusRef);
     useEffect(() => {
         onCloseRef.current = onClose;
         disableCloseRef.current = disableClose;
         closeOnEscapeRef.current = closeOnEscape;
+        initialFocusRefRef.current = initialFocusRef;
     });
 
     const requestClose = useCallback(() => {
@@ -74,9 +105,15 @@ export default function Modal({
         const nodes = dialogRef.current.querySelectorAll<HTMLElement>(
             'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
         );
-        const focusable = Array.from(nodes).filter(
-            (el) => !el.hasAttribute('disabled') && el.offsetParent !== null,
-        );
+        // offsetParent로 보임 여부를 판정하면 두 군데서 틀린다.
+        //   · position: fixed 요소는 브라우저에서도 offsetParent가 null이라 트랩에서 빠진다.
+        //   · jsdom은 항상 null이라 테스트에서는 트랩이 통째로 죽는다(검증 불가).
+        // 계산된 스타일로 실제로 감춰진 것만 걸러낸다.
+        const focusable = Array.from(nodes).filter((el) => {
+            if (el.hasAttribute('disabled')) return false;
+            const style = window.getComputedStyle(el);
+            return style.display !== 'none' && style.visibility !== 'hidden';
+        });
         if (focusable.length === 0) return;
         const first = focusable[0]!;
         const last = focusable[focusable.length - 1]!;
@@ -105,9 +142,11 @@ export default function Modal({
             // 첫 입력 대신 X 버튼이 잡혀, 한글 IME 조합 중 포커스가 X로 튄다.
             // 필드가 하나도 없을 때만 버튼류로 폴백한다.
             const el =
+                initialFocusRefRef.current?.current ??
                 root.querySelector<HTMLElement>(
                     'input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
-                ) ?? root.querySelector<HTMLElement>('button:not([disabled])');
+                ) ??
+                root.querySelector<HTMLElement>('button:not([disabled])');
             el?.focus();
         }, 50);
 
@@ -140,7 +179,9 @@ export default function Modal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+            className={`fixed inset-0 z-50 flex justify-center bg-black/50 ${
+                sheetOnMobile ? 'items-end sm:items-center sm:p-4' : 'items-center p-4'
+            }`}
             role="presentation"
             onClick={() => { if (closeOnBackdrop) requestClose(); }}
         >
@@ -148,8 +189,15 @@ export default function Modal({
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
-                aria-labelledby={title ? titleId : undefined}
-                className={`bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full ${SIZE[size]} max-h-[90vh] overflow-hidden flex flex-col animate-scale-in ${className ?? ''}`}
+                aria-labelledby={labelledById ?? (title ? titleId : undefined)}
+                aria-describedby={describedById}
+                className={`w-full ${SIZE[size]} animate-scale-in ${
+                    variant === 'panel'
+                        ? `bg-white dark:bg-surface-900 shadow-xl max-h-[90vh] overflow-hidden flex flex-col ${
+                              sheetOnMobile ? 'rounded-t-2xl sm:rounded-lg' : 'rounded-lg'
+                          }`
+                        : ''
+                } ${className ?? ''}`}
                 onClick={(e) => e.stopPropagation()}
             >
                 {title && (

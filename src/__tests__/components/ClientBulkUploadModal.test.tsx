@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import ClientBulkUploadModal from '../../components/admin/ClientBulkUploadModal';
 import type { useClientBulkUpload } from '../../hooks/useClientBulkUpload';
 
@@ -111,5 +111,47 @@ describe('ClientBulkUploadModal — 엑셀 파일 끌어다 놓기', () => {
     drop(zone, [makeFile('이용자명단.xlsx')]);
 
     expect(mockHandleBulkUpload).not.toHaveBeenCalled();
+  });
+});
+
+// fixed inset-0으로 직접 만든 껍데기였다 — Escape·포커스 트랩·포커스 복원·
+// 배경 스크롤 잠금이 없었다. common/Modal로 옮기면서 계약을 고정한다.
+describe('ClientBulkUploadModal 접근성', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('Escape로 닫힌다', () => {
+    const setShowBulk = vi.fn();
+    const resetBulk = vi.fn();
+    renderModal({ setShowBulk, resetBulk });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(setShowBulk).toHaveBeenCalledWith(false);
+    expect(resetBulk).toHaveBeenCalled();
+  });
+
+  it('업로드·저장 중에는 Escape로 닫히지 않는다', () => {
+    const setShowBulk = vi.fn();
+    renderModal({ setShowBulk, bulkSubmitting: true });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(setShowBulk).not.toHaveBeenCalled();
+  });
+
+  it('열리면 첫 동작 버튼(빈 틀 다운로드)으로 포커스가 간다', () => {
+    // 숨은 file input이 DOM상 먼저라 기본 휴리스틱으로는 그쪽이 잡힌다.
+    renderModal();
+    act(() => { vi.advanceTimersByTime(60); });
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /빈 틀/ }));
+  });
+
+  it('dialog 역할과 제목 연결을 갖는다', () => {
+    renderModal();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAccessibleName(/이용자 일괄 등록/);
   });
 });

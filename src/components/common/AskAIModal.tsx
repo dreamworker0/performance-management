@@ -7,6 +7,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useNavigate } from 'react-router-dom';
 import { FAQ_ITEMS } from '../../lib/faqData';
+import Modal from './Modal';
+
+const TITLE_ID = 'ask-ai-modal-title';
 
 interface AskAIModalProps {
     isOpen: boolean;
@@ -163,16 +166,22 @@ const AskAIModal: React.FC<AskAIModalProps> = ({ isOpen, onClose }) => {
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm"
-             onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-            <div className="w-full max-w-lg bg-white dark:bg-surface-800 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col"
-                 style={{ maxHeight: '85vh' }}>
-
+        <Modal
+            open
+            onClose={onClose}
+            sheetOnMobile
+            size="lg"
+            // 채팅 패널 고유의 룩 — 둥근 모서리와 배경만 프리미티브 기본값을 덮는다.
+            className="dark:bg-surface-800 sm:rounded-2xl shadow-2xl !max-h-[85vh]"
+            labelledById={TITLE_ID}
+            initialFocusRef={textareaRef}
+        >
+            <>
                 {/* 헤더 */}
                 <div className="flex items-center justify-between p-4 border-b border-surface-100 dark:border-surface-700">
                     <div className="flex items-center gap-2">
                         <span className="text-xl">🤖</span>
-                        <h2 className="text-lg font-bold text-surface-900 dark:text-surface-100">AI에게 물어보기</h2>
+                        <h2 id={TITLE_ID} className="text-lg font-bold text-surface-900 dark:text-surface-100">AI에게 물어보기</h2>
                     </div>
                     <button aria-label="닫기" onClick={onClose} className="btn-icon text-surface-400 hover:text-surface-600 dark:text-surface-400">
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
@@ -262,8 +271,8 @@ const AskAIModal: React.FC<AskAIModalProps> = ({ isOpen, onClose }) => {
                         AI 답변은 FAQ와 설명서를 기반으로 합니다 · {question.length}/500
                     </p>
                 </form>
-            </div>
-        </div>
+            </>
+        </Modal>
     );
 };
 

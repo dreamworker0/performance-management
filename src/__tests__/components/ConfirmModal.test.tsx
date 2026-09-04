@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { useConfirmStore } from '../../store/useConfirmStore';
@@ -92,6 +92,47 @@ describe('ConfirmModal Component', () => {
         fireEvent.click(screen.getByText('확인'));
 
         expect(resolveFn).toHaveBeenCalledWith('일정 중복');
+    });
+
+    // ── 껍데기를 Modal로 옮기며 고정한 계약 ────────────────────────
+    // Escape와 초기 포커스는 구현은 있었지만 검증하는 테스트가 없었다.
+    // 껍데기를 갈아 끼우는 변경이라 여기서 명시적으로 잡아 둔다.
+    describe('공용 프리미티브 위임', () => {
+        it('Escape로 닫힌다', () => {
+            render(<TestConfirmModal />);
+            const resolveFn = useConfirmStore.getState().resolveCallback;
+
+            fireEvent.keyDown(window, { key: 'Escape' });
+
+            expect(resolveFn).toHaveBeenCalledWith(false);
+            expect(useConfirmStore.getState().open).toBe(false);
+        });
+
+        it('확인 타입은 취소가 아니라 확인 버튼에 포커스한다', () => {
+            vi.useFakeTimers();
+            try {
+                render(<TestConfirmModal />);
+                act(() => { vi.advanceTimersByTime(60); });
+                expect(document.activeElement).toBe(screen.getByText('확인'));
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('입력 타입은 입력창에 포커스한다', () => {
+            useConfirmStore.setState({
+                ...useConfirmStore.getState(),
+                options: { ...useConfirmStore.getState().options, type: 'input', inputPlaceholder: '사유' },
+            });
+            vi.useFakeTimers();
+            try {
+                render(<TestConfirmModal />);
+                act(() => { vi.advanceTimersByTime(60); });
+                expect(document.activeElement).toBe(screen.getByPlaceholderText('사유'));
+            } finally {
+                vi.useRealTimers();
+            }
+        });
     });
 
     // ── 포커스 트랩 ────────────────────────────────────────────────

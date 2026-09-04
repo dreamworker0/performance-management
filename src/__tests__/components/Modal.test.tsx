@@ -1,5 +1,5 @@
 import { render, screen, act, fireEvent } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Modal from '../../components/common/Modal';
 
@@ -86,5 +86,61 @@ describe('Modal 자동 포커스', () => {
     });
     expect(birthInput.value).toBe('19');
     expect(document.activeElement).toBe(birthInput);
+  });
+});
+
+// 아래 옵션들은 직접 만든 모달 5개를 이 프리미티브로 옮기면서 필요해진 것들이다.
+// 하나하나 실제 소비자가 있다 — 쓰는 곳 없이 미리 만들어 둔 것은 없다.
+describe('Modal 이관 옵션', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const panel = () => screen.getByRole('dialog');
+
+  it('initialFocusRef를 주면 휴리스틱 대신 그 요소로 포커스한다', () => {
+    // ConfirmModal은 type="confirm"일 때 "확인" 버튼에 포커스를 준다. DOM 순서로는
+    // "취소"가 먼저라 기본 휴리스틱(첫 버튼)으로는 Enter 한 번에 확인이 안 된다.
+    function Harness() {
+      const confirmRef = useRef<HTMLButtonElement>(null);
+      return (
+        <Modal open onClose={() => {}} initialFocusRef={confirmRef}>
+          <button type="button">취소</button>
+          <button type="button" ref={confirmRef}>확인</button>
+        </Modal>
+      );
+    }
+    render(<Harness />);
+    act(() => { vi.advanceTimersByTime(60); });
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '확인' }));
+  });
+
+  it('variant="bare"는 기본 패널 스타일을 붙이지 않는다', () => {
+    // ConfirmModal은 glass-card 룩을 쓴다. 기본 bg-white가 함께 붙으면 유틸리티가
+    // 이겨서 유리 질감이 사라진다.
+    render(
+      <Modal open onClose={() => {}} variant="bare" className="glass-card p-6">
+        <p>본문</p>
+      </Modal>,
+    );
+    expect(panel().className).not.toContain('bg-white');
+    expect(panel().className).toContain('glass-card');
+  });
+
+  it('sheetOnMobile은 모바일에서 하단 시트로 붙인다', () => {
+    // AskAIModal은 모바일에서 화면 아래에 붙는 시트다. 가운데 카드로 바뀌면 UI 변경이다.
+    render(
+      <Modal open onClose={() => {}} sheetOnMobile>
+        <p>본문</p>
+      </Modal>,
+    );
+    const backdrop = panel().parentElement!;
+    expect(backdrop.className).toContain('items-end');
+    expect(backdrop.className).toContain('sm:items-center');
+  });
+
+  it('넓은 표 모달을 위한 size를 지원한다', () => {
+    render(<Modal open onClose={() => {}} size="7xl"><p>본문</p></Modal>);
+    expect(panel().className).toContain('max-w-7xl');
   });
 });

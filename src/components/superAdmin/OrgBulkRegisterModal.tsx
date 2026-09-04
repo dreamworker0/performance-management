@@ -1,3 +1,4 @@
+import Modal from '../common/Modal';
 import { TableRow } from './OrgBulkRegisterHelpers';
 import { useOrgBulkRegister } from './hooks/useOrgBulkRegister';
 
@@ -21,35 +22,24 @@ export default function OrgBulkRegisterModal({ open, onClose, onCreated }: Props
         handleSubmit,
     } = useOrgBulkRegister({ onClose, onCreated });
 
-    if (!open) return null;
-
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={handleClose}>
-            <div
-                className="bg-white dark:bg-surface-900 rounded-lg w-full max-w-6xl max-h-[90vh] flex flex-col border border-surface-200 dark:border-surface-700 shadow-glass-lg"
-                onClick={(e) => e.stopPropagation()}
-            >
-                {/* 헤더 */}
-                <div className="flex items-center justify-between px-5 py-3.5 border-b border-surface-200 dark:border-surface-700">
-                    <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100 flex items-center gap-1.5">
-                        <svg className="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        단체 일괄 등록
-                        <span className="text-xs font-normal text-surface-500">· 엑셀 붙여넣기 지원</span>
-                    </h2>
-                    <button
-                        type="button"
-                        onClick={handleClose}
-                        className="p-1.5 rounded text-surface-400 hover:text-surface-600 hover:bg-surface-100 dark:hover:text-surface-300 dark:hover:bg-surface-800 transition-colors"
-                        aria-label="닫기"
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18 18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-
+        <Modal
+            open={open}
+            onClose={handleClose}
+            disableClose={saving}
+            size="6xl"
+            className="border border-surface-200 dark:border-surface-700 shadow-glass-lg"
+            title={
+                <span className="flex items-center gap-1.5">
+                    <svg className="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    단체 일괄 등록
+                    <span className="text-xs font-normal text-surface-500">· 엑셀 붙여넣기 지원</span>
+                </span>
+            }
+        >
+            <>
                 {/* 가이드 */}
                 <div className="px-5 pt-4">
                     <div className="border border-primary-200 dark:border-primary-900/50 bg-primary-50/60 dark:bg-primary-900/20 rounded-md px-4 py-3 text-xs text-surface-700 dark:text-surface-300 space-y-1.5">
@@ -145,7 +135,7 @@ export default function OrgBulkRegisterModal({ open, onClose, onCreated }: Props
                         </button>
                     </div>
                 </div>
-            </div>
-        </div>
+            </>
+        </Modal>
     );
 }
