@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
 import { requireAdmin, requireRole, requirePagePermission, requireAnyPagePermission } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
+import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import {
   previewBulkClients,
   bulkUpsertClients,
@@ -191,6 +192,19 @@ router.get('/export', requirePagePermission('clients', 'read'), async (req: Requ
       r.teamId,
       status
     );
+
+    // 복호화된 연락처·주소가 한 번에 최대 1만 건 밖으로 나가는 경로다.
+    // 개인정보가 어디로 갔는지 사후에 물을 수 있어야 한다 — 누가 언제 몇 건인지 남긴다.
+    // 내보낸 값 자체는 남기지 않는다: 감사 로그가 두 번째 사본이 되면 안 된다.
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.CLIENT_PII_EXPORT,
+      actorUid: r.uid,
+      targetType: 'Client',
+      targetCount: Array.isArray(result) ? result.length : null,
+      metadata: { status: status ?? 'all', role: r.role },
+    });
+
     res.json(result);
   } catch (err) { next(err); }
 });
@@ -231,6 +245,17 @@ router.post('/bulk', requireAdmin, async (req: Request, res: Response, next: Nex
 
     const rows = parseBulkRows(BulkRowSchema, req.body);
     const result = await bulkUpsertClients(r.organizationId, rows);
+
+    // 이용자 개인정보가 한 번에 대량으로 들어오는 경로 — 누가 몇 건을 넣었는지 남긴다.
+    // 행 내용(이름·연락처)은 남기지 않는다: 감사 로그가 새 유출 경로가 되면 안 된다.
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.CLIENT_BULK_CREATE,
+      actorUid: r.uid,
+      targetType: 'Client',
+      targetCount: rows.length,
+    });
+
     res.json(result);
   } catch (err) { next(err); }
 });

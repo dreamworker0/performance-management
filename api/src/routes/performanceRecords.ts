@@ -4,6 +4,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { requirePagePermission, type AuthenticatedRequest } from '../middleware/auth.js';
 import { isHttpError } from '../lib/httpError.js';
 import { DateParam, blankToUndefined } from '../lib/dateParam.js';
+import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import {
   getPerformanceRecordsList,
   createPerformanceRecordSingle,
@@ -322,6 +323,18 @@ router.post('/bulk-delete', async (req: Request, res: Response, next: NextFuncti
       r.teamId,
       ids,
     );
+
+    // 되돌리기 어려운 행위 — 누가 언제 몇 건을 지웠는지 남긴다.
+    // 본 작업이 성공한 뒤에 기록하고, 기록 실패는 응답을 막지 않는다(auditLogService).
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.PERFORMANCE_BULK_DELETE,
+      actorUid: r.uid,
+      targetType: 'PerformanceRecord',
+      targetCount: result.deleted,
+      metadata: { requested: result.requested, skipped: result.skipped.length },
+    });
+
     res.json(result);
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
