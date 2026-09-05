@@ -5,6 +5,7 @@ import { getUsers, type ApiUser } from '../../lib/api/users';
 import { getMasterItems } from '../../lib/api/master';
 import type { MasterItem } from '../../types/master';
 import { AssigneePicker, TeamPicker } from './CategoryTreePickers';
+import { useDialog } from '../../hooks/useDialog';
 
 interface Props {
   open: boolean;
@@ -99,6 +100,14 @@ export default function CategoryBulkEditModal({ open, count, submitting, onClose
     onClose();
   };
 
+  // 접근성 동작(Escape·포커스 트랩·포커스 복원·배경 스크롤 잠금)은 useDialog 가 맡는다.
+  // 훅은 아래 `if (!open) return null` 보다 위에 있어야 한다 — 훅 호출은 조건부일 수 없다.
+  const { dialogProps, titleId } = useDialog({
+    open,
+    onClose,
+    disableClose: submitting,
+  });
+
   // 목표 회수·실인원·연인원은 사업마다 값이 달라 일괄 적용 대상이 아니다 — 사업 상세에서 개별로 넣는다.
   const { patch, hasChange } = useMemo(() => {
     const p: CategoryMetaPatch = {};
@@ -137,14 +146,16 @@ export default function CategoryBulkEditModal({ open, count, submitting, onClose
   return (
     <div
       className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+      role="presentation"
       onClick={handleClose}
     >
       <div
+        {...dialogProps}
         className="bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 bg-primary-600 text-white">
-          <h2 className="text-base font-semibold">선택 사업 일괄 수정 · {count}개</h2>
+          <h2 id={titleId} className="text-base font-semibold">선택 사업 일괄 수정 · {count}개</h2>
           <button onClick={handleClose} disabled={submitting} className="hover:bg-white/10 rounded p-1" aria-label="닫기">×</button>
         </div>
 

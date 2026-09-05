@@ -2,9 +2,10 @@
  * AdminNotice — 관리자 공지사항 전송 컴포넌트
  * 기관 전체 직원에게 공지 알림을 전송합니다.
  */
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { sendAdminNotice } from '../../lib/api/notifications';
+import { useDialog } from '../../hooks/useDialog';
 import toast from 'react-hot-toast';
 
 export default function AdminNotice() {
@@ -14,9 +15,13 @@ export default function AdminNotice() {
     const [sending, setSending] = useState(false);
     const titleRef = useRef<HTMLInputElement>(null);
 
-    useEffect(() => {
-        if (isOpen) setTimeout(() => titleRef.current?.focus(), 100);
-    }, [isOpen]);
+    // 포커스·Escape·포커스 트랩·배경 스크롤 잠금은 useDialog 가 맡는다.
+    const { dialogProps, titleId, requestClose } = useDialog({
+        open: isOpen,
+        onClose: () => setIsOpen(false),
+        disableClose: sending,
+        initialFocusRef: titleRef,
+    });
 
     const handleSend = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -55,13 +60,14 @@ export default function AdminNotice() {
             </button>
 
             {isOpen && createPortal(
-                <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4" onClick={() => !sending && setIsOpen(false)}>
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4" role="presentation" onClick={requestClose}>
                     <div
+                        {...dialogProps}
                         className="bg-white dark:bg-surface-800 rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 animate-scale-in"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-lg font-bold text-surface-900 dark:text-surface-100">📢 공지사항 보내기</h3>
+                            <h3 id={titleId} className="text-lg font-bold text-surface-900 dark:text-surface-100">📢 공지사항 보내기</h3>
                             <button
                                 onClick={() => setIsOpen(false)}
                                 className="btn-icon text-surface-400 hover:text-surface-600 dark:hover:text-surface-300"

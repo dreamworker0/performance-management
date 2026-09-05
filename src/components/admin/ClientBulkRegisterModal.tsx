@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { bulkCreateClients, type BulkClientRow, type BulkCreateResult } from '../../lib/api/clients';
 import type { IncomeBracket } from '../../types/master';
+import { useDialog } from '../../hooks/useDialog';
 
 type Gender = 'male' | 'female' | 'other';
 
@@ -114,6 +115,14 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
     });
     return m;
   }, [incomes]);
+
+  // 접근성 동작(Escape·포커스 트랩·포커스 복원·배경 스크롤 잠금)은 useDialog 가 맡는다.
+  // early return 보다 위에 있어야 한다 — 훅 호출은 조건부일 수 없다.
+  const { dialogProps, titleId } = useDialog({
+    open,
+    onClose: () => { if (!saving) { setRows(makeRows(DEFAULT_ROW_COUNT)); onClose(); } },
+    disableClose: saving,
+  });
 
   if (!open) return null;
 
@@ -231,14 +240,15 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={handleClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" role="presentation" onClick={handleClose}>
       <div
+        {...dialogProps}
         className="bg-white dark:bg-surface-900 rounded-lg w-full max-w-6xl max-h-[90vh] flex flex-col border border-surface-200 dark:border-surface-700"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 헤더 */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-surface-200 dark:border-surface-700">
-          <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100 flex items-center gap-1.5">
+          <h2 id={titleId} className="text-base font-semibold text-surface-900 dark:text-surface-100 flex items-center gap-1.5">
             <svg className="w-5 h-5 text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>

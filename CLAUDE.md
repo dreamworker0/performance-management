@@ -88,6 +88,7 @@
 7. **Firestore 접근은 `src/lib/firestore/` 모듈 경유** — 신규 도메인은 절대 Firestore에서 읽지 않는다. 레거시 도메인(기관 신청, 피드백 등)도 컴포넌트에서 직접 `getDocs/onSnapshot` 호출하지 말고 모듈에 캡슐화한다. 종착지 결정은 [docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md) 참고.
 8. **새 Prisma 마이그레이션은 멱등하게 쓴다** — `ADD/DROP COLUMN`, `CREATE/DROP TABLE`, `CREATE/DROP INDEX`는 `IF NOT EXISTS`/`IF EXISTS`로, 문법이 없는 `CREATE TYPE`·`ADD CONSTRAINT`는 `DO $$` 블록으로 감싼다. `scripts/check-migration-ddl.ts`가 CI에서 강제한다(기존 27개는 동결). **`prisma migrate dev` 생성물은 가드를 붙이지 않으므로 손으로 고쳐야 한다.** 이유: 운영 `_prisma_migrations`에 롤백 처리된 실패가 5건 있고 그중 하나가 42701(duplicate_column)이다 — 실패한 마이그레이션은 이후 전부를 막는다.
 9. **고위험 행위는 감사 로그를 남긴다** — 실적 일괄 삭제·이용자 PII 내보내기·권한 변경·기관 승인/거절·이용자 일괄 등록 5종. `api/src/services/auditLogService.ts`의 `recordAudit`을 본 작업 성공 뒤에 부른다(throw하지 않는다). **`metadata`에 PII 원문 금지** — `api/src/__tests__/auditLog.test.ts`가 호출부를 정적으로 검사한다.
+10. **모달 오버레이는 `useDialog`를 붙인다** — `fixed inset-0`로 대화상자를 직접 그릴 때 [src/hooks/useDialog.ts](src/hooks/useDialog.ts)가 `role="dialog"`·`aria-modal`·Escape·포커스 트랩·포커스 복원·배경 스크롤 잠금을 준다. 새 모달은 공용 [Modal](src/components/common/Modal.tsx) 프리미티브를 우선 쓰고, 배경·애니메이션이 달라 못 쓸 때만 훅을 직접 붙인다. `src/__tests__/hooks/useDialog.test.tsx`가 모든 `fixed inset-0` 오버레이를 정적으로 검사한다(모달이 아닌 것은 그 파일의 예외 목록에 이유와 함께 적는다).
 
 ## 실적 모델 (5유형 통합)
 

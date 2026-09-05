@@ -10,6 +10,7 @@ import { useConfirm } from '../../hooks/useConfirm';
 import { getMealServiceLogs, deleteMealServiceLog } from '../../lib/firestore/mealServiceLogs';
 import { SkeletonBox, SkeletonList } from '../common/Skeleton';
 import type { MealServiceLog } from '../../types/mealServiceLog';
+import { useDialog } from '../../hooks/useDialog';
 
 export default function NutritionistLogListPage() {
     const { user, userData } = useAuth();
@@ -19,6 +20,12 @@ export default function NutritionistLogListPage() {
     const [loading, setLoading] = useState(true);
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [photoModal, setPhotoModal] = useState<string | null>(null);
+
+    // 사진 확대 오버레이도 모달이다 — Escape 로 닫히고 Tab 이 새어 나가지 않아야 한다.
+    const photoDialog = useDialog({
+        open: photoModal !== null,
+        onClose: () => setPhotoModal(null),
+    });
 
     const now = useMemo(() => new Date(), []);
     const [selectedMonth, setSelectedMonth] = useState(() =>
@@ -190,7 +197,15 @@ export default function NutritionistLogListPage() {
 
             {/* 사진 확대 모달 */}
             {photoModal && (
-                <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setPhotoModal(null)}>
+                // 라이트박스는 안쪽 패널이 따로 없다 — 오버레이 자체가 dialog 다.
+                // 표제 요소가 없으므로 aria-labelledby 대신 aria-label 로 이름을 준다.
+                <div
+                    {...photoDialog.dialogProps}
+                    aria-labelledby={undefined}
+                    aria-label="식단사진 확대 보기"
+                    className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+                    onClick={() => setPhotoModal(null)}
+                >
                     <img src={photoModal} alt="식단사진 확대" className="max-w-full max-h-full rounded-xl object-contain" />
                     <button
                         className="absolute top-4 right-4 w-10 h-10 bg-white/20 text-white rounded-full flex items-center justify-center text-xl backdrop-blur-sm"

@@ -5,10 +5,11 @@
  * 3단계 안내(템플릿 내려받기 → 작성 → 업로드)와 결과 요약이 한 흐름이라
  * 화면 쪽에는 열림 여부만 남는다.
  *
- * 이 모달은 아직 common/Modal 프리미티브를 쓰지 않는다 — 프롬프트 12-3의
- * 미이관 목록에 함께 남아 있다.
+ * 이 모달은 common/Modal 프리미티브를 쓰지 않는다 — 배경·애니메이션이 달라 갈아끼우면
+ * 눈에 보이는 디자인이 바뀐다. 대신 접근성 동작만 useDialog 로 가져온다(2026-09-05).
  */
 import CategoryBulkAssignSection from './CategoryBulkAssignSection';
+import { useDialog } from '../../hooks/useDialog';
 import type { useCategoryBulkUpload } from '../../hooks/useCategoryBulkUpload';
 import type { useCategoryBulkAssign } from '../../hooks/useCategoryBulkAssign';
 
@@ -43,14 +44,25 @@ export default function CategoryBulkUploadModal({
     setOverwriteExisting,
   } = bulkUpload;
 
+  const closeAll = () => { setShowBulkUpload(false); resetBulkUpload(); bulkAssign.reset(); };
+
+  // 훅은 아래 early return 보다 위에 있어야 한다 — 훅 호출은 조건부일 수 없다.
+  const { dialogProps, titleId, requestClose } = useDialog({
+    open: showBulkUpload,
+    onClose: closeAll,
+    disableClose: bulkUploading,
+  });
+
   if (!showBulkUpload) return null;
 
   return (
     <div
       className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-      onClick={() => { if (!bulkUploading) { setShowBulkUpload(false); resetBulkUpload(); bulkAssign.reset(); } }}
+      role="presentation"
+      onClick={requestClose}
     >
       <div
+        {...dialogProps}
         className="relative bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
@@ -71,7 +83,7 @@ export default function CategoryBulkUploadModal({
         )}
 
         <div className="flex items-center justify-between px-5 py-3 bg-primary-600 text-white">
-          <h2 className="text-base font-semibold flex items-center gap-2">
+          <h2 id={titleId} className="text-base font-semibold flex items-center gap-2">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
             </svg>

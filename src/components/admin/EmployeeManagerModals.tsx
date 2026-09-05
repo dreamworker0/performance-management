@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
+import { useDialog } from '../../hooks/useDialog';
 
 type NewEmployee = { name: string; email: string; teamId: string };
 type TeamItem = { id: string; name: string };
@@ -17,11 +18,14 @@ export function EmployeeAddModal({
     setNewEmployee: Dispatch<SetStateAction<NewEmployee>>;
     teams: TeamItem[];
 }) {
+    // 마운트되면 곧 열린 상태다 — 호출부가 조건부로 렌더한다.
+    const { dialogProps, titleId } = useDialog({ open: true, onClose });
+
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
-            <div className="glass-card rounded-lg p-6 w-full max-w-md animate-scale-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" role="presentation">
+            <div {...dialogProps} className="glass-card rounded-lg p-6 w-full max-w-md animate-scale-in">
                 <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-semibold text-surface-900 dark:text-surface-100">직원 사전 등록</h3>
+                    <h3 id={titleId} className="text-lg font-semibold text-surface-900 dark:text-surface-100">직원 사전 등록</h3>
                     <button
                         type="button"
                         onClick={onClose}
@@ -88,11 +92,14 @@ export function TeamManageModal({
     onAddTeam: (e: React.FormEvent) => void;
     onDeleteTeam: (teamId: string, teamName: string) => void;
 }) {
+    // 마운트되면 곧 열린 상태다 — 호출부가 조건부로 렌더한다.
+    const { dialogProps, titleId, requestClose } = useDialog({ open: true, onClose });
+
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={onClose}>
-            <div className="glass-card rounded-lg p-6 w-full max-w-md animate-scale-in" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" role="presentation" onClick={requestClose}>
+            <div {...dialogProps} className="glass-card rounded-lg p-6 w-full max-w-md animate-scale-in" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-bold text-surface-900 dark:text-surface-100 flex items-center gap-1.5">
+                    <h3 id={titleId} className="text-lg font-bold text-surface-900 dark:text-surface-100 flex items-center gap-1.5">
                         <svg className="w-5 h-5 text-primary-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 21v-4.875c0-.621.504-1.125 1.125-1.125h5.25c.621 0 1.125.504 1.125 1.125V21m0 0h4.5V3.545M2.25 21h1.5m18 0h-18" />
                         </svg>
