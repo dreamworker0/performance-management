@@ -713,12 +713,58 @@ docs/plans/2026-09-05-round2-audit-scorecard.md 3절 순서로 웨이브를 실�
 - `.env` / `.env.local` / `DATABASE_URL` 열기·출력 금지. Secret Manager 값 조회 금지.
 - 1차 감사 문서(2026-09-03)의 점수·서술을 고치지 않는다.
 
-### 진행 상황
+### 진행 상황 (2026-09-05 — W8 제외 전부 완료)
 
-| 웨이브 | 상태 | 비고 |
+| 웨이브 | 상태 | PR | 남긴 것 |
+|---|---|---|---|
+| **W0** 배포 사슬 완주 관측 | ✅ | [#106](https://github.com/dreamworker0/performance-management/pull/106) | 리비전 `00049-bbm`. 자동 경로 첫 완주를 실제로 봤다 |
+| **M** 마이그레이션 DDL 가드 | ✅ | [#107](https://github.com/dreamworker0/performance-management/pull/107) | 운영은 이미 최신이라 조치 없음. 개발 브랜치만 `migrate deploy` |
+| **W1** 가드 커버리지·링크 게이트 | ✅ | [#108](https://github.com/dreamworker0/performance-management/pull/108) | 훅 테스트 18 → 40건 |
+| **W2** 문서 드리프트 | ✅ | [#109](https://github.com/dreamworker0/performance-management/pull/109) | 유령 함수 14개 제거 |
+| **W3** 래칫·준비 문서 | ✅ | [#110](https://github.com/dreamworker0/performance-management/pull/110) | 800 → 700줄. 600은 `EmployeeManager` 분해 후 |
+| **W4** D10 격리 검사 | ✅ | [#111](https://github.com/dreamworker0/performance-management/pull/111) | 위반 0건. 37건 후보를 전수 조사해 전부 정당함을 확인 |
+| **W5** CSP·규칙 테스트 | ✅ | [#112](https://github.com/dreamworker0/performance-management/pull/112) | `'unsafe-inline'` 은 유지 — 결정 사항 |
+| **W6** 번들 | ✅ | [#113](https://github.com/dreamworker0/performance-management/pull/113) | **총량 축소 불가 확인.** 예산 상향은 결정 사항 |
+| **W7** 의존성 스큐 조사 | ✅ | [#114](https://github.com/dreamworker0/performance-management/pull/114) | [dependency-skew.md](2026-09-05-dependency-skew.md) |
+| **W8** Cloud Run 콜드스타트 | ⬜ **미착수** | — | **실측 대기** — 웜 5회 → 20분 → 콜드 1회 |
+| **W9** 잔여 재집계 | ✅ | [#115](https://github.com/dreamworker0/performance-management/pull/115) | 추천 2개가 뒤집혔다 |
+| **W10** 감사 로그 | ✅ | [#116](https://github.com/dreamworker0/performance-management/pull/116) | **운영 migration 미적용** — `migrate_only` → `deploy_only` |
+
+#### 이 라운드가 CI에 남긴 게이트 5개
+
+전부 **"일부러 위반하면 빨강"을 실제로 확인**했다. 통과만 보고 넘긴 것은 없다.
+
+| 게이트 | 위치 | 재현 확인 |
 |---|---|---|
-| M | ⬜ 대기 | 운영 조치 없음 확정. DDL 가드 CI + DB 판별 문서 + 개발 브랜치 정리 |
-| W0~W10 | ⬜ 대기 | 사용자 확인 후 착수 |
+| 마이그레이션 DDL 멱등성 | `scripts/check-migration-ddl.ts` | 가드 없는 새 파일 → 3건 검출 |
+| Functions 문서 동기화 | `scripts/check-function-docs.ts` | 유령 함수 1개 추가 → 검출 |
+| 훅 배선 계약 | `src/__tests__/lib/claudeHooks.test.ts` | matcher 에서 도구 빠지면 실패 |
+| D10 조직 격리 | `api/src/__tests__/orgIsolation.test.ts` | `clients.ts:28` 로 지목 |
+| 감사 로그 PII 유출 | `api/src/__tests__/auditLog.test.ts` | `metadata` 에 `phone` → 파일 지목 |
+
+그 밖에 God Component 래칫이 800 → **700줄**로 조여졌다.
+
+#### 남은 결정 (사용자)
+
+| # | 항목 | 추천 |
+|---|---|---|
+| 1 | **운영 DB 자격증명 회전** | 진단 중 `gcloud secrets versions access` 출력이 평문 노출됐다. Neon 비밀번호 재설정 → Secret Manager 새 버전 → **Cloud Run 재배포**(이 단계를 빠뜨리면 떠 있는 인스턴스가 옛 값을 계속 쓴다) → GitHub 시크릿도 함께(`deploy-api.yml`·`pg-backup.yml` 이 쓴다) |
+| 2 | **번들 JS 총량 예산** | 3000 → 3400KB 상향. 총량은 "존재하는 코드량"이라 기능이 늘면 자연히 커진다. UX 를 지키는 진짜 게이트는 초기 페이로드(180KB)이고 그건 조여 둔다 |
+| 3 | **`session-start.sh` 설치 범위** | 지금은 두는 것. 원격 세션이 api 를 건드리는 비율이 낮고 문서가 생겼다 |
+| 4 | **`commitlint subject-case`** | 끄는 것. 이 라운드에서 세 번 막혔는데 전부 영문 고유명사로 시작한 경우다(`Cloud`·`God`·`CSP`). 한국어 제목 관례에서는 무의미한 규칙이다 |
+| 5 | **토스트 15곳·모달 16개 이관** | 별도 라운드. W9 에서 **근거가 바뀌었다** — 토스트는 용도 분리가 아니라 단순 미이관이었고, 모달은 중복이 아니라 접근성 문제(13개 파일에 `role="dialog"`·Esc 없음)다 |
+| 6 | **`script-src 'unsafe-inline'`** | 지금은 유지. `index.html:28` 의 FOUC 방지 인라인이 실제로 쓴다. 해시 도입은 빌드 시 자동 계산을 붙일 수 있을 때 |
+
+#### 운영에 남은 작업
+
+```
+# W10 감사 로그 — additive, 한 run 에 하나의 operation (절대 규칙 2)
+gh workflow run deploy-api.yml -f operation=migrate_only
+#   성공 확인 후 별도 run 으로
+gh workflow run deploy-api.yml -f operation=deploy_only
+```
+
+머지 직후 `migration-guard` 가 새 마이그레이션을 감지해 자동 배포를 끊는다 — **의도된 동작이다.**
 
 ---
 
