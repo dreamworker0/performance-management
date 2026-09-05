@@ -21,19 +21,54 @@ try { input = JSON.parse(raw); } catch { process.exit(0); }
 
 const cmd = input?.tool_input?.command ?? '';
 
+// heredoc 본문(<<'MSG' … MSG)은 stdin으로 넘어가는 데이터지 실행되는 명령이 아니다.
+// 커밋 메시지·문서를 heredoc으로 넘기는 일이 잦고, 그 안에 배포 명령을 예시로 적는 일도
+// 잦다 — 실제로 이 게이트를 강화한 커밋 자신이 여기 걸렸다.
+// 다만 셸에 먹이는 heredoc(bash <<EOF)은 실행되므로 아래에서 payload로 따로 검사한다.
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1\r?\n([\s\S]*?)\r?\n[ \t]*\2\b/g;
+const heredocs = [...cmd.matchAll(HEREDOC)];
+const shellFedHeredocs = heredocs
+  .filter((m) => {
+    // heredoc 연산자 앞의 명령 머리가 셸이면 본문이 실행된다.
+    const before = cmd.slice(0, m.index);
+    return /(?:^|&&|\|\||;|\||\n)\s*(?:[\w./~-]*\b(?:ba|z|k|da)?sh)\s*(?:-\w+\s*)*$/.test(before);
+  })
+  .map((m) => m[3])
+  .join('\n');
+const withoutHeredocs = cmd.replace(HEREDOC, '<<HEREDOC');
+
 // 따옴표 안 문자열(커밋 메시지, echo 인자 등)은 명령이 아니므로 제거 후 검사.
 // 실제 배포 명령의 머리는 따옴표 밖에 있으므로 탐지에 영향 없다.
-const stripped = cmd
+const stripped = withoutHeredocs
   .replace(/"(?:[^"\\]|\\.)*"/g, '""')
   .replace(/'(?:[^'\\]|\\.)*'/g, "''");
 
+// 명령 러너(bash -c "…", sh -c '…')는 따옴표 안이 곧 실행될 명령이다.
+// 위 스트리핑이 그 알맹이를 지워 버리므로, 러너 뒤 따옴표 안만 따로 꺼내 함께 검사한다.
+// 2026-09-05 감사에서 `bash -c "firebase deploy"` 가 통과했다 —
+// 오탐을 막으려고 넣은 스트리핑이 오히려 우회 경로가 된 경우다.
+const RUNNER_PAYLOAD =
+  /\b(?:ba|z|k|da)?sh\s+(?:-[a-zA-Z]+\s+)*-c\s+(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
+const runnerPayloads = [...cmd.matchAll(RUNNER_PAYLOAD)]
+  .map((m) => m[1] ?? m[2] ?? '')
+  .join('\n');
+
 // 검증을 우회할 수 있는 직접 배포 명령만 게이트 대상.
 // 명령 세그먼트(&&, ;, |, 줄바꿈)의 시작에서만 인식 → 따옴표 안 'deploy' 제외.
-// 환경변수 접두(FOO=1 firebase deploy)도 세그먼트 시작으로 취급 — 접두만으로 게이트가 우회되지 않게.
-const DIRECT_DEPLOY =
-  /(^|&&|\|\||;|\||\n)\s*(?:\w+=\S*\s+)*(npx\s+(-y\s+)?)?(firebase(-tools(@\S+)?)?\s+deploy|gcloud\s+run\s+deploy)\b/;
+//
+// 세그먼트 시작에서 흡수하는 접두:
+//   - 환경변수      FOO=1 firebase deploy
+//   - 러너          npx / npx -y / npm exec -- / pnpm dlx / yarn dlx / bunx
+//   - 실행 파일 경로  ./node_modules/.bin/firebase, /usr/bin/gcloud
+// 접두 표기법만 바꿔 게이트를 빠져나가지 못하게 한다.
+const PREFIX = String.raw`(?:\w+=\S*\s+)*(?:(?:npx|bunx)\s+(?:-y\s+)?|npm\s+exec\s+(?:--\s+)?|(?:pnpm|yarn)\s+dlx\s+)?[\w./~-]*`;
+const DIRECT_DEPLOY = new RegExp(
+  String.raw`(^|&&|\|\||;|\||\n)\s*${PREFIX}(firebase(?:-tools(?:@\S+)?)?\s+deploy|gcloud\s+run\s+deploy)\b`,
+);
 
-if (!DIRECT_DEPLOY.test(stripped)) process.exit(0);
+const payloads = `${runnerPayloads}\n${shellFedHeredocs}`;
+
+if (!DIRECT_DEPLOY.test(stripped) && !DIRECT_DEPLOY.test(payloads)) process.exit(0);
 
 const allow = (msg) => {
   process.stdout.write(JSON.stringify({
