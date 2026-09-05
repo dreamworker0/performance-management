@@ -674,7 +674,7 @@ critical 0 · high 0.
 | **W5** | 프롬프트 C-1 (CSP) · C-5 (preRegistered 규칙 테스트) | 배포 필요 | Hosting 헤더 + Rules |
 | **W6** | 프롬프트 A-1 (번들) | 배포 필요 | 전후 실측 필수 |
 | **W7** | 프롬프트 C-2 (의존성 스큐 조사) | 없음 | 읽기 전용 산출물 |
-| **W8** | 프롬프트 A-5 (Cloud Run 콜드스타트) | 배포 필요 | 실측 후 결정 |
+| **W8** | 프롬프트 A-5 (Cloud Run 콜드스타트) | 배포 없음 | ✅ 실측 완료 — **설정 변경 없음**(min-instances 0 유지). 4절 참조 |
 | **W9** | 프롬프트 D-2 (남긴 것 결정 반영) | 상황별 | 사용자 결정 선행 |
 | **W10** | 프롬프트 C-6 (감사 로그) | **migration 수동** | **M 웨이브 선행** — 새 마이그레이션이 DDL 가드 검사를 통과해야 한다 |
 
@@ -726,7 +726,7 @@ docs/plans/2026-09-05-round2-audit-scorecard.md 3절 순서로 웨이브를 실�
 | **W5** CSP·규칙 테스트 | ✅ | [#112](https://github.com/dreamworker0/performance-management/pull/112) | `'unsafe-inline'` 은 유지 — 결정 사항 |
 | **W6** 번들 | ✅ | [#113](https://github.com/dreamworker0/performance-management/pull/113) | **총량 축소 불가 확인.** 예산 상향은 결정 사항 |
 | **W7** 의존성 스큐 조사 | ✅ | [#114](https://github.com/dreamworker0/performance-management/pull/114) | [dependency-skew.md](2026-09-05-dependency-skew.md) |
-| **W8** Cloud Run 콜드스타트 | ⬜ **미착수** | — | **실측 대기** — 웜 5회 → 20분 → 콜드 1회 |
+| **W8** Cloud Run 콜드스타트 | ✅ 실측·결정 | — | **min-instances 0 유지.** 설정 변경 없음 — 아래 참조 |
 | **W9** 잔여 재집계 | ✅ | [#115](https://github.com/dreamworker0/performance-management/pull/115) | 추천 2개가 뒤집혔다 |
 | **W10** 감사 로그 | ✅ | [#116](https://github.com/dreamworker0/performance-management/pull/116) | **운영 반영 완료** — 리비전 `00051-wv6` |
 
@@ -744,16 +744,63 @@ docs/plans/2026-09-05-round2-audit-scorecard.md 3절 순서로 웨이브를 실�
 
 그 밖에 God Component 래칫이 800 → **700줄**로 조여졌다.
 
+#### W8 콜드스타트 실측 — min-instances 0 유지
+
+| 상태 | 값 | 출처 |
+|---|---|---|
+| 웜 (연속 요청) | **426 ms** (중앙값, 385~448) | 클라이언트 측정 5회, 07:32 |
+| 웜 (4분 유휴 후) | 606 ms | 07:36 — **콜드 아님**, 아래 참조 |
+| **부팅 직후 첫 요청** | **1,361 ms** | Cloud Run 로그 `durationMs`, 07:23:12 |
+
+`/health/ready` 는 DB·Auth 를 실제로 ping 하므로(`api/src/lib/health.ts:61,69`) 위 값에는 서울(Cloud Run) ↔ 싱가포르(Neon `ap-southeast-1`) 왕복이 들어 있다. 사용자가 첫 요청에서 겪는 것과 같은 성질이다.
+
+**결정: `min-instances 0` 을 유지한다.** 콜드-웜 차이가 약 **0.9초**다. 트래픽이 하루 ~1,185건에 대부분 19시 KST 단일 버스트이므로, 이 0.9초를 겪는 것은 **버스트의 첫 사용자 한 명**이고 그 뒤로는 426ms 다. `startup-cpu-boost: true` 가 이미 켜져 있어 이 정도로 끝난다. 월 $10~15 를 아끼는 대가로 하루 한 번 한 사람이 0.9초를 더 기다리는 거래이므로 바꿀 이유가 약하다.
+
+바꾸기로 한다면 **`deploy-api.yml` 의 `gcloud run deploy` 에 `--min-instances` 를 명시**한다. 콘솔에서 손으로 바꾸면 다음 배포에 덮인다.
+
+##### ⚠️ 측정이 한 번 빗나갔다 — 방법을 남긴다
+
+"콜드"로 잰 606ms 는 **콜드가 아니었다.** Cloud Run 로그를 보니 웜 측정(07:32)과 4분밖에 차이가 없었고, 그 사이 컨테이너 기동 로그가 없다. Cloud Run 은 유휴 인스턴스를 15분 안팎 유지한다.
+
+로그로 확인하지 않았으면 "콜드스타트 180ms, 문제없음"으로 결론 낼 뻔했다. **숫자가 나왔다고 재려던 것을 잰 것은 아니다.**
+
+다음에 다시 잰다면 **20분 이상** 유휴 후에 재고, 진짜 콜드였는지 기동 로그로 검증한다:
+
+```
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="performance-management-api" AND jsonPayload.message:"서버 시작"' --project=performance-management-e52ed --limit=3 --format="value(timestamp)" --freshness=30m
+```
+
+방금 시각의 항목이 나오면 진짜 콜드다. 안 나오면 인스턴스가 살아 있었던 것이다.
+
+위 1,361ms 는 배포 직후 부팅이라 순수 콜드스타트와 완전히 같지는 않다(이미지 pull 이 끝난 상태). **근사치임을 밝혀 둔다** — 그래도 컨테이너 기동·Prisma 초기화·Neon 연결을 모두 포함하므로 판단 근거로 충분하다.
+
+#### 🔴 실행 대기 — 결정이 아니라 해야 할 일
+
+**운영 DB 자격증명 회전.** 이 라운드의 진단 과정에서 `gcloud secrets versions access latest --secret=DATABASE_URL` 출력이 터미널에 평문으로 찍혔다. 되돌릴 수 없으므로 회전한다.
+
+1. Neon 콘솔 → `neondb_owner` **Reset password** → 새 연결 문자열을 바로 복사(옛 것은 이 시점에 죽는다)
+2. `gcloud secrets versions add DATABASE_URL --project=performance-management-e52ed --data-file=-` (붙여넣고 Ctrl+Z, Enter — 히스토리에 안 남는다)
+3. `gh secret set DATABASE_URL` — **GitHub 시크릿도 따로 있다.** `deploy-api.yml` 의 `migrate_only` 와 `pg-backup.yml`(주간 덤프)이 이걸 쓴다
+4. `gh workflow run deploy-api.yml -f operation=deploy_only` — **시크릿 참조가 `latest` 여도 떠 있는 인스턴스는 옛 값을 계속 쓴다.** 새 리비전이 떠야 교체된다
+5. `gh workflow run pg-backup.yml` 로 백업 경로도 확인
+
+`deploy_only` 는 끝에 `/health/ready` 를 검증하고 그것이 DB 를 ping 하므로, **새 자격증명이 틀리면 배포가 스스로 실패한다.** 이 회전의 안전망이다.
+
+> ⚠️ 같은 화면에서 `PII_ENCRYPTION_KEY` 는 건드리지 않는다 — 분실하면 이용자 연락처·주소 암호문을 영영 못 푼다.
+
 #### 남은 결정 (사용자)
 
-| # | 항목 | 추천 |
-|---|---|---|
-| 1 | **운영 DB 자격증명 회전** | 진단 중 `gcloud secrets versions access` 출력이 평문 노출됐다. Neon 비밀번호 재설정 → Secret Manager 새 버전 → **Cloud Run 재배포**(이 단계를 빠뜨리면 떠 있는 인스턴스가 옛 값을 계속 쓴다) → GitHub 시크릿도 함께(`deploy-api.yml`·`pg-backup.yml` 이 쓴다) |
-| 2 | **번들 JS 총량 예산** | 3000 → 3400KB 상향. 총량은 "존재하는 코드량"이라 기능이 늘면 자연히 커진다. UX 를 지키는 진짜 게이트는 초기 페이로드(180KB)이고 그건 조여 둔다 |
-| 3 | **`session-start.sh` 설치 범위** | 지금은 두는 것. 원격 세션이 api 를 건드리는 비율이 낮고 문서가 생겼다 |
-| 4 | **`commitlint subject-case`** | 끄는 것. 이 라운드에서 세 번 막혔는데 전부 영문 고유명사로 시작한 경우다(`Cloud`·`God`·`CSP`). 한국어 제목 관례에서는 무의미한 규칙이다 |
-| 5 | **토스트 15곳·모달 16개 이관** | 별도 라운드. W9 에서 **근거가 바뀌었다** — 토스트는 용도 분리가 아니라 단순 미이관이었고, 모달은 중복이 아니라 접근성 문제(13개 파일에 `role="dialog"`·Esc 없음)다 |
-| 6 | **`script-src 'unsafe-inline'`** | 지금은 유지. `index.html:28` 의 FOUC 방지 인라인이 실제로 쓴다. 해시 도입은 빌드 시 자동 계산을 붙일 수 있을 때 |
+다섯 다 **지금 정하지 않아도 동작에 문제가 없다.** 정하지 않으면 현재 상태가 유지된다.
+
+| # | 항목 | 지금 상태 | 추천 | 되돌리기 |
+|---|---|---|---|---|
+| 1 | **번들 JS 총량 예산** | 2948 / 3000 KB (**여유 1.7%**) | **3000 → 3400KB 상향.** 총량은 "존재하는 코드량"이라 기능이 늘면 자연히 커진다. UX 를 지키는 진짜 게이트는 초기 페이로드(180KB, 여유 6.3%)이고 그건 조여 둔다 | 숫자 한 줄 |
+| 2 | **`commitlint subject-case`** | 켜짐 | **끈다.** 이 라운드에서 세 번 막혔고 전부 영문 고유명사로 시작한 경우다(`Cloud`·`God`·`CSP`). 한국어 제목이 관례인 저장소에서 이 규칙이 잡는 것은 오탐뿐이다 | 설정 한 줄 |
+| 3 | **`session-start.sh` 설치 범위** | 원격 세션에서 루트만 설치 | **그대로 둔다.** 원격 세션이 `api/` 를 건드리는 비율이 낮고, 필요하면 `npm --prefix api install` 한 줄이다. W3 에서 문서가 생겨 막혀서 헤맬 일은 없어졌다 | — |
+| 4 | **`script-src 'unsafe-inline'`** | 허용 중 | **유지한다.** `index.html:28` 의 FOUC 방지 인라인이 실제로 쓴다. 외부 파일로 빼면 그 자체가 깜빡임을 만들어 목적이 사라진다. 해시(`'sha256-…'`)로 없앨 수 있지만 **빌드 시 자동 계산 없이 넣으면 새 드리프트 원천**이 된다 — 인라인을 고칠 때마다 해시가 어긋나고 조용히 테마가 깜빡인다 | 지시자 한 줄 |
+| 5 | **토스트 15곳 · 모달 16개 이관** | 미이관 | **별도 라운드.** 규모가 커서 이번에 넣지 않았다. W9 에서 **둘 다 근거가 바뀌었다** — 토스트는 용도 분리가 아니라 단순 미이관이었고(16곳 중 액션 사용 1곳), 모달은 중복이 아니라 **접근성 문제**다(13개 파일에 `role="dialog"`·Esc 없음) | — |
+
+**1·2 는 각각 한 줄짜리라 지금 해도 된다.** 3·4 는 "그대로 둔다"가 추천이라 아무것도 안 하면 그게 실행이다. 5 만 별도 작업이 필요하다.
 
 #### 운영 반영 — 완료 (2026-09-05)
 
