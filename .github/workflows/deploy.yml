@@ -20,9 +20,94 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # ── 문서 전용 변경인가 ─────────────────────────────────────────────
+  # Hosting·Functions·Rules 배포는 회당 6~7분이다. `.md` 한 파일만 바뀐 커밋에
+  # 그걸 다 돌 이유가 없다(2026-09-05 실측: 하루 Deploy 68분).
+  #
+  # 기준 커밋을 무엇으로 잡는가 — HEAD^ 를 쓰지 않는 이유
+  #   여러 커밋을 한 번에 push 하면 HEAD^ 는 마지막 하나만 본다. 앞 커밋이 코드였는데
+  #   마지막이 문서면 "문서 전용"으로 오판해 배포를 건너뛴다.
+  #   그래서 deploy-api.yml 의 migration-guard 와 같은 원칙을 쓴다 — **실제로 배포된 것**을
+  #   기준으로 삼는다. 여기서는 마지막으로 성공한 이 워크플로 run 의 커밋이다.
+  #   (workflow_run 으로 이어진 run 의 headSha 는 트리거한 커밋과 같다 — 실측 확인)
+  #
+  #   건너뛴 커밋이 기준이 되어도 안전하다: **문서 전용일 때만 건너뛰므로** 그 사이 구간에
+  #   코드 변경이 있을 수 없다. 배포가 실패했을 때는 그 run 이 성공 목록에 없으므로
+  #   기준이 그 앞에 머물고, 못 나간 코드가 다음 판정 범위에 그대로 들어온다.
+  #
+  # **fail-open 이다** — 기준을 못 찾거나 조상 관계가 아니면 배포한다.
+  # 반대로 실수하면 고친 것이 운영에 안 나간 채 초록으로 끝난다.
+  changes:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      docs-only: ${{ steps.judge.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: 문서 전용 변경인지 판정
+        id: judge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -uo pipefail
+
+          # 값은 기본 false(배포한다). 어느 경로로 빠져나가든 한 번만 기록한다.
+          docs_only=false
+          trap 'echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"' EXIT
+
+          # 수동 배포는 비상 경로다 — 판정하지 않고 무조건 배포한다.
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "수동 배포 — 판정 없이 배포합니다."
+            exit 0
+          fi
+
+          BASE_SHA="$(gh run list --workflow=deploy.yml --status=success --branch=master --limit 1 --json headSha --jq '.[0].headSha // ""')"
+          echo "마지막 배포 성공 커밋: ${BASE_SHA:-(없음)}"
+
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "::notice::기준 커밋을 특정하지 못했습니다 — 배포합니다."
+            exit 0
+          fi
+
+          if ! git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"; then
+            echo "::notice::이 커밋이 마지막 배포보다 앞서 있지 않습니다 — 배포합니다."
+            exit 0
+          fi
+
+          FILES="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          echo "── 마지막 배포 이후 변경 파일 ──"
+          echo "$FILES"
+
+          if [ -z "$FILES" ]; then
+            echo "::notice::변경 파일이 없습니다 — 배포합니다."
+            exit 0
+          fi
+
+          # **허용 목록**으로 판별한다 — ci.yml 의 changes 잡과 같은 규칙을 쓴다.
+          # "문서가 아닌 것"을 나열하면 새 확장자가 생길 때마다 구멍이 난다.
+          if echo "$FILES" | grep -qvE '(\.md$|^docs/|^LICENSE$)'; then
+            echo "→ 문서 밖 변경이 섞였습니다. 배포합니다."
+          else
+            echo "→ 문서만 변경됐습니다. 배포를 건너뜁니다."
+            docs_only=true
+          fi
+
   deploy:
     # workflow_run 이벤트는 CI 성공 시에만 배포. 수동 트리거는 그대로 허용.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # 문서만 바뀐 커밋은 건너뛴다 — 위 changes 잡 참고.
+    needs: [changes]
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && needs.changes.outputs.docs-only != 'true' }}
     runs-on: ubuntu-latest
     # 15분이던 시절 실제로 15분 16초가 걸려 배포가 통째로 취소된 적이 있다(2026-09-04).
     # 취소는 실패처럼 보이지만 원인이 로그에 남지 않아 진단이 더 어렵다. 여유를 둔다.

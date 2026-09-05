@@ -315,6 +315,38 @@ describe('문서 전용 변경 게이트 계약', () => {
     expect(extractJob(ci, 'audit')).not.toContain(GATE);
   });
 
+  it('배포도 문서 커밋에서 건너뛴다', () => {
+    // Hosting·Functions·Rules 배포는 회당 6~7분이다(2026-09-05 실측: 하루 68분).
+    const deploy = read('.github/workflows/deploy.yml');
+    const changesJob = extractJob(deploy, 'changes', 'deploy');
+    const deployJob = extractJob(deploy, 'deploy');
+
+    expect(changesJob, 'deploy.yml에 문서 판정 잡이 없습니다.').not.toBe('');
+    expect(deployJob).toContain("needs.changes.outputs.docs-only != 'true'");
+
+    // 기준은 **실제로 배포된 것** — HEAD^가 아니다. 여러 커밋을 한 번에 push하면
+    // HEAD^는 마지막 하나만 봐서, 앞 커밋이 코드였는데 마지막이 문서면 오판한다.
+    expect(changesJob).toContain('--workflow=deploy.yml --status=success');
+    expect(changesJob).not.toContain('HEAD^');
+
+    // gh run list를 부르려면 actions:read가 필요하다 — 없으면 조회가 비고 fail-open으로
+    // 매번 배포된다(조용히 절감이 사라진다).
+    expect(changesJob).toMatch(/actions:\s*read/);
+
+    // 수동 배포는 비상 경로다 — 판정 없이 반드시 나가야 한다.
+    expect(changesJob).toContain("workflow_dispatch");
+  });
+
+  it('배포 판별도 fail-open이다 — 기준을 못 잡으면 배포한다', () => {
+    // 반대로 실수하면 고친 것이 운영에 안 나간 채 초록으로 끝난다.
+    const changesJob = extractJob(read('.github/workflows/deploy.yml'), 'changes', 'deploy');
+    expect(changesJob).toContain('docs_only=false');
+    expect(changesJob).toContain('git cat-file -e');
+    expect(changesJob).toContain('git merge-base --is-ancestor');
+    // CI와 같은 허용 목록을 쓴다 — 두 판정이 갈라지면 한쪽만 고쳐진다.
+    expect(changesJob).toContain(String.raw`grep -qvE '(\.md$|^docs/|^LICENSE$)'`);
+  });
+
   it('판별은 fail-open이다 — 기준을 못 잡으면 전부 돈다', () => {
     const changesJob = extractJob(ci, 'changes', 'static');
     // 세 갈래(기준 없음·0000…·없는 커밋) 모두 docs_only=false로 떨어져야 한다.
