@@ -225,7 +225,7 @@ describe('CI 시크릿 게이트 계약 — dependabot PR', () => {
   const frontendJob = extractJob(ci, 'frontend', 'api');
 
   it('시크릿이 필요한 단계는 dependabot에서 건너뛴다', () => {
-    for (const step of ['Create .env file', 'Build', 'Bundle size check', 'Upload dist']) {
+    for (const step of ['Create .env file', 'Build', 'Bundle size check']) {
       const block = extractStep(frontendJob, step);
       expect(block, `frontend 잡에서 "${step}" 단계를 찾지 못했습니다.`).not.toBe('');
       expect(block, `"${step}"에 dependabot 가드가 있어야 합니다.`).toContain(DEPENDABOT_GUARD);
@@ -246,10 +246,11 @@ describe('CI 시크릿 게이트 계약 — dependabot PR', () => {
     expect(unitDefinition).not.toContain('if:');
   });
 
-  it('dist 산출물이 필요한 E2E 잡은 dependabot에서 건너뛴다', () => {
-    // Build를 건너뛰면 dist가 없어 Download artifact가 실패한다 — 잡 단위로 막는다.
-    const browserJob = extractJob(ci, 'browser', 'audit');
-    expect(browserJob).toContain(DEPENDABOT_GUARD);
+  it('브라우저 검증은 CI가 아니라 nightly에 있다', () => {
+    // 2026-09-05 — E2E·Lighthouse를 매 커밋에서 빼고 야간 1회로 옮겼다.
+    // 하루 Actions 512분 중 그 잡 하나가 135분이었다.
+    expect(extractJob(ci, 'browser', 'audit'), 'E2E 잡이 CI로 돌아왔습니다.').toBe('');
+    expect(ci).not.toContain('playwright test');
   });
 
   it('preview 워크플로도 시크릿 단계를 전부 건너뛴다', () => {
@@ -259,6 +260,68 @@ describe('CI 시크릿 게이트 계약 — dependabot PR', () => {
       expect(block, `preview.yml에서 "${step}" 단계를 찾지 못했습니다.`).not.toBe('');
       expect(block, `"${step}"에 dependabot 가드가 있어야 합니다.`).toContain(DEPENDABOT_GUARD);
     }
+  });
+});
+
+// E2E·Lighthouse를 매 커밋에서 야간 1회로 옮긴 대가는 "회귀를 최대 하루 늦게 발견한다"이다.
+// 그 대가가 성립하려면 야간 검증이 **실제로 돌고, 실패하면 누군가 알아야** 한다.
+// 둘 중 하나라도 빠지면 검증을 없앤 것과 같아진다 — 그래서 계약으로 고정한다.
+describe('야간 브라우저 검증 계약', () => {
+  const nightly = read('.github/workflows/nightly.yml');
+
+  it('매일 예약 실행되고 수동으로도 돌릴 수 있다', () => {
+    expect(nightly).toMatch(/schedule:\s*\r?\n\s*- cron: "0 \d+ \* \* \*"/);
+    expect(nightly).toContain('workflow_dispatch:');
+  });
+
+  it('E2E와 Lighthouse를 둘 다 돌린다', () => {
+    expect(nightly).toContain('playwright test');
+    expect(nightly).toContain('lhci autorun');
+  });
+
+  it('물려받을 아티팩트가 없으므로 스스로 빌드한다', () => {
+    // CI의 frontend 잡이 넘겨 주던 dist가 없다. .env 없이 prebuild가 fail-closed로 죽는다.
+    expectTermsInOrder(nightly, ['Create .env file', 'npm run build', 'playwright test']);
+  });
+
+  it('실패하면 알린다', () => {
+    // 시크릿이 없으면 Discord는 건너뛰지만, GitHub의 예약 워크플로 실패 메일은 항상 간다.
+    expect(nightly).toContain('if: failure()');
+    expect(nightly).toContain('DISCORD_WEBHOOK_URL');
+  });
+});
+
+// 문서만 바뀐 커밋에서 무엇을 건너뛰고 무엇을 계속 도는지 고정한다.
+// 건너뛰는 쪽이 넓어지면 회귀가 새어 나가고, 좁아지면 과금이 돌아온다.
+describe('문서 전용 변경 게이트 계약', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const GATE = "if: needs.changes.outputs.docs-only != 'true'";
+
+  it('소스 테스트 잡 넷은 문서 커밋에서 건너뛴다', () => {
+    for (const [job, next] of [
+      ['frontend', 'api'],
+      ['api', 'functions'],
+      ['functions', 'rules'],
+      ['rules', 'audit'],
+    ] as const) {
+      expect(extractJob(ci, job, next), `${job} 잡에 문서 게이트가 없습니다.`).toContain(GATE);
+    }
+  });
+
+  it('정적 검사와 보안 감사는 문서 커밋에서도 반드시 돈다', () => {
+    // 문서 링크 검사·Functions 문서 동기화·시크릿 스캔이 여기 있다 —
+    // 문서야말로 이 잡이 필요한 변경이다. 게이트가 붙으면 안 된다.
+    expect(extractJob(ci, 'static', 'frontend')).not.toContain(GATE);
+    expect(extractJob(ci, 'audit')).not.toContain(GATE);
+  });
+
+  it('판별은 fail-open이다 — 기준을 못 잡으면 전부 돈다', () => {
+    const changesJob = extractJob(ci, 'changes', 'static');
+    // 세 갈래(기준 없음·0000…·없는 커밋) 모두 docs_only=false로 떨어져야 한다.
+    expect(changesJob).toContain('0000000000000000000000000000000000000000');
+    expect(changesJob).toContain('git cat-file -e');
+    // 허용 목록 방식 — "문서가 아닌 것"을 나열하면 새 확장자마다 구멍이 난다.
+    expect(changesJob).toContain(String.raw`grep -qvE '(\.md$|^docs/|^LICENSE$)'`);
   });
 });
 
