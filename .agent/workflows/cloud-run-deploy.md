@@ -173,6 +173,28 @@ Remove-Item Env:\DATABASE_URL
 
 `gcloud secrets versions access`를 그냥 실행하면 자격증명이 터미널 스크롤백에 평문으로 남는다 — 실제로 그렇게 노출돼 회전이 필요해진 적이 있다.
 
+### 운영 스키마가 마이그레이션 이력과 일치하는지 대조
+
+`migrate status`는 **이력 테이블만** 본다. "27개 전부 적용됨"이 나와도 운영 DB의 실제 DDL이 스키마와 같다는 보장은 아니다 — 과거 `db push`·수동 DDL로 들어간 객체가 있으면 이력은 깨끗한데 실물이 다르다(W12가 바로 그 상황이었다).
+
+실물 대조는 손으로 하지 않는다. Prisma가 이미 한다:
+
+```powershell
+$env:DATABASE_URL = (gcloud secrets versions access latest --secret=DATABASE_URL --project=performance-management-e52ed)
+cd api
+npx prisma migrate diff --from-schema-datamodel prisma/schema.prisma --to-url $env:DATABASE_URL --script
+Remove-Item Env:\DATABASE_URL
+```
+
+**읽기 전용이다** — `--script`는 "이 DDL을 실행하면 맞춰진다"는 SQL을 출력할 뿐 아무것도 실행하지 않는다.
+
+| 출력 | 뜻 |
+|---|---|
+| 비어 있음 (또는 `-- This is an empty migration.`) | 운영 DDL이 `schema.prisma`와 일치. 드리프트 없음 |
+| SQL 이 나옴 | 그 SQL 이 **차이의 목록**이다. 무엇이 어긋났는지 그대로 읽힌다 |
+
+SQL 이 나왔다고 바로 실행하지 않는다. 방향을 먼저 판단한다 — 운영에만 있는 객체(예전 수동 DDL 잔재)인지, 운영에 없는 객체(적용 누락)인지에 따라 처리가 다르다. `pg_dump --schema-only` 를 떠서 눈으로 보는 것보다 이쪽이 정확하고 빠르다.
+
 개발 마이그레이션 생성:
 ```
 cd api && npm run db:migrate:dev -- --name <변경설명>
