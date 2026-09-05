@@ -1,4 +1,5 @@
 import type { AttendanceMatrix } from '../../types/performance';
+import { useDialog } from '../../hooks/useDialog';
 
 interface Props {
   selectedStudent: AttendanceMatrix['rows'][0];
@@ -11,18 +12,22 @@ interface Props {
 }
 
 export default function AttendanceDetailModal({ selectedStudent, onClose, year, month, matrix, classDays, getDayStatus }: Props) {
+  // role·aria-modal 은 이미 있었지만 Escape·포커스 트랩·포커스 복원이 없었다.
+  // 마운트되면 곧 열린 상태다 — 호출부가 조건부로 렌더한다.
+  const { dialogProps, titleId, requestClose } = useDialog({ open: true, onClose });
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div 
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" role="presentation" onClick={requestClose}>
+      <div
+        {...dialogProps}
         className="bg-white dark:bg-surface-900 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col max-h-[90vh] shadow-2xl animate-in fade-in zoom-in-95 duration-150 border border-surface-100 dark:border-surface-800"
-        role="dialog"
-        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
       >
         {/* 모달 헤더 */}
         <div className="px-5 py-4 border-b border-surface-100 dark:border-surface-800 bg-surface-50/50 dark:bg-surface-800/20 flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-primary-600 dark:text-primary-400">월간 출석 현황</p>
-            <h3 className="text-base font-bold text-surface-900 dark:text-surface-100 mt-0.5">
+            <h3 id={titleId} className="text-base font-bold text-surface-900 dark:text-surface-100 mt-0.5">
               {selectedStudent.client.name} <span className="text-xs font-normal text-surface-500">학생</span>
             </h3>
           </div>

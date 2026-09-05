@@ -16,6 +16,7 @@ import { useRecordBulkUpload } from '../../hooks/useRecordBulkUpload';
 import { useExcelDrop } from '../../hooks/useExcelDrop';
 import toast from 'react-hot-toast';
 import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
+import { useDialog } from '../../hooks/useDialog';
 
 interface Props {
   open: boolean;
@@ -93,6 +94,14 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
     XLSX.writeFile(wb, `실적_${meta.label}_일괄업로드_${todayStr()}.xlsx`);
   }
 
+  // 접근성 동작(Escape·포커스 트랩·포커스 복원·배경 스크롤 잠금)은 useDialog 가 맡는다.
+  // early return 보다 위에 있어야 한다 — 훅 호출은 조건부일 수 없다.
+  const { dialogProps, titleId, requestClose } = useDialog({
+    open,
+    onClose: close,
+    disableClose: parsing || saving,
+  });
+
   if (!open) return null;
 
   const meta = TYPE_META[uploadType];
@@ -100,15 +109,17 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
   return (
     <div
       className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-      onClick={() => { if (!parsing && !saving) close(); }}
+      role="presentation"
+      onClick={requestClose}
     >
       <div
+        {...dialogProps}
         className={`bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full ${rows.length > 0 ? 'max-w-4xl' : 'max-w-2xl'} max-h-[90vh] overflow-hidden flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* 헤더 */}
         <div className="flex items-center justify-between px-5 py-3 bg-primary-600 text-white">
-          <h2 className="text-base font-semibold flex items-center gap-2">
+          <h2 id={titleId} className="text-base font-semibold flex items-center gap-2">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>

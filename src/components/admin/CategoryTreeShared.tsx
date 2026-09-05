@@ -5,6 +5,7 @@
 import React from 'react';
 import toast from 'react-hot-toast';
 import type { CategoryNode, CategoryTreeItem } from '../../types/category';
+import { useDialog } from '../../hooks/useDialog';
 
 // FullCreateForm에서 사용하는 payload 타입
 export interface FullCreatePayload {
@@ -151,16 +152,22 @@ export function Modal({
   onClose: () => void;
   maxWidth?: string;
 }) {
+  // 이 셸은 마운트되면 곧 열린 상태다 — 호출부가 조건부로 렌더한다.
+  // 접근성 동작(Escape·포커스 트랩·포커스 복원·배경 스크롤 잠금)은 useDialog 가 맡는다.
+  const { dialogProps, titleId, requestClose } = useDialog({ open: true, onClose });
+
   return (
     <div
       className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-      onClick={onClose}
+      role="presentation"
+      onClick={requestClose}
     >
       <div
+        {...dialogProps}
         className={`bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full ${maxWidth} p-6 max-h-[90vh] overflow-y-auto`}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-100">{title}</h2>
+        <h2 id={titleId} className="text-lg font-semibold text-surface-900 dark:text-surface-100">{title}</h2>
         {subtitle && (
           <p className="text-xs text-surface-500 mt-1">{subtitle}</p>
         )}

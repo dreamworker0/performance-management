@@ -3,6 +3,7 @@ import useFeedbackManagement from '../../hooks/useFeedbackManagement';
 import { formatTimestampFull } from '../../lib/dateUtils';
 import type { Feedback } from '../../types';
 import FeedbackItem from './FeedbackItem';
+import { useDialog } from '../../hooks/useDialog';
 
 export default function FeedbackManagement() {
     const {
@@ -39,6 +40,17 @@ export default function FeedbackManagement() {
         resolvedCount,
         timelineFeedbacks,
     } = useFeedbackManagement();
+
+    // 두 오버레이의 접근성 동작(Escape·포커스 트랩·포커스 복원·배경 스크롤 잠금).
+    const imageDialog = useDialog({
+        open: selectedImage !== null,
+        onClose: () => setSelectedImage(null),
+    });
+    const deleteDialog = useDialog({
+        open: deleteTarget !== null,
+        onClose: () => setDeleteTarget(null),
+        disableClose: deleting,
+    });
 
     // 보기 모드 상태
     const [viewMode, setViewMode] = useState<'grouped' | 'timeline'>('grouped');
@@ -251,9 +263,15 @@ export default function FeedbackManagement() {
             {selectedImage && (
                 <div
                     className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+                    role="presentation"
                     onClick={() => setSelectedImage(null)}
                 >
-                    <div className="relative max-w-3xl max-h-[90vh] mx-4 animate-scale-in">
+                    <div
+                        {...imageDialog.dialogProps}
+                        aria-labelledby={undefined}
+                        aria-label="첨부 이미지 확대 보기"
+                        className="relative max-w-3xl max-h-[90vh] mx-4 animate-scale-in"
+                    >
                         <button
                             aria-label="이미지 닫기"
                             onClick={() => setSelectedImage(null)}
@@ -277,9 +295,11 @@ export default function FeedbackManagement() {
             {deleteTarget && (
                 <div
                     className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-                    onClick={() => !deleting && setDeleteTarget(null)}
+                    role="presentation"
+                    onClick={deleteDialog.requestClose}
                 >
                     <div
+                        {...deleteDialog.dialogProps}
                         className="bg-white dark:bg-surface-800 rounded-2xl shadow-2xl p-6 max-w-sm mx-4 animate-scale-in"
                         onClick={e => e.stopPropagation()}
                     >
@@ -290,7 +310,7 @@ export default function FeedbackManagement() {
                                 </svg>
                             </div>
                             <div>
-                                <h3 className="font-semibold text-surface-900 dark:text-surface-100">의견 삭제</h3>
+                                <h3 id={deleteDialog.titleId} className="font-semibold text-surface-900 dark:text-surface-100">의견 삭제</h3>
                                 <p className="text-sm text-surface-500 dark:text-surface-400">
                                     <span className="font-medium">{deleteTarget.userName || '이름 없음'}</span>님의 의견을 삭제할까요?
                                 </p>

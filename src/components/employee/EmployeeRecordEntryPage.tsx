@@ -6,6 +6,7 @@ import { useConfirm } from '../../hooks/useConfirm';
 import RecordCreatePanel from '../admin/RecordCreatePanel';
 import RecordDetailPanel from '../admin/RecordDetailPanel';
 import type { PerformanceRecord } from '../../types/performance';
+import { useDialog } from '../../hooks/useDialog';
 
 export default function EmployeeRecordEntryPage() {
   const navigate = useNavigate();
@@ -27,6 +28,12 @@ export default function EmployeeRecordEntryPage() {
 
   // 현재 상세 조회를 선택한 실적 (모달용)
   const [selectedRecord, setSelectedRecord] = useState<PerformanceRecord | null>(null);
+
+  // 세부 정보 모달의 접근성 동작(Escape·포커스 트랩·포커스 복원·스크롤 잠금).
+  const detailDialog = useDialog({
+    open: selectedRecord !== null,
+    onClose: () => setSelectedRecord(null),
+  });
 
   // 오늘 날짜 문자열 (YYYY-MM-DD)
   const todayStr = useMemo(() => {
@@ -245,13 +252,13 @@ export default function EmployeeRecordEntryPage() {
 
       {/* 실적 세부 정보 모달 */}
       {selectedRecord && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-surface-900 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col max-h-[90vh] shadow-2xl animate-in fade-in zoom-in-95 duration-150 border border-surface-100 dark:border-surface-800">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" role="presentation" onClick={detailDialog.requestClose}>
+          <div {...detailDialog.dialogProps} className="bg-white dark:bg-surface-900 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col max-h-[90vh] shadow-2xl animate-in fade-in zoom-in-95 duration-150 border border-surface-100 dark:border-surface-800" onClick={(e) => e.stopPropagation()}>
             {/* 모달 헤더 */}
             <div className="px-5 py-4 border-b border-surface-100 dark:border-surface-800 bg-surface-50/50 dark:bg-surface-800/20 flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-primary-600 dark:text-primary-400">실적 세부 정보</p>
-                <h3 className="text-base font-bold text-surface-900 dark:text-surface-100 mt-0.5">
+                <h3 id={detailDialog.titleId} className="text-base font-bold text-surface-900 dark:text-surface-100 mt-0.5">
                   상세 보기
                 </h3>
               </div>

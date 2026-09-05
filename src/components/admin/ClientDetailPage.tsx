@@ -14,6 +14,7 @@ import type { AdminDistrict, IncomeBracket } from '../../types/master';
 import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { useConfirm } from '../../hooks/useConfirm';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
+import { useDialog } from '../../hooks/useDialog';
 
 
 export default function ClientDetailPage() {
@@ -32,6 +33,13 @@ export default function ClientDetailPage() {
   const [form, setForm] = useState<ProfileUpdateInput>({});
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [closureReason, setClosureReason] = useState('');
+
+  // 종결 확인 모달의 접근성 동작(Escape·포커스 트랩·포커스 복원·스크롤 잠금).
+  // 아래 `if (loading || !client)` early return 보다 위에 있어야 한다.
+  const closeDialog = useDialog({
+    open: showCloseModal,
+    onClose: () => setShowCloseModal(false),
+  });
 
   async function load() {
     if (!id) return;
@@ -400,9 +408,9 @@ export default function ClientDetailPage() {
       </div>
 
       {showCloseModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setShowCloseModal(false)}>
-          <div className="bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-100 mb-4">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" role="presentation" onClick={() => setShowCloseModal(false)}>
+          <div {...closeDialog.dialogProps} className="bg-white dark:bg-surface-900 rounded-lg shadow-xl w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
+            <h2 id={closeDialog.titleId} className="text-lg font-semibold text-surface-900 dark:text-surface-100 mb-4">
               이용자 종결
             </h2>
             <p className="text-sm text-surface-600 dark:text-surface-400 mb-4">

@@ -6,7 +6,8 @@
  * 본문/푸터는 children으로 채운다. 스크롤 가능한 본문이 필요하면 children 쪽에서
  * flex-col + overflow-y-auto 구조를 구성한다(dialog가 max-h-[90vh] flex-col 제공).
  */
-import { useEffect, useId, useRef, useCallback, type ReactNode, type RefObject } from 'react';
+import { type ReactNode, type RefObject } from 'react';
+import { useDialog } from '../../hooks/useDialog';
 
 interface ModalProps {
     open: boolean;
@@ -76,104 +77,18 @@ export default function Modal({
     children,
     className,
 }: ModalProps) {
-    const dialogRef = useRef<HTMLDivElement>(null);
-    const prevFocusRef = useRef<HTMLElement | null>(null);
-    const autoId = useId();
-    const titleId = labelledById ?? autoId;
-
-    // 닫기 관련 props는 ref로 최신값만 들고 간다.
-    // requestClose가 props identity에 따라 새로 만들어지면 아래 effect들의 의존성이
-    // 매 렌더마다 바뀌어, 입력 도중 자동 포커스가 다시 돌아버린다.
-    const onCloseRef = useRef(onClose);
-    const disableCloseRef = useRef(disableClose);
-    const closeOnEscapeRef = useRef(closeOnEscape);
-    const initialFocusRefRef = useRef(initialFocusRef);
-    useEffect(() => {
-        onCloseRef.current = onClose;
-        disableCloseRef.current = disableClose;
-        closeOnEscapeRef.current = closeOnEscape;
-        initialFocusRefRef.current = initialFocusRef;
+    // 접근성 동작(포커스 트랩·Escape·포커스 복원·스크롤 잠금)은 useDialog 가 갖는다.
+    // 프리미티브를 쓰지 않는 레거시 모달 13개도 같은 훅을 붙여서 같은 동작을 얻는다 —
+    // 구현이 두 벌이면 한쪽만 고쳐지는 날이 온다.
+    const { dialogProps, titleId, requestClose } = useDialog({
+        open,
+        onClose,
+        closeOnEscape,
+        disableClose,
+        initialFocusRef,
+        labelledById,
+        describedById,
     });
-
-    const requestClose = useCallback(() => {
-        if (!disableCloseRef.current) onCloseRef.current();
-    }, []);
-
-    // 포커스 트랩: Tab이 모달 내부에서만 순환
-    const handleTrapFocus = useCallback((e: KeyboardEvent) => {
-        if (e.key !== 'Tab' || !dialogRef.current) return;
-        const nodes = dialogRef.current.querySelectorAll<HTMLElement>(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-        );
-        // offsetParent로 보임 여부를 판정하면 두 군데서 틀린다.
-        //   · position: fixed 요소는 브라우저에서도 offsetParent가 null이라 트랩에서 빠진다.
-        //   · jsdom은 항상 null이라 테스트에서는 트랩이 통째로 죽는다(검증 불가).
-        // 계산된 스타일로 실제로 감춰진 것만 걸러낸다.
-        const focusable = Array.from(nodes).filter((el) => {
-            if (el.hasAttribute('disabled')) return false;
-            const style = window.getComputedStyle(el);
-            return style.display !== 'none' && style.visibility !== 'hidden';
-        });
-        if (focusable.length === 0) return;
-        const first = focusable[0]!;
-        const last = focusable[focusable.length - 1]!;
-        if (e.shiftKey && document.activeElement === first) {
-            e.preventDefault();
-            last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-            e.preventDefault();
-            first.focus();
-        }
-    }, []);
-
-    // 자동 포커스 · 배경 스크롤 잠금 · 포커스 복원.
-    // 의존성은 open 하나뿐이어야 한다. props(onClose 등)를 넣으면 부모가 리렌더될 때마다
-    // 정리→재실행되면서 입력 도중 포커스가 첫 필드로 튄다(회귀 주의).
-    useEffect(() => {
-        if (!open) return;
-        // 열기 직전 포커스를 저장했다가 닫을 때 복원
-        prevFocusRef.current = document.activeElement as HTMLElement | null;
-
-        const focusTimer = setTimeout(() => {
-            const root = dialogRef.current;
-            if (!root) return;
-            // 폼 필드(입력/선택/텍스트영역)를 우선 포커스한다.
-            // 헤더 닫기(X) 버튼이 DOM상 먼저 오기 때문에 button까지 한꺼번에 조회하면
-            // 첫 입력 대신 X 버튼이 잡혀, 한글 IME 조합 중 포커스가 X로 튄다.
-            // 필드가 하나도 없을 때만 버튼류로 폴백한다.
-            const el =
-                initialFocusRefRef.current?.current ??
-                root.querySelector<HTMLElement>(
-                    'input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
-                ) ??
-                root.querySelector<HTMLElement>('button:not([disabled])');
-            el?.focus();
-        }, 50);
-
-        // 배경 스크롤 잠금
-        const prevOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-
-        return () => {
-            clearTimeout(focusTimer);
-            document.body.style.overflow = prevOverflow;
-            prevFocusRef.current?.focus?.();
-        };
-    }, [open]);
-
-    // 키보드 처리(Escape 닫기 · Tab 포커스 트랩)는 포커스 이동과 분리한다.
-    useEffect(() => {
-        if (!open) return;
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && closeOnEscapeRef.current) {
-                requestClose();
-                return;
-            }
-            handleTrapFocus(e);
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [open, requestClose, handleTrapFocus]);
 
     if (!open) return null;
 
@@ -186,11 +101,10 @@ export default function Modal({
             onClick={() => { if (closeOnBackdrop) requestClose(); }}
         >
             <div
-                ref={dialogRef}
-                role="dialog"
-                aria-modal="true"
+                {...dialogProps}
+                // 제목이 없고 labelledById 도 없으면 가리킬 요소가 없다 —
+                // 훅의 기본값(자동 id)을 그대로 두면 존재하지 않는 id 를 가리키게 된다.
                 aria-labelledby={labelledById ?? (title ? titleId : undefined)}
-                aria-describedby={describedById}
                 className={`w-full ${SIZE[size]} animate-scale-in ${
                     variant === 'panel'
                         ? `bg-white dark:bg-surface-900 shadow-xl max-h-[90vh] overflow-hidden flex flex-col ${

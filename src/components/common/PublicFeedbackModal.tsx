@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createPublicFeedback } from '../../lib/api/feedback';
 import toast from 'react-hot-toast';
+import { useDialog } from '../../hooks/useDialog';
 
 interface PublicFeedbackModalProps {
     isOpen: boolean;
@@ -12,6 +13,14 @@ export default function PublicFeedbackModal({ isOpen, onClose }: PublicFeedbackM
     const [email, setEmail] = useState('');
     const [message, setMessage] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // 접근성 동작(Escape·포커스 트랩·포커스 복원·배경 스크롤 잠금).
+    // early return 보다 위에 있어야 한다 — 훅 호출은 조건부일 수 없다.
+    const { dialogProps, titleId, requestClose } = useDialog({
+        open: isOpen,
+        onClose,
+        disableClose: isSubmitting,
+    });
 
     if (!isOpen) return null;
 
@@ -45,11 +54,11 @@ export default function PublicFeedbackModal({ isOpen, onClose }: PublicFeedbackM
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
-            <div className="bg-white dark:bg-surface-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-slide-up">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in" role="presentation" onClick={requestClose}>
+            <div {...dialogProps} className="bg-white dark:bg-surface-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-slide-up" onClick={(e) => e.stopPropagation()}>
                 {/* 헤더 */}
                 <div className="flex items-center justify-between p-6 border-b border-surface-200 dark:border-surface-700">
-                    <h2 className="text-xl font-bold text-surface-900 dark:text-white">문의하기 / 의견 보내기</h2>
+                    <h2 id={titleId} className="text-xl font-bold text-surface-900 dark:text-white">문의하기 / 의견 보내기</h2>
                     <button
                         onClick={onClose}
                         className="p-2 text-surface-400 hover:text-surface-600 dark:text-surface-300 dark:hover:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-700 rounded-full transition-colors"

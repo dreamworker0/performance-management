@@ -4,6 +4,7 @@
  */
 import { useState, useEffect } from 'react';
 import { loadManualSections, type ManualSection } from '../../lib/manualSections';
+import { useDialog } from '../../hooks/useDialog';
 
 /* 항목 타입별 스타일 */
 interface ItemStyle {
@@ -123,22 +124,20 @@ export default function UserManual({ role = 'employee', onClose }: UserManualPro
         });
     }, [role]);
 
-    // ESC 키로 닫기
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose?.();
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [onClose]);
+    // Escape 는 자체 구현이 있었으나 포커스 트랩·포커스 복원·배경 스크롤 잠금이 없었다.
+    // 넷을 한 훅으로 통일한다. 제목 id 는 마크업에 이미 있는 값을 그대로 쓴다.
+    const { dialogProps, requestClose } = useDialog({
+        open: true,
+        onClose: () => onClose?.(),
+        labelledById: 'manual-title',
+    });
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={onClose} role="presentation">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={requestClose} role="presentation">
             <div
+                {...dialogProps}
                 className="bg-white dark:bg-surface-800 rounded-2xl shadow-xl w-full max-w-lg max-h-[80vh] flex flex-col animate-fade-in"
                 onClick={e => e.stopPropagation()}
-                role="dialog"
-                aria-modal="true"
                 aria-labelledby="manual-title"
             >
                 {/* 헤더 */}
