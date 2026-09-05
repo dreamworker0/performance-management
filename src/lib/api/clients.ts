@@ -398,3 +398,52 @@ export async function bulkCreateClients(
 
   return acc;
 }
+
+// ── 중복 이용자 정리 ─────────────────────────────────────────────
+// 이름+생년월일이 같은 묶음을 찾아 합친다. 되돌리기 어려운 작업이라
+// 미리보기(previewClientMerge)를 먼저 보여주고 확인을 받은 뒤에 실행한다.
+
+export interface DuplicateGroupClient {
+  id: string;
+  clientNumber: string;
+  name: string;
+  status: string;
+  phone: string | null;
+  createdAt: string;
+  performanceRecordCount: number;
+  counselingRecordCount: number;
+}
+
+export interface DuplicateGroup {
+  name: string;
+  birthDate: string;
+  clients: DuplicateGroupClient[];
+}
+
+export interface MergePlan {
+  keepId: string;
+  mergeIds: string[];
+  performanceRecordsMoved: number;
+  /** 남길 쪽에 같은 사업·날짜·회차가 이미 있어 지우는 실적 수. */
+  performanceRecordsDropped: number;
+  collisions: { categoryId: string; date: string; session: number }[];
+  counselingRecordsMoved: number;
+  enrollmentsMoved: number;
+  enrollmentsDropped: number;
+  statusChangesMoved: number;
+  profileFieldsFilled: string[];
+}
+
+export function getDuplicateClientGroups(): Promise<{ groups: DuplicateGroup[] }> {
+  return apiFetch('/clients/duplicates');
+}
+
+/** 병합하면 무엇이 어떻게 되는지 미리 본다. 아무것도 바꾸지 않는다. */
+export function previewClientMerge(input: { keepId: string; mergeIds: string[] }): Promise<MergePlan> {
+  return apiFetch('/clients/merge/preview', { method: 'POST', body: JSON.stringify(input) });
+}
+
+/** 실제 병합. 되돌릴 수 없다. */
+export function mergeClients(input: { keepId: string; mergeIds: string[] }): Promise<MergePlan> {
+  return apiFetch('/clients/merge', { method: 'POST', body: JSON.stringify(input) });
+}
