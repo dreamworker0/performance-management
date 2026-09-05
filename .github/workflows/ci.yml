@@ -46,6 +46,70 @@ env:
 #   명시적으로 하고, 거기서는 npm이 죽으면 OSV.dev로 넘어간다.
 
 jobs:
+  # ── 0. 변경 범위 판별 — 문서만 바뀌었는가 ──────────────────────────
+  # 브라우저 잡(E2E·Lighthouse)만 이 결과를 본다. 그 잡 하나가 6~7분으로 CI 체감
+  # 시간을 혼자 결정하는데, 2차 감사 라운드에서는 `.md` 한 파일만 바뀐 PR 여러 건이
+  # 매번 그 6분을 다 돌았다. 문서는 빌드 산출물을 바꾸지 않으므로 E2E 가 검증할 것이
+  # 없다.
+  #
+  # **fail-open 이다** — 기준 커밋을 못 찾거나 판별이 애매하면 검증을 돈다.
+  # 반대로 실수하면 회귀가 조용히 새어 나간다. 건너뛰는 쪽은 확실할 때만 고른다.
+  #
+  # 나머지 잡(정적 검사·프론트엔드·API·Functions·규칙·감사)은 이 판별과 무관하게
+  # 항상 돈다. 문서에도 링크 검사·시크릿 스캔이 걸려 있고, 그것들은 초 단위다.
+  changes:
+    name: 변경 범위 판별
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs-only: ${{ steps.detect.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 기준 커밋과 diff 하려면 이력이 필요하다(기본 depth 1 이면 못 찾는다).
+          fetch-depth: 0
+
+      - name: 문서 전용 변경인지 판별
+        id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+
+          if [ "$EVENT" = "pull_request" ]; then BASE="$PR_BASE"; else BASE="$PUSH_BEFORE"; fi
+
+          # 기준을 못 잡으면 무조건 검증한다. (새 브랜치 첫 push 는 before 가 0000…,
+          # force-push 뒤에는 그 커밋이 이미 없을 수 있다)
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "기준 커밋을 특정하지 못했다 — 브라우저 검증을 돈다"
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          FILES=$(git diff --name-only "${BASE}...${HEAD_SHA}")
+          echo "── 변경 파일 ──"
+          echo "$FILES"
+
+          if [ -z "$FILES" ]; then
+            echo "변경 파일이 없다 — 브라우저 검증을 돈다"
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # **허용 목록**으로 판별한다 — "문서가 아닌 것"을 나열하면 새 확장자가 생길 때마다
+          # 구멍이 난다. 여기 없는 것이 하나라도 섞이면 코드 변경으로 본다.
+          if echo "$FILES" | grep -qvE '(\.md$|^docs/|^LICENSE$)'; then
+            echo "→ 문서 밖 변경이 섞였다. 브라우저 검증을 돈다"
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "→ 문서만 변경됐다. 브라우저 검증을 건너뛴다"
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
+
   # ── 1. 정적 검사 — 가장 빨리 깨지는 것부터 ─────────────────────────
   static:
     name: 정적 검사 (시크릿·린트·타입)
@@ -350,10 +414,14 @@ jobs:
     name: 브라우저 (E2E·Lighthouse)
     # dependabot PR에서는 frontend 잡이 Build를 건너뛰어 dist 산출물이 없다.
     # Download artifact가 실패하므로 잡 단위로 막는다(스킵은 머지를 막지 않는다).
-    if: github.actor != 'dependabot[bot]'
+    #
+    # 문서만 바뀐 변경도 같은 이유로 건너뛴다 — changes 잡 참고. 스킵은 실패가 아니라서
+    # 워크플로 전체 conclusion 은 success 로 남고, deploy.yml 의 workflow_run 사슬도
+    # 끊기지 않는다.
+    if: github.actor != 'dependabot[bot]' && needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [frontend]
+    needs: [frontend, changes]
     steps:
       - uses: actions/checkout@v4
 
