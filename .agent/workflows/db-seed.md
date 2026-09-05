@@ -12,6 +12,14 @@ UI를 검증하거나 E2E 테스트 오프라인/엣지 케이스 시나리오�
 
 ## 1. 전제 조건
 - **신규 도메인(실적·이용자·사업·단체·출석부·상담)은 Neon PostgreSQL**이다. 이 데이터 시드는 `cd api && npm run db:seed`(`api/src/lib/seed.ts`)로 넣는다.
+
+> [!IMPORTANT]
+> **`api/.env`의 `DATABASE_URL`은 운영이 아니라 Neon 개발 브랜치다.**
+> 둘 다 같은 `ap-southeast-1`에 있어 호스트 문자열로는 구별되지 않는다 — 개발은 `ep-broad-sea-…`, 운영은 `ep-summer-sun-…`이다.
+>
+> 시드·마이그레이션 명령이 **어느 DB를 향하는지 스스로 말해 주지 않으므로**, 확실치 않으면 행 수로 확인한다. 판별 신호는 `performance_records`다 — 개발 0행, 운영 4,293행(2026-09-05 실측).
+>
+> 운영 상태를 볼 일이 있으면 `DATABASE_URL`을 그 세션에서만 덮어쓴다. 절차는 [cloud-run-deploy.md §6](cloud-run-deploy.md)에 있다. 운영에 시드를 넣는 일은 없다.
 - **아래 Firestore Emulator 시드는 레거시 도메인 전용**(기관 신청·승인, 사용자, 공휴일 캐시 등). Firebase Local Emulator가 실행 중이어야 한다 (`npx firebase emulators:start`).
 
 ## 2. 시드 스크립트 생성 (최초 1회)
