@@ -25,7 +25,9 @@ const cmd = input?.tool_input?.command ?? '';
 // 커밋 메시지·문서를 heredoc으로 넘기는 일이 잦고, 그 안에 배포 명령을 예시로 적는 일도
 // 잦다 — 실제로 이 게이트를 강화한 커밋 자신이 여기 걸렸다.
 // 다만 셸에 먹이는 heredoc(bash <<EOF)은 실행되므로 아래에서 payload로 따로 검사한다.
-const HEREDOC = /<<-?\s*(['"]?)(\w+)\1\r?\n([\s\S]*?)\r?\n[ \t]*\2\b/g;
+// 구분자 뒤에는 같은 줄에 파이프·리다이렉트가 더 붙을 수 있다(`<<'MSG' | tail -6`).
+// [^\n]* 로 그 나머지를 흡수하지 않으면 heredoc 으로 인식되지 않는다.
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\r?\n([\s\S]*?)\r?\n[ \t]*\2\b/g;
 const heredocs = [...cmd.matchAll(HEREDOC)];
 const shellFedHeredocs = heredocs
   .filter((m) => {
