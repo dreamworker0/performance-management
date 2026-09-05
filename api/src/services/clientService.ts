@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { generateClientNumber } from '../lib/clientNumber.js';
 import { birthDateToISO, normalizePhone } from '../lib/clientMatch.js';
 import { isClientInTeamScope, teamScopedClientIds } from './clientScope.js';
+import { ageBandToBirthDateRange, type AgeBand } from '../lib/ageBand.js';
 import type { Role } from '../middleware/auth.js';
 
 // ── 공개 API 호환 유지 (routes/clients.ts·테스트는 clientService에서 import) ──
@@ -25,6 +26,12 @@ export interface ClientListFilters {
   adminDistrictId?: string;
   incomeBracketId?: string;
   gender?: 'male' | 'female' | 'other';
+  /**
+   * 연령대. 나이를 SQL 에서 계산하지 않고 **생년월일 범위**로 바꿔 건다 —
+   * 인덱스를 쓸 수 있고, 무엇보다 DB 가 걸러야 페이지네이션의 total 과 페이지 수가 맞는다.
+   * 구간 정본은 shared/ageBand.ts (화면 라벨과 같은 곳을 본다).
+   */
+  ageBand?: AgeBand;
 }
 
 export async function getClientsList(
@@ -40,10 +47,22 @@ export async function getClientsList(
 ) {
   const scopedClientIds = await teamScopedClientIds(organizationId, role, uid, teamId);
 
+  // 연령대는 생년월일 범위로 바꾼다. 범위 조건이라 생년월일이 없는 이용자는
+  // 자연히 빠진다 — 나이를 모르는 사람을 특정 연령대에 넣을 수는 없다.
+  const birthDateRange = filters?.ageBand ? ageBandToBirthDateRange(filters.ageBand) : null;
+
   const profileWhere = {
     ...(filters?.adminDistrictId ? { adminDistrictId: filters.adminDistrictId } : {}),
     ...(filters?.incomeBracketId ? { incomeBracketId: filters.incomeBracketId } : {}),
     ...(filters?.gender ? { gender: filters.gender } : {}),
+    ...(birthDateRange
+      ? {
+          birthDate: {
+            lte: birthDateRange.lte,
+            ...(birthDateRange.gt ? { gt: birthDateRange.gt } : {}),
+          },
+        }
+      : {}),
   };
 
   const where = {

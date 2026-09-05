@@ -9,6 +9,7 @@ import type {
   ProfileUpdateInput,
 } from '../../types/client';
 import { ClientsListResponseSchema } from '../../schemas/api';
+import type { AgeBand } from '../../../shared/ageBand';
 
 export interface ListClientsParams {
   status?: 'active' | 'closed';
@@ -17,6 +18,8 @@ export interface ListClientsParams {
   limit?: number;
   /** 행정동 마스터 ID */
   adminDistrictId?: string;
+  /** 연령대. 구간 정본은 shared/ageBand.ts — 서버가 생년월일 범위로 바꿔 건다. */
+  ageBand?: AgeBand;
   /** 소득구분 마스터 ID */
   incomeBracketId?: string;
   gender?: Gender;
@@ -39,6 +42,7 @@ export function getClients(params: ListClientsParams = {}, opts: { signal?: Abor
   if (params.page !== undefined) q.set('page', String(params.page));
   if (params.limit !== undefined) q.set('limit', String(params.limit));
   if (params.adminDistrictId) q.set('adminDistrictId', params.adminDistrictId);
+  if (params.ageBand) q.set('ageBand', params.ageBand);
   if (params.incomeBracketId) q.set('incomeBracketId', params.incomeBracketId);
   if (params.gender) q.set('gender', params.gender);
   const qs = q.toString();
