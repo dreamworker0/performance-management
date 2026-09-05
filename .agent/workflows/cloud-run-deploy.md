@@ -150,6 +150,29 @@ gcloud run revisions list --service performance-management-api --region asia-nor
 
 > ⚠️ 운영 migration과 API 배포는 `.github/workflows/deploy-api.yml`에서 한 run에 하나의 operation만 실행한다. 직접 운영 DB 명령을 실행하지 않는다.
 
+### ⚠️ 먼저 — 지금 어느 DB를 보고 있는가
+
+`api/.env`의 `DATABASE_URL`은 **운영이 아니라 Neon 개발 브랜치**를 가리킨다. 둘 다 같은 Neon `ap-southeast-1`에 있어 **호스트 문자열만으로는 구별되지 않는다.**
+
+| | 엔드포인트 | organizations / users / performance_records |
+|---|---|---|
+| 개발 (`api/.env`) | `ep-broad-sea-…` | 1 / 3 / **0** |
+| 운영 (Secret Manager) | `ep-summer-sun-…` | 14 / 50 / **4,293** |
+
+*(2026-09-05 실측. 판별 신호는 `performance_records` 행 수다.)*
+
+그래서 `cd api && npx prisma migrate status`를 그냥 돌리면 **개발 브랜치 상태**가 나온다. 2026-09-05 2차 감사에서 실제로 이걸 운영 드리프트로 오인해, 개발 브랜치의 미적용 5건을 운영 사고로 진단했다. 운영은 27개가 전부 적용된 최신 상태였다.
+
+운영을 보려면 그 세션에서만 덮어쓴다. **시크릿을 화면에 띄우지 않는 형태**로 한다:
+
+```powershell
+$env:DATABASE_URL = (gcloud secrets versions access latest --secret=DATABASE_URL --project=performance-management-e52ed)
+cd api; npx prisma migrate status
+Remove-Item Env:\DATABASE_URL
+```
+
+`gcloud secrets versions access`를 그냥 실행하면 자격증명이 터미널 스크롤백에 평문으로 남는다 — 실제로 그렇게 노출돼 회전이 필요해진 적이 있다.
+
 개발 마이그레이션 생성:
 ```
 cd api && npm run db:migrate:dev -- --name <변경설명>
