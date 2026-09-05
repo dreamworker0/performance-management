@@ -48,6 +48,8 @@
 | `git push origin master` | **프로덕션 배포 (1차 경로)** — CI 검증 후 Hosting+Functions+Rules 자동 배포. **Cloud Run API도 CI 성공 시 자동 배포된다**(2026-09-04~) — 단 `api/`가 실제로 바뀐 경우에만, 그리고 운영에 미적용 Prisma 마이그레이션이 섞이면 `migration-guard`가 자동 경로를 끊고 수동 순서를 요구한다. 수동·비상 경로는 [.agent/workflows/cloud-run-deploy.md](.agent/workflows/cloud-run-deploy.md), 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
 | `firebase deploy --only hosting` | 프론트엔드 수동 배포 (비상용) |
 
+> **새 세션·새 워크트리라면 먼저** [.agent/workflows/setup.md §5](.agent/workflows/setup.md)를 본다. `node_modules`가 **루트·api·functions 세 곳** 다 필요하고, `npm run build`는 `.env`, E2E는 Playwright 브라우저, 규칙 테스트는 Java가 있어야 한다. 루트만 설치하면 `cd api && npx vitest run`부터 막힌다.
+
 ### 로그인 환경 스위치
 * `.env.local`의 `VITE_USE_EMULATOR=false` (기본값): 실제 구글 로그인으로 테스트
 * `.env.local`의 `VITE_USE_EMULATOR=true`: 로컬 가상 에뮬레이터(`npx firebase emulators:start`)로 테스트
