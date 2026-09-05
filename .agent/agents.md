@@ -35,7 +35,7 @@
 | D7 | Tailwind 기본 색상 직접 사용 (`blue-500`, `green-600` 등) | 커스텀 토큰 (`primary-*`, `surface-*`, `accent-*`) | [design-system §1](rules/design-system.md) |
 | D8 | 인라인 색상에 `dark:` 변형 누락 | 반드시 라이트/다크 페어링 | [design-system §1](rules/design-system.md) |
 | D9 | 컴포넌트 내부에서 직접 Firestore/API 호출 | 신규 도메인은 `lib/api/{domain}.ts`(Cloud Run API), 레거시 도메인은 `lib/firestore/{domain}.ts` 모듈에 함수 작성 후 import | [coding-conventions §3.1](rules/coding-conventions.md) |
-| D10 | `organizationId` 없는 DB 쿼리 (Prisma·Firestore 공통) | 모든 쿼리에 조직 격리 조건 포함. Cloud Run API는 `req.organizationId`, Firestore는 `where('organizationId', '==', orgId)` | [coding-conventions §3.3](rules/coding-conventions.md) |
+| D10 | `organizationId` 없는 DB 쿼리 (Prisma·Firestore 공통) — Prisma 쪽은 `api/src/__tests__/orgIsolation.test.ts` 가 CI 에서 강제 | 모든 쿼리에 조직 격리 조건 포함. Cloud Run API는 `req.organizationId`, Firestore는 `where('organizationId', '==', orgId)` | [coding-conventions §3.3](rules/coding-conventions.md) |
 | D11 | 프론트엔드 UI 가림만으로 권한 제어 | 백엔드(Rules/Functions)에서 반드시 재검증 | [role-based-access §2](rules/role-based-access.md) |
 | D12 | 특정 UID/이메일 하드코딩 | 상수 또는 환경변수로 관리 (superAdmin 이메일 제외) | [firestore-rules §6](rules/firestore-rules.md) |
 | D13 | `index.ts`에 비즈니스 로직 작성 (Cloud Functions) | 개별 모듈 파일로 분리, index.ts는 export만 | [cloud-functions §2](rules/cloud-functions.md) |
