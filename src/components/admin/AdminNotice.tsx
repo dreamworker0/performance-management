@@ -4,11 +4,10 @@
  */
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useToast } from '../../hooks/useToast';
 import { sendAdminNotice } from '../../lib/api/notifications';
+import toast from 'react-hot-toast';
 
 export default function AdminNotice() {
-    const { showToast } = useToast();
     const [isOpen, setIsOpen] = useState(false);
     const [title, setTitle] = useState('');
     const [message, setMessage] = useState('');
@@ -22,7 +21,7 @@ export default function AdminNotice() {
     const handleSend = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!title.trim() || !message.trim()) {
-            showToast('제목과 내용을 모두 입력해주세요.', 'error');
+            toast.error('제목과 내용을 모두 입력해주세요.');
             return;
         }
 
@@ -31,13 +30,13 @@ export default function AdminNotice() {
             // 서버(POST /notifications/admin-notice)가 자기 기관을 강제하므로 orgId 전달 불필요
             await sendAdminNotice(title.trim(), message.trim());
 
-            showToast('공지사항이 전송되었습니다.', 'success');
+            toast.success('공지사항이 전송되었습니다.');
             setTitle('');
             setMessage('');
             setIsOpen(false);
         } catch (err) {
             console.error('공지 전송 실패:', err);
-            showToast('공지 전송에 실패했습니다.', 'error');
+            toast.error('공지 전송에 실패했습니다.');
         } finally {
             setSending(false);
         }

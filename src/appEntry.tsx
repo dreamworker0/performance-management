@@ -9,7 +9,6 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { AuthProvider } from './hooks/useAuth';
-import { ToastProviderWrapper } from './hooks/ToastProvider';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import OfflineBanner from './components/common/OfflineBanner';
 import App from './App';
@@ -27,15 +26,13 @@ export function renderFullApp() {
             <HelmetProvider>
                 <BrowserRouter>
                     <ErrorBoundary>
-                        <ToastProviderWrapper>
-                            <AuthProvider>
-                                <OfflineBanner />
-                                <AppToaster />
-                                <App />
-                                <UpdatePrompt />
-                                <InstallPrompt />
-                            </AuthProvider>
-                        </ToastProviderWrapper>
+                        <AuthProvider>
+                            <OfflineBanner />
+                            <AppToaster />
+                            <App />
+                            <UpdatePrompt />
+                            <InstallPrompt />
+                        </AuthProvider>
                     </ErrorBoundary>
                 </BrowserRouter>
             </HelmetProvider>

@@ -9,10 +9,18 @@ vi.mock('../../hooks/useAuth', () => ({
     }),
 }));
 
-const mockShowToast = vi.fn();
-vi.mock('../../hooks/useToast', () => ({
-    useToast: () => ({ showToast: mockShowToast }),
-}));
+// react-hot-toast 모킹 — 기본 export 는 함수이면서 .success/.error 를 갖는다.
+// vi.hoisted 로 감싼다 — vi.mock 은 파일 맨 위로 끌어올려지므로 일반 const 는
+// 팩토리가 도는 시점에 아직 초기화 전이다(TDZ). 이전 useToast 목은 팩토리가 값을
+// 즉시 읽지 않고 호출 시점에 읽어서 우연히 피해 가던 형태였다.
+const mockToast = vi.hoisted(() =>
+    Object.assign(vi.fn(), {
+        success: vi.fn(),
+        error: vi.fn(),
+        dismiss: vi.fn(),
+    }),
+);
+vi.mock('react-hot-toast', () => ({ default: mockToast }));
 
 vi.mock('../../lib/firestore', () => ({
     updateUser: vi.fn().mockResolvedValue({}),
@@ -59,10 +67,8 @@ describe('useNotification', () => {
             expect(token).toBeNull();
         });
 
-        expect(mockShowToast).toHaveBeenCalledWith(
-            '이 브라우저에서는 푸시 알림을 지원하지 않습니다.',
-            'warning',
-        );
+        expect(mockToast).toHaveBeenCalledWith(
+            '이 브라우저에서는 푸시 알림을 지원하지 않습니다.', { icon: '⚠️' });
 
         // 원복
         if (originalNotification) {

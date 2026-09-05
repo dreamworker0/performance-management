@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { auth } from '../../../lib/firebase';
 import { createOrganization } from '../../../lib/api/organizations';
-import { useToast } from '../../../hooks/useToast';
+import toast from 'react-hot-toast';
 import {
     Row,
     ColumnKey,
@@ -21,7 +21,6 @@ interface UseOrgBulkRegisterProps {
 export function useOrgBulkRegister({ onClose, onCreated }: UseOrgBulkRegisterProps) {
     const [rows, setRows] = useState<Row[]>(() => makeRows(DEFAULT_ROW_COUNT));
     const [saving, setSaving] = useState(false);
-    const { showToast } = useToast();
 
     const savableCount = useMemo(() => rows.filter((r) => r.name.trim()).length, [rows]);
 
@@ -85,14 +84,14 @@ export function useOrgBulkRegister({ onClose, onCreated }: UseOrgBulkRegisterPro
     const handleSubmit = async () => {
         const targets = rows.filter((r) => r.name.trim());
         if (targets.length === 0) {
-            showToast('등록할 행이 없습니다. 기관명은 필수입니다.', 'error');
+            toast.error('등록할 행이 없습니다. 기관명은 필수입니다.');
             return;
         }
 
         const uid = auth.currentUser?.uid;
         const email = auth.currentUser?.email ?? undefined;
         if (!uid) {
-            showToast('로그인 정보가 없어 등록할 수 없습니다.', 'error');
+            toast.error('로그인 정보가 없어 등록할 수 없습니다.');
             return;
         }
 
@@ -127,11 +126,11 @@ export function useOrgBulkRegister({ onClose, onCreated }: UseOrgBulkRegisterPro
         setSaving(false);
 
         if (failed.length === 0) {
-            showToast(`${successCount}개 기관 일괄 등록 완료`, 'success');
+            toast.success(`${successCount}개 기관 일괄 등록 완료`);
         } else if (successCount > 0) {
-            showToast(`등록 ${successCount}건 · 실패 ${failed.length}건 — 첫 실패: 행 ${failed[0].row} "${failed[0].name}"`, 'error');
+            toast.error(`등록 ${successCount}건 · 실패 ${failed.length}건 — 첫 실패: 행 ${failed[0].row} "${failed[0].name}"`);
         } else {
-            showToast(`전부 실패했습니다. 첫 행 "${failed[0].name}": ${failed[0].reason}`, 'error');
+            toast.error(`전부 실패했습니다. 첫 행 "${failed[0].name}": ${failed[0].reason}`);
         }
 
         onCreated();

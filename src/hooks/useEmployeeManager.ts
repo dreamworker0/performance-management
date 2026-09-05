@@ -4,7 +4,6 @@
  */
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from './useAuth';
-import { useToast } from './useToast';
 import { useConfirm } from './useConfirm';
 import useRetry from './useRetry';
 import { getPreRegisteredEmployees, addPreRegisteredEmployee, deletePreRegisteredEmployee } from '../lib/firestore';
@@ -19,10 +18,10 @@ import type { MasterItem } from '../types/master';
 import type { Organization } from '../types/organization';
 import { captureError } from '../lib/sentry';
 import { getApiErrorMessage } from '../lib/api/errorMessage';
+import toast from 'react-hot-toast';
 
 export default function useEmployeeManager() {
     const { userData } = useAuth();
-    const { showToast } = useToast();
     const { confirm } = useConfirm();
     const { runWithRetry } = useRetry();
     const [employees, setEmployees] = useState<User[]>([]);
@@ -187,7 +186,7 @@ export default function useEmployeeManager() {
                 phone: data.phone,
                 status: data.status,
             });
-            showToast('직원 정보가 수정되었습니다.', 'success');
+            toast.success('직원 정보가 수정되었습니다.');
             await fetchData(true);
         }, {
             errorMessage: '직원 정보 수정에 실패했습니다.',
@@ -198,19 +197,19 @@ export default function useEmployeeManager() {
             // 다음 행동을 알려주고 목록을 새로 받아 그 행을 없앤다.
             onError: (err) => {
                 if (err instanceof ApiError && err.status === 404) {
-                    showToast('이미 삭제되었거나 다른 기관으로 옮겨진 직원입니다. 목록을 새로 불러옵니다.', 'warning');
+                    toast('이미 삭제되었거나 다른 기관으로 옮겨진 직원입니다. 목록을 새로 불러옵니다.', { icon: '⚠️' });
                     setSelectedEmployee(null);
                     void fetchData(true);
                     return true; // 기본 에러 토스트를 띄우지 않는다
                 }
             },
         });
-    }, [runWithRetry, showToast, fetchData]);
+    }, [runWithRetry, fetchData]);
 
     const handleDeleteEmployee = useCallback(async (emp: User) => {
         // 자기 자신 삭제 금지
         if (emp.id === userData?.uid) {
-            showToast('자기 자신은 삭제할 수 없습니다.', 'warning');
+            toast('자기 자신은 삭제할 수 없습니다.', { icon: '⚠️' });
             return;
         }
         if (!await confirm({ message: `${emp.name || emp.email} 직원을 완전히 삭제하시겠습니까?\n\n삭제된 직원은 모든 데이터베이스에서 영구적으로 지워지며 복구할 수 없습니다.`, confirmColor: 'danger' })) return;
@@ -219,7 +218,7 @@ export default function useEmployeeManager() {
             const { deleteUser: apiDeleteUser } = await import('../lib/api/users');
             await apiDeleteUser(emp.id);
 
-            showToast('직원이 완전히 삭제되었습니다.', 'success');
+            toast.success('직원이 완전히 삭제되었습니다.');
             
             // 만약 선택된 직원이 삭제되면 상세 정보 닫기
             if (selectedEmployee?.id === emp.id) {
@@ -233,26 +232,26 @@ export default function useEmployeeManager() {
             onError: (err: unknown) => {
                 const message = err instanceof Error ? err.message : null;
                 if (message && !message.toLowerCase().includes('network')) {
-                    showToast(message, 'error');
+                    toast.error(message);
                     return true;
                 }
             }
         });
-    }, [userData?.uid, showToast, confirm, runWithRetry, selectedEmployee?.id, fetchData]);
+    }, [userData?.uid, confirm, runWithRetry, selectedEmployee?.id, fetchData]);
 
     const handleRestoreEmployee = useCallback(async (emp: User) => {
         if (!await confirm({ message: `${emp.name || emp.email} 직원을 다시 활성화하시겠습니까?` })) return;
         await runWithRetry(`restore-emp-${emp.id}`, async () => {
             await updateEmployee(emp.id, { status: 'active' });
-            showToast('직원이 활성화되었습니다.', 'success');
+            toast.success('직원이 활성화되었습니다.');
             await fetchData(true);
         }, { errorMessage: '활성화에 실패했습니다.' });
-    }, [confirm, runWithRetry, showToast, fetchData]);
+    }, [confirm, runWithRetry, fetchData]);
 
     const handleChangeRole = useCallback(async (emp: User, newRole: UserRole) => {
         // 자기 자신 역할 변경 금지
         if (emp.id === userData?.uid) {
-            showToast('자신의 역할은 변경할 수 없습니다.', 'warning');
+            toast('자신의 역할은 변경할 수 없습니다.', { icon: '⚠️' });
             await fetchData(true); // select 원래 값으로 복원
             return;
         }
@@ -260,7 +259,7 @@ export default function useEmployeeManager() {
         if (newRole === 'employee' && emp.role === 'admin') {
             const adminCount = employees.filter(e => e.role === 'admin').length;
             if (adminCount <= 1) {
-                showToast('관리자는 최소 1명이 있어야 합니다.', 'warning');
+                toast('관리자는 최소 1명이 있어야 합니다.', { icon: '⚠️' });
                 await fetchData(true); // select 원래 값으로 복원
                 return;
             }
@@ -293,7 +292,7 @@ export default function useEmployeeManager() {
             setEmployees(previousEmployees);
             setSelectedEmployee(previousSelected);
         }
-    }, [userData?.uid, employees, selectedEmployee, showToast, fetchData, runWithRetry]);
+    }, [userData?.uid, employees, selectedEmployee, fetchData, runWithRetry]);
 
     const handleUpdatePagePermissions = useCallback(async (
         empId: string,
@@ -301,25 +300,22 @@ export default function useEmployeeManager() {
     ) => {
         await runWithRetry(`update-perms-${empId}`, async () => {
             await updatePagePermissions(empId, permissions);
-            showToast(
-                permissions === null
-                    ? '직책 기본값으로 변경되었습니다.'
-                    : '메뉴 권한이 수정되었습니다.',
-                'success',
-            );
+            toast.success(permissions === null
+                ? '직책 기본값으로 변경되었습니다.'
+                : '메뉴 권한이 수정되었습니다.');
             await fetchData(true);
         }, { errorMessage: '메뉴 권한 수정에 실패했습니다.' });
-    }, [runWithRetry, showToast, fetchData]);
+    }, [runWithRetry, fetchData]);
 
     const handleDeletePreRegistered = useCallback(async (preRegId: string) => {
         if (!resolvedOrgId) return;
         if (!await confirm({ message: '사전 등록을 취소하시겠습니까?', confirmColor: 'warning' })) return;
         await runWithRetry(`del-prereg-${preRegId}`, async () => {
             await deletePreRegisteredEmployee(resolvedOrgId, preRegId);
-            showToast('사전 등록이 취소되었습니다.', 'success');
+            toast.success('사전 등록이 취소되었습니다.');
             await fetchData(true);
         }, { errorMessage: '삭제에 실패했습니다.' });
-    }, [resolvedOrgId, confirm, runWithRetry, showToast, fetchData]);
+    }, [resolvedOrgId, confirm, runWithRetry, fetchData]);
 
     const filteredEmployees = useMemo(() => employees.filter(emp => {
         if (!searchQuery.trim()) return true;

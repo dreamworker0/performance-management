@@ -7,10 +7,18 @@ vi.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: { uid: 'u1' } }),
 }));
 
-const mockShowToast = vi.fn();
-vi.mock('../../hooks/useToast', () => ({
-  useToast: () => ({ showToast: mockShowToast }),
-}));
+// react-hot-toast 모킹 — 기본 export 는 함수이면서 .success/.error 를 갖는다.
+// vi.hoisted 로 감싼다 — vi.mock 은 파일 맨 위로 끌어올려지므로 일반 const 는
+// 팩토리가 도는 시점에 아직 초기화 전이다(TDZ). 이전 useToast 목은 팩토리가 값을
+// 즉시 읽지 않고 호출 시점에 읽어서 우연히 피해 가던 형태였다.
+const mockToast = vi.hoisted(() =>
+    Object.assign(vi.fn(), {
+        success: vi.fn(),
+        error: vi.fn(),
+        dismiss: vi.fn(),
+    }),
+);
+vi.mock('react-hot-toast', () => ({ default: mockToast }));
 
 const mockConfirm = vi.fn();
 vi.mock('../../hooks/useConfirm', () => ({
@@ -202,7 +210,7 @@ describe('useMyRecords', () => {
 
     expect(mockConfirm).toHaveBeenCalled();
     expect(mockDeletePerformanceRecord).toHaveBeenCalledWith('rec1');
-    expect(mockShowToast).toHaveBeenCalledWith('실적 기록이 성공적으로 삭제되었습니다.', 'success');
+    expect(mockToast.success).toHaveBeenCalledWith('실적 기록이 성공적으로 삭제되었습니다.');
     expect(result.current.records.map(r => r.id)).not.toContain('rec1');
     expect(result.current.records).toHaveLength(3);
   });
@@ -229,7 +237,7 @@ describe('useMyRecords', () => {
       await result.current.handleDelete('rec1');
     });
 
-    expect(mockShowToast).toHaveBeenCalledWith('실적 기록 삭제에 실패했습니다.', 'error');
+    expect(mockToast.error).toHaveBeenCalledWith('실적 기록 삭제에 실패했습니다.');
     expect(result.current.records).toHaveLength(4);
   });
 
@@ -238,7 +246,7 @@ describe('useMyRecords', () => {
     const { result } = renderHook(() => useMyRecords());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(mockShowToast).toHaveBeenCalledWith('실적 기록을 불러오는데 실패했습니다.', 'error');
+    expect(mockToast.error).toHaveBeenCalledWith('실적 기록을 불러오는데 실패했습니다.');
     expect(result.current.records).toHaveLength(0);
   });
 });

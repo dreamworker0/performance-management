@@ -21,10 +21,30 @@ vi.mock('../../hooks/useAuth', () => ({
     }),
 }));
 
-const mockShowToast = vi.fn();
-vi.mock('../../hooks/useToast', () => ({
-    useToast: () => ({ showToast: mockShowToast }),
-}));
+// react-hot-toast 모킹 — 기본 export 는 함수이면서 .success/.error 를 갖는다.
+// vi.hoisted 로 감싼다 — vi.mock 은 파일 맨 위로 끌어올려지므로 일반 const 는
+// 팩토리가 도는 시점에 아직 초기화 전이다(TDZ). 이전 useToast 목은 팩토리가 값을
+// 즉시 읽지 않고 호출 시점에 읽어서 우연히 피해 가던 형태였다.
+const mockToast = vi.hoisted(() =>
+    Object.assign(vi.fn(), {
+        success: vi.fn(),
+        error: vi.fn(),
+        dismiss: vi.fn(),
+    }),
+);
+vi.mock('react-hot-toast', () => ({ default: mockToast }));
+
+/**
+ * 종류를 가리지 않고 화면에 뜬 문구를 전부 모은다.
+ * 경고는 toast(메시지, { icon: '⚠️' }) 라 .error 만 봐서는 놓친다.
+ */
+function toastMessages(): string[] {
+    return [
+        ...mockToast.mock.calls,
+        ...mockToast.success.mock.calls,
+        ...mockToast.error.mock.calls,
+    ].map((c) => String(c[0]));
+}
 
 vi.mock('../../hooks/useConfirm', () => ({
     useConfirm: () => ({ confirm: vi.fn().mockResolvedValue(true) }),
@@ -44,7 +64,7 @@ vi.mock('../../hooks/useRetry', () => ({
                 return await fn();
             } catch (err) {
                 const handled = opts.onError?.(err);
-                if (handled !== true) mockShowToast(opts.errorMessage ?? '오류', 'error');
+                if (handled !== true) mockToast.error(opts.errorMessage ?? '오류');
                 return undefined;
             }
         },
@@ -201,7 +221,7 @@ describe('useEmployeeManager — 사라진 직원 수정 시 목록 정리', () 
             await result.current.handleUpdateEmployee('u1', { name: '새이름' });
         });
 
-        const messages = mockShowToast.mock.calls.map((c) => String(c[0]));
+        const messages = toastMessages();
         expect(messages.some((m) => m.includes('목록'))).toBe(true);
         // 서버 원문을 그대로 노출하지 않는다 — 관리자가 할 수 있는 일이 없는 문구다.
         expect(messages.some((m) => m === '사용자를 찾을 수 없습니다.')).toBe(false);
@@ -234,7 +254,7 @@ describe('useEmployeeManager — 사라진 직원 수정 시 목록 정리', () 
 
         // 목록을 다시 부르지 않고, 기본 에러 문구가 그대로 뜬다.
         expect(mockGetUsers.mock.calls.length).toBe(callsBefore);
-        const messages = mockShowToast.mock.calls.map((c) => String(c[0]));
+        const messages = toastMessages();
         expect(messages).toContain('직원 정보 수정에 실패했습니다.');
     });
 });

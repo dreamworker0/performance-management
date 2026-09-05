@@ -16,10 +16,18 @@ vi.mock('../../lib/api/feedback', () => ({
     regenerateFeedbackDraft: (...args: unknown[]) => mockRegenerateFeedbackDraft(...args),
 }));
 
-const mockShowToast = vi.fn();
-vi.mock('../../hooks/useToast', () => ({
-    useToast: () => ({ showToast: mockShowToast }),
-}));
+// react-hot-toast 모킹 — 기본 export 는 함수이면서 .success/.error 를 갖는다.
+// vi.hoisted 로 감싼다 — vi.mock 은 파일 맨 위로 끌어올려지므로 일반 const 는
+// 팩토리가 도는 시점에 아직 초기화 전이다(TDZ). 이전 useToast 목은 팩토리가 값을
+// 즉시 읽지 않고 호출 시점에 읽어서 우연히 피해 가던 형태였다.
+const mockToast = vi.hoisted(() =>
+    Object.assign(vi.fn(), {
+        success: vi.fn(),
+        error: vi.fn(),
+        dismiss: vi.fn(),
+    }),
+);
+vi.mock('react-hot-toast', () => ({ default: mockToast }));
 
 import useFeedbackManagement from '../../hooks/useFeedbackManagement';
 
@@ -242,7 +250,7 @@ describe('useFeedbackManagement', () => {
         const fb1 = result.current.feedbacks.find(f => f.id === 'fb1')!;
         expect(fb1.status).toBe('resolved');
         expect(fb1.reply).toBe('답변 내용');
-        expect(mockShowToast).toHaveBeenCalledWith('답변이 성공적으로 발송되었습니다.', 'success');
+        expect(mockToast.success).toHaveBeenCalledWith('답변이 성공적으로 발송되었습니다.');
         expect(result.current.sendingReply).toBeNull();
     });
 
@@ -268,7 +276,7 @@ describe('useFeedbackManagement', () => {
 
         expect(mockRegenerateFeedbackDraft).toHaveBeenCalledWith('fb1');
         expect(result.current.feedbacks.find(f => f.id === 'fb1')!.aiDraft).toBe('새 초안');
-        expect(mockShowToast).toHaveBeenCalledWith('AI 초안이 새롭게 작성되었습니다.', 'success');
+        expect(mockToast.success).toHaveBeenCalledWith('AI 초안이 새롭게 작성되었습니다.');
         expect(result.current.regeneratingDraftId).toBeNull();
     });
 
@@ -281,9 +289,7 @@ describe('useFeedbackManagement', () => {
             await result.current.handleRegenerateDraft('fb1');
         });
 
-        expect(mockShowToast).toHaveBeenCalledWith(
-            '초안을 새로 생성하지 못했습니다. 콘솔 로그를 확인해주세요.',
-            'error',
-        );
+        expect(mockToast.error).toHaveBeenCalledWith(
+            '초안을 새로 생성하지 못했습니다. 콘솔 로그를 확인해주세요.');
     });
 });

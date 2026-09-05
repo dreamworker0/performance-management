@@ -3,7 +3,7 @@ import { getToken, onMessage } from 'firebase/messaging';
 import { getMessagingInstance } from '../lib/firebase';
 import { saveFcmToken } from '../lib/api/users';
 import { useAuth } from './useAuth';
-import { useToast } from './useToast';
+import toast from 'react-hot-toast';
 
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY;
 
@@ -20,7 +20,6 @@ function getNotificationAPI() {
 
 export default function useNotification() {
     const { user } = useAuth();
-    const { showToast } = useToast();
     const NotificationAPI = getNotificationAPI();
     const [permission, setPermission] = useState(
         NotificationAPI ? NotificationAPI.permission : 'denied'
@@ -32,12 +31,12 @@ export default function useNotification() {
     const requestPermission = useCallback(async () => {
         const Notif = getNotificationAPI();
         if (!Notif) {
-            showToast('이 브라우저에서는 푸시 알림을 지원하지 않습니다.', 'warning');
+            toast('이 브라우저에서는 푸시 알림을 지원하지 않습니다.', { icon: '⚠️' });
             return null;
         }
         const messaging = await getMessagingInstance();
         if (!messaging || !VAPID_KEY) {
-            showToast('푸시 알림이 지원되지 않는 환경입니다.', 'warning');
+            toast('푸시 알림이 지원되지 않는 환경입니다.', { icon: '⚠️' });
             return null;
         }
 
@@ -46,7 +45,7 @@ export default function useNotification() {
             setPermission(status);
 
             if (status !== 'granted') {
-                showToast('알림 권한이 거부되었습니다.', 'warning');
+                toast('알림 권한이 거부되었습니다.', { icon: '⚠️' });
                 return null;
             }
 
@@ -58,20 +57,20 @@ export default function useNotification() {
                 await saveFcmToken(fcmToken);
             }
 
-            showToast('알림이 활성화되었습니다.', 'success');
+            toast.success('알림이 활성화되었습니다.');
             return fcmToken;
         } catch (err: unknown) {
             const errorMessage = err instanceof Error ? err.message : String(err);
             if (errorMessage.includes('failed-service-worker-registration')) {
                 console.warn('FCM 토큰 요청 실패: 서비스워커 등록 타임아웃 (브라우저 환경 제약)');
-                showToast('이 브라우저 환경에서는 푸시 알림 설정이 지연되거나 지원되지 않을 수 있습니다.', 'warning');
+                toast('이 브라우저 환경에서는 푸시 알림 설정이 지연되거나 지원되지 않을 수 있습니다.', { icon: '⚠️' });
             } else {
                 console.error('FCM 토큰 요청 실패:', err);
-                showToast('알림 설정 중 오류가 발생했습니다.', 'error');
+                toast.error('알림 설정 중 오류가 발생했습니다.');
             }
             return null;
         }
-    }, [user, showToast]);
+    }, [user]);
 
     // 앱 로드 시 FCM 토큰 자동 갱신 (권한이 이미 granted인 경우)
     useEffect(() => {
@@ -109,12 +108,12 @@ export default function useNotification() {
             unsubscribe = onMessage(messaging, (payload) => {
                 const { title, body } = payload.notification || {};
                 if (title) {
-                    showToast(`${title}: ${body}`, 'info');
+                    toast(`${title}: ${body}`, { icon: 'ℹ️' });
                 }
             });
         })();
         return () => unsubscribe?.();
-    }, [showToast]);
+    }, []);
 
     return {
         permission,

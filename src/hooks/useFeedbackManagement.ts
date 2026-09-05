@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { getAllFeedbacks, updateFeedback, deleteFeedback, sendFeedbackReply, regenerateFeedbackDraft } from '../lib/api/feedback';
 import type { Feedback } from '../types';
-import { useToast } from './useToast';
+import toast from 'react-hot-toast';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function getTime(fb: Feedback | any) {
@@ -14,7 +14,6 @@ function getTime(fb: Feedback | any) {
 }
 
 export default function useFeedbackManagement() {
-    const { showToast } = useToast();
     const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -173,17 +172,17 @@ export default function useFeedbackManagement() {
                     aiMatchedFaqIndex: undefined,
                     aiConfidence: response.aiConfidence || undefined,
                 } : f));
-                showToast('AI 초안이 새롭게 작성되었습니다.', 'success');
+                toast.success('AI 초안이 새롭게 작성되었습니다.');
             } else {
                 throw new Error('응답 실패');
             }
         } catch (err) {
             console.error('AI 초안 재생성 실패:', err);
-            showToast('초안을 새로 생성하지 못했습니다. 콘솔 로그를 확인해주세요.', 'error');
+            toast.error('초안을 새로 생성하지 못했습니다. 콘솔 로그를 확인해주세요.');
         } finally {
             setRegeneratingDraftId(null);
         }
-    }, [showToast]);
+    }, []);
 
     // 답변 발송
     const handleSendReply = useCallback(async (feedbackId: string, replyText: string) => {
@@ -198,14 +197,14 @@ export default function useFeedbackManagement() {
                     : f
                 )
             );
-            showToast('답변이 성공적으로 발송되었습니다.', 'success');
+            toast.success('답변이 성공적으로 발송되었습니다.');
         } catch (err) {
             console.error('답변 발송 실패:', err);
             setReplyError('답변 발송에 실패했습니다. 다시 시도해주세요.');
         } finally {
             setSendingReply(null);
         }
-    }, [showToast]);
+    }, []);
 
     const totalFiltered = groupedFeedbacks.reduce((s, g) => s + g.items.length, 0);
     const unreadCount = feedbacks.filter(f => f.status !== 'read' && f.status !== 'resolved').length;

@@ -3,8 +3,8 @@ import { useAuth } from '../../hooks/useAuth';
 import { getPerformanceRecords } from '../../lib/api/performance';
 import { RECORD_TYPE_LABEL } from '../../types/performance';
 import type { PerformanceRecord, RecordType } from '../../types/performance';
-import { useToast } from '../../hooks/useToast';
 import { SkeletonBox, SkeletonList } from '../common/Skeleton';
+import toast from 'react-hot-toast';
 
 /* ── 유틸 ───────────────────────────── */
 
@@ -47,7 +47,6 @@ export default function MyStatsPage() {
     const { user } = useAuth();
     const [records, setRecords] = useState<PerformanceRecord[]>([]);
     const [loading, setLoading] = useState(true);
-    const { showToast } = useToast();
 
     useEffect(() => {
         if (!user?.uid) { setLoading(false); return; }
@@ -57,12 +56,12 @@ export default function MyStatsPage() {
                 const data = await getPerformanceRecords();
                 setRecords(data.filter(r => r.createdById === user.uid));
             } catch {
-                showToast('통계 데이터를 불러오지 못했습니다.', 'error');
+                toast.error('통계 데이터를 불러오지 못했습니다.');
             } finally {
                 setLoading(false);
             }
         })();
-    }, [user?.uid, showToast]);
+    }, [user?.uid]);
 
     /* ── 이번 달 / 지난 달 ── */
     const now = useMemo(() => new Date(), []);

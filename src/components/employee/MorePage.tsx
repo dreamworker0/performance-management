@@ -8,11 +8,11 @@ import { useTheme } from '../../hooks/useTheme';
 import { useFontSize } from '../../hooks/useFontSize';
 import { leaveOrg } from '../../lib/api/users';
 import useNotification from '../../hooks/useNotification';
-import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
 import FeedbackForm from '../common/FeedbackForm';
 import UserManual from '../common/UserManual';
 import AskAIModal from '../common/AskAIModal';
+import toast from 'react-hot-toast';
 import {
     UserIcon, LogoutIcon, BookOpenIcon, SparklesIcon, ChatIcon,
     BellIcon, MoonIcon, SunIcon, Bars3BottomLeftIcon, ArrowUturnLeftIcon, CodeIcon
@@ -26,7 +26,6 @@ export default function MorePage() {
     const { permission, requestPermission } = useNotification();
     const { isDark, toggleTheme } = useTheme();
     const { fontSize, setSize } = useFontSize();
-    const { showToast } = useToast();
     const { confirm } = useConfirm();
     const notifApiAvailable = typeof window !== 'undefined' && 'Notification' in window;
 
@@ -69,9 +68,9 @@ export default function MorePage() {
                         else {
                             const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
                             const isAndroid = /Android/.test(navigator.userAgent);
-                            if (isIOS) showToast('설정 → 알림에서 이 앱의 알림을 변경할 수 있습니다.', 'info');
-                            else if (isAndroid) showToast('앱 아이콘을 길게 눌러 앱 정보 → 알림에서 변경할 수 있습니다.', 'info');
-                            else showToast('주소창 왼쪽 🔒 아이콘을 눌러 알림을 변경할 수 있습니다.', 'info');
+                            if (isIOS) toast('설정 → 알림에서 이 앱의 알림을 변경할 수 있습니다.', { icon: 'ℹ️' });
+                            else if (isAndroid) toast('앱 아이콘을 길게 눌러 앱 정보 → 알림에서 변경할 수 있습니다.', { icon: 'ℹ️' });
+                            else toast('주소창 왼쪽 🔒 아이콘을 눌러 알림을 변경할 수 있습니다.', { icon: 'ℹ️' });
                         }
                     }}>
                         <div className="flex items-center gap-3">
@@ -117,7 +116,7 @@ export default function MorePage() {
                         window.location.assign('/');
                     } catch (err) {
                         console.error('기관 나가기 실패:', err);
-                        showToast('기관 나가기에 실패했습니다.', 'error');
+                        toast.error('기관 나가기에 실패했습니다.');
                     }
                 }} className="w-full flex items-center gap-3 p-4 hover:bg-orange-50 dark:hover:bg-orange-900/30 transition-colors text-left">
                     <ArrowUturnLeftIcon className="w-5 h-5 text-orange-400" />
