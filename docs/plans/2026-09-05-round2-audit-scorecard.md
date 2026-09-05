@@ -728,7 +728,7 @@ docs/plans/2026-09-05-round2-audit-scorecard.md 3절 순서로 웨이브를 실�
 | **W7** 의존성 스큐 조사 | ✅ | [#114](https://github.com/dreamworker0/performance-management/pull/114) | [dependency-skew.md](2026-09-05-dependency-skew.md) |
 | **W8** Cloud Run 콜드스타트 | ⬜ **미착수** | — | **실측 대기** — 웜 5회 → 20분 → 콜드 1회 |
 | **W9** 잔여 재집계 | ✅ | [#115](https://github.com/dreamworker0/performance-management/pull/115) | 추천 2개가 뒤집혔다 |
-| **W10** 감사 로그 | ✅ | [#116](https://github.com/dreamworker0/performance-management/pull/116) | **운영 migration 미적용** — `migrate_only` → `deploy_only` |
+| **W10** 감사 로그 | ✅ | [#116](https://github.com/dreamworker0/performance-management/pull/116) | **운영 반영 완료** — 리비전 `00051-wv6` |
 
 #### 이 라운드가 CI에 남긴 게이트 5개
 
@@ -755,16 +755,33 @@ docs/plans/2026-09-05-round2-audit-scorecard.md 3절 순서로 웨이브를 실�
 | 5 | **토스트 15곳·모달 16개 이관** | 별도 라운드. W9 에서 **근거가 바뀌었다** — 토스트는 용도 분리가 아니라 단순 미이관이었고, 모달은 중복이 아니라 접근성 문제(13개 파일에 `role="dialog"`·Esc 없음)다 |
 | 6 | **`script-src 'unsafe-inline'`** | 지금은 유지. `index.html:28` 의 FOUC 방지 인라인이 실제로 쓴다. 해시 도입은 빌드 시 자동 계산을 붙일 수 있을 때 |
 
-#### 운영에 남은 작업
+#### 운영 반영 — 완료 (2026-09-05)
+
+W10 감사 로그가 운영에 적용됐다. additive 라 `migrate_only` → `deploy_only` 순서를 지켰다(절대 규칙 2).
 
 ```
-# W10 감사 로그 — additive, 한 run 에 하나의 operation (절대 규칙 2)
-gh workflow run deploy-api.yml -f operation=migrate_only
-#   성공 확인 후 별도 run 으로
-gh workflow run deploy-api.yml -f operation=deploy_only
+migrate_only  33952220938  success
+  Applying migration `20260905120000_add_audit_log`
+  All migrations have been successfully applied.
+
+deploy_only   33952236359  success
+  revision [performance-management-api-00051-wv6] ... serving 100 percent of traffic
+  /health/ready → true   (status=="ready" && checks.auth=="ok" — DB ping 포함)
 ```
 
-머지 직후 `migration-guard` 가 새 마이그레이션을 감지해 자동 배포를 끊는다 — **의도된 동작이다.**
+두 run 을 연달아 던져도 `concurrency: group: deploy-api` 가 직렬화한다 — 두 번째는 첫 번째가 끝날 때까지 pending 으로 대기했다.
+
+#### 배포 사슬의 세 동작을 전부 관측했다
+
+이 라운드의 0단계가 요구한 것은 "자동 배포가 완주하는가"였는데, 결과적으로 세 가지를 다 보게 됐다.
+
+| 동작 | 언제 | 결과 |
+|---|---|---|
+| 자동 경로 **완주** | W0 머지 | `deploy-api` success, 리비전 `00049-bbm` |
+| 자동 경로가 **멈춰야 할 때 멈춤** | W10 머지 | `migration-guard` failure — 새 마이그레이션 감지, `deploy-api` skipped |
+| **수동 순서** 완주 | 운영 적용 | `migrate_only` → `deploy_only` 각각 success |
+
+가운데 것이 빨간불이지만 고장이 아니라 안전장치가 일한 것이다. 셋을 다 보기 전에는 사슬을 안다고 할 수 없었다.
 
 ---
 
