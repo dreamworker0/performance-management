@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,6 +60,58 @@ function makeTempDir(): string {
 
 afterAll(() => {
   for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+/**
+ * 훅이 올바르게 동작해도 settings.json 의 matcher 가 그 도구를 덮지 않으면 아무 일도
+ * 일어나지 않는다. 2026-09-05 감사에서 실제로 그랬다 — matcher 가 "Write|Edit|Bash" 라
+ * PowerShell 도구로 보낸 Postgres 연결 문자열이 block-secrets 를 그대로 통과했다
+ * (Bash 로 보낸 같은 내용은 정상 차단됐다). deploy-gate 도 같은 구멍이었다.
+ *
+ * 훅 로직이 아니라 **배선**이 깨진 경우라 아래 다른 테스트가 전부 통과하면서도
+ * 가드가 무력했다. 그래서 배선 자체를 계약으로 고정한다.
+ */
+describe('settings.json — 훅 matcher 가 셸 도구를 전부 덮는가', () => {
+  interface HookMatcher {
+    matcher: string;
+    hooks: Array<{ command?: string }>;
+  }
+  interface Settings {
+    hooks: Record<string, HookMatcher[]>;
+  }
+
+  const settings = JSON.parse(
+    readFileSync(resolve(root, '.claude/settings.json'), 'utf8'),
+  ) as Settings;
+
+  /** 지정 훅 스크립트를 실행하는 항목의 matcher 를 찾는다. */
+  function matcherFor(event: string, hookFile: string): string {
+    const entry = (settings.hooks[event] ?? []).find((h) =>
+      h.hooks.some((x) => x.command?.includes(hookFile)),
+    );
+    if (!entry) throw new Error(`${event} 에 ${hookFile} 훅이 등록돼 있지 않다`);
+    return entry.matcher;
+  }
+
+  /** 셸 명령을 실행할 수 있는 도구 — 시크릿 유출·직접 배포 경로가 열리는 곳. */
+  const SHELL_TOOLS = ['Bash', 'PowerShell'];
+  /** 파일을 쓰는 도구 — 시크릿이 파일로 들어가는 경로. */
+  const WRITE_TOOLS = ['Write', 'Edit', 'NotebookEdit'];
+
+  it.each([...WRITE_TOOLS, ...SHELL_TOOLS])(
+    'block-secrets 가 %s 도구를 덮는다',
+    (tool) => {
+      expect(new RegExp(matcherFor('PreToolUse', 'block-secrets')).test(tool)).toBe(true);
+    },
+  );
+
+  it.each(SHELL_TOOLS)('deploy-gate 가 %s 도구를 덮는다', (tool) => {
+    expect(new RegExp(matcherFor('PreToolUse', 'deploy-gate')).test(tool)).toBe(true);
+  });
+
+  it.each(WRITE_TOOLS)('fetch-in-components 가 %s 도구를 덮는다', (tool) => {
+    expect(new RegExp(matcherFor('PostToolUse', 'fetch-in-components')).test(tool)).toBe(true);
+  });
 });
 
 describe('block-secrets — 시크릿 평문 차단', () => {
@@ -192,6 +244,64 @@ describe('deploy-gate — 미검증 직접 배포 차단', () => {
   it('배포와 무관한 명령은 건드리지 않는다', () => {
     const out = runHook('deploy-gate.mjs', { tool_input: { command: 'npm run build && npm test' } }, gateDir());
     expect(out).toBeNull();
+  });
+
+  // ── 우회 경로 (2026-09-05 2차 감사에서 실측으로 발견) ──────────────
+  // 아래 다섯 가지는 전부 "통과"였다. 게이트가 막으려는 것은 검증 없는 직접 배포이고,
+  // 셸이 같은 일을 하는 다른 표기법을 얼마든지 제공한다.
+  //
+  // bash -c "..." 는 특히 고약하다 — 따옴표 안 문구 오탐을 막으려고 넣은 스트리핑이
+  // 오히려 배포 명령을 지워 버린다. 방어 장치가 우회 경로가 된 경우다.
+  it.each([
+    ['bash -c 로 감싼 배포', 'bash -c "firebase deploy --only hosting"'],
+    ['sh -c 홑따옴표로 감싼 배포', "sh -c 'firebase deploy'"],
+    ['node_modules 경로 접두', './node_modules/.bin/firebase deploy'],
+    ['npm exec 경유', 'npm exec -- firebase deploy'],
+    ['gcloud 경로 접두', '/usr/bin/gcloud run deploy performance-management-api'],
+  ])('우회를 차단한다 — %s', (_label, command) => {
+    const out = runHook('deploy-gate.mjs', { tool_input: { command } }, gateDir());
+    expect(decisionOf(out)).toBe('deny');
+  });
+
+  // 위 강화가 오탐으로 번지지 않는지 — 배포를 실행하지 않는 문구는 계속 통과해야 한다.
+  it.each([
+    ['커밋 메시지 안의 경로형 문구', 'git commit -m "chore: ./node_modules/.bin/firebase deploy 정리"'],
+    ['배포 문서를 grep', 'grep -rn "firebase deploy" .agent/workflows/'],
+    ['firebase 비배포 명령', 'firebase projects:list'],
+  ])('오탐하지 않는다 — %s', (_label, command) => {
+    const out = runHook('deploy-gate.mjs', { tool_input: { command } }, gateDir());
+    expect(out).toBeNull();
+  });
+
+  // heredoc 본문은 stdin 으로 넘어가는 데이터지 실행되는 명령이 아니다.
+  // 이 게이트를 강화한 커밋 자신이 여기 걸렸다 — 커밋 메시지에 우회 예시를 적었더니
+  // 강화된 정규식이 heredoc 본문을 명령으로 읽었다. 데이터와 실행을 가른다.
+  // 구분자 뒤에 파이프·리다이렉트가 붙는 형태(`<<'MSG' | tail -6`)를 반드시 포함한다.
+  // 처음 구현은 구분자 바로 뒤 개행을 요구해서 이 형태를 heredoc 으로 인식하지 못했고,
+  // 테스트가 개행 형태만 덮는 바람에 통과해 버렸다 — 좁은 테스트가 결함을 가렸다.
+  it.each([
+    ['구분자 뒤 개행', "git commit --file=- <<'MSG'"],
+    ['구분자 뒤 파이프', "git commit --file=- 2>&1 <<'MSG' | tail -6"],
+    ['따옴표 없는 구분자', 'git commit --file=- <<MSG'],
+  ])('heredoc 본문의 배포 명령에는 오탐하지 않는다 — %s', (_label, opener) => {
+    const command = [
+      opener,
+      'fix: 배포 게이트 우회를 막는다',
+      '',
+      '아래 우회가 전부 통과했다:',
+      '  ./node_modules/.bin/firebase deploy',
+      '  npm exec -- firebase deploy',
+      '  gcloud run deploy performance-management-api',
+      'MSG',
+    ].join('\n');
+    const out = runHook('deploy-gate.mjs', { tool_input: { command } }, gateDir());
+    expect(out).toBeNull();
+  });
+
+  it('셸에 먹이는 heredoc 은 본문이 실행되므로 차단한다', () => {
+    const command = ["bash <<'EOF'", 'firebase deploy --only hosting', 'EOF'].join('\n');
+    const out = runHook('deploy-gate.mjs', { tool_input: { command } }, gateDir());
+    expect(decisionOf(out)).toBe('deny');
   });
 });
 
