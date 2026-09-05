@@ -71,7 +71,7 @@
 
 **백엔드 — Cloud Functions (`functions/`)**
 - `functions/src/index.ts` — 모든 함수 export 진입점. 신규 함수는 여기 등록 필수.
-- 사이드이펙트성 작업 전용: OCR(`ocrDocument`), 신청 알림(`notifyNewApplication`), 알림(`sendApprovalEmail`, `sendRejectionEmail`, `sendManualApprovalAlimtalk`, `sendBulkReminder`), 배치(`backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`, `scheduledDiscordBriefing`), 기타(`askAI`, `apiHealthCheck`, `holidayProxy`).
+- 사이드이펙트성 작업 전용: OCR(`ocrDocument`), 신청 알림(`notifyNewApplication`), 알림(`sendApprovalEmail`, `sendRejectionEmail`, `sendManualApprovalAlimtalk`, `sendBulkReminder`, `sendInactiveOrgAlimtalkScheduled`), 배치(`backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`, `scheduledDiscordBriefing`), 기타(`askAI`, `apiHealthCheck`, `holidayProxy`). 총 14개.
 - 가입 흐름은 Cloud Run으로 이관됐다 — `joinOrganization`·`setCustomClaims`·`autoVerifyDocument` 함수는 존재하지 않는다(클레임은 API가 쓰기 시점에 직접 설정). 실제 목록은 항상 `functions/src/index.ts`가 정본.
 - 비즈니스 CRUD는 Cloud Run으로 보낸다. 새 도메인 데이터를 Functions에서 직접 다루지 않는다.
 

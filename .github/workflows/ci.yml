@@ -109,6 +109,12 @@ jobs:
       - name: 문서 링크 검사
         run: npx tsx scripts/check-doc-links.ts
 
+      # Cloud Functions 문서가 실제 export와 일치하는지 검사.
+      # 위 문서 링크 검사는 파일 경로만 보므로 심볼 드리프트를 구조적으로 못 잡는다 —
+      # 실제로 코드에 없는 함수 14개가 문서에 남아 있었다(2026-09-05 감사).
+      - name: Cloud Functions 문서 동기화 검사
+        run: npx tsx scripts/check-function-docs.ts
+
       # 새 마이그레이션의 DDL이 재실행에 안전한지(멱등한지) 검사.
       # 운영 _prisma_migrations에 롤백 처리된 실패가 5건 있다 — 가드 없는 DDL이
       # 이미 있는 객체를 만나 42701로 죽으면 Prisma가 이후 마이그레이션을 전부 막는다.
