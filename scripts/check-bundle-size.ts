@@ -81,6 +81,34 @@ function getFileSizes(dir: string): { js: FileInfo[]; css: FileInfo[] } {
     return result;
 }
 
+/**
+ * 예산 대비 결과를 한 줄로 낸다.
+ *
+ * 통과할 때도 **남은 여유를 함께 적는다**. 예전에는 예산 이내면 '✅ 이내'만 찍어서,
+ * 여유가 1%대로 말라붙어도 CI 로그만 보고는 알 수 없었다 — 게이트가 터지는 순간까지
+ * 침묵한다. 2026-09-05 실측에서 JS 총량 여유가 1.7%(51.9KB)뿐이었는데 그동안 아무
+ * 신호도 없었다. 여유가 10% 미만이면 경고 표시를 붙여 미리 보이게 한다.
+ * (경고는 표시만 — 통과·실패 판정은 바꾸지 않는다.)
+ */
+function reportBudget(label: string, actual: number, budget: number): boolean {
+    const pct = (actual / budget) * 100;
+    const left = budget - actual;
+    if (actual > budget) {
+        console.log(
+            `   ⚠️  ${label} 예산 초과! (${formatSize(actual)} / ${formatSize(budget)}, ${pct.toFixed(1)}%)`,
+        );
+        return true;
+    }
+    const tight = pct >= 90;
+    const mark = tight ? '🟡' : '✅';
+    const note = tight ? '  ← 여유가 10% 미만입니다' : '';
+    console.log(
+        `   ${mark} ${label} 예산 이내 (${formatSize(actual)} / ${formatSize(budget)}, ` +
+            `${pct.toFixed(1)}% 사용 · 여유 ${formatSize(left)})${note}`,
+    );
+    return false;
+}
+
 function formatSize(bytes: number): string {
     return (bytes / 1024).toFixed(1) + ' KB';
 }
@@ -101,12 +129,7 @@ function main(): void {
     console.log(`   ${'─'.repeat(10)}`);
     console.log(`   ${formatSize(jsTotal).padStart(8)}     Total JS`);
 
-    if (jsTotal > BUDGETS.js) {
-        console.log(`   ⚠️  JS 예산 초과! (${formatSize(jsTotal)} / ${formatSize(BUDGETS.js)})`);
-        hasWarning = true;
-    } else {
-        console.log(`   ✅ JS 예산 이내 (${formatSize(jsTotal)} / ${formatSize(BUDGETS.js)})`);
-    }
+    if (reportBudget('JS', jsTotal, BUDGETS.js)) hasWarning = true;
 
     // CSS 리포트
     const cssTotal = files.css.reduce((sum, f) => sum + f.size, 0);
@@ -117,12 +140,7 @@ function main(): void {
     console.log(`   ${'─'.repeat(10)}`);
     console.log(`   ${formatSize(cssTotal).padStart(8)}     Total CSS`);
 
-    if (cssTotal > BUDGETS.css) {
-        console.log(`   ⚠️  CSS 예산 초과! (${formatSize(cssTotal)} / ${formatSize(BUDGETS.css)})`);
-        hasWarning = true;
-    } else {
-        console.log(`   ✅ CSS 예산 이내 (${formatSize(cssTotal)} / ${formatSize(BUDGETS.css)})`);
-    }
+    if (reportBudget('CSS', cssTotal, BUDGETS.css)) hasWarning = true;
 
     // 초기 페이로드(gzip) — 사용자가 첫 화면에서 실제로 받는 양
     const initialAssets = getInitialAssets();
@@ -142,12 +160,9 @@ function main(): void {
         console.log(`   ${'─'.repeat(10)}`);
         console.log(`   ${formatSize(initialGzip).padStart(8)}     Total (gzip)`);
 
-        if (initialGzip > BUDGETS.initialGzip) {
-            console.log(`   ⚠️  초기 페이로드 예산 초과! (${formatSize(initialGzip)} / ${formatSize(BUDGETS.initialGzip)})`);
+        if (reportBudget('초기 페이로드', initialGzip, BUDGETS.initialGzip)) {
             console.log('      첫 화면에 필요 없는 청크가 modulepreload에 올라왔는지 확인하세요.');
             hasWarning = true;
-        } else {
-            console.log(`   ✅ 초기 페이로드 예산 이내 (${formatSize(initialGzip)} / ${formatSize(BUDGETS.initialGzip)})`);
         }
     }
 
