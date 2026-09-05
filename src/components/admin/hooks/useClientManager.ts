@@ -14,6 +14,7 @@ import {
 } from '../../../lib/api/clients';
 import { ApiError } from '../../../lib/api';
 import { getApiErrorMessage } from '../../../lib/api/errorMessage';
+import type { AgeBand } from '../../../../shared/ageBand';
 import type {
   ClientListItem,
   ClientDetail,
@@ -33,6 +34,8 @@ export interface ClientFilters {
   adminDistrictId?: string;
   incomeBracketId?: string;
   gender?: Gender;
+  /** 연령대(만 나이). 서버가 생년월일 범위로 바꿔 거른다 — 페이지네이션이 맞아야 해서다. */
+  ageBand?: AgeBand;
 }
 
 function profileToForm(c: ClientDetail): ProfileUpdateInput {

@@ -21,6 +21,7 @@ import {
   upsertClientProfile
 } from '../services/clientService.js';
 import type { ClientListFilters } from '../services/clientService.js';
+import { AGE_BAND_VALUES, type AgeBand } from '../lib/ageBand.js';
 
 const router = Router();
 
@@ -139,6 +140,7 @@ const ListQuerySchema = z.object({
   adminDistrictId: z.string().min(1).optional().catch(undefined),
   incomeBracketId: z.string().min(1).optional().catch(undefined),
   gender: z.enum(['male', 'female', 'other']).optional().catch(undefined),
+  ageBand: z.enum(AGE_BAND_VALUES as [AgeBand, ...AgeBand[]]).optional().catch(undefined),
 });
 
 // ── 이용자 목록 ──────────────────────────────────────────────────
@@ -155,6 +157,7 @@ router.get('/', requireAnyPagePermission(['clients', 'read'], ['records', 'read'
       ...(q.adminDistrictId ? { adminDistrictId: q.adminDistrictId } : {}),
       ...(q.incomeBracketId ? { incomeBracketId: q.incomeBracketId } : {}),
       ...(q.gender ? { gender: q.gender } : {}),
+      ...(q.ageBand ? { ageBand: q.ageBand } : {}),
     };
 
     const result = await getClientsList(

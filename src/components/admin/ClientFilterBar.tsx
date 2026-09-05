@@ -1,14 +1,20 @@
 /**
  * ClientFilterBar — 이용자 목록 항목별 필터
  *
- * 행정동·성별·소득구분·상태를 각각 고르면 AND로 누적된다. 고른 조건은 아래 칩으로
+ * 행정동·연령대·성별·소득구분·상태를 각각 고르면 AND로 누적된다. 고른 조건은 아래 칩으로
  * 남아 하나씩 해제할 수 있다. 서버 필터라 페이지를 넘겨도 조건이 유지된다.
  * 주소·연락처는 암호문 저장이라 필터 대상이 아니다(행정동 마스터로 대신 고른다).
+ *
+ * 2026-09-06 현장 제보 두 가지를 반영했다.
+ *  · 행정동 목록이 길어 스크롤만 하다 끝났다 → 타이핑으로 좁히는 SearchableSelect.
+ *  · 연령대로 뽑고 싶다 → 연령대 필터 신설(만 나이, 서버가 생년월일 범위로 거른다).
  */
 import type { ClientFilters } from './hooks/useClientManager';
 import type { AdminDistrict, IncomeBracket } from '../../types/master';
 import { GENDER_LABEL } from '../../types/client';
 import type { Gender } from '../../types/client';
+import SearchableSelect from '../common/SearchableSelect';
+import { AGE_BANDS, ageBandLabelOf, type AgeBand } from '../../../shared/ageBand';
 
 interface ClientFilterBarProps {
   filters: ClientFilters;
@@ -42,6 +48,7 @@ export default function ClientFilterBar({
     const name = districts.find((d) => d.id === filters.adminDistrictId)?.name ?? '행정동';
     chips.push({ key: 'adminDistrictId', label: name });
   }
+  if (filters.ageBand) chips.push({ key: 'ageBand', label: ageBandLabelOf(filters.ageBand) });
   if (filters.gender) chips.push({ key: 'gender', label: GENDER_LABEL[filters.gender] });
   if (filters.incomeBracketId) {
     const name = incomes.find((i) => i.id === filters.incomeBracketId)?.name ?? '소득구분';
@@ -53,18 +60,32 @@ export default function ClientFilterBar({
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        {/* 행정동은 기관에 따라 수십 개가 되어 기본 select 로는 스크롤만 하게 된다.
+            타이핑으로 좁히는 공용 컴포넌트를 쓴다(사업 선택에서 쓰던 것과 같다). */}
         <div>
-          <label className="sr-only" htmlFor="filter-district">행정동</label>
-          <select
-            id="filter-district"
+          <SearchableSelect
             value={filters.adminDistrictId ?? ''}
-            onChange={(e) => applyFilter('adminDistrictId', e.target.value || undefined)}
+            onChange={(v) => applyFilter('adminDistrictId', v || undefined)}
+            options={districts.map((d) => ({ id: d.id, label: d.name }))}
+            emptyOptionLabel="행정동 전체"
+            placeholder="행정동 검색"
+            aria-label="행정동"
             className={selectClass(!!filters.adminDistrictId)}
+          />
+        </div>
+
+        <div>
+          <label className="sr-only" htmlFor="filter-age-band">연령대</label>
+          <select
+            id="filter-age-band"
+            value={filters.ageBand ?? ''}
+            onChange={(e) => applyFilter('ageBand', (e.target.value || undefined) as AgeBand | undefined)}
+            className={selectClass(!!filters.ageBand)}
           >
-            <option value="">행정동 전체</option>
-            {districts.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
+            <option value="">연령대 전체</option>
+            {AGE_BANDS.map((b) => (
+              <option key={b.value} value={b.value}>{b.label}</option>
             ))}
           </select>
         </div>
