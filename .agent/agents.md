@@ -44,7 +44,7 @@
 | D16 | 터치 타겟 48px 미만 | 최소 48px 확보 | [pwa-mobile-first §2](rules/pwa-mobile-first.md) |
 | D18 | 브라우저 서브 에이전트 자의적 실행 | 사용자 명시적 요청 시에만 | (이 행이 규칙 원본) |
 | D19 | 사용자에게 질문/확인을 요청한 뒤 승인 없이 임의 단계 진행 | 반드시 사용자의 명확한 답변/승인을 기다린 후 다음 태스크 수행 | [user_global](rules) |
-| D20 | 800줄 이상의 거대한 React 단일 파일 생성 | 커스텀 훅 및 Helpers/Sub-components로 의무 분할 | [refactoring-guideline](skills/refactoring-guideline/SKILL.md) |
+| D20 | 700줄 이상의 거대한 React 단일 파일 생성 (CI가 강제) | 커스텀 훅 및 Helpers/Sub-components로 의무 분할 | [refactoring-guideline](skills/refactoring-guideline/SKILL.md) |
 | D21 | 불필요하거나 쓰이지 않는 대규모 마스터 데이터 호출 | 렌더링에 필요한 컬렉션만 선별 조회하여 비용/성능 최적화 | [api-query-minimization](skills/api-query-minimization/SKILL.md) |
 
 > D17은 폐기된 결번이다. D 번호는 CI·스킬·워크플로가 참조하는 안정 식별자이므로 재사용하거나 당겨 채우지 않는다.
