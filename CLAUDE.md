@@ -86,6 +86,8 @@
 5. **민감 정보 금지** — `.env`/`.env.local`, `DATABASE_URL`은 절대 커밋·노출 금지.
 6. **API 클라이언트는 `src/lib/api/`만 사용** — 컴포넌트에서 `fetch` 직접 호출 금지. `apiFetch` 래퍼 사용.
 7. **Firestore 접근은 `src/lib/firestore/` 모듈 경유** — 신규 도메인은 절대 Firestore에서 읽지 않는다. 레거시 도메인(기관 신청, 피드백 등)도 컴포넌트에서 직접 `getDocs/onSnapshot` 호출하지 말고 모듈에 캡슐화한다. 종착지 결정은 [docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md) 참고.
+8. **새 Prisma 마이그레이션은 멱등하게 쓴다** — `ADD/DROP COLUMN`, `CREATE/DROP TABLE`, `CREATE/DROP INDEX`는 `IF NOT EXISTS`/`IF EXISTS`로, 문법이 없는 `CREATE TYPE`·`ADD CONSTRAINT`는 `DO $$` 블록으로 감싼다. `scripts/check-migration-ddl.ts`가 CI에서 강제한다(기존 27개는 동결). **`prisma migrate dev` 생성물은 가드를 붙이지 않으므로 손으로 고쳐야 한다.** 이유: 운영 `_prisma_migrations`에 롤백 처리된 실패가 5건 있고 그중 하나가 42701(duplicate_column)이다 — 실패한 마이그레이션은 이후 전부를 막는다.
+9. **고위험 행위는 감사 로그를 남긴다** — 실적 일괄 삭제·이용자 PII 내보내기·권한 변경·기관 승인/거절·이용자 일괄 등록 5종. `api/src/services/auditLogService.ts`의 `recordAudit`을 본 작업 성공 뒤에 부른다(throw하지 않는다). **`metadata`에 PII 원문 금지** — `api/src/__tests__/auditLog.test.ts`가 호출부를 정적으로 검사한다.
 
 ## 실적 모델 (5유형 통합)
 
