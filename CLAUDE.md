@@ -150,7 +150,8 @@
 - Cloud Run API Sentry: [api/src/lib/sentry.ts](api/src/lib/sentry.ts) — `SENTRY_DSN_API` 환경변수로 활성화(운영 설정 완료), 미설정 시 no-op. 5xx만 capture.
 - 사용자 메시지 출력은 `react-hot-toast`. `alert()` 금지.
   - 렌더러는 [src/components/common/AppToaster.tsx](src/components/common/AppToaster.tsx)이고 `appEntry.tsx`·`lightEntry.tsx` **양쪽에** 마운트돼야 한다. 하나라도 빠지면 그 경로의 `toast.*` 호출이 화면에 아무것도 띄우지 않고 조용히 사라진다 — 실제로 오랫동안 그 상태였다. 마운트는 계약 테스트가 지킨다.
-  - 자체 `useToast()`(Zustand)도 아직 여러 곳에 남아 있다. 액션 버튼이 필요한 알림 전용이며, 신규 코드는 `react-hot-toast`를 쓴다.
+  - 자체 `useToast()`(Zustand)도 아직 **16곳**에 남아 있다(`react-hot-toast`는 59곳). 신규 코드는 `react-hot-toast`를 쓴다.
+  - "액션 버튼이 필요한 알림 전용"이라고 적혀 있었으나 **실제로는 16곳 중 1곳만 그렇다**(2026-09-05 실측). `useRetry.ts:104`의 "재시도 (N)" 버튼 하나뿐이고, 나머지 15곳은 그냥 이관되지 않은 레거시다. 즉 두 토스트의 경계는 용도가 아니라 **이관 시점**이다 — 새 코드를 어느 쪽에 붙일지 고민할 필요 없이 `react-hot-toast`를 쓰면 된다.
 
 ## 작업 스타일
 
