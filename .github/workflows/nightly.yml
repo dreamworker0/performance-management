@@ -1,0 +1,109 @@
+name: Nightly — E2E · Lighthouse
+
+# 매일 02:00 KST (= 17:00 UTC) master 를 한 번 검증한다.
+#
+# ── 왜 매 커밋에서 뺐나 ──────────────────────────────────────────────
+# 2026-09-05 실측: 하루 Actions 사용량 512분 중 CI 가 404분이고, 그중 브라우저
+# 잡(E2E·Lighthouse)이 135분(33%)으로 최대였다. private 저장소 Free 플랜의 월
+# 한도가 2,000분이라 하루에 한 달 치의 4분의 1을 쓰고 있었다.
+#
+# ⚠️ **대가가 있다.** 회귀를 최대 하루 늦게 발견한다. 매 커밋에서 잡아 주던 것을
+# 야간으로 미룬 것이므로, 이 워크플로가 실패했는데 아무도 모르는 상태가 되면
+# 검증을 없앤 것과 같다. 실패 통보 경로는 아래 두 겹이다:
+#   1. GitHub 기본 동작 — 예약 워크플로가 실패하면 cron 을 마지막으로 건드린
+#      사용자에게 메일이 간다. 시크릿 설정이 필요 없다.
+#   2. Discord — `DISCORD_WEBHOOK_URL` 저장소 시크릿이 있으면 함께 쏜다.
+#      **2026-09-05 현재 이 시크릿은 설정돼 있지 않다**(pg-backup.yml 의 실패
+#      알림도 같은 이유로 조용히 건너뛰는 중). 설정 전까지는 1번만 동작한다.
+on:
+  schedule:
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  TZ: "Asia/Seoul"
+
+jobs:
+  browser:
+    name: 브라우저 (E2E·Lighthouse)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit
+
+      # CI 의 frontend 잡이 넘겨 주던 dist 를 여기서 직접 만든다 —
+      # 예약 실행이라 물려받을 아티팩트가 없다.
+      # prebuild(generate-sw-config.ts)가 .env 를 fail-closed 로 읽으므로 파일이 먼저 있어야 한다.
+      # (예약 실행은 dependabot 이 아니므로 시크릿이 정상적으로 주입된다)
+      - name: Create .env file
+        run: echo "${{ secrets.ENV_FILE }}" > .env
+
+      - name: Build
+        run: npm run build
+
+      # 브라우저 바이너리를 매 런 새로 받으면 10분을 넘겨 job 타임아웃을 유발했다(2026-08-06).
+      # Playwright 버전을 키로 캐시한다. 버전이 바뀌면 키가 달라져 자동으로 새로 받는다.
+      - name: Playwright 버전 확인 (캐시 키)
+        id: playwright-version
+        run: |
+          echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      # OS 의존 패키지(apt)는 캐시 대상이 아니라 캐시 히트 시에도 따로 깔아야 한다.
+      - name: Install Playwright OS deps (캐시 히트 시)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: E2E tests
+        run: npx playwright test
+        env:
+          CI: true
+
+      - name: Lighthouse CI
+        run: |
+          npm install -g @lhci/cli@0.12.x
+          lhci autorun
+
+      # 실패 시 Discord 알림 (시크릿 미설정이면 건너뜀 — 위 주석 참고).
+      # 시크릿이 없어도 GitHub 이 예약 워크플로 실패 메일을 보낸다.
+      - name: 실패 알림
+        if: failure()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -z "$DISCORD_WEBHOOK_URL" ] && { echo "DISCORD_WEBHOOK_URL 미설정 — 알림 생략"; exit 0; }
+          curl -sS -H "Content-Type: application/json" -d "{
+            \"embeds\": [{
+              \"title\": \"🚨 야간 브라우저 검증 실패\",
+              \"description\": \"E2E 또는 Lighthouse 가 실패했습니다. 매 커밋 검증에서 빠져 있으므로 **여기서 놓치면 아무도 모릅니다.**\\n\\n[Actions 로그 열기]($RUN_URL)\",
+              \"color\": 15548997
+            }]
+          }" "$DISCORD_WEBHOOK_URL"
