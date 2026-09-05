@@ -4,7 +4,6 @@
  */
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from './useAuth';
-import { useToast } from './useToast';
 import { useConfirm } from './useConfirm';
 import { getCustomHolidays, addCustomHoliday, deleteCustomHoliday } from '../lib/firestore';
 import { getMyOrganization, updateMyOrganization, regenerateInviteCode } from '../lib/api/organizations';
@@ -13,6 +12,7 @@ import { formatDateKr } from '../lib/dateUtils';
 import { formatPhoneNumber } from './useOrgApplication';
 import type { Organization } from '../types/organization';
 import type { CustomHoliday } from '../types/holiday';
+import toast from 'react-hot-toast';
 
 interface SettingsForm {
     name: string;
@@ -30,7 +30,6 @@ interface HolidayForm {
 
 export default function useSettings() {
     const { userData } = useAuth();
-    const { showToast } = useToast();
     const { confirm } = useConfirm();
     const [org, setOrg] = useState<Organization | null>(null);
     const [loading, setLoading] = useState(true);
@@ -134,11 +133,11 @@ export default function useSettings() {
             setTimeout(() => setSuccess(false), 3000);
         } catch (err) {
             console.error('저장 실패:', err);
-            showToast('저장에 실패했습니다.', 'error');
+            toast.error('저장에 실패했습니다.');
         } finally {
             setSaving(false);
         }
-    }, [orgId, form, showToast]);
+    }, [orgId, form]);
 
     // 전화번호 포맷팅 핸들러 (010-0000-0000)
     const handlePhoneChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -170,11 +169,11 @@ export default function useSettings() {
             setHolidayForm({ date: '', name: '' });
         } catch (err) {
             console.error('휴일 추가 실패:', err);
-            showToast('휴일 추가에 실패했습니다.', 'error');
+            toast.error('휴일 추가에 실패했습니다.');
         } finally {
             setAddingHoliday(false);
         }
-    }, [holidayForm, orgId, showToast]);
+    }, [holidayForm, orgId]);
 
     const handleDeleteHoliday = useCallback(async (holidayId: string) => {
         if (!orgId) return;
@@ -184,9 +183,9 @@ export default function useSettings() {
             setCustomHolidays(prev => prev.filter(h => h.id !== holidayId));
         } catch (err) {
             console.error('휴일 삭제 실패:', err);
-            showToast('휴일 삭제에 실패했습니다.', 'error');
+            toast.error('휴일 삭제에 실패했습니다.');
         }
-    }, [orgId, confirm, showToast]);
+    }, [orgId, confirm]);
 
     return {
         org, orgId, loading, saving, success,

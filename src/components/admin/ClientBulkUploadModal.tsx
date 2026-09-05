@@ -6,11 +6,11 @@ import { toLocalDateStr } from '../../lib/dateUtils';
 import type { ClientExtraFieldDef } from '../../types/client';
 import { GENDER_LABEL } from '../../types/client';
 import type { ClientNumberPolicy } from '../../lib/api/organizations';
-import { useToast } from '../../hooks/useToast';
 import { useExcelDrop } from '../../hooks/useExcelDrop';
 import { ID_COLUMN_HEADER } from '../../hooks/utils/clientBulkParse';
 import Modal from '../common/Modal';
 import { BulkPreviewView } from './ClientBulkUploadPreview';
+import toast from 'react-hot-toast';
 
 const TITLE_ID = 'client-bulk-upload-title';
 
@@ -100,7 +100,6 @@ async function downloadTemplate(
 }
 
 export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields }: Props) {
-  const { showToast } = useToast();
   const {
     showBulk,
     setShowBulk,
@@ -134,7 +133,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
   const { dragOver, dropProps } = useExcelDrop({
     onFile: (file) => { void handleBulkUpload(file); },
     disabled: bulkUploading,
-    onInvalid: () => showToast('엑셀 파일(.xlsx 또는 .xls)만 올릴 수 있습니다.', 'error'),
+    onInvalid: () => toast.error('엑셀 파일(.xlsx 또는 .xls)만 올릴 수 있습니다.'),
   });
 
   if (!showBulk) return null;
@@ -191,7 +190,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                       onClick={() => {
                         downloadTemplate(policy, true, extraFields).catch((err) => {
                           console.error('현재 데이터 다운로드 실패:', err);
-                          showToast('이용자 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.', 'error');
+                          toast.error('이용자 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
                         });
                       }}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-xs font-medium rounded border border-surface-300 dark:border-surface-600"

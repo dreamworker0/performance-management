@@ -2,8 +2,8 @@ import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../../hooks/useAuth';
 import { getPerformanceRecords, deletePerformanceRecord } from '../../../lib/api/performance';
 import type { PerformanceRecord } from '../../../types/performance';
-import { useToast } from '../../../hooks/useToast';
 import { useConfirm } from '../../../hooks/useConfirm';
+import toast from 'react-hot-toast';
 
 export function useMyRecords() {
     const { user } = useAuth();
@@ -18,7 +18,6 @@ export function useMyRecords() {
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [showSearch, setShowSearch] = useState(false);
     
-    const { showToast } = useToast();
     const { confirm } = useConfirm();
 
     useEffect(() => {
@@ -34,24 +33,24 @@ export function useMyRecords() {
                 }
             } catch (err) {
                 console.error('실적 로드 실패:', err);
-                if (isMounted) showToast('실적 기록을 불러오는데 실패했습니다.', 'error');
+                if (isMounted) toast.error('실적 기록을 불러오는데 실패했습니다.');
             } finally {
                 if (isMounted) setLoading(false);
             }
         };
         fetchRecords();
         return () => { isMounted = false; };
-    }, [user?.uid, showToast]);
+    }, [user?.uid]);
 
     const handleDelete = async (id: string) => {
         if (!await confirm({ message: '이 실적 기록을 정말 삭제하시겠습니까?\n삭제된 실적은 복구할 수 없습니다.', confirmColor: 'danger' })) return;
         try {
             await deletePerformanceRecord(id);
-            showToast('실적 기록이 성공적으로 삭제되었습니다.', 'success');
+            toast.success('실적 기록이 성공적으로 삭제되었습니다.');
             setRecords(prev => prev.filter(r => r.id !== id));
         } catch (err) {
             console.error('실적 삭제 실패:', err);
-            showToast('실적 기록 삭제에 실패했습니다.', 'error');
+            toast.error('실적 기록 삭제에 실패했습니다.');
         }
     };
 

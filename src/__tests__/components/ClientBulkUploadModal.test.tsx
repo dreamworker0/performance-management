@@ -4,10 +4,18 @@ import ClientBulkUploadModal from '../../components/admin/ClientBulkUploadModal'
 import type { useClientBulkUpload } from '../../hooks/useClientBulkUpload';
 
 // 토스트 — 안내 문구만 확인하면 되므로 스토어까지 끌어오지 않고 모킹한다.
-const mockShowToast = vi.fn();
-vi.mock('../../hooks/useToast', () => ({
-  useToast: () => ({ showToast: mockShowToast }),
-}));
+// react-hot-toast 모킹 — 기본 export 는 함수이면서 .success/.error 를 갖는다.
+// vi.hoisted 로 감싼다 — vi.mock 은 파일 맨 위로 끌어올려지므로 일반 const 는
+// 팩토리가 도는 시점에 아직 초기화 전이다(TDZ). 이전 useToast 목은 팩토리가 값을
+// 즉시 읽지 않고 호출 시점에 읽어서 우연히 피해 가던 형태였다.
+const mockToast = vi.hoisted(() =>
+    Object.assign(vi.fn(), {
+        success: vi.fn(),
+        error: vi.fn(),
+        dismiss: vi.fn(),
+    }),
+);
+vi.mock('react-hot-toast', () => ({ default: mockToast }));
 
 // 현재 데이터 포함 템플릿용 API — 렌더에는 쓰이지 않지만 import 시점에 필요하다.
 vi.mock('../../lib/api/clients', () => ({
@@ -92,7 +100,7 @@ describe('ClientBulkUploadModal — 엑셀 파일 끌어다 놓기', () => {
     drop(zone, [makeFile('명단.csv')]);
 
     expect(mockHandleBulkUpload).not.toHaveBeenCalled();
-    expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('엑셀'), 'error');
+    expect(mockToast.error).toHaveBeenCalledWith(expect.stringContaining('엑셀'));
   });
 
   it('파일을 끌고 오는 동안 안내 문구가 바뀐다', () => {

@@ -3,7 +3,7 @@
  * 비동기 작업 실패 시 Toast로 재시도 버튼을 표시한다.
  */
 import { useCallback, useEffect, useRef } from 'react';
-import { useToast } from './useToast';
+import toast from 'react-hot-toast';
 import { captureError } from '../lib/sentry';
 
 interface RetryRunOptions {
@@ -37,7 +37,6 @@ function isNetworkError(err: unknown) {
  * @param {string} [options.retryLabel='재시도'] - 재시도 버튼 텍스트
  */
 export default function useRetry({ maxRetries = 2, retryLabel = '재시도' } = {}) {
-    const { showToast } = useToast();
     const retryCountRef = useRef(new Map());
     // 안정적인 최신 함수 참조를 위한 ref (순환 참조 방지)
     const runWithRetryRef = useRef<(<T>(key: string, asyncFn: () => Promise<T>, opts?: RetryRunOptions & { useBackoff?: boolean; baseDelayMs?: number }) => Promise<T | undefined>) | null>(null);
@@ -49,7 +48,9 @@ export default function useRetry({ maxRetries = 2, retryLabel = '재시도' } = 
      * @param {Object} [opts] - 추가 옵션
      * @returns {Promise<*>} asyncFn의 반환값 또는 에러 시 undefined
      */
-    const runWithRetry = useCallback(async <T>(key: string, asyncFn: () => Promise<T>, opts: RetryRunOptions & { useBackoff?: boolean; baseDelayMs?: number } = {}): Promise<T | undefined> => {
+    // `<T,>` 의 쉼표는 오타가 아니다 — .tsx 에서 `<T>` 는 JSX 태그로 파싱된다.
+    // 재시도 토스트에 버튼을 그리느라 이 파일이 .tsx 가 되면서 필요해졌다.
+    const runWithRetry = useCallback(async <T,>(key: string, asyncFn: () => Promise<T>, opts: RetryRunOptions & { useBackoff?: boolean; baseDelayMs?: number } = {}): Promise<T | undefined> => {
         try {
             const currentCount = retryCountRef.current.get(key) || 0;
             // 백오프 옵션이 켜져있고 처음 시도가 아니면 지연
@@ -96,29 +97,41 @@ export default function useRetry({ maxRetries = 2, retryLabel = '재시도' } = 
                     return runWithRetryRef.current?.(key, asyncFn, opts);
                 }
 
-                showToast(
-                    opts.errorMessage || '네트워크 통신 중입니다.',
-                    'error',
-                    {
-                        duration: 8000,
-                        actionLabel: `${retryLabel} (${remaining})`,
-                        onAction: () => runWithRetryRef.current?.(key, asyncFn, opts),
-                    }
+                // 저장소에서 유일하게 액션 버튼이 붙는 토스트다. react-hot-toast 에는
+                // 액션 개념이 없어 렌더 함수를 직접 넘긴다 — 이것 때문에 이 파일이 .tsx 다.
+                toast(
+                    (t) => (
+                        <span className="flex items-center gap-2">
+                            <span className="flex-1">
+                                {opts.errorMessage || '네트워크 통신 중입니다.'}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    toast.dismiss(t.id);
+                                    runWithRetryRef.current?.(key, asyncFn, opts);
+                                }}
+                                className="shrink-0 px-2 py-1 rounded text-xs font-bold bg-red-500 text-white hover:bg-red-600 transition-colors"
+                            >
+                                {`${retryLabel} (${remaining})`}
+                            </button>
+                        </span>
+                    ),
+                    { duration: 8000, icon: '❌' },
                 );
             } else {
                 // 비네트워크 에러 또는 재시도 횟수 완전 초과 (포기)
                 retryCountRef.current.delete(key);
-                showToast(
-                    opts.errorMessage || (currentCount >= maxRetries 
-                        ? '일시적인 네트워크 오류가 지속됩니다. 잠시 후 다시 시도해 주세요.' 
+                toast.error(
+                    opts.errorMessage || (currentCount >= maxRetries
+                        ? '일시적인 네트워크 오류가 지속됩니다. 잠시 후 다시 시도해 주세요.'
                         : '처리 중 오류가 발생했습니다.'),
-                    'error'
                 );
             }
 
             return undefined;
         }
-    }, [showToast, maxRetries, retryLabel]);
+    }, [maxRetries, retryLabel]);
 
     // ref에 최신 함수 반영 (렌더 바깥에서 업데이트)
     useEffect(() => { runWithRetryRef.current = runWithRetry; });

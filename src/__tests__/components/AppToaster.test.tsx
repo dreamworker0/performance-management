@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, cleanup } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { globSync } from 'node:fs';
 import toast from 'react-hot-toast';
 import AppToaster from '../../components/common/AppToaster';
 
@@ -58,10 +59,26 @@ describe('AppToaster — 동작', () => {
     act(() => { toast.success('등록했습니다'); });
     await flush();
 
-    // 라이브러리가 컨테이너에 role="status"·aria-live="polite"를 붙인다
+    // 라이브러리가 각 토스트에 role="status"·aria-live="polite"를 붙인다
     const region = document.querySelector('[aria-live]');
     expect(region).not.toBeNull();
     expect(region!.textContent).toContain('등록했습니다');
+  });
+
+  // 알려진 한계를 못으로 박아 둔다.
+  // 스크린 리더는 live region이 "미리 존재하는" 상태에서 내용이 삽입될 때 가장 확실히
+  // 읽어 준다. 삭제된 자체 토스트(ToastProvider)는 컨테이너를 항상 띄워 뒀지만,
+  // react-hot-toast는 토스트마다 만든다. 이관 때 그 방식을 옮기려다 접었다 —
+  // 이유는 AppToaster.tsx 주석에 있다(ariaProps 병합 순서 + 재시도 버튼의 포커스).
+  // 이 테스트가 깨지면 라이브러리가 개선된 것이므로 그 주석도 함께 고칠 것.
+  it('live region은 토스트가 뜰 때 비로소 생긴다 (개선 여지로 기록)', async () => {
+    render(<AppToaster />);
+    expect(document.querySelectorAll('[aria-live]')).toHaveLength(0);
+
+    act(() => { toast.success('등록했습니다'); });
+    await flush();
+
+    expect(document.querySelectorAll('[aria-live]')).toHaveLength(1);
   });
 
   it('여러 메시지가 함께 표시된다', async () => {
@@ -111,5 +128,27 @@ describe('AppToaster — 마운트 계약', () => {
     // lazyWithRetry로 감싸면 렌더 전에 발생한 toast 호출이 사라진다
     expect(src).not.toMatch(/lazyWithRetry\(\(\) => import\('\.\/components\/common\/AppToaster'\)\)/);
     expect(src).toMatch(/^import AppToaster from/m);
+  });
+});
+
+// 2026-09-05 — 자체 Zustand 토스트(useToast/useToastStore/ToastProvider)를 걷어내고
+// react-hot-toast 하나로 합쳤다. 두 시스템이 병존하던 동안 새 코드가 어느 쪽에 붙을지
+// 매번 헷갈렸고, 실제 경계는 용도가 아니라 "이관 시점"이었다(16곳 중 액션 사용 1곳).
+// 되돌아오는 것을 막는다.
+describe('토스트 단일화 계약', () => {
+  it('자체 토스트 구현이 되살아나지 않는다', () => {
+    for (const gone of [
+      'src/hooks/useToast.ts',
+      'src/store/useToastStore.ts',
+      'src/hooks/ToastProvider.tsx',
+    ]) {
+      expect(() => read(gone), `${gone} 이 다시 생겼습니다`).toThrow();
+    }
+  });
+
+  it('어떤 소스도 useToast를 import하지 않는다', () => {
+    const hits = globSync('src/**/*.{ts,tsx}')
+      .filter((f) => /from '[^']*hooks\/useToast'/.test(read(f)));
+    expect(hits, `useToast를 쓰는 파일이 남아 있습니다: ${hits.join(', ')}`).toHaveLength(0);
   });
 });

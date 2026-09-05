@@ -6,9 +6,9 @@ import {
 import { sendApprovalEmail } from '../../lib/emailService';
 import { ocrDocumentVerify } from '../../lib/ocr';
 import OrgAppCard from './OrgAppCard';
-import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
 import type { Organization } from '../../types';
+import toast from 'react-hot-toast';
 
 interface OrgApplicationListProps {
     onCountChange?: () => void;
@@ -22,7 +22,6 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
     const [actionLoading, setActionLoading] = useState<Record<string, string | null>>({});
     const [selectedApp, setSelectedApp] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const { showToast } = useToast();
     const { confirm } = useConfirm();
 
     const fetchData = async () => {
@@ -63,11 +62,11 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
                     console.debug('📧 수동 승인 이메일 발송 완료');
                 } else {
                     console.warn('⚠️ 신청자 이메일이 없어서 이메일을 보낼 수 없습니다');
-                    showToast('신청자 이메일 정보가 없어서 승인 이메일을 보내지 못했습니다.', 'warning');
+                    toast('신청자 이메일 정보가 없어서 승인 이메일을 보내지 못했습니다.', { icon: '⚠️' });
                 }
             } catch (emailErr) {
                 console.warn('승인 이메일 발송 실패 (승인은 완료됨):', emailErr);
-                showToast(`승인은 완료되었지만, 이메일 발송에 실패했습니다.\n초대코드: ${inviteCode}`, 'warning');
+                toast(`승인은 완료되었지만, 이메일 발송에 실패했습니다.\n초대코드: ${inviteCode}`, { icon: '⚠️' });
             }
 
             // 알림톡 발송 (실패해도 승인은 유지)
@@ -94,7 +93,7 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         } finally {
             setActionLoading(prev => ({ ...prev, [app.id]: null }));
         }
-    }, [onCountChange, showToast]);
+    }, [onCountChange]);
 
     const handleReject = useCallback(async (app: Organization, reason: string) => {
         if (!reason.trim()) return;
@@ -122,7 +121,7 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
                 }
             } catch (emailErr) {
                 console.warn('반려 이메일 발송 실패:', emailErr);
-                showToast('반려 처리는 완료되었으나 이메일 발송에 실패했습니다.', 'warning');
+                toast('반려 처리는 완료되었으나 이메일 발송에 실패했습니다.', { icon: '⚠️' });
             }
 
             // 로컬 상태 업데이트
@@ -132,11 +131,11 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
 
         } catch (err) {
             console.error('거절 실패:', err);
-            showToast('기관 반려 처리에 실패했습니다.', 'error');
+            toast.error('기관 반려 처리에 실패했습니다.');
         } finally {
             setActionLoading(prev => ({ ...prev, [app.id]: null }));
         }
-    }, [onCountChange, showToast]);
+    }, [onCountChange]);
 
     const handleDelete = useCallback(async (app: Organization) => {
         if (!await confirm({ message: `${app.name} 기관의 신청 기록을 완전히 삭제하시겠습니까?`, confirmColor: 'danger' })) return;
@@ -161,22 +160,22 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
         setActionLoading(prev => ({ ...prev, [app.id]: 'moveToPending' }));
         try {
             await restoreApplication(app.id);
-            showToast(`${app.name} 기관이 대기 중으로 이동되었습니다.`, 'success');
+            toast.success(`${app.name} 기관이 대기 중으로 이동되었습니다.`);
             setRejectedApps(prev => prev.filter(a => a.id !== app.id));
             setApplications(prev => [{ ...app, status: 'pending' }, ...prev]);
             onCountChange?.();
         } catch (err) {
             console.error('대기중 이동 실패:', err);
-            showToast('대기중으로 이동하는데 실패했습니다.', 'error');
+            toast.error('대기중으로 이동하는데 실패했습니다.');
         } finally {
             setActionLoading(prev => ({ ...prev, [app.id]: null }));
         }
-    }, [confirm, showToast, onCountChange]);
+    }, [confirm, onCountChange]);
 
     // AI 재분석
     const handleAiReanalyze = useCallback(async (app: Organization) => {
         if (!app.uniqueNumberImageUrl) {
-            showToast('고유번호증 사본이 없어 AI 분석을 할 수 없습니다.', 'warning');
+            toast('고유번호증 사본이 없어 AI 분석을 할 수 없습니다.', { icon: '⚠️' });
             return;
         }
         setActionLoading(prev => ({ ...prev, [app.id]: 'ai' }));
@@ -236,11 +235,11 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
 
         } catch (err) {
             console.error('AI 재분석 실패:', err);
-            showToast('AI 문서 분석에 실패했습니다. 이미지가 선명한지 확인 후 다시 시도해주세요.', 'error');
+            toast.error('AI 문서 분석에 실패했습니다. 이미지가 선명한지 확인 후 다시 시도해주세요.');
         } finally {
             setActionLoading(prev => ({ ...prev, [app.id]: null }));
         }
-    }, [showToast]);
+    }, []);
 
     const handleToggleImage = useCallback((id: string) => {
         setSelectedApp(prev => prev === id ? null : id);

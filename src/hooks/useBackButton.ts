@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useToast } from './useToast';
+import toast from 'react-hot-toast';
 
 /** 루트 경로 목록 — 뒤로가기 시 앱 종료 방지 대상 */
 const ROOT_PATHS = ['/employee', '/employee/today', '/admin', '/super-admin'];
@@ -15,7 +15,6 @@ const ROOT_PATHS = ['/employee', '/employee/today', '/admin', '/super-admin'];
 export default function useBackButton() {
     const location = useLocation();
     const navigate = useNavigate();
-    const { showToast } = useToast();
     const backPressedRef = useRef(false);
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -51,7 +50,7 @@ export default function useBackButton() {
             e.preventDefault?.();
             window.history.pushState({ guard: true }, '');
             backPressedRef.current = true;
-            showToast('뒤로 가기를 한 번 더 누르면 앱을 종료합니다.', 'info');
+            toast('뒤로 가기를 한 번 더 누르면 앱을 종료합니다.', { icon: 'ℹ️' });
 
             timerRef.current = setTimeout(() => {
                 backPressedRef.current = false;
@@ -63,5 +62,5 @@ export default function useBackButton() {
             window.removeEventListener('popstate', handlePopState);
             clearTimeout(timerRef.current);
         };
-    }, [location.pathname, navigate, showToast]);
+    }, [location.pathname, navigate]);
 }

@@ -40,10 +40,18 @@ vi.mock('firebase/functions', () => ({
     httpsCallable: (...a: unknown[]) => mockHttpsCallable(...a),
 }));
 
-const mockShowToast = vi.fn();
-vi.mock('../../hooks/useToast', () => ({
-    useToast: () => ({ showToast: mockShowToast }),
-}));
+// react-hot-toast 모킹 — 기본 export 는 함수이면서 .success/.error 를 갖는다.
+// vi.hoisted 로 감싼다 — vi.mock 은 파일 맨 위로 끌어올려지므로 일반 const 는
+// 팩토리가 도는 시점에 아직 초기화 전이다(TDZ). 이전 useToast 목은 팩토리가 값을
+// 즉시 읽지 않고 호출 시점에 읽어서 우연히 피해 가던 형태였다.
+const mockToast = vi.hoisted(() =>
+    Object.assign(vi.fn(), {
+        success: vi.fn(),
+        error: vi.fn(),
+        dismiss: vi.fn(),
+    }),
+);
+vi.mock('react-hot-toast', () => ({ default: mockToast }));
 
 const mockConfirm = vi.fn();
 vi.mock('../../hooks/useConfirm', () => ({
@@ -182,9 +190,8 @@ describe('OrgApplicationList', () => {
         fireEvent.click(screen.getByRole('button', { name: '승인' }));
 
         await waitFor(() => expect(mockApproveOrganization).toHaveBeenCalledWith('p2'));
-        expect(mockShowToast).toHaveBeenCalledWith(
-            expect.stringContaining('이메일 정보가 없어서'), 'warning',
-        );
+        expect(mockToast).toHaveBeenCalledWith(
+            expect.stringContaining('이메일 정보가 없어서'), { icon: '⚠️' });
         // 전화번호가 없어 알림톡 콜러블은 만들지 않는다
         expect(mockHttpsCallable).not.toHaveBeenCalledWith(expect.anything(), 'sendManualApprovalAlimtalk');
     });
@@ -196,9 +203,8 @@ describe('OrgApplicationList', () => {
 
         fireEvent.click(screen.getByRole('button', { name: '승인' }));
 
-        await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(
-            expect.stringContaining('INV777'), 'warning',
-        ));
+        await waitFor(() => expect(mockToast).toHaveBeenCalledWith(
+            expect.stringContaining('INV777'), { icon: '⚠️' }));
         await waitFor(() => expect(screen.queryByText('행복복지관')).not.toBeInTheDocument());
     });
 
@@ -251,7 +257,7 @@ describe('OrgApplicationList', () => {
         fireEvent.click(screen.getByRole('button', { name: '거절' }));
         fireEvent.click(screen.getByRole('button', { name: '거절 및 이메일 발송' }));
 
-        await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('기관 반려 처리에 실패했습니다.', 'error'));
+        await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith('기관 반려 처리에 실패했습니다.'));
         expect(screen.getByText('행복복지관')).toBeInTheDocument();
     });
 
@@ -265,9 +271,8 @@ describe('OrgApplicationList', () => {
         fireEvent.click(screen.getByRole('button', { name: '거절 및 이메일 발송' }));
 
         await waitFor(() => expect(mockRejectOrganization).toHaveBeenCalledWith('p1', expect.any(String)));
-        await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(
-            '반려 처리는 완료되었으나 이메일 발송에 실패했습니다.', 'warning',
-        ));
+        await waitFor(() => expect(mockToast).toHaveBeenCalledWith(
+            '반려 처리는 완료되었으나 이메일 발송에 실패했습니다.', { icon: '⚠️' }));
     });
 
     it('거절 목록에서 대기중으로 되돌리면 restoreApplication·성공 토스트 후 대기 탭으로 이동한다', async () => {
@@ -278,7 +283,7 @@ describe('OrgApplicationList', () => {
         fireEvent.click(screen.getByRole('button', { name: '대기중으로' }));
 
         await waitFor(() => expect(mockRestoreApplication).toHaveBeenCalledWith('r1'));
-        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('대기 중으로 이동'), 'success');
+        expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('대기 중으로 이동'));
         await waitFor(() => expect(screen.queryByText('희망복지')).not.toBeInTheDocument());
 
         fireEvent.click(screen.getByRole('button', { name: /대기 중/ }));
@@ -356,9 +361,8 @@ describe('OrgApplicationList', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /AI 분석 실행/ }));
 
-        await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(
-            expect.stringContaining('AI 문서 분석에 실패'), 'error',
-        ));
+        await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith(
+            expect.stringContaining('AI 문서 분석에 실패')));
     });
 
     it('증빙서류 사본 보기 토글이 열림/닫힘 상태를 전환한다', async () => {

@@ -9,10 +9,10 @@ import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { useTheme } from '../../hooks/useTheme';
 import useNotification from '../../hooks/useNotification';
-import { useToast } from '../../hooks/useToast';
 import FeedbackForm from '../common/FeedbackForm';
 import UserManual from '../common/UserManual';
 import AskAIModal from '../common/AskAIModal';
+import toast from 'react-hot-toast';
 import {
   UserIcon, LogoutIcon, BookOpenIcon, SparklesIcon, ChatIcon,
   BellIcon, MoonIcon, SunIcon, CodeIcon,
@@ -31,7 +31,6 @@ export default function PersonalSettings() {
   const { user, userData } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const { permission, requestPermission } = useNotification();
-  const { showToast } = useToast();
   const [showFeedback, setShowFeedback] = useState(false);
   const [showManual, setShowManual] = useState(false);
   const [showAskAI, setShowAskAI] = useState(false);
@@ -92,9 +91,9 @@ export default function PersonalSettings() {
               } else {
                 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
                 const isAndroid = /Android/.test(navigator.userAgent);
-                if (isIOS) showToast('설정 → 알림에서 이 앱의 알림을 변경할 수 있습니다.', 'info');
-                else if (isAndroid) showToast('앱 아이콘을 길게 눌러 앱 정보 → 알림에서 변경할 수 있습니다.', 'info');
-                else showToast('주소창 왼쪽 🔒 아이콘을 눌러 알림을 변경할 수 있습니다.', 'info');
+                if (isIOS) toast('설정 → 알림에서 이 앱의 알림을 변경할 수 있습니다.', { icon: 'ℹ️' });
+                else if (isAndroid) toast('앱 아이콘을 길게 눌러 앱 정보 → 알림에서 변경할 수 있습니다.', { icon: 'ℹ️' });
+                else toast('주소창 왼쪽 🔒 아이콘을 눌러 알림을 변경할 수 있습니다.', { icon: 'ℹ️' });
               }
             }}
           >

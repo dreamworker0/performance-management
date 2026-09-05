@@ -9,12 +9,12 @@ import {
     getOrganizations, deleteOrganization, restoreOrganization, permanentDeleteOrganization,
     updateOrganizationById,
 } from '../../lib/api/organizations';
-import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
 import OrgCard from './OrgCard';
 import DeletedOrgCard from './DeletedOrgCard';
 import { parseTimestampToDate } from '../../lib/dateUtils';
 import type { Organization } from '../../types';
+import toast from 'react-hot-toast';
 
 interface OrgMember {
     id: string;
@@ -37,7 +37,6 @@ export default function OrgManagement() {
     const [changingRole, setChangingRole] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<'active' | 'inactive' | 'deleted'>('active');
     const [deletingOrgId, setDeletingOrgId] = useState<string | null>(null);
-    const { showToast } = useToast();
     const { confirm } = useConfirm();
 
     const fetchOrganizations = useCallback(async () => {
@@ -69,7 +68,7 @@ export default function OrgManagement() {
                     return attempt(retryCount + 1);
                 }
                 console.error('기관 목록 로드 실패:', err);
-                showToast('기관 목록을 불러오는 데 실패했습니다. 잠시 후 다시 시도해주세요.', 'error');
+                toast.error('기관 목록을 불러오는 데 실패했습니다. 잠시 후 다시 시도해주세요.');
             }
         };
         try {
@@ -77,7 +76,7 @@ export default function OrgManagement() {
         } finally {
             setLoading(false);
         }
-    }, [showToast]);
+    }, []);
 
     // 특정 기관의 멤버를 레이지 로드
     const loadMembers = useCallback(async (orgId: string) => {
@@ -114,25 +113,25 @@ export default function OrgManagement() {
         if (!await confirm({ message: `${org.name} 기관을 삭제하시겠습니까?\n\n• 30일 내 복구 가능합니다.\n• 소속 직원은 기능 접근이 차단됩니다.`, confirmColor: 'danger' })) return;
         try {
             await deleteOrganization(org.id);
-            showToast('기관이 삭제되었습니다. 30일 내 복구 가능합니다.', 'success');
+            toast.success('기관이 삭제되었습니다. 30일 내 복구 가능합니다.');
             await fetchOrganizations();
         } catch (err) {
             console.error('삭제 실패:', err);
-            showToast('삭제에 실패했습니다.', 'error');
+            toast.error('삭제에 실패했습니다.');
         }
-    }, [confirm, showToast, fetchOrganizations]);
+    }, [confirm, fetchOrganizations]);
 
     const handleRestore = useCallback(async (org: Organization) => {
         if (!await confirm({ message: `${org.name} 기관을 복구하시겠습니까?` })) return;
         try {
             await restoreOrganization(org.id);
-            showToast('기관이 복구되었습니다.', 'success');
+            toast.success('기관이 복구되었습니다.');
             await fetchOrganizations();
         } catch (err) {
             console.error('복구 실패:', err);
-            showToast('복구에 실패했습니다.', 'error');
+            toast.error('복구에 실패했습니다.');
         }
-    }, [confirm, showToast, fetchOrganizations]);
+    }, [confirm, fetchOrganizations]);
 
     const handlePermanentDelete = useCallback(async (org: Organization) => {
         if (!await confirm({ title: '⚠️ 영구 삭제', message: `${org.name} 기관을 영구 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다.\n소속된 모든 사용자 계정도 함께 삭제됩니다.`, confirmText: '영구 삭제', confirmColor: 'danger' })) return;
@@ -140,15 +139,15 @@ export default function OrgManagement() {
         setDeletingOrgId(org.id);
         try {
             await permanentDeleteOrganization(org.id);
-            showToast('기관이 영구 삭제되었습니다.', 'success');
+            toast.success('기관이 영구 삭제되었습니다.');
             await fetchOrganizations();
         } catch (err) {
             console.error('영구 삭제 실패:', err);
-            showToast('영구 삭제에 실패했습니다.', 'error');
+            toast.error('영구 삭제에 실패했습니다.');
         } finally {
             setDeletingOrgId(null);
         }
-    }, [confirm, showToast, fetchOrganizations]);
+    }, [confirm, fetchOrganizations]);
 
     const handleRoleChange = useCallback(async (member: OrgMember, orgId: string, newRole: string) => {
         if (member.role === newRole) return;
@@ -168,11 +167,11 @@ export default function OrgManagement() {
             }));
         } catch (err) {
             console.error('역할 변경 실패:', err);
-            showToast('역할 변경에 실패했습니다.', 'error');
+            toast.error('역할 변경에 실패했습니다.');
         } finally {
             setChangingRole(null);
         }
-    }, [confirm, showToast]);
+    }, [confirm]);
 
     const handleRemoveMember = useCallback(async (member: OrgMember, orgId: string) => {
         if (!await confirm({ message: `${member.name || member.email || '이 사용자'}를 기관에서 제거하시겠습니까?\n\n제거된 사용자는 초대 코드를 통해 다시 가입할 수 있습니다.`, confirmColor: 'danger' })) return;
@@ -184,12 +183,12 @@ export default function OrgManagement() {
                 ...prev,
                 [orgId]: prev[orgId].filter((m) => m.id !== member.id)
             }));
-            showToast('직원이 제거되었습니다.', 'success');
+            toast.success('직원이 제거되었습니다.');
         } catch (err) {
             console.error('직원 제거 실패:', err);
-            showToast('직원 제거에 실패했습니다.', 'error');
+            toast.error('직원 제거에 실패했습니다.');
         }
-    }, [confirm, showToast]);
+    }, [confirm]);
 
     const handleEditOrg = useCallback(async (orgId: string, updates: { name: string; address: string }) => {
         try {
@@ -198,13 +197,13 @@ export default function OrgManagement() {
             setOrganizations(prev => prev.map(o =>
                 o.id === orgId ? { ...o, ...updates } : o
             ));
-            showToast('기관 정보가 수정되었습니다.', 'success');
+            toast.success('기관 정보가 수정되었습니다.');
         } catch (err) {
             console.error('기관 정보 수정 실패:', err);
-            showToast('기관 정보 수정에 실패했습니다.', 'error');
+            toast.error('기관 정보 수정에 실패했습니다.');
             throw err;
         }
-    }, [showToast]);
+    }, []);
 
     const handleRestoreUser = useCallback(async (email: string, orgId: string, name: string) => {
         if (!await confirm({ message: `${email} 계정을 복원하시겠습니까?\n\n• Auth 계정이 다시 활성화됩니다.\n• 이 기관의 직원으로 복원됩니다.` })) return;
@@ -216,14 +215,14 @@ export default function OrgManagement() {
                 ...prev,
                 [orgId]: [...(prev[orgId] || []), { id: data.uid, name: data.name, email: data.email, role: 'employee' }]
             }));
-            showToast(`${data.name || email} 계정이 복원되었습니다.`, 'success');
+            toast.success(`${data.name || email} 계정이 복원되었습니다.`);
         } catch (err: unknown) {
             console.error('계정 복원 실패:', err);
             const msg = (err as Error)?.message || '계정 복원에 실패했습니다.';
-            showToast(msg, 'error');
+            toast.error(msg);
             throw err;
         }
-    }, [confirm, showToast]);
+    }, [confirm]);
 
     if (loading) {
         return (

@@ -1,14 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
 import { getSuperAdmins, addSuperAdmin, removeSuperAdmin, type SuperAdminUser } from '../../lib/api/superAdmins';
+import toast from 'react-hot-toast';
 
 type SuperAdmin = Pick<SuperAdminUser, 'id'> & Partial<SuperAdminUser>;
 
 export default function SuperAdminManager() {
     const { user } = useAuth();
-    const { showToast } = useToast();
     const { confirm } = useConfirm();
     const [admins, setAdmins] = useState<SuperAdmin[]>([]);
     const [loading, setLoading] = useState(true);
@@ -21,11 +20,11 @@ export default function SuperAdminManager() {
             const list = await getSuperAdmins() as SuperAdmin[];
             setAdmins(list);
         } catch (e: unknown) {
-            showToast('목록을 불러오지 못했습니다: ' + (e as Error).message, 'error');
+            toast.error('목록을 불러오지 못했습니다: ' + (e as Error).message);
         } finally {
             setLoading(false);
         }
-    }, [showToast]);
+    }, []);
 
     useEffect(() => { load(); }, [load]);
 
@@ -35,11 +34,11 @@ export default function SuperAdminManager() {
         setAdding(true);
         try {
             await addSuperAdmin(email.trim().toLowerCase());
-            showToast(`${email} 을(를) 슈퍼관리자로 추가했습니다.`, 'success');
+            toast.success(`${email} 을(를) 슈퍼관리자로 추가했습니다.`);
             setEmail('');
             await load();
         } catch (err: unknown) {
-            showToast((err as Error).message, 'error');
+            toast.error((err as Error).message);
         } finally {
             setAdding(false);
         }
@@ -47,17 +46,17 @@ export default function SuperAdminManager() {
 
     const handleRemove = async (admin: SuperAdmin) => {
         if (admin.id === user?.uid) {
-            showToast('본인은 제거할 수 없습니다.', 'error');
+            toast.error('본인은 제거할 수 없습니다.');
             return;
         }
         if (!await confirm({ message: `${admin.name || admin.email} 을(를) 슈퍼관리자에서 제거하시겠습니까?`, confirmColor: 'danger' })) return;
         try {
             // 최소 1명 유지·본인 제거 금지는 서버에서도 검증한다
             await removeSuperAdmin(admin.id);
-            showToast('슈퍼관리자에서 제거했습니다.', 'success');
+            toast.success('슈퍼관리자에서 제거했습니다.');
             await load();
         } catch (err: unknown) {
-            showToast((err as Error).message, 'error');
+            toast.error((err as Error).message);
         }
     };
 
