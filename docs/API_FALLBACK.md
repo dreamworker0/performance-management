@@ -13,8 +13,11 @@
 
 ### 현재 방어 체계
 - **Firestore 캐시 우선**: `system/holidays` 문서에서 먼저 조회
-- `syncHolidaysScheduled` Cloud Function이 **매월 1일 06:00 KST**에 API 호출 → Firestore에 저장
+- `syncHolidaysScheduled` Cloud Function이 **매월 1일 06:00 KST**에 API 호출 → Firestore에 저장 (`functions/src/syncHolidays.ts`, `schedule: "0 6 1 * *"`, `timeZone: "Asia/Seoul"`)
 - API 실패해도 **기존 Firestore 데이터**로 정상 동작
+- **Cloud Run 폴백 라우트**: `GET /api/holiday?solYear=YYYY` (`api/src/routes/holiday.ts`)가 공공데이터 API를 직접 프록시한다. Functions 스케줄러가 죽어 캐시가 낡았을 때 즉시 조회하는 경로다.
+
+> `HOLIDAY_API_KEY`는 **Functions·Cloud Run 양쪽에 모두 필요하다** — 동기화 함수는 Functions에, 폴백 라우트는 Cloud Run에 있다. 한쪽만 설정하면 그쪽 경로만 조용히 죽는다(Cloud Run은 503 + `HOLIDAY_API_KEY 미설정` 로그).
 
 ### 장애 시 조치
 1. Firestore Console → `system` → `holidays` 문서 확인
