@@ -3,6 +3,7 @@ import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { useAuth } from '../../hooks/useAuth';
 import { useClientBulkUpload } from '../../hooks/useClientBulkUpload';
 import ClientBulkRegisterModal from './ClientBulkRegisterModal';
+import ClientDuplicateModal from './ClientDuplicateModal';
 import ClientBulkUploadModal from './ClientBulkUploadModal';
 import ClientCloseModal from './ClientCloseModal';
 import ClientCreateModal from './ClientCreateModal';
@@ -77,6 +78,8 @@ export default function ClientManager() {
 
   // 일괄 등록 모달 — 표 입력 + 엑셀 붙여넣기 → 즉시 등록 (단일 화면)
   const [showBulkRegister, setShowBulkRegister] = useState(false);
+  // 중복 이용자 정리 — 이름+생년월일이 같은 묶음을 합친다.
+  const [showDuplicates, setShowDuplicates] = useState(false);
 
   // 일괄 업로드 (단계: 업로드 → 미리보기 → 확정 → 결과). 상태머신은 훅에 위임.
   const bulkUpload = useClientBulkUpload({ onSuccess: () => load(), extraFields: organization?.clientExtraFieldsDef ?? [] });
@@ -134,6 +137,17 @@ export default function ClientManager() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 일괄 등록
+              </button>
+              {/* 중복 정리 — 기관 전체 이용자를 훑고 되돌리기 어려운 작업이라 관리자 전용 */}
+              <button
+                onClick={() => setShowDuplicates(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
+                title="이름과 생년월일이 같은 이용자를 찾아 합칩니다"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7a4 4 0 118 0 4 4 0 01-8 0zM4 21v-2a4 4 0 014-4h8a4 4 0 014 4v2" />
+                </svg>
+                중복 정리
               </button>
             </>
           )}
@@ -283,6 +297,12 @@ export default function ClientManager() {
         onClose={() => setShowBulkRegister(false)}
         incomes={incomes}
         onCreated={() => { void load(1); }}
+      />
+
+      <ClientDuplicateModal
+        open={showDuplicates}
+        onClose={() => setShowDuplicates(false)}
+        onMerged={() => { void load(1); }}
       />
 
 
