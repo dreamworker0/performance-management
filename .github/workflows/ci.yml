@@ -77,21 +77,26 @@ jobs:
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
           GITLEAKS_ENABLE_SUMMARY: "true"
 
-      - name: God Component 검사 (D20 — 800줄 초과 컴포넌트 차단)
+      # 래칫 이력
+      #   800줄 — 최초 도입. 당시 400줄+ 19개, 최대가 800줄대였다.
+      #   700줄 — 2026-09-05. 거대 컴포넌트 3종 분해(PR #104) 후 실측 최대 624줄
+      #           (EmployeeManager.tsx), 700줄 초과 0건이라 여유만큼 당겼다.
+      #           다음 칸은 600줄이지만 EmployeeManager 분해가 선행돼야 한다 — 그 하나만 걸린다.
+      - name: God Component 검사 (D20 — 700줄 초과 컴포넌트 차단)
         shell: bash
         run: |
           violators=$(find src/components -type f \( -name "*.tsx" -o -name "*.ts" \) \
-            -exec sh -c 'lines=$(wc -l < "$1"); [ "$lines" -gt 800 ] && echo "$lines $1"' _ {} \;)
+            -exec sh -c 'lines=$(wc -l < "$1"); [ "$lines" -gt 700 ] && echo "$lines $1"' _ {} \;)
 
           if [ -n "$violators" ]; then
-            echo "::error::D20 위반 — 800줄 초과 React 단일 파일 감지"
+            echo "::error::D20 위반 — 700줄 초과 React 단일 파일 감지"
             printf "%s" "$violators" | sort -rn
             echo ""
             echo "분리 가이드: .agent/skills/refactoring-guideline/SKILL.md"
             exit 1
           fi
 
-          echo "✅ D20 통과 — 800줄 초과 컴포넌트 없음"
+          echo "✅ D20 통과 — 700줄 초과 컴포넌트 없음"
 
       - name: Lint
         run: npm run lint
