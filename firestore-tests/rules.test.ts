@@ -135,6 +135,59 @@ describe('기관 문서 — 전면 차단 (정본은 PostgreSQL, 서버 미러�
   });
 });
 
+/**
+ * 직원 사전 등록 — 규칙은 있는데 테스트가 없던 유일한 컬렉션이었다(2026-09-05 2차 감사).
+ * 가입 전 직원의 개인정보(이름·이메일·연락처)가 들어가므로 격리와 역할 게이트를 함께 고정한다.
+ *
+ * 규칙(firestore.rules): organizations/{orgId}/preRegistered/{preRegId}
+ *   read  : isOrgMember(orgId) || isSuperAdmin()
+ *   write : isOrgAdmin(orgId)  || isSuperAdmin()
+ * 부모 문서(organizations/{orgId})는 전면 차단이지만 서브컬렉션은 그와 무관하게 동작한다.
+ */
+describe('직원 사전 등록 — 격리 & 역할 게이트', () => {
+  const PATH = 'organizations/orgA/preRegistered/p1';
+
+  beforeEach(async () => {
+    await seed(PATH, { name: '홍길동', email: 'hong@x.com', role: 'employee' });
+  });
+
+  it('같은 기관 멤버는 읽을 수 있다', async () => {
+    await assertSucceeds(getDoc(doc(db('ua', orgAMember), PATH)));
+  });
+
+  it('타 기관 멤버는 읽을 수 없다 (격리)', async () => {
+    await assertFails(getDoc(doc(db('ub', orgBMember), PATH)));
+  });
+
+  it('미인증 사용자는 읽을 수 없다', async () => {
+    await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), PATH)));
+  });
+
+  it('superAdmin은 타 기관 소속이어도 읽을 수 있다', async () => {
+    await assertSucceeds(getDoc(doc(db('sa', superAdmin), PATH)));
+  });
+
+  it('같은 기관이어도 일반 멤버는 쓸 수 없다 (관리자 전용)', async () => {
+    await assertFails(setDoc(doc(db('ua', orgAMember), PATH), { name: '변조' }));
+    await assertFails(deleteDoc(doc(db('ua', orgAMember), PATH)));
+  });
+
+  it('같은 기관 관리자는 쓰고 지울 수 있다', async () => {
+    await assertSucceeds(setDoc(doc(db('admA', orgAAdmin), PATH), { name: '수정됨' }));
+    await assertSucceeds(deleteDoc(doc(db('admA', orgAAdmin), PATH)));
+  });
+
+  it('타 기관 관리자는 쓸 수 없다 (격리가 역할보다 우선)', async () => {
+    const orgBAdmin = { role: 'admin', orgId: 'orgB' };
+    await assertFails(setDoc(doc(db('admB', orgBAdmin), PATH), { name: '남의기관' }));
+    await assertFails(deleteDoc(doc(db('admB', orgBAdmin), PATH)));
+  });
+
+  it('superAdmin은 쓸 수 있다', async () => {
+    await assertSucceeds(setDoc(doc(db('sa', superAdmin), PATH), { name: '운영자수정' }));
+  });
+});
+
 describe('알림 — 교차기관 피싱 차단', () => {
   it('일반 사용자는 알림을 생성할 수 없다', async () => {
     const ref = doc(db('ua', orgAMember), 'notifications/n1');
