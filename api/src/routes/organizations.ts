@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../lib/prisma.js';
 import { requireAdmin, requireSuperAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
+import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import {
   mirrorOrgUpdate, mirrorOrgDelete, assignUniqueInviteCode, generateInviteCode,
 } from '../services/organizationService.js';
@@ -319,6 +320,19 @@ router.patch('/:id/approve', requireSuperAdmin, async (req: Request, res: Respon
     });
 
     const org = await prisma.organization.findUnique({ where: { id: orgId } });
+
+    // 기관 승인은 그 기관의 모든 사용자에게 접근을 여는 행위다.
+    // organizationId 는 null 로 둔다 — 슈퍼관리자 행위는 특정 기관에 속하지 않는다.
+    // 대상 기관은 targetId 로 남는다.
+    await recordAudit({
+      organizationId: null,
+      action: AuditAction.ORGANIZATION_DECISION,
+      actorUid: (req as AuthenticatedRequest).uid,
+      targetType: 'Organization',
+      targetId: orgId,
+      metadata: { decision: 'approved' },
+    });
+
     res.json(org);
   } catch (err) { next(err); }
 });
@@ -335,6 +349,18 @@ router.patch('/:id/reject', requireSuperAdmin, async (req: Request, res: Respons
       data: { status: 'rejected', rejectedAt, rejectReason: reason },
     });
     await mirrorOrgUpdate(orgId, { status: 'rejected', rejectedAt, rejectReason: reason });
+
+    // 거절 사유는 슈퍼관리자가 직접 쓴 문장이라 개인정보가 섞일 수 있다 —
+    // 사유 원문은 organizations 테이블에 이미 있으므로 여기엔 길이만 남긴다.
+    await recordAudit({
+      organizationId: null,
+      action: AuditAction.ORGANIZATION_DECISION,
+      actorUid: (req as AuthenticatedRequest).uid,
+      targetType: 'Organization',
+      targetId: orgId,
+      metadata: { decision: 'rejected', reasonLength: reason.length },
+    });
+
     res.json(org);
   } catch (err) { next(err); }
 });
