@@ -109,6 +109,13 @@ jobs:
       - name: 문서 링크 검사
         run: npx tsx scripts/check-doc-links.ts
 
+      # 새 마이그레이션의 DDL이 재실행에 안전한지(멱등한지) 검사.
+      # 운영 _prisma_migrations에 롤백 처리된 실패가 5건 있다 — 가드 없는 DDL이
+      # 이미 있는 객체를 만나 42701로 죽으면 Prisma가 이후 마이그레이션을 전부 막는다.
+      # 기존 27개는 적용 이력 보존을 위해 동결하고 신규만 본다.
+      - name: 마이그레이션 DDL 멱등성 검사
+        run: npx tsx scripts/check-migration-ddl.ts
+
   # ── 2. 프론트엔드 단위 테스트 + 빌드 + 번들 예산 ───────────────────
   frontend:
     name: 프론트엔드 (단위·빌드·번들)
