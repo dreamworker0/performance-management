@@ -294,13 +294,14 @@ router.post('/check-duplicate', requireAnyPagePermission(['clients', 'read'], ['
 
     const { name, birthDate, phone } = CheckDuplicateSchema.parse(req.body);
 
-    const duplicate = await checkClientDuplicate(
+    const duplicates = await checkClientDuplicate(
       r.organizationId,
       name,
       birthDate,
       phone
     );
-    res.json({ duplicate });
+    // duplicate(단수)는 기존 호출부 호환용으로 남긴다.
+    res.json({ duplicates, duplicate: duplicates[0] ?? null });
   } catch (err) { next(err); }
 });
 

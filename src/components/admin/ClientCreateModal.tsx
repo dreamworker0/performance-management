@@ -91,19 +91,35 @@ export default function ClientCreateModal({
       return;
     }
 
-    // 중복 체크
+    // ── 중복 확인 ──────────────────────────────────────────────
+    // **이름 + 생년월일**이 겹치면 묻는다. 예전에는 연락처까지 있어야 걸렸는데,
+    // 복지관 이용자는 연락처가 없는 경우(아동·시설 거주 등)가 흔해 사실상 거의
+    // 걸리지 않았고 그래서 중복이 쌓였다(2026-09-06 현장 제보).
+    // 이름만으로는 여전히 묻지 않는다 — 동명이인 위험이 너무 크다.
     const trimmedPhone = (newProfile.phone ?? '').trim();
-    if (newProfile.birthDate && trimmedPhone) {
+    if (newProfile.birthDate) {
       try {
-        const { duplicate } = await checkDuplicateClient({
+        const { duplicates } = await checkDuplicateClient({
           name: trimmed,
           birthDate: newProfile.birthDate,
-          phone: trimmedPhone,
+          phone: trimmedPhone || null,
         });
-        if (duplicate) {
+        if (duplicates.length > 0) {
+          const lines = duplicates.map((d) => {
+            const state = d.status === 'closed' ? '종결' : '활성';
+            const phoneNote = d.phoneMatches
+              ? ' · 연락처도 같음'
+              : d.phone
+                ? ` · 연락처 ${d.phone}`
+                : '';
+            return `· ${d.name} (${d.clientNumber}) — ${state}${phoneNote}`;
+          });
           const ok = await confirm({
-            title: '이미 등록된 이용자입니다',
-            message: `${duplicate.name} (${duplicate.clientNumber}) — 같은 이름·생년월일·연락처로 ${duplicate.status === 'closed' ? '종결된' : '활성'} 이용자가 있습니다.\n\n그래도 별개로 등록하시겠습니까? (동명이인 등)`,
+            title:
+              duplicates.length === 1
+                ? '같은 이름·생년월일의 이용자가 있습니다'
+                : `같은 이름·생년월일의 이용자가 ${duplicates.length}명 있습니다`,
+            message: `${lines.join('\n')}\n\n동명이인이 아니라면 취소하고 기존 이용자를 쓰세요.\n그래도 새로 등록하시겠습니까?`,
             confirmText: '그래도 등록',
             cancelText: '취소',
             confirmColor: 'warning',
@@ -111,7 +127,7 @@ export default function ClientCreateModal({
           if (ok !== true) return;
         }
       } catch {
-        // 체크 실패는 등록 자체를 막진 않는다
+        // 확인에 실패했다고 등록 자체를 막지는 않는다 — 조회가 아니라 등록이 본 작업이다.
       }
     }
 

@@ -85,15 +85,19 @@ export interface DuplicateClientMatch {
   status: string;
   birthDate: string | null;
   phone: string | null;
+  /** 연락처까지 같은가 — 같은 사람일 가능성이 훨씬 높다는 신호. */
+  phoneMatches: boolean;
 }
 
-// 같은 기관 내에 (이름+생년월일+전화) 완전 일치하는 이용자가 있는지 확인.
-// birthDate와 phone이 모두 채워져 있어야 검증되고, 그 외엔 null 반환.
+// 같은 기관 안에 **이름 + 생년월일**이 같은 이용자가 있는지 확인한다.
+// 생년월일이 없으면 판정하지 않는다(빈 배열) — 이름만으로는 동명이인 위험이 너무 크다.
+// 연락처는 필수가 아니다. 있으면 phoneMatches 로 "더 확실한 중복"임을 알려 줄 뿐이다.
+// (2026-09-06 이전에는 연락처까지 있어야만 걸려서, 연락처 없는 이용자가 그대로 중복 등록됐다.)
 export function checkDuplicateClient(input: {
   name: string;
   birthDate?: string | null;
   phone?: string | null;
-}): Promise<{ duplicate: DuplicateClientMatch | null }> {
+}): Promise<{ duplicates: DuplicateClientMatch[]; duplicate: DuplicateClientMatch | null }> {
   return apiFetch('/clients/check-duplicate', { method: 'POST', body: JSON.stringify(input) });
 }
 
