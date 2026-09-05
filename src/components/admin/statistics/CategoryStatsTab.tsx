@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { CategoryTreeView } from './shared/CategoryTreeView';
-import { getGroupKey } from './shared/categoryTreeUtils';
 import { useCategorySelection } from './shared/useCategorySelection';
 import type { CategoryTreeItem } from '../../../types/category';
 import { getCategoryStats, type CategoryStatRow } from '../../../lib/api/statistics';
@@ -25,7 +24,7 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
     isLeafLevel, headerCols, myLeafIds, checkedIdsKey,
     handleCheck, handleCheckSubtree, handleClearAll, handleSelectAll,
   } = useCategorySelection({ tree, levelLabels, userId: user?.uid });
-  const { rows, loading, exporting, runExport, isSidebarOpen, setIsSidebarOpen } =
+  const { rows, groupsByDepth, loading, exporting, runExport, isSidebarOpen, setIsSidebarOpen } =
     useStatsTab<CategoryStatRow>({
       from: startDate,
       to: endDate,
@@ -53,57 +52,26 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
     }, '엑셀 집계 보고서가 다운로드되었습니다.');
   }
 
-  // groupDepth에 따른 로우 가공(데이터 그룹화 및 합산)
+  // groupDepth에 따른 로우 선택.
+  //
+  // 예전에는 여기서 리프 행을 **합산**했는데, 실인원은 더할 수 있는 수가 아니다.
+  // 한 사람이 같은 소분류 아래 두 프로그램에 나오면 두 명으로 세졌다 —
+  // 2026-09-06 장안종합사회복지관 제보(공동체 활동 실인원 42, 실제 20명 안팎).
+  //
+  // 실인원의 정답은 합이 아니라 합집합의 크기이고, 합집합은 "어느 프로그램에 누가
+  // 나왔는지"를 아는 서버만 만들 수 있다. 그래서 서버가 단계별로 접은 행을 함께 주고
+  // 화면은 고르기만 한다(api/src/services/statisticsGrouping.ts).
   const processedRows = useMemo(() => {
     if (isLeafLevel) return rows;
 
-    const groups = new Map<string, CategoryStatRow[]>();
-    for (const r of rows) {
-      const key = getGroupKey(r.path, groupDepth, isLeafLevel);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(r);
-    }
+    const fromServer = groupsByDepth[groupDepth];
+    if (fromServer) return fromServer;
 
-    const result: CategoryStatRow[] = [];
-    for (const [key, items] of groups) {
-      const hasTarget = items.some((r) => r.target.totalPeople !== null);
-      const targetSum = items.reduce((s, r) => s + (r.target.totalPeople ?? 0), 0);
-      const hasCount = items.some((r) => r.target.count !== null);
-      const countSum = items.reduce((s, r) => s + (r.target.count ?? 0), 0);
-      const hasUnique = items.some((r) => r.target.uniquePeople !== null);
-      const uniqueSum = items.reduce((s, r) => s + (r.target.uniquePeople ?? 0), 0);
+    // 서버가 그 단계를 주지 않았다면(구버전 API 등) 접지 않고 리프를 그대로 보여준다.
+    // 합산해서 그럴듯한 틀린 수를 만드는 것보다, 접히지 않은 것이 눈에 띄는 편이 낫다.
+    return rows;
+  }, [rows, groupsByDepth, groupDepth, isLeafLevel]);
 
-      result.push({
-        categoryId: key,
-        name: key.split(' > ').pop() || key, // 최하위 이름을 노출하되 호버 등에서 전체 파악 가능
-        path: items[0].path,
-        sessions: items.reduce((s, r) => s + r.sessions, 0),
-        uniquePaidMale: items.reduce((s, r) => s + r.uniquePaidMale, 0),
-        uniquePaidFemale: items.reduce((s, r) => s + r.uniquePaidFemale, 0),
-        uniqueFreeMale: items.reduce((s, r) => s + r.uniqueFreeMale, 0),
-        uniqueFreeFemale: items.reduce((s, r) => s + r.uniqueFreeFemale, 0),
-        uniqueUnknown: items.reduce((s, r) => s + r.uniqueUnknown, 0),
-        uniqueTotal: items.reduce((s, r) => s + r.uniqueTotal, 0),
-        uniqueClientTotal: items.reduce((s, r) => s + r.uniqueClientTotal, 0),
-        totalPaidMale: items.reduce((s, r) => s + r.totalPaidMale, 0),
-        totalPaidFemale: items.reduce((s, r) => s + r.totalPaidFemale, 0),
-        totalFreeMale: items.reduce((s, r) => s + r.totalFreeMale, 0),
-        totalFreeFemale: items.reduce((s, r) => s + r.totalFreeFemale, 0),
-        totalUnknown: items.reduce((s, r) => s + r.totalUnknown, 0),
-        totalAll: items.reduce((s, r) => s + r.totalAll, 0),
-        partnerCount: items.reduce((s, r) => s + r.partnerCount, 0),
-        partnerHead: items.reduce((s, r) => s + r.partnerHead, 0),
-        staffSessions: items.reduce((s, r) => s + r.staffSessions, 0),
-        staffCount: items.reduce((s, r) => s + r.staffCount, 0),
-        target: {
-          totalPeople: hasTarget ? targetSum : null,
-          count: hasCount ? countSum : null,
-          uniquePeople: hasUnique ? uniqueSum : null,
-        }
-      });
-    }
-    return result;
-  }, [rows, groupDepth, isLeafLevel]);
 
   return (
     <div className="flex flex-1 overflow-hidden">

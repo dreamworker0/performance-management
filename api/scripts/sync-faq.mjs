@@ -13,6 +13,8 @@ const here = dirname(fileURLToPath(import.meta.url)); // api/scripts
 const TARGETS = [
   ['faqData.ts', '../src/lib/faqData.ts'],
   ['fiscalYear.ts', '../src/lib/fiscalYear.ts'],
+  ['categoryGroupKey.ts', '../src/lib/categoryGroupKey.ts'],
+  ['ageBand.ts', '../src/lib/ageBand.ts'],
 ];
 
 for (const [name, destRel] of TARGETS) {

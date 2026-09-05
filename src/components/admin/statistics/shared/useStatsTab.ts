@@ -11,7 +11,14 @@ interface Params<TRow> {
      * (useCategorySelection이 checkedIdsKey로 이미 만들어 둔다).
      */
     selectionKey: string;
-    fetcher: (p: { from: string; to: string; categoryIds: string[] | undefined }) => Promise<{ rows: TRow[] }>;
+    fetcher: (p: { from: string; to: string; categoryIds: string[] | undefined }) => Promise<{
+        rows: TRow[];
+        /**
+         * 서버가 단계별로 미리 접어 준 행. 실인원은 합이 아니라 합집합이라
+         * 화면에서 만들 수 없다(2026-09-06 중복 집계 수정). 주지 않는 탭도 있다.
+         */
+        groupsByDepth?: Record<number, TRow[]>;
+    }>;
     /** 서버가 사유를 주지 않을 때 쓸 문구. */
     errorMessage: string;
 }
@@ -28,6 +35,7 @@ interface Params<TRow> {
  */
 export function useStatsTab<TRow>({ from, to, categoryIds, selectionKey, fetcher, errorMessage }: Params<TRow>) {
     const [rows, setRows] = useState<TRow[]>([]);
+    const [groupsByDepth, setGroupsByDepth] = useState<Record<number, TRow[]>>({});
     const [loading, setLoading] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -36,10 +44,15 @@ export function useStatsTab<TRow>({ from, to, categoryIds, selectionKey, fetcher
         let cancelled = false;
         setLoading(true);
         fetcher({ from, to, categoryIds })
-            .then((res) => { if (!cancelled) setRows(res.rows); })
+            .then((res) => {
+                if (cancelled) return;
+                setRows(res.rows);
+                setGroupsByDepth(res.groupsByDepth ?? {});
+            })
             .catch((err) => {
                 if (cancelled) return;
                 setRows([]);
+                setGroupsByDepth({});
                 toast.error(getApiErrorMessage(err, errorMessage));
             })
             .finally(() => { if (!cancelled) setLoading(false); });
@@ -64,5 +77,5 @@ export function useStatsTab<TRow>({ from, to, categoryIds, selectionKey, fetcher
         }
     }, []);
 
-    return { rows, loading, exporting, runExport, isSidebarOpen, setIsSidebarOpen };
+    return { rows, groupsByDepth, loading, exporting, runExport, isSidebarOpen, setIsSidebarOpen };
 }

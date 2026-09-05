@@ -3,6 +3,14 @@ import { scopeCategoriesForRole } from '../middleware/auth.js';
 import type { Role } from '../middleware/auth.js';
 import { assertStatsScope } from '../lib/statsGuard.js';
 import {
+  buildCategoryGroupsByDepth,
+  leafRowToStatRow,
+  buildAgeGroupsByDepth,
+  ageLeafRowToStatRow,
+  type CategoryLeafRowInput,
+  type AgeLeafRowInput,
+} from './statisticsGrouping.js';
+import {
   parseCategoryIds,
   ageBandLabel,
   loadAnalyzeFields,
@@ -207,32 +215,30 @@ export async function getStatisticsByCategory(
     }
   }
 
-  const rows = leaves.map((leaf) => {
+  // 실인원 계열은 여기서 수로 바꾸지 않고 **집합 그대로** 넘긴다.
+  // 상위 단계로 접을 때 합이 아니라 합집합을 내야 하기 때문이다(statisticsGrouping.ts).
+  const leafInputs: CategoryLeafRowInput[] = leaves.map((leaf) => {
     const b = buckets.get(leaf.id)!;
-    const uniqueTotal = b.uniqueClients.size + b.uniquePartners.size;
-    const totalAll = b.totalPaidMale + b.totalPaidFemale + b.totalFreeMale + b.totalFreeFemale + b.totalUnknown + b.totalPartnerHead;
     return {
       categoryId: leaf.id,
       name: leaf.name,
       path: leaf.path,
       sessions: b.sessions.size,
-      uniquePaidMale: b.uniquePaidMale.size,
-      uniquePaidFemale: b.uniquePaidFemale.size,
-      uniqueFreeMale: b.uniqueFreeMale.size,
-      uniqueFreeFemale: b.uniqueFreeFemale.size,
-      uniqueUnknown: b.uniqueUnknown.size,
-      uniqueClientTotal: b.uniqueClients.size,
+      clientIdsPaidMale: b.uniquePaidMale,
+      clientIdsPaidFemale: b.uniquePaidFemale,
+      clientIdsFreeMale: b.uniqueFreeMale,
+      clientIdsFreeFemale: b.uniqueFreeFemale,
+      clientIdsUnknown: b.uniqueUnknown,
+      clientIdsAll: b.uniqueClients,
+      partnerIds: b.uniquePartners,
       totalPaidMale: b.totalPaidMale,
       totalPaidFemale: b.totalPaidFemale,
       totalFreeMale: b.totalFreeMale,
       totalFreeFemale: b.totalFreeFemale,
       totalUnknown: b.totalUnknown,
-      partnerCount: b.uniquePartners.size,
-      partnerHead: b.totalPartnerHead,
+      totalPartnerHead: b.totalPartnerHead,
       staffSessions: b.staffSessions.size,
       staffCount: b.staffCount,
-      uniqueTotal,
-      totalAll,
       target: {
         count: leaf.targetCount,
         uniquePeople: leaf.targetUniquePeople,
@@ -241,7 +247,17 @@ export async function getStatisticsByCategory(
     };
   });
 
-  return { rows };
+  const rows = leafInputs.map(leafRowToStatRow);
+
+  // 화면이 대분류↔중분류↔소분류를 오갈 때 재요청 없이 즉시 바뀌도록 단계별로 미리 접어 둔다.
+  // 레코드를 다시 읽지 않고 이미 만든 집합만 합치는 것이라 비용은 무시할 만하다.
+  const maxDepth = leaves.reduce(
+    (m, l) => Math.max(m, l.path.split('/').filter(Boolean).length),
+    1,
+  );
+  const groupsByDepth = buildCategoryGroupsByDepth(leafInputs, maxDepth);
+
+  return { rows, groupsByDepth, maxDepth };
 }
 
 export async function getStatisticsByAge(
@@ -292,6 +308,8 @@ export async function getStatisticsByAge(
     uniquePaidFemale: Set<string>;
     uniqueFreeMale: Set<string>;
     uniqueFreeFemale: Set<string>;
+    /** 칸을 가리지 않은 전체. 유료·무료 양쪽에 나온 사람을 두 번 세지 않으려면 필요하다. */
+    allClients: Set<string>;
     totalPaidMale: number;
     totalPaidFemale: number;
     totalFreeMale: number;
@@ -302,6 +320,7 @@ export async function getStatisticsByAge(
     uniquePaidFemale: new Set(),
     uniqueFreeMale: new Set(),
     uniqueFreeFemale: new Set(),
+    allClients: new Set(),
     totalPaidMale: 0,
     totalPaidFemale: 0,
     totalFreeMale: 0,
@@ -319,6 +338,7 @@ export async function getStatisticsByAge(
       buckets.set(key, emptyRow());
     }
     const row = buckets.get(key)!;
+    row.allClients.add(rec.clientId);
     const paid = rec.isPaid === true;
     if (paid && gender === 'male') { row.uniquePaidMale.add(rec.clientId); row.totalPaidMale += 1; }
     else if (paid && gender === 'female') { row.uniquePaidFemale.add(rec.clientId); row.totalPaidFemale += 1; }
@@ -326,34 +346,37 @@ export async function getStatisticsByAge(
     else if (!paid && gender === 'female') { row.uniqueFreeFemale.add(rec.clientId); row.totalFreeFemale += 1; }
   }
 
-  const rows = [];
+  // 사업 분류별과 같은 이유로 실인원을 수로 바꾸지 않고 집합 그대로 넘긴다.
+  const leafInputs: AgeLeafRowInput[] = [];
   for (const leaf of leaves) {
     for (const band of AGE_BAND_ORDER) {
-      const key = `${leaf.id}#${band}`;
-      const row = buckets.get(key) || emptyRow();
-      const uniqueTotal = row.uniquePaidMale.size + row.uniquePaidFemale.size + row.uniqueFreeMale.size + row.uniqueFreeFemale.size;
-      const total = row.totalPaidMale + row.totalPaidFemale + row.totalFreeMale + row.totalFreeFemale;
-
-      rows.push({
+      const row = buckets.get(`${leaf.id}#${band}`) || emptyRow();
+      leafInputs.push({
         categoryId: leaf.id,
         name: leaf.name,
         path: leaf.path,
         ageBand: band,
-        uniquePaidMale: row.uniquePaidMale.size,
-        uniquePaidFemale: row.uniquePaidFemale.size,
-        uniqueFreeMale: row.uniqueFreeMale.size,
-        uniqueFreeFemale: row.uniqueFreeFemale.size,
-        uniqueTotal,
+        clientIdsPaidMale: row.uniquePaidMale,
+        clientIdsPaidFemale: row.uniquePaidFemale,
+        clientIdsFreeMale: row.uniqueFreeMale,
+        clientIdsFreeFemale: row.uniqueFreeFemale,
+        clientIdsAll: row.allClients,
         totalPaidMale: row.totalPaidMale,
         totalPaidFemale: row.totalPaidFemale,
         totalFreeMale: row.totalFreeMale,
         totalFreeFemale: row.totalFreeFemale,
-        total,
       });
     }
   }
 
-  return { rows };
+  const rows = leafInputs.map(ageLeafRowToStatRow);
+  const maxDepth = leaves.reduce(
+    (m, l) => Math.max(m, l.path.split('/').filter(Boolean).length),
+    1,
+  );
+  const groupsByDepth = buildAgeGroupsByDepth(leafInputs, maxDepth);
+
+  return { rows, groupsByDepth, maxDepth };
 }
 
 export async function getPerformanceOverview(
