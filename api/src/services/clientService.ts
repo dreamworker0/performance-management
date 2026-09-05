@@ -182,15 +182,38 @@ export async function getClientDetail(
   return client;
 }
 
+export interface ClientDuplicateMatch {
+  id: string;
+  clientNumber: string | null;
+  name: string;
+  status: string;
+  birthDate: string | null;
+  phone: string | null;
+  /** 연락처까지 같은가. 같은 사람일 가능성이 훨씬 높다는 신호로 화면에서 강조한다. */
+  phoneMatches: boolean;
+}
+
+/**
+ * 이용자 중복 후보 찾기 — **이름 + 생년월일**이 기준이다.
+ *
+ * 2026-09-06 현장 제보: "이름이 동일해도 저장이 되서 중복인원이 너무 많이 등록되는
+ * 상황". 원래는 생년월일과 연락처가 **둘 다** 있고 연락처까지 일치해야만 걸렸다.
+ * 복지관 이용자는 연락처가 없는 경우(아동·시설 거주 등)가 흔해서 사실상 거의 걸리지
+ * 않았다.
+ *
+ * 이름만으로는 여전히 판정하지 않는다 — lib/clientMatch.ts 주석이 적어 둔 그대로
+ * "동명이인 위험이 너무 크기 때문"이고, 생년월일이 그 위험을 실용적인 수준까지 줄인다.
+ *
+ * 후보를 **전부** 돌려준다. 이미 중복이 쌓인 기관에서는 같은 이름·생년월일이 둘 이상인
+ * 경우가 있고, 그때 하나만 보여주면 나머지가 있다는 사실이 가려진다.
+ */
 export async function checkClientDuplicate(
   organizationId: string,
   name: string,
   birthDate?: string | null,
   phone?: string | null
-) {
-  if (!birthDate || !normalizePhone(phone)) {
-    return null;
-  }
+): Promise<ClientDuplicateMatch[]> {
+  if (!birthDate) return [];
 
   const candidates = await prisma.client.findMany({
     where: {
@@ -205,22 +228,22 @@ export async function checkClientDuplicate(
       status: true,
       profile: { select: { birthDate: true, phone: true } },
     },
+    orderBy: { createdAt: 'asc' },
   });
 
   const normalizedTarget = normalizePhone(phone);
-  const match = candidates.find((c) => normalizePhone(c.profile?.phone ?? null) === normalizedTarget);
-  if (!match) {
-    return null;
-  }
 
-  return {
-    id: match.id,
-    clientNumber: match.clientNumber,
-    name: match.name,
-    status: match.status,
-    birthDate: birthDateToISO(match.profile?.birthDate ?? null),
-    phone: match.profile?.phone ?? null,
-  };
+  return candidates.map((c) => ({
+    id: c.id,
+    clientNumber: c.clientNumber,
+    name: c.name,
+    status: c.status,
+    birthDate: birthDateToISO(c.profile?.birthDate ?? null),
+    phone: c.profile?.phone ?? null,
+    phoneMatches:
+      normalizedTarget !== null &&
+      normalizePhone(c.profile?.phone ?? null) === normalizedTarget,
+  }));
 }
 
 export async function createClientSingle(
