@@ -236,3 +236,100 @@ describe('IndividualForm', () => {
     expect(screen.getByRole('button', { name: '2명 일괄 등록' })).toBeInTheDocument();
   });
 });
+
+// ── 같은 날 같은 이용자를 두 번 등록 (2026-09-06 현장 제보) ────────────
+// "같은 날짜에 수업 2번 한 아동을 1번 입력하고 1번 더 입력하려고 검색"했더니
+// [추가됨]으로 비활성화돼 선택이 안 됐다. 실제로 두 번 참여했다면 두 건이 맞다.
+// 다만 같은 날짜·같은 회차에 같은 사람을 두 번 넣을 수는 없어서(서버가 막는다),
+// 두 번째부터 회차를 하나씩 올린다.
+// 한 번 고르고 나면 칩과 드롭다운에 같은 이름이 함께 뜬다.
+// 그래서 드롭다운 항목만 집어서 누른다.
+async function searchAndPickFromDropdown(name: string) {
+  const input = screen.getByPlaceholderText(SEARCH_INPUT);
+  fireEvent.change(input, { target: { value: name } });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(260);
+  });
+  const item = screen.getAllByText(name).find((el) => el.closest('.autocomplete-item'));
+  if (!item) throw new Error(`${name} 항목이 드롭다운에 없습니다`);
+  fireEvent.click(item);
+}
+
+describe('IndividualForm — 같은 이용자 두 번 선택', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    mockGetClients.mockResolvedValue([CLIENT_A]);
+    mockCreatePerformanceRecord.mockResolvedValue({ id: 'rec-1' });
+    mockConfirm.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('이미 고른 이용자도 다시 고를 수 있다 (예전에는 비활성화됐다)', async () => {
+    renderForm();
+    await searchAndPickFromDropdown('홍길동');
+    await searchAndPickFromDropdown('홍길동');
+
+    // 칩이 두 개 — 두 번째에는 회차가 적힌다.
+    expect(screen.getAllByText('홍길동')).toHaveLength(2);
+    expect(screen.getByText('2회차')).toBeInTheDocument();
+  });
+
+  it('두 번째 선택은 다음 회차로 등록된다', async () => {
+    renderForm({ session: 1 });
+    await searchAndPickFromDropdown('홍길동');
+    await searchAndPickFromDropdown('홍길동');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /등록/ }));
+    });
+
+    const sessions = mockCreatePerformanceRecord.mock.calls.map((c) => (c[0] as { session: number }).session);
+    expect(sessions).toEqual([1, 2]);
+    // 같은 사람이지만 두 건이다 — 연인원 2, 실인원 1이 된다.
+    const ids = mockCreatePerformanceRecord.mock.calls.map((c) => (c[0] as { clientId: string }).clientId);
+    expect(ids).toEqual(['c1', 'c1']);
+  });
+
+  it('시작 회차가 3이면 두 번째는 4회차다', async () => {
+    renderForm({ session: 3 });
+    await searchAndPickFromDropdown('홍길동');
+    await searchAndPickFromDropdown('홍길동');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /등록/ }));
+    });
+
+    const sessions = mockCreatePerformanceRecord.mock.calls.map((c) => (c[0] as { session: number }).session);
+    expect(sessions).toEqual([3, 4]);
+  });
+
+  it('검색 목록이 몇 회차로 들어갈지 미리 알려준다', async () => {
+    renderForm({ session: 1 });
+    await searchAndPickFromDropdown('홍길동');
+
+    const input = screen.getByPlaceholderText(SEARCH_INPUT);
+    fireEvent.change(input, { target: { value: '홍길동' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(260);
+    });
+
+    expect(screen.getByText(/추가됨 · 누르면 2회차/)).toBeInTheDocument();
+  });
+
+  it('두 번 고른 뒤 하나만 빼면 나머지는 원래 회차로 돌아온다', async () => {
+    renderForm({ session: 1 });
+    await searchAndPickFromDropdown('홍길동');
+    await searchAndPickFromDropdown('홍길동');
+    expect(screen.getByText('2회차')).toBeInTheDocument();
+
+    // 두 번째 칩의 제외 버튼
+    fireEvent.click(screen.getAllByTitle('제외')[1]!);
+
+    expect(screen.getAllByText('홍길동')).toHaveLength(1);
+    expect(screen.queryByText('2회차')).not.toBeInTheDocument();
+  });
+});

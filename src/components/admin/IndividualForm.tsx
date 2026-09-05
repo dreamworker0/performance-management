@@ -79,19 +79,41 @@ export function IndividualForm({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
+  /**
+   * 같은 이용자를 한 번 더 고르는 것을 막지 않는다.
+   *
+   * 2026-09-06 현장 제보: 하루에 수업을 2번 한 아동을 한 번 더 넣으려 하면
+   * `[추가됨]`으로 비활성화돼 선택이 안 됐다. 실제로 두 번 참여했다면 두 건이 맞다.
+   *
+   * 다만 **같은 날짜·같은 회차에 같은 사람을 두 번 넣을 수는 없다**(서버가 막는다).
+   * 그래서 두 번째부터는 회차를 하나씩 올려서 등록한다 — 하루 두 번 수업을 회차로
+   * 구분하는 기존 모델 그대로다. 몇 회차로 들어가는지는 칩에 적어 눈에 보이게 한다.
+   */
   const handleSelect = (client: ClientListItem) => {
-    if (!selectedClients.some((sc) => sc.id === client.id)) {
-      setSelectedClients((prev) => [...prev, client]);
-    }
+    setSelectedClients((prev) => [...prev, client]);
     setSearchQuery('');
     setIsOpen(false);
     setErrorMsg(''); // 이용자 선택 시 에러 초기화
   };
 
-  const handleRemoveClient = (id: string) => {
-    setSelectedClients((prev) => prev.filter((c) => c.id !== id));
+  /** 같은 사람이 여러 번 들어갈 수 있으므로 id 가 아니라 자리(index)로 뺀다. */
+  const handleRemoveClient = (index: number) => {
+    setSelectedClients((prev) => prev.filter((_, i) => i !== index));
     setErrorMsg(''); // 선택 해제 시 에러 초기화
   };
+
+  /**
+   * 선택 목록에 회차를 매긴다. 같은 사람이 n번째로 나오면 session + (n-1) 회차다.
+   * 화면(칩)과 등록이 같은 계산을 써야 "보이는 회차"와 "저장된 회차"가 어긋나지 않는다.
+   */
+  function withSessions(list: ClientListItem[]): { client: ClientListItem; session: number }[] {
+    const seen = new Map<string, number>();
+    return list.map((client) => {
+      const nth = seen.get(client.id) ?? 0;
+      seen.set(client.id, nth + 1);
+      return { client, session: session + nth };
+    });
+  }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!isOpen || searchResults.length === 0) return;
@@ -106,10 +128,8 @@ export function IndividualForm({
       e.preventDefault();
       if (focusedIndex >= 0 && focusedIndex < searchResults.length) {
         const selected = searchResults[focusedIndex];
-        if (selected) {
-          const isAlreadySelected = selectedClients.some((sc) => sc.id === selected.id);
-          if (!isAlreadySelected) handleSelect(selected);
-        }
+        // 이미 고른 사람도 다시 고를 수 있다 — 두 번째부터 회차가 올라간다.
+        if (selected) handleSelect(selected);
       }
     } else if (e.key === 'Escape') {
       setIsOpen(false);
@@ -125,21 +145,23 @@ export function IndividualForm({
     setSaving(true);
     setErrorMsg(''); // 등록 시도 시 에러 초기화
 
-    // 각 이용자에 대해 실적 생성 API 병렬 비동기 호출
-    const promises = selectedClients.map((client) =>
+    // 각 이용자에 대해 실적 생성 API 병렬 비동기 호출.
+    // 같은 사람을 두 번 고른 경우 두 번째부터 회차가 하나씩 올라간다(withSessions).
+    const promises = withSessions(selectedClients).map(({ client, session: entrySession }) =>
       createPerformanceRecord({
         recordType: 'INDIVIDUAL',
         categoryId,
         date,
-        session,
+        session: entrySession,
         clientId: client.id,
         isPaid: isPaid === 'null' ? null : isPaid === 'true',
         note: note || null,
       })
-      .then(() => ({ success: true, client, reason: '' }))
+      .then(() => ({ success: true, client, session: entrySession, reason: '' }))
       .catch((err: unknown) => ({
         success: false,
         client,
+        session: entrySession,
         reason: err instanceof Error ? err.message : '등록에 실패했습니다.',
       }))
     );
@@ -147,7 +169,7 @@ export function IndividualForm({
     try {
       const results = await Promise.all(promises);
       let succeeded = results.filter((r) => r.success);
-      let failed = results.filter((r) => !r.success) as Array<{ success: boolean; client: ClientListItem; reason: string }>;
+      let failed = results.filter((r) => !r.success) as Array<{ success: boolean; client: ClientListItem; session: number; reason: string }>;
 
       // 중복 등록 실패(409 / P2002) 대상 필터링
       const duplicates = failed.filter(
@@ -156,11 +178,12 @@ export function IndividualForm({
 
       // 만약 중복 실패 건이 있다면 물어보고 자동으로 회차를 N+1로 올려 2차 재시도 수행
       if (duplicates.length > 0) {
-        const nextSession = session + 1;
+        // 건마다 시도했던 회차가 다를 수 있다(같은 사람을 두 번 고른 경우).
+        // 그래서 하나로 묶지 않고 "그 건의 회차 + 1"로 각각 올린다.
         const confirmMsg =
           duplicates.length === 1
-            ? `"${duplicates[0].client.name}" 님은 이 날짜에 이미 ${session}회차 실적이 등록되어 있습니다.\n\n다음 회차(${nextSession}회차)로 자동으로 변경하여 등록하시겠습니까?`
-            : `"${duplicates.map((d) => d.client.name).join(', ')}" 등 ${duplicates.length}명은 이 날짜에 이미 ${session}회차 실적이 등록되어 있습니다.\n\n다음 회차(${nextSession}회차)로 자동으로 변경하여 함께 등록하시겠습니까?`;
+            ? `"${duplicates[0].client.name}" 님은 이 날짜에 이미 ${duplicates[0].session}회차 실적이 등록되어 있습니다.\n\n다음 회차(${duplicates[0].session + 1}회차)로 자동으로 변경하여 등록하시겠습니까?`
+            : `"${duplicates.map((d) => d.client.name).join(', ')}" 등 ${duplicates.length}명은 이 날짜에 이미 등록된 회차가 있습니다.\n\n각각 다음 회차로 자동 변경하여 함께 등록하시겠습니까?`;
 
         const ok = await confirm({
           title: '회차 자동 조정 등록',
@@ -169,29 +192,31 @@ export function IndividualForm({
 
         if (ok) {
           // 중복 실패한 대상들에 대해 2차 재시도 (session + 1 회차 적용)
-          const retryPromises = duplicates.map((dupItem) =>
-            createPerformanceRecord({
+          const retryPromises = duplicates.map((dupItem) => {
+            const retrySession = dupItem.session + 1; // 그 건이 시도했던 회차에서 하나 올린다
+            return createPerformanceRecord({
               recordType: 'INDIVIDUAL',
               categoryId,
               date,
-              session: nextSession, // 회차 증가
+              session: retrySession,
               clientId: dupItem.client.id,
               isPaid: isPaid === 'null' ? null : isPaid === 'true',
               note: note || null,
             })
-            .then(() => ({ success: true, client: dupItem.client, reason: '' }))
+            .then(() => ({ success: true, client: dupItem.client, session: retrySession, reason: '' }))
             .catch((err: unknown) => ({
               success: false,
               client: dupItem.client,
+              session: retrySession,
               reason: err instanceof Error ? err.message : '등록에 실패했습니다.',
-            }))
-          );
+            }));
+          });
 
           const retryResults = await Promise.all(retryPromises);
 
           // 2차 재시도의 성공건과 실패건
           const retrySucceeded = retryResults.filter((r) => r.success);
-          const retryFailed = retryResults.filter((r) => !r.success) as Array<{ success: boolean; client: ClientListItem; reason: string }>;
+          const retryFailed = retryResults.filter((r) => !r.success) as Array<{ success: boolean; client: ClientListItem; session: number; reason: string }>;
 
           // 전체 성공 건에 병합
           succeeded = [...succeeded, ...retrySucceeded];
@@ -243,12 +268,19 @@ export function IndividualForm({
           {/* 선택된 이용자 칩 리스트 */}
           {selectedClients.length > 0 && (
             <div className="client-chip-list select-none">
-              {selectedClients.map((c) => (
-                <span key={c.id} className="client-chip animate-slide-in">
+              {/* 같은 사람이 여러 번 들어갈 수 있으므로 key·삭제 모두 자리(index) 기준이다. */}
+              {withSessions(selectedClients).map(({ client: c, session: entrySession }, i) => (
+                <span key={`${c.id}#${i}`} className="client-chip animate-slide-in">
                   <span>{c.name}</span>
                   <span className="text-[10px] text-surface-500 font-mono">({c.clientNumber})</span>
+                  {entrySession !== session && (
+                    // 두 번째부터는 회차가 올라간다 — 저장되는 값을 눈에 보이게 적는다.
+                    <span className="ml-1 text-[10px] font-semibold text-primary-600 dark:text-primary-400">
+                      {entrySession}회차
+                    </span>
+                  )}
                   <span
-                    onClick={() => handleRemoveClient(c.id)}
+                    onClick={() => handleRemoveClient(i)}
                     className="client-chip-remove"
                     title="제외"
                   >
@@ -290,21 +322,25 @@ export function IndividualForm({
                   </div>
               ) : (
                 searchResults.map((c, index) => {
-                  const isAlreadySelected = selectedClients.some((sc) => sc.id === c.id);
+                  // 이미 고른 사람도 다시 고를 수 있다. 몇 회차로 들어가는지 미리 적어
+                  // 준다 — 예전에는 그냥 비활성화돼서 왜 안 되는지 알 길이 없었다.
+                  const addedCount = selectedClients.filter((sc) => sc.id === c.id).length;
                   return (
                     <div
                       key={c.id}
-                      onClick={() => !isAlreadySelected && handleSelect(c)}
+                      onClick={() => handleSelect(c)}
                       onMouseEnter={() => setFocusedIndex(index)}
                       className={`autocomplete-item text-xs text-surface-900 dark:text-surface-100 ${
                         index === focusedIndex ? 'autocomplete-item-active' : ''
-                      } ${isAlreadySelected ? 'opacity-40 cursor-not-allowed' : ''}`}
+                      }`}
                     >
                       <div className="flex-1 text-left">
                         <span className="font-semibold">{c.name}</span>
                         <span className="ml-1.5 text-[10px] text-surface-500 font-mono">({c.clientNumber})</span>
-                        {isAlreadySelected && (
-                          <span className="ml-2 text-[10px] text-primary-600 dark:text-primary-400 font-medium">[추가됨]</span>
+                        {addedCount > 0 && (
+                          <span className="ml-2 text-[10px] text-primary-600 dark:text-primary-400 font-medium">
+                            추가됨 · 누르면 {session + addedCount}회차
+                          </span>
                         )}
                       </div>
                       <span className="text-[10px] text-surface-500 truncate max-w-[45%] text-right">
