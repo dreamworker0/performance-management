@@ -71,6 +71,7 @@ model Organization {
   teams                         Team[]
   users                         User[]
   feedbacks                     Feedback[]
+  auditLogs                     AuditLog[]
 
   @@map("organizations")
 }
@@ -503,4 +504,51 @@ model Feedback {
   @@index([authorUid])
   @@index([status])
   @@map("feedbacks")
+}
+
+// 고위험 행위 감사 로그 (2026-09-05 2차 감사 — 감사 로그 부재)
+//
+// 실적 일괄 삭제·이용자 PII 내보내기·권한 변경 같은 되돌리기 어렵거나 개인정보가
+// 밖으로 나가는 행위가 "누가 언제"로 남지 않았다. 사고가 나도 경위를 재구성할 수 없다.
+//
+// 범위를 5개 이벤트로 좁게 시작한다(AuditAction). 넓히면 쓰기 비용과 노이즈가 늘고,
+// 정작 봐야 할 것이 묻힌다. 필요해지면 enum 에 추가한다.
+//
+// 이 테이블은 append-only 로 다룬다 — 수정·삭제 경로를 만들지 않는다.
+// updatedAt 이 없는 이유이기도 하다.
+enum AuditAction {
+  PERFORMANCE_BULK_DELETE // 실적 일괄 삭제
+  CLIENT_PII_EXPORT       // 이용자 개인정보 내보내기
+  USER_ROLE_CHANGE        // 사용자 권한 변경
+  ORGANIZATION_DECISION   // 기관 승인·거절
+  CLIENT_BULK_CREATE      // 이용자 일괄 등록
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  // 슈퍼관리자 행위(기관 승인·거절)는 특정 기관에 속하지 않아 null 이다.
+  organizationId String?
+  action         AuditAction
+  // 행위자 — Firebase uid 와 표시용 이름·이메일을 함께 박아 둔다.
+  // User 로 join 하지 않는 이유: 사용자가 지워지거나 이름이 바뀌어도 당시 기록이 남아야 한다.
+  actorUid       String       @db.VarChar(128)
+  actorName      String?      @db.VarChar(50)
+  actorEmail     String?      @db.VarChar(255)
+  // 대상 — 단건이면 targetId, 일괄이면 targetCount 를 쓴다.
+  targetType     String?      @db.VarChar(50)
+  targetId       String?
+  targetCount    Int?
+  // 행위별 부가 정보(내보낸 필드 목록, 바뀐 권한 등). 스키마를 강제하지 않는다.
+  // PII 원문을 넣지 않는다 — 감사 로그가 새 유출 경로가 되면 안 된다.
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+
+  // 조회는 "이 기관에서 최근에 무슨 일이 있었나"가 기본이다.
+  // 단독 [organizationId]는 이 복합의 접두라 따로 두지 않는다(feedbacks 와 같은 판단).
+  @@index([organizationId, createdAt])
+  @@index([action, createdAt])
+  @@index([actorUid])
+  @@map("audit_logs")
 }

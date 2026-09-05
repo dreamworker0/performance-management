@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireRole, requireSuperAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
+import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import {
   removeUserFromOrg,
   getMyProfile,
@@ -213,13 +214,27 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response, next
   try {
     const r = req as AuthenticatedRequest;
     const { role } = z.object({ role: ROLE_ENUM }).parse(req.body);
+    const targetId = req.params.id as string;
 
-    res.json(await changeUserRole({
-      targetId: req.params.id as string,
+    const updated = await changeUserRole({
+      targetId,
       role,
       actorRole: r.role,
       actorOrganizationId: r.organizationId,
-    }));
+    });
+
+    // 권한 상승은 그 자체로 다른 모든 행위의 전제가 된다 — 누가 누구를 무엇으로
+    // 바꿨는지 남는다. 역할 값은 PII가 아니므로 metadata에 그대로 적는다.
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.USER_ROLE_CHANGE,
+      actorUid: r.uid,
+      targetType: 'User',
+      targetId,
+      metadata: { newRole: role, actorRole: r.role },
+    });
+
+    res.json(updated);
   } catch (err) { next(err); }
 });
 
