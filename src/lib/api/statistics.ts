@@ -74,7 +74,16 @@ export interface AgeStatRow {
   total: number;
 }
 
-export function getCategoryStats(p: { from: string; to: string; categoryIds?: string[] }): Promise<{ rows: CategoryStatRow[] }> {
+export function getCategoryStats(p: { from: string; to: string; categoryIds?: string[] }): Promise<{
+  rows: CategoryStatRow[];
+  /**
+   * 단계(depth)별로 서버가 미리 접어 둔 행. 실인원은 합이 아니라 **합집합**이라
+   * 리프 행을 더해서 만들 수 없다 — 한 사람이 같은 소분류 아래 두 프로그램에 나오면
+   * 두 명으로 세진다(2026-09-06 장안종합사회복지관 제보).
+   */
+  groupsByDepth: Record<number, CategoryStatRow[]>;
+  maxDepth: number;
+}> {
   const q = new URLSearchParams({ from: p.from, to: p.to });
   if (p.categoryIds && p.categoryIds.length > 0) q.set('categoryIds', p.categoryIds.join(','));
   return apiFetch(`/statistics/by-category?${q.toString()}`);

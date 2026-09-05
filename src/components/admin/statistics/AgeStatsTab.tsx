@@ -26,7 +26,7 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     isLeafLevel, headerCols, myLeafIds, checkedIdsKey,
     handleCheck, handleCheckSubtree, handleClearAll, handleSelectAll,
   } = useCategorySelection({ tree, levelLabels, userId: user?.uid });
-  const { rows, loading, exporting, runExport, isSidebarOpen, setIsSidebarOpen } =
+  const { rows, groupsByDepth, loading, exporting, runExport, isSidebarOpen, setIsSidebarOpen } =
     useStatsTab<AgeStatRow>({
       from: startDate,
       to: endDate,
@@ -54,81 +54,31 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     }, '엑셀 나이대별 집계 보고서가 다운로드되었습니다.');
   }
 
-  // groupDepth에 따른 로우 가공(데이터 그룹화 및 합산)
+  // groupDepth에 따른 로우 선택.
+  //
+  // 예전에는 여기서 리프 행의 실인원을 **합산**했다. 사업 분류별 탭과 같은 버그로,
+  // 한 사람이 같은 소분류 아래 두 프로그램에 나오면 두 명으로 세졌다
+  // (2026-09-06 장안종합사회복지관 제보). 실인원은 합이 아니라 합집합이라
+  // 서버가 단계별로 접어 준 행을 그대로 쓴다.
+  //
+  // 나이대 행 순서(BAND_ORDER)는 서버가 AGE_BAND_ORDER 순으로 만들어 주므로
+  // 여기서 다시 정렬하지 않는다.
   const processedRows = useMemo(() => {
-    const typedRows = rows as Array<AgeStatRow & { name: string; path: string }>;
-    if (isLeafLevel) {
-      return typedRows.map((r) => ({
+    const withNames = (list: AgeStatRow[]) =>
+      (list as Array<AgeStatRow & { name: string; path: string }>).map((r) => ({
         ...r,
         categoryName: r.name,
         categoryPath: r.path,
       }));
-    }
 
-    const groups = new Map<string, AgeStatRow & { categoryName: string; categoryPath: string }>();
-    const BAND_ORDER = ['0대', '10대', '20대', '30대', '40대', '50대', '60대', '70대', '80대', '90대 이상', '미상'];
+    if (isLeafLevel) return withNames(rows as AgeStatRow[]);
 
-    for (const r of typedRows) {
-      const gKey = getGroupKey(r.path, groupDepth, isLeafLevel);
-      const compositeKey = `${gKey}#${r.ageBand}`;
+    const fromServer = groupsByDepth[groupDepth];
+    // 서버가 그 단계를 주지 않았다면 접지 않고 리프를 그대로 보여준다 —
+    // 합산해서 그럴듯한 틀린 수를 만드는 것보다 낫다.
+    return withNames((fromServer ?? rows) as AgeStatRow[]);
+  }, [rows, groupsByDepth, groupDepth, isLeafLevel]);
 
-      if (!groups.has(compositeKey)) {
-        groups.set(compositeKey, {
-          categoryId: gKey,
-          name: gKey.split(' > ').pop() || gKey,
-          path: r.path,
-          categoryName: gKey.split(' > ').pop() || gKey,
-          categoryPath: r.path,
-          ageBand: r.ageBand,
-          uniquePaidMale: 0,
-          uniquePaidFemale: 0,
-          uniqueFreeMale: 0,
-          uniqueFreeFemale: 0,
-          uniqueTotal: 0,
-          totalPaidMale: 0,
-          totalPaidFemale: 0,
-          totalFreeMale: 0,
-          totalFreeFemale: 0,
-          total: 0,
-        });
-      }
-
-      const g = groups.get(compositeKey)!;
-      g.uniquePaidMale += r.uniquePaidMale;
-      g.uniquePaidFemale += r.uniquePaidFemale;
-      g.uniqueFreeMale += r.uniqueFreeMale;
-      g.uniqueFreeFemale += r.uniqueFreeFemale;
-      g.uniqueTotal += r.uniqueTotal;
-      g.totalPaidMale += r.totalPaidMale;
-      g.totalPaidFemale += r.totalPaidFemale;
-      g.totalFreeMale += r.totalFreeMale;
-      g.totalFreeFemale += r.totalFreeFemale;
-      g.total += r.total;
-    }
-
-    const result: Array<AgeStatRow & { categoryName: string; categoryPath: string }> = [];
-    const seenGKeys = new Set<string>();
-    const gKeys: string[] = [];
-    for (const r of typedRows) {
-      const gKey = getGroupKey(r.path, groupDepth, isLeafLevel);
-      if (!seenGKeys.has(gKey)) {
-        seenGKeys.add(gKey);
-        gKeys.push(gKey);
-      }
-    }
-
-    for (const gKey of gKeys) {
-      for (const band of BAND_ORDER) {
-        const compositeKey = `${gKey}#${band}`;
-        const item = groups.get(compositeKey);
-        if (item) {
-          result.push(item);
-        }
-      }
-    }
-
-    return result;
-  }, [rows, groupDepth, isLeafLevel]);
 
   const showGroups = useMemo(() => isLeafLevel && checkedIds.size > 1, [isLeafLevel, checkedIds]);
   const tableEntries = useMemo(() => buildAgeGroupedEntries(processedRows, showGroups, groupDepth, isLeafLevel), [processedRows, showGroups, groupDepth, isLeafLevel]);
