@@ -21,6 +21,20 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 const OUTPUT_PATH = path.join(PROJECT_ROOT, 'docs', 'FUNCTIONS_REFERENCE.md');
 
 // ── 함수 카탈로그 (수동 관리 — 함수 추가 시 여기에도 추가) ──
+//
+// 정본은 functions/src/index.ts 다. 이 배열이 그와 어긋나면
+// scripts/check-function-docs.ts 가 CI 에서 잡는다.
+//
+// 2026-09-05 정리 — 아래 14개를 제거했다. 코드에서 사라진 지 오래인데 문서에는
+// 남아 "있지도 않은 함수"를 안내하고 있었다(2차 감사 발견):
+//   가입 흐름 Cloud Run 이관(2026-07-06)
+//     joinOrganization · setCustomClaims · autoVerifyDocument · submitOrgApplication
+//   users 미러 제거(2026-07-06)
+//     disableUser · restoreUser · onUserDelete · notifyRoleChange · trackFirstEmployee
+//   피드백 도메인 PG 이관
+//     generateFeedbackDraft · regenerateFeedbackDraft · sendFeedbackReply · submitPublicFeedback
+//   기타
+//     sendAdminNotice
 interface FunctionEntry {
   name: string;
   type: 'onCall' | 'onRequest' | 'onSchedule' | 'onDocumentCreated' | 'onDocumentWritten' | 'onDocumentUpdated' | 'onDocumentDeleted' | 'onUserDeleted';
@@ -42,14 +56,6 @@ const FUNCTIONS: FunctionEntry[] = [
     auth: '인증 필수',
     params: '{ imageBase64: string, mimeType: string }',
     returns: '{ orgName: string, bizNumber: string, address: string }',
-  },
-  {
-    name: 'autoVerifyDocument',
-    type: 'onDocumentWritten',
-    file: 'autoVerifyDocument.ts',
-    description: 'organizations/{orgId} 문서에 uniqueNumberImageUrl이 추가되면 Gemini OCR + 비영리 판별 → 자동 승인/거절 처리 및 이메일 발송',
-    auth: '시스템 자동 실행 (Firestore 트리거)',
-    note: '화이트리스트 기관은 즉시 승인. 종교/학교/병원/영리 사업자는 자동 거절.',
   },
 
   // ── 프록시 ──
@@ -101,84 +107,14 @@ const FUNCTIONS: FunctionEntry[] = [
 
   // ── Firestore 트리거 ──
   {
-    name: 'setCustomClaims',
-    type: 'onDocumentWritten',
-    file: 'setCustomClaims.ts',
-    description: 'users/{uid} 문서 변경 시 Firebase Auth Custom Claims (role, orgId) 자동 동기화',
-    auth: '시스템 자동 실행 (Firestore 트리거)',
-  },
-  {
     name: 'notifyNewApplication',
     type: 'onDocumentWritten',
     file: 'notifyNewApplication.ts',
     description: '기관 신청(pending)/승인(approved)/거절(rejected) 상태 변화 시 이메일 및 Discord 알림 발송',
     auth: '시스템 자동 실행 (Firestore 트리거)',
   },
-  {
-    name: 'generateFeedbackDraft',
-    type: 'onDocumentCreated',
-    file: 'generateFeedbackDraft.ts',
-    description: 'feedbacks/{feedbackId} 생성 시 Gemini API로 FAQ 매칭 + AI 답변 초안 자동 생성',
-    auth: '시스템 자동 실행 (Firestore 트리거)',
-  },
-  {
-    name: 'trackFirstEmployee',
-    type: 'onDocumentCreated',
-    file: 'trackFirstEmployee.ts',
-    description: '기관 첫 번째 직원 등록 시점을 Firestore에 기록',
-    auth: '시스템 자동 실행',
-  },
-  {
-    name: 'notifyRoleChange',
-    type: 'onDocumentWritten',
-    file: 'notifyRoleChange.ts',
-    description: '사용자 권한(role) 변경 감지 시 Discord 보안 알림 발송',
-    auth: '시스템 자동 실행',
-  },
-  {
-    name: 'onUserDelete',
-    type: 'onUserDeleted',
-    file: 'onUserDelete.ts',
-    description: 'Firebase Auth 계정 삭제 시 Firestore 개인정보 익명화 처리',
-    auth: '시스템 자동 실행 (Auth 트리거)',
-  },
 
   // ── onCall 함수 ──
-  {
-    name: 'joinOrganization',
-    type: 'onCall',
-    file: 'joinOrganization.ts',
-    description: '초대 코드로 기관에 가입. 신규 사용자가 Custom Claims 미보유 시에도 정상 처리.',
-    auth: '인증 필수',
-    params: '{ inviteCode: string }',
-    returns: '{ success: boolean, organizationId: string }',
-  },
-  {
-    name: 'disableUser',
-    type: 'onCall',
-    file: 'disableUser.ts',
-    description: 'Firebase Auth 비활성화 + Firestore 사용자 문서 삭제 (직원 제거)',
-    auth: '기관 관리자 이상 (manager/superAdmin)',
-    params: '{ uid: string }',
-    returns: '{ success: boolean }',
-  },
-  {
-    name: 'restoreUser',
-    type: 'onCall',
-    file: 'restoreUser.ts',
-    description: '비활성화된 계정을 Auth 재활성화 + Firestore 문서 복원',
-    auth: '기관 관리자 이상',
-    params: '{ uid: string }',
-    returns: '{ success: boolean }',
-  },
-  {
-    name: 'sendAdminNotice',
-    type: 'onCall',
-    file: 'sendAdminNotice.ts',
-    description: '관리자가 기관 전체 직원에게 알림을 발송',
-    auth: '기관 관리자 이상',
-    params: '{ organizationId: string, title: string, message: string }',
-  },
   {
     name: 'sendManualApprovalAlimtalk',
     type: 'onCall',
@@ -199,21 +135,6 @@ const FUNCTIONS: FunctionEntry[] = [
     file: 'sendRejectionEmail.ts',
     description: '기관 거절 이메일 서버사이드 발송',
     auth: 'superAdmin',
-  },
-  {
-    name: 'regenerateFeedbackDraft',
-    type: 'onCall',
-    file: 'regenerateFeedbackDraft.ts',
-    description: 'AI 피드백 답변 초안 수동 재생성 (관리자 호출)',
-    auth: 'superAdmin',
-  },
-  {
-    name: 'sendFeedbackReply',
-    type: 'onCall',
-    file: 'sendFeedbackReply.ts',
-    description: '슈퍼관리자가 피드백 답변 발송. 이메일 또는 알림톡으로 사용자에게 전달.',
-    auth: 'superAdmin',
-    params: '{ feedbackId: string, reply: string }',
   },
   {
     name: 'askAI',
@@ -239,20 +160,6 @@ const FUNCTIONS: FunctionEntry[] = [
     description: '미활성 기관(직원 0명)에게 알림톡 일괄 발송',
     auth: 'superAdmin',
     returns: '{ sentCount, failCount, noPhoneCount, results }',
-  },
-  {
-    name: 'submitOrgApplication',
-    type: 'onCall',
-    file: 'submitOrgApplication.ts',
-    description: '익명(비로그인) 사용자가 기관 신청서를 제출하는 엔드포인트',
-    auth: '없음 (공개 — App Check 보호)',
-  },
-  {
-    name: 'submitPublicFeedback',
-    type: 'onCall',
-    file: 'submitPublicFeedback.ts',
-    description: '랜딩 페이지 비로그인 방문자 문의 접수',
-    auth: '없음 (공개 — App Check 보호)',
   },
 ];
 
