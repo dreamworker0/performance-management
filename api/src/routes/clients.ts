@@ -22,6 +22,7 @@ import {
 } from '../services/clientService.js';
 import type { ClientListFilters } from '../services/clientService.js';
 import { AGE_BAND_VALUES, type AgeBand } from '../lib/ageBand.js';
+import { findDuplicateGroups, planMerge, mergeClients } from '../services/clientMergeService.js';
 
 const router = Router();
 
@@ -305,6 +306,65 @@ router.post('/check-duplicate', requireAnyPagePermission(['clients', 'read'], ['
     );
     // duplicate(단수)는 기존 호출부 호환용으로 남긴다.
     res.json({ duplicates, duplicate: duplicates[0] ?? null });
+  } catch (err) { next(err); }
+});
+
+// ── 중복 이용자 정리 ─────────────────────────────────────────────
+// 이름+생년월일이 같은 묶음을 찾아 준다. 읽기 전용이다.
+// 관리자만 — 기관 전체 이용자를 훑고 이용자번호·연락처가 함께 나간다.
+router.get('/duplicates', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    res.json({ groups: await findDuplicateGroups(r.organizationId) });
+  } catch (err) { next(err); }
+});
+
+const MergeSchema = z.object({
+  keepId: z.string().min(1),
+  mergeIds: z.array(z.string().min(1)).min(1).max(20),
+});
+
+// 병합하면 무엇이 어떻게 되는지 미리 보여준다. **아무것도 바꾸지 않는다.**
+router.post('/merge/preview', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const { keepId, mergeIds } = MergeSchema.parse(req.body);
+    res.json(await planMerge(r.organizationId, keepId, mergeIds));
+  } catch (err) { next(err); }
+});
+
+// 실제 병합. 되돌리기 어려운 행위라 감사 로그를 남긴다(절대 규칙 9).
+router.post('/merge', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const { keepId, mergeIds } = MergeSchema.parse(req.body);
+    const result = await mergeClients(r.organizationId, keepId, mergeIds);
+
+    // 이름·생년월일 같은 PII 는 남기지 않는다 — id 와 건수뿐이다.
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.CLIENT_MERGE,
+      actorUid: r.uid,
+      targetType: 'Client',
+      targetId: keepId,
+      targetCount: mergeIds.length,
+      metadata: {
+        mergedIds: mergeIds,
+        performanceRecordsMoved: result.performanceRecordsMoved,
+        performanceRecordsDropped: result.performanceRecordsDropped,
+        enrollmentsMoved: result.enrollmentsMoved,
+        enrollmentsDropped: result.enrollmentsDropped,
+        counselingRecordsMoved: result.counselingRecordsMoved,
+      },
+    });
+
+    res.json(result);
   } catch (err) { next(err); }
 });
 

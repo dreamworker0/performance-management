@@ -522,6 +522,7 @@ enum AuditAction {
   USER_ROLE_CHANGE        // 사용자 권한 변경
   ORGANIZATION_DECISION   // 기관 승인·거절
   CLIENT_BULK_CREATE      // 이용자 일괄 등록
+  CLIENT_MERGE            // 중복 이용자 병합
 }
 
 model AuditLog {
