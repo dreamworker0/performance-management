@@ -107,6 +107,9 @@ scratch/
 .claude/.deploy-verified
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+# 에이전트 세션이 만드는 로컬 작업 사본. .git/info/exclude 에만 있어서 이 머신에서만
+# 무시됐다 — 다른 사람·에이전트에게는 이식되지 않는 상태였다(2026-09-05 감사).
+.claude/worktrees/
 .superpowers/
 .worktrees/
 

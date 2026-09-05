@@ -20,8 +20,16 @@ const ROOT = resolve(import.meta.dirname, '..');
 /** 검사할 문서 위치 — 루트 마크다운 + docs/ + .agent/ + .claude/ */
 const DOC_ROOTS = ['.', 'docs', '.agent', '.claude'];
 
-/** 링크 검사에서 제외할 디렉터리 */
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', 'build']);
+/**
+ * 링크 검사에서 제외할 디렉터리.
+ *
+ * `worktrees`는 `.claude/worktrees/` — 에이전트 세션이 만드는 로컬 작업 사본이다.
+ * CI 러너에는 존재하지 않으므로 CI는 늘 통과하는데, 로컬에서는 사본 안의 낡은 문서가
+ * 잡혀 **저장소 본체가 깨끗해도 항상 exit 1**이 났다(2026-09-05 감사에서 위반 6건이
+ * 전부 worktree 사본이었다). 로컬과 CI가 다른 답을 내는 게이트는 "원래 빨갛다"고
+ * 학습시켜 게이트 자체를 무력하게 만든다.
+ */
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', 'build', 'worktrees']);
 
 /**
  * 검사에서 제외할 문서 경로 조각.
