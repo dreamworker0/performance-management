@@ -10,7 +10,7 @@ import {
   updateClientProfile,
 } from '../../lib/api/clients';
 import type { Gender, ProfileUpdateInput, ClientExtraFieldDef } from '../../types/client';
-import { formatBirthDate } from '../../types/client';
+import { formatBirthDate, birthDateError } from '../../types/client';
 import type { IncomeBracket } from '../../types/master';
 import { lookupAdminDistrict } from '../../lib/api/addressLookup';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -91,44 +91,50 @@ export default function ClientCreateModal({
       return;
     }
 
+    // ── 생년월일 필수 ─────────────────────────────────────────
+    // 이름만으로는 저장하지 못하게 막는다 — 이유와 규칙은 birthDateError에 적어 뒀다.
+    const birthDate = (newProfile.birthDate ?? '').trim();
+    const birthError = birthDateError(birthDate, { required: true });
+    if (birthError) {
+      toast.error(birthError);
+      return;
+    }
+
     // ── 중복 확인 ──────────────────────────────────────────────
     // **이름 + 생년월일**이 겹치면 묻는다. 예전에는 연락처까지 있어야 걸렸는데,
     // 복지관 이용자는 연락처가 없는 경우(아동·시설 거주 등)가 흔해 사실상 거의
     // 걸리지 않았고 그래서 중복이 쌓였다(2026-09-06 현장 제보).
-    // 이름만으로는 여전히 묻지 않는다 — 동명이인 위험이 너무 크다.
     const trimmedPhone = (newProfile.phone ?? '').trim();
-    if (newProfile.birthDate) {
-      try {
-        const { duplicates } = await checkDuplicateClient({
-          name: trimmed,
-          birthDate: newProfile.birthDate,
-          phone: trimmedPhone || null,
+    try {
+      const { duplicates } = await checkDuplicateClient({
+        name: trimmed,
+        birthDate,
+        phone: trimmedPhone || null,
+      });
+      if (duplicates.length > 0) {
+        const lines = duplicates.map((d) => {
+          const state = d.status === 'closed' ? '종결' : '활성';
+          const phoneNote = d.phoneMatches
+            ? ' · 연락처도 같음'
+            : d.phone
+              ? ` · 연락처 ${d.phone}`
+              : '';
+          return `· ${d.name} (${d.clientNumber}) — ${state}${phoneNote}`;
         });
-        if (duplicates.length > 0) {
-          const lines = duplicates.map((d) => {
-            const state = d.status === 'closed' ? '종결' : '활성';
-            const phoneNote = d.phoneMatches
-              ? ' · 연락처도 같음'
-              : d.phone
-                ? ` · 연락처 ${d.phone}`
-                : '';
-            return `· ${d.name} (${d.clientNumber}) — ${state}${phoneNote}`;
-          });
-          const ok = await confirm({
-            title:
-              duplicates.length === 1
-                ? '같은 이름·생년월일의 이용자가 있습니다'
-                : `같은 이름·생년월일의 이용자가 ${duplicates.length}명 있습니다`,
-            message: `${lines.join('\n')}\n\n동명이인이 아니라면 취소하고 기존 이용자를 쓰세요.\n그래도 새로 등록하시겠습니까?`,
-            confirmText: '그래도 등록',
-            cancelText: '취소',
-            confirmColor: 'warning',
-          });
-          if (ok !== true) return;
-        }
-      } catch {
-        // 확인에 실패했다고 등록 자체를 막지는 않는다 — 조회가 아니라 등록이 본 작업이다.
+        const ok = await confirm({
+          title:
+            duplicates.length === 1
+              ? '같은 이름·생년월일의 이용자가 있습니다'
+              : `같은 이름·생년월일의 이용자가 ${duplicates.length}명 있습니다`,
+          message: `${lines.join('\n')}\n\n동명이인이 아니라면 취소하고 기존 이용자를 쓰세요.\n그래도 새로 등록하시겠습니까?`,
+          confirmText: '그래도 등록',
+          cancelText: '취소',
+          confirmColor: 'warning',
+        });
+        if (ok !== true) return;
       }
+    } catch {
+      // 확인에 실패했다고 등록 자체를 막지는 않는다 — 조회가 아니라 등록이 본 작업이다.
     }
 
     setCreating(true);
@@ -140,7 +146,7 @@ export default function ClientCreateModal({
 
       // 프로필 저장
       const profilePayload: ProfileUpdateInput = {};
-      if (newProfile.birthDate) profilePayload.birthDate = newProfile.birthDate;
+      profilePayload.birthDate = birthDate;
       if (newProfile.gender) profilePayload.gender = newProfile.gender;
       if (newProfile.phone) profilePayload.phone = newProfile.phone;
       if (newProfile.address) profilePayload.address = newProfile.address;
@@ -229,7 +235,7 @@ export default function ClientCreateModal({
                 )}
 
                 <div>
-                  <Field label="생년월일">
+                  <Field label="생년월일" required hint="동명이인을 가려내는 기준입니다.">
                     {(id) => (
                       <input
                         id={id}

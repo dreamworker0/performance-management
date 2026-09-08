@@ -176,15 +176,29 @@ export function useClientBulkUpload(
 
         const birthRaw = rRaw?.['생년월일'];
         const birthDate = parseBirthDate(birthRaw) ?? parseBirthDate(r['생년월일']);
-        // 값은 있는데 날짜로 못 읽으면(예: '미상', '2025-02-30') 생년월일만 비우고 행은 살린다.
+        // 값은 있는데 날짜로 못 읽는 경우(예: '미상', '2025-02-30').
+        // 고유번호가 있는 행(기존 이용자 수정)은 생년월일만 비우고 행은 살린다 — 그 이용자의
+        // 주소·메모를 고치려는 업로드까지 막을 이유가 없다.
+        // 신규 등록 행이면 제외한다(생년월일 필수). 사유는 "없습니다"로 뭉개지 않는다 —
+        // 사용자는 뭔가 적었고, 고쳐야 할 곳은 그 칸이다.
         const birthCellFilled = String(r['생년월일'] ?? '').trim() !== '';
         if (birthCellFilled && !birthDate) {
-          issues.push({
-            excelRow: i + 2,
-            name,
-            reason: '생년월일을 날짜로 읽을 수 없어 비워둡니다 (예: 1950-03-15)',
-            kind: 'cleared',
-          });
+          if (clientId) {
+            issues.push({
+              excelRow: i + 2,
+              name,
+              reason: '생년월일을 날짜로 읽을 수 없어 비워둡니다 (예: 1950-03-15)',
+              kind: 'cleared',
+            });
+          } else {
+            issues.push({
+              excelRow: i + 2,
+              name,
+              reason: '생년월일을 날짜로 읽을 수 없습니다 (예: 1950-03-15)',
+              kind: 'excluded',
+            });
+            continue;
+          }
         }
 
         // 기관 커스텀 필드: 엑셀의 라벨 열을 읽어 key로 매핑. 빈 값은 제외.

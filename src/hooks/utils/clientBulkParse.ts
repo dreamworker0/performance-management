@@ -171,8 +171,10 @@ export function mergeRowsForGroup(
   return merged;
 }
 
-// ── 서버 스키마 상한 사전 검사 ────────────────────────────────────
-// api/src/routes/clients.ts의 BulkRowSchema와 같은 상한. 한 행이라도 어기면
+// ── 업로드 전 행 검사 ─────────────────────────────────────────────
+// 두 가지를 본다: 서버 스키마 상한, 그리고 신규 등록 행의 생년월일.
+//
+// 상한 — api/src/routes/clients.ts의 BulkRowSchema와 같은 값. 한 행이라도 어기면
 // 서버는 요청 전체를 400으로 되돌리므로(= 파일 전체가 등록되지 않는다),
 // 업로드 전에 프론트에서 걸러 어느 행·어느 칸이 문제인지 알려준다.
 // 값을 잘라 보내지는 않는다 — 이름·주소가 잘린 이용자가 등록되면 더 나쁘다.
@@ -187,12 +189,22 @@ const BULK_TEXT_LIMITS: Array<{ field: keyof BulkClientRow; label: string; max: 
   { field: 'note', label: '메모', max: 500 },
 ];
 
-/** 상한을 넘은 첫 칸의 사유 문구. 문제가 없으면 null. */
+/** 올릴 수 없는 첫 이유의 문구. 문제가 없으면 null. */
 export function findBulkRowIssue(row: BulkClientRow): string | null {
   for (const { field, label, max } of BULK_TEXT_LIMITS) {
     const v = row[field];
     if (typeof v !== 'string') continue;
     if (v.length > max) return `${label}이 너무 깁니다 (${max}자 이하, 현재 ${v.length}자)`;
   }
+
+  // 신규 등록 행은 생년월일이 있어야 한다. 이름만 있는 행은 서버 중복 판정에서 아예
+  // 빠지므로(api/src/lib/clientMatch.ts의 hasMatchableContent) 미리보기에 경고 없이
+  // "신규"로 떠서 같은 사람이 또 등록된다 — 화면 등록에서 막은 것과 같은 구멍이다.
+  //
+  // 고유번호(clientId) 열이 있는 행은 예외다. "현재 데이터 포함" 템플릿으로 기존 이용자를
+  // 고치는 흐름이고, 생년월일 없이 등록된 이용자가 이미 많다 — 그 사람들의 주소·메모를
+  // 엑셀로 고치는 길까지 막으면 안 된다(상세 화면 편집과 같은 기준).
+  if (!row.clientId && !row.birthDate) return '생년월일이 없습니다 (신규 등록에는 필수)';
+
   return null;
 }

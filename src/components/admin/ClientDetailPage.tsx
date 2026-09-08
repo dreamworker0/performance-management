@@ -9,7 +9,7 @@ import {
 } from '../../lib/api/clients';
 import { getMasterItems } from '../../lib/api/master';
 import type { ClientDetail, Gender, ProfileUpdateInput } from '../../types/client';
-import { GENDER_LABEL, computeAge, formatBirthDate } from '../../types/client';
+import { GENDER_LABEL, computeAge, formatBirthDate, birthDateError } from '../../types/client';
 import type { AdminDistrict, IncomeBracket } from '../../types/master';
 import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -77,6 +77,16 @@ export default function ClientDetailPage() {
 
   async function handleProfileSave() {
     if (!id) return;
+
+    // 상세 패널(useClientManager.handleProfileSave)과 같은 규칙 — 있던 생년월일은 지울 수 없다.
+    const birthError = birthDateError(form.birthDate, {
+      previous: client?.profile?.birthDate?.slice(0, 10) ?? null,
+    });
+    if (birthError) {
+      toast.error(birthError);
+      return;
+    }
+
     try {
       await updateClientProfile(id, form);
       toast.success('저장되었습니다.');
@@ -206,7 +216,8 @@ export default function ClientDetailPage() {
             )}
           </Field>
 
-          <Field label="생년월일" editing={editing}>
+          {/* 값이 있던 이용자는 비울 수 없다 — handleProfileSave가 막는다. */}
+          <Field label="생년월일" editing={editing} required={!!client.profile?.birthDate}>
             {(id) => editing ? (
               <input
                 id={id}
@@ -458,22 +469,34 @@ export default function ClientDetailPage() {
  * 없어 label이 헛돈다. 그때는 지금까지처럼 <p>로 둔다.
  * children이 함수면 id를 받아 입력을 만드는 쪽으로 본다.
  */
-function Field({ label, children, colSpan, editing }: {
+function Field({ label, children, colSpan, editing, required }: {
   label: string;
   children: React.ReactNode | ((id: string) => React.ReactNode);
   colSpan?: boolean;
   editing?: boolean;
+  /** 편집 중일 때만 필수 표시(*)를 붙인다. 별표는 label 텍스트 밖에 둔다. */
+  required?: boolean;
 }) {
   const id = useId();
   const isRenderProp = typeof children === 'function';
   const body = isRenderProp ? (children as (id: string) => React.ReactNode)(id) : children;
   const labelClass = 'text-xs font-medium text-surface-500 mb-1';
+  const mark = required && editing
+    ? <span aria-hidden="true" title="필수 항목" className="text-danger-500"> *</span>
+    : null;
 
   return (
     <div className={colSpan ? 'col-span-2' : ''}>
+      {/* 별표는 label 바깥에 둔다 — 안에 넣으면 접근 이름이 "생년월일 *"이 되어
+          getByLabelText('생년월일')으로 찾을 수 없다(common/Field.tsx와 같은 이유). */}
       {isRenderProp && editing
-        ? <label htmlFor={id} className={`block ${labelClass}`}>{label}</label>
-        : <p className={labelClass}>{label}</p>}
+        ? (
+          <div className="flex items-center">
+            <label htmlFor={id} className={`block ${labelClass}`}>{label}</label>
+            {mark}
+          </div>
+        )
+        : <p className={labelClass}>{label}{mark}</p>}
       {body}
     </div>
   );

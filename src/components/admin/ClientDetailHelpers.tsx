@@ -43,14 +43,22 @@ export function EditField({
   label,
   children,
   colSpan,
+  required,
 }: {
   label: string;
   children: React.ReactNode;
   colSpan?: boolean;
+  /** 필수 표시(*). 별표는 label 텍스트 밖에 둔다 — 안에 넣으면 접근 이름이 "생년월일 *"이 된다. */
+  required?: boolean;
 }) {
   return (
     <div className={colSpan ? 'col-span-2' : ''}>
-      <p className="text-xs text-surface-500 mb-1">{label}</p>
+      <p className="text-xs text-surface-500 mb-1">
+        {label}
+        {required && (
+          <span aria-hidden="true" title="필수 항목" className="text-danger-500"> *</span>
+        )}
+      </p>
       {children}
     </div>
   );

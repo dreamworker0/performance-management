@@ -5,7 +5,9 @@
  * 표에 직접 입력하거나 엑셀에서 셀 단위로 복사·붙여넣어 즉시 등록하는 단순한 흐름.
  *
  * 열 순서(엑셀 붙여넣기 기준): 이름 | 생년월일 | 성별 | 연락처 | 주소 | 소득구분
- * - 이름 필수. 나머지는 비워도 됨. 표 내부에서 이름이 비면 저장 대상에서 자동 제외.
+ * - 이름·생년월일 필수. 나머지는 비워도 됨. 이름이 비면 저장 대상에서 자동 제외한다.
+ * - 생년월일은 자동 제외하지 않고 저장을 막는다 — 조용히 빼면 "저장했는데 안 들어갔다"가 된다.
+ *   신규 등록 모달과 같은 기준이다(types/client.ts의 birthDateError).
  * - 서버 호출은 bulkCreateClients(/api/clients/bulk) 1회. 중복은 서버 결과로 안내.
  */
 import { useMemo, useState } from 'react';
@@ -13,6 +15,7 @@ import toast from 'react-hot-toast';
 import { bulkCreateClients, type BulkClientRow, type BulkCreateResult } from '../../lib/api/clients';
 import type { IncomeBracket } from '../../types/master';
 import { useDialog } from '../../hooks/useDialog';
+import { BIRTH_DATE_PATTERN } from '../../types/client';
 
 type Gender = 'male' | 'female' | 'other';
 
@@ -104,7 +107,25 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
   const [rows, setRows] = useState<Row[]>(() => makeRows(DEFAULT_ROW_COUNT));
   const [saving, setSaving] = useState(false);
 
-  const savableCount = useMemo(() => rows.filter((r) => r.name.trim()).length, [rows]);
+  // 이름이 채워진 행 = 사용자가 입력했다고 여기는 행. 그중 생년월일까지 갖춘 행만 저장된다.
+  const namedRows = useMemo(() => rows.filter((r) => r.name.trim()), [rows]);
+  const savableCount = useMemo(
+    () => namedRows.filter((r) => BIRTH_DATE_PATTERN.test(r.birthDate.trim())).length,
+    [namedRows],
+  );
+  // 생년월일이 빈 행의 **화면상 번호**(1-based) — 어느 줄을 고쳐야 하는지 알려주려고 센다.
+  const missingBirthRowNumbers = useMemo(
+    () =>
+      rows
+        .map((r, idx) => ({ r, no: idx + 1 }))
+        .filter(({ r }) => r.name.trim() && !BIRTH_DATE_PATTERN.test(r.birthDate.trim()))
+        .map(({ no }) => no),
+    [rows],
+  );
+  const missingBirthRowSet = useMemo(
+    () => new Set(missingBirthRowNumbers),
+    [missingBirthRowNumbers],
+  );
 
   // 엑셀 붙여넣기 시 부분일치(공백·괄호 차이)도 허용하려 정규화 키 만들어 둠
   const incomeMatchMap = useMemo(() => {
@@ -194,21 +215,29 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
   };
 
   const handleSubmit = async () => {
-    const payload: BulkClientRow[] = rows
-      .filter((r) => r.name.trim())
-      .map((r) => ({
-        name: r.name.trim(),
-        birthDate: r.birthDate || null,
-        gender: (r.gender || null) as Gender | null,
-        phone: r.phone.trim() || null,
-        address: r.address.trim() || null,
-        incomeBracketName: r.incomeBracketName.trim() || null,
-      }));
-
-    if (payload.length === 0) {
-      toast.error('등록할 행이 없습니다. 이름은 필수입니다.');
+    if (namedRows.length === 0) {
+      toast.error('등록할 행이 없습니다. 이름과 생년월일은 필수입니다.');
       return;
     }
+
+    // 생년월일이 빈 행은 조용히 빼지 않고 저장을 멈춘다 — 빼면 사용자는 등록된 줄로 안다.
+    // 행 번호는 다섯 개까지만 적는다. 스무 줄을 다 나열하면 토스트가 읽히지 않는다.
+    if (missingBirthRowNumbers.length > 0) {
+      const shown = missingBirthRowNumbers.slice(0, 5).join(', ');
+      const rest = missingBirthRowNumbers.length - 5;
+      const where = rest > 0 ? `${shown} 외 ${rest}건` : shown;
+      toast.error(`생년월일이 없는 행이 있습니다 (행 ${where}). 이름과 생년월일은 필수입니다.`);
+      return;
+    }
+
+    const payload: BulkClientRow[] = namedRows.map((r) => ({
+      name: r.name.trim(),
+      birthDate: r.birthDate || null,
+      gender: (r.gender || null) as Gender | null,
+      phone: r.phone.trim() || null,
+      address: r.address.trim() || null,
+      incomeBracketName: r.incomeBracketName.trim() || null,
+    }));
 
     setSaving(true);
     try {
@@ -282,7 +311,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
             <p>
               2. 아래 표의 입력칸(이름 부분 등)을 클릭한 뒤 <strong>Ctrl + V</strong>를 누르면 일괄 입력됩니다.
             </p>
-            <p>3. 이름이 입력된 행만 저장됩니다. 소득구분은 마스터에 등록된 이름과 일치해야 합니다 (행정동은 등록 후 개별 편집으로).</p>
+            <p>3. 이름과 생년월일이 모두 있는 행만 저장됩니다 — 생년월일이 같은 사람인지 가려내는 기준입니다. 소득구분은 마스터에 등록된 이름과 일치해야 합니다 (행정동은 등록 후 개별 편집으로).</p>
           </div>
         </div>
 
@@ -295,7 +324,9 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                 <th className="text-left text-xs font-medium text-surface-500 dark:text-surface-400 px-2 py-2">
                   이름 <span className="text-red-500">*</span>
                 </th>
-                <th className="text-left text-xs font-medium text-surface-500 dark:text-surface-400 px-2 py-2 w-40">생년월일</th>
+                <th className="text-left text-xs font-medium text-surface-500 dark:text-surface-400 px-2 py-2 w-40">
+                  생년월일 <span className="text-red-500">*</span>
+                </th>
                 <th className="text-left text-xs font-medium text-surface-500 dark:text-surface-400 px-2 py-2 w-24">성별</th>
                 <th className="text-left text-xs font-medium text-surface-500 dark:text-surface-400 px-2 py-2 w-40">연락처</th>
                 <th className="text-left text-xs font-medium text-surface-500 dark:text-surface-400 px-2 py-2">주소</th>
@@ -318,12 +349,18 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                     />
                   </td>
                   <td className="px-1 py-1">
+                    {/* 이름은 적혔는데 생년월일이 빈 칸은 붉게 표시한다 — 저장을 멈추는 칸이 어디인지 보여야 한다. */}
                     <input
                       type="date"
                       value={row.birthDate}
                       onChange={(e) => updateCell(row.id, 'birthDate', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'birthDate')}
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+                      aria-invalid={missingBirthRowSet.has(idx + 1) || undefined}
+                      className={`w-full px-2 py-1 border rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 ${
+                        missingBirthRowSet.has(idx + 1)
+                          ? 'border-red-400 dark:border-red-500'
+                          : 'border-surface-300 dark:border-surface-600'
+                      }`}
                     />
                   </td>
                   <td className="px-1 py-1">
@@ -411,7 +448,12 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
         <div className="flex items-center justify-between px-5 py-3.5 border-t border-surface-200 dark:border-surface-700 bg-surface-50/50 dark:bg-surface-800/30">
           <p className="text-xs text-surface-600 dark:text-surface-400">
             저장 가능 <span className="font-semibold text-surface-900 dark:text-surface-100">{savableCount}건</span>
-            <span className="text-surface-400 dark:text-surface-500"> · 이름 필수</span>
+            <span className="text-surface-400 dark:text-surface-500"> · 이름·생년월일 필수</span>
+            {missingBirthRowNumbers.length > 0 && (
+              <span className="ml-1.5 font-medium text-red-600 dark:text-red-400">
+                생년월일 없는 행 {missingBirthRowNumbers.length}건
+              </span>
+            )}
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -422,10 +464,12 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
             >
               취소
             </button>
+            {/* 이름이 채워졌으면 누를 수 있게 둔다 — 생년월일 때문이라면 눌렀을 때 어느 행인지
+                알려주는 게 이유 없이 죽은 버튼보다 낫다. */}
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={saving || savableCount === 0}
+              disabled={saving || namedRows.length === 0}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:bg-surface-300 dark:disabled:bg-surface-700 disabled:text-surface-500 text-white text-sm font-medium rounded"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

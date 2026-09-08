@@ -86,14 +86,15 @@ describe('parseBirthDate — 존재하지 않는 날짜', () => {
 });
 
 describe('findBulkRowIssue — 서버 스키마 상한 사전 검사', () => {
-  const base = { name: '홍길동' };
+  // 생년월일은 신규 행 필수라 상한 검사 픽스처에도 들어간다(아래 별도 describe에서 검증).
+  const base = { name: '홍길동', birthDate: '1962-09-21' };
 
   it('문제가 없으면 null', () => {
     expect(findBulkRowIssue({ ...base, note: '메모', address: '서울시 강남구' })).toBeNull();
   });
 
   it('이름이 50자를 넘으면 사유를 돌려준다', () => {
-    const issue = findBulkRowIssue({ name: '가'.repeat(51) });
+    const issue = findBulkRowIssue({ ...base, name: '가'.repeat(51) });
     expect(issue).toContain('이름');
     expect(issue).toContain('50');
   });
@@ -111,6 +112,37 @@ describe('findBulkRowIssue — 서버 스키마 상한 사전 검사', () => {
   });
 
   it('상한과 같은 길이는 통과', () => {
-    expect(findBulkRowIssue({ name: '가'.repeat(50), note: '메'.repeat(500) })).toBeNull();
+    expect(findBulkRowIssue({ name: '가'.repeat(50), note: '메'.repeat(500), birthDate: '1962-09-21' })).toBeNull();
+  });
+});
+
+// 이름만 있는 행은 서버 중복 판정에서 아예 제외된다(api/src/lib/clientMatch.ts의
+// hasMatchableContent). 그래서 미리보기에 경고 없이 "신규"로 뜨고 같은 사람이 또 등록됐다
+// (2026-09-08 현장 제보). 신규 등록 행은 생년월일 없이 올릴 수 없게 한다.
+describe('findBulkRowIssue — 신규 행 생년월일 필수', () => {
+  it('생년월일이 없는 신규 행은 사유를 돌려준다', () => {
+    expect(findBulkRowIssue({ name: '홍길동' })).toBe('생년월일이 없습니다 (신규 등록에는 필수)');
+    expect(findBulkRowIssue({ name: '홍길동', birthDate: null })).toBe(
+      '생년월일이 없습니다 (신규 등록에는 필수)',
+    );
+    // 연락처가 있어도 생년월일 대신 쓰지 않는다 — 중복 기준은 이름+생년월일이다.
+    expect(findBulkRowIssue({ name: '홍길동', phone: '010-1234-5678' })).toBe(
+      '생년월일이 없습니다 (신규 등록에는 필수)',
+    );
+  });
+
+  it('생년월일이 있으면 통과한다', () => {
+    expect(findBulkRowIssue({ name: '홍길동', birthDate: '1962-09-21' })).toBeNull();
+  });
+
+  // "현재 데이터 포함" 템플릿으로 내려받아 고쳐 올리는 흐름 — 고유번호 열이 있는 행은
+  // 기존 이용자를 수정한다. 생년월일 없이 등록된 이용자가 이미 많아서, 그 사람들의
+  // 주소·메모를 엑셀로 고치는 길까지 막으면 안 된다(화면 편집과 같은 기준).
+  it('고유번호가 있는 행(기존 이용자 수정)은 생년월일 없이도 통과한다', () => {
+    expect(findBulkRowIssue({ name: '홍길동', clientId: 'c1' })).toBeNull();
+  });
+
+  it('길이 초과가 함께 있으면 길이 사유를 먼저 알려준다', () => {
+    expect(findBulkRowIssue({ name: '가'.repeat(51) })).toContain('이름');
   });
 });

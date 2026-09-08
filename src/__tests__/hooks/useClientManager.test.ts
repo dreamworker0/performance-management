@@ -315,6 +315,54 @@ describe('useClientManager', () => {
     expect(result.current.editMode).toBe('none');
   });
 
+  // 생년월일은 중복 확인의 유일한 기준이라 있던 값을 지우고 저장할 수 없다.
+  // 신규 등록에서만 막으면 등록하고 나서 지우는 길이 그대로 열려 있다.
+  it('handleProfileSave — 있던 생년월일을 비우면 저장하지 않는다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    act(() => result.current.setForm((f) => ({ ...f, birthDate: null })));
+    await act(async () => { await result.current.handleProfileSave(); });
+
+    expect(mockUpdateClientProfile).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('생년월일은 비울 수 없습니다. 동명이인을 가려내는 기준입니다.');
+    expect(result.current.savingProfile).toBe(false);
+  });
+
+  it('handleProfileSave — 생년월일이 8자리에 못 미치면 저장하지 않는다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    act(() => result.current.setForm((f) => ({ ...f, birthDate: '1990-05' })));
+    await act(async () => { await result.current.handleProfileSave(); });
+
+    expect(mockUpdateClientProfile).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('생년월일 8자리를 모두 입력해주세요. (예: 19620921)');
+  });
+
+  it('handleProfileSave — 원래 생년월일이 없던 이용자는 빈 값으로도 저장된다', async () => {
+    const noBirth = healedDetail();
+    (noBirth.profile as Record<string, unknown>).birthDate = null;
+    mockGetClient.mockResolvedValue(noBirth);
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+    await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+    await act(async () => { await result.current.handleProfileSave(); });
+
+    expect(mockUpdateClientProfile).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith('저장되었습니다.');
+  });
+
   it('enterEdit는 마스터를 로드하고 편집 모드로 전환, cancelEdit는 되돌린다', async () => {
     const { result } = renderHook(() => useClientManager());
     await waitFor(() => expect(result.current.loading).toBe(false));
