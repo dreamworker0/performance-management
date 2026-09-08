@@ -173,7 +173,7 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                   <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀 파일 다운로드</p>
                   <p className="text-xs text-surface-500">처음 등록하면 <strong>빈 틀</strong>을, 기존 자료를 정리하려면 <strong>현재 데이터 포함</strong>을 받으세요.</p>
                   <p className="text-xs text-amber-600 dark:text-amber-400">
-                    💡 <strong>현재 데이터 포함</strong> 파일의 맨 앞 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">{ID_COLUMN_HEADER}</code> 열은 같은 사람을 정확히 알아보기 위한 식별값입니다. <strong>지우거나 바꾸지 마세요.</strong> 이 열이 있으면 이름·생년월일·연락처를 고쳐도 같은 이용자로 업데이트됩니다. 새 이용자는 이 칸을 비워두면 됩니다.
+                    💡 <strong>현재 데이터 포함</strong> 파일의 맨 앞 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100">{ID_COLUMN_HEADER}</code> 열은 같은 사람을 정확히 알아보기 위한 식별값입니다. <strong>지우거나 바꾸지 마세요.</strong> 이 열이 있으면 이름·생년월일·연락처를 고쳐도 같은 이용자로 업데이트됩니다. 새 이용자는 이 칸을 비워두면 됩니다. 이 열이 채워진 행은 기존 이용자를 고치는 것이므로 생년월일이 비어 있어도 그대로 올라갑니다.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -210,13 +210,13 @@ export default function ClientBulkUploadModal({ bulkUpload, policy, extraFields 
                 <span className="shrink-0 w-6 h-6 rounded-full bg-primary-600 text-white text-xs font-semibold flex items-center justify-center">2</span>
                 <div className="flex-1 space-y-2">
                   <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">엑셀에 이용자 정보 추가</p>
-                  <p className="text-xs text-surface-500">각 열을 아래 형식에 맞게 작성하세요. <strong className="text-surface-900 dark:text-surface-100">이름은 필수</strong>입니다.</p>
+                  <p className="text-xs text-surface-500">각 열을 아래 형식에 맞게 작성하세요. <strong className="text-surface-900 dark:text-surface-100">이름과 생년월일은 필수</strong>입니다 — 같은 사람인지 가려내는 기준이라, 생년월일이 없는 새 이용자 행은 제외됩니다.</p>
                   <div className="overflow-x-auto border border-surface-200 dark:border-surface-700 rounded">
                     <table className="w-full text-xs">
                       <thead className="bg-surface-50 dark:bg-surface-800/50 text-surface-600 dark:text-surface-400">
                         <tr>
                           <th className="px-2 py-1.5 text-left font-medium">이름*</th>
-                          <th className="px-2 py-1.5 text-left font-medium">생년월일</th>
+                          <th className="px-2 py-1.5 text-left font-medium">생년월일*</th>
                           <th className="px-2 py-1.5 text-left font-medium">성별</th>
                           <th className="px-2 py-1.5 text-left font-medium">소득구분</th>
                         </tr>

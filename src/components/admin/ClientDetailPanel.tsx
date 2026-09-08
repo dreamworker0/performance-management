@@ -134,7 +134,8 @@ export default function ClientDetailPanel({
         <Section title="기본 정보">
           {editMode === 'edit' ? (
             <div className="grid grid-cols-2 gap-3">
-              <EditField label="생년월일">
+              {/* 값이 있던 이용자는 비울 수 없다(handleProfileSave가 막는다) — 그래서 필수 표시를 붙인다. */}
+              <EditField label="생년월일" required={!!detail.profile?.birthDate}>
                 <input
                   type="text"
                   inputMode="numeric"

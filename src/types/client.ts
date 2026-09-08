@@ -120,6 +120,37 @@ export function formatBirthDate(value: string): string {
   return `${nums.slice(0, 4)}-${nums.slice(4, 6)}-${nums.slice(6)}`;
 }
 
+/** 서버(api)가 받는 생년월일 형식. Prisma @db.Date 컬럼이라 YYYY-MM-DD 만 받는다. */
+export const BIRTH_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 저장 전 생년월일 검증 — 막아야 하면 사용자에게 보일 문구를, 통과하면 null을 돌려준다.
+ *
+ * 왜 이 한 칸이 까다로운가: 중복 확인이 **이름+생년월일**로만 걸린다. 비어 있으면 경고
+ * 하나 없이 같은 사람이 한 번 더 등록되고, 실제로 그렇게 중복이 쌓였다(2026-09-08 현장 제보).
+ *
+ * - `required`(신규 등록·일괄 등록): 반드시 있어야 한다.
+ * - `previous`(기존 이용자 편집): 채워져 있던 값을 지우지 못한다. 반대로 **원래 비어 있던**
+ *   이용자는 그대로 저장할 수 있다 — 그렇게 등록된 이용자가 이미 많아서, 메모 한 줄
+ *   고치려는 사람까지 막으면 안 된다.
+ * - 8자리를 다 받는다. 연도만 적힌 값은 서버 형식 검증에서 떨어지는데, 신규 등록에서는
+ *   이용자가 이미 만들어진 뒤라 "프로필 저장에 실패했습니다"만 남고 생년월일 없는
+ *   이용자가 그대로 생긴다 — 막으려던 상황이 그대로 만들어진다.
+ */
+export function birthDateError(
+    value: string | null | undefined,
+    opts: { required?: boolean; previous?: string | null } = {},
+): string | null {
+    const next = (value ?? '').trim();
+    if (!next) {
+        if (opts.required) return '생년월일을 입력해주세요.';
+        if ((opts.previous ?? '').trim()) return '생년월일은 비울 수 없습니다. 동명이인을 가려내는 기준입니다.';
+        return null;
+    }
+    if (!BIRTH_DATE_PATTERN.test(next)) return '생년월일 8자리를 모두 입력해주세요. (예: 19620921)';
+    return null;
+}
+
 // 성별·나이대에 맞는 이용자 아이콘(이모지)을 고른다.
 // 성별·생년월일이 모두 없으면 null → 호출부에서 이름 첫 글자로 대체.
 export function clientEmoji(

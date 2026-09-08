@@ -51,6 +51,15 @@ function firePaste(el: Element, text: string) {
   fireEvent.paste(el, { clipboardData: { getData: () => text } });
 }
 
+// 행 채우기 헬퍼 — 이름과 생년월일이 모두 있어야 저장 대상이다.
+function fillRow(idx: number, name: string, birthDate?: string) {
+  fireEvent.change(screen.getAllByPlaceholderText('이름')[idx], { target: { value: name } });
+  if (birthDate) {
+    const dates = document.querySelectorAll('input[type="date"]');
+    fireEvent.change(dates[idx], { target: { value: birthDate } });
+  }
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockBulkCreate.mockResolvedValue(okResult);
@@ -77,10 +86,17 @@ describe('ClientBulkRegisterModal — 렌더 게이트', () => {
 });
 
 describe('ClientBulkRegisterModal — 셀 편집/행 조작', () => {
-  it('이름을 입력하면 저장 가능 건수가 늘고 저장 버튼이 활성화된다', () => {
+  it('이름만 넣으면 저장 가능 건수에 들지 않고, 생년월일까지 채우면 센다', () => {
     renderModal();
     fireEvent.change(screen.getAllByPlaceholderText('이름')[0], { target: { value: '홍길동' } });
+    // 이름만 있는 행은 아직 저장 대상이 아니다 — 대신 왜 아닌지 알려준다.
+    expect(screen.getByText('0건')).toBeInTheDocument();
+    expect(screen.getByText('생년월일 없는 행 1건')).toBeInTheDocument();
+
+    const dates = document.querySelectorAll('input[type="date"]');
+    fireEvent.change(dates[0], { target: { value: '1962-09-21' } });
     expect(screen.getByText('1건')).toBeInTheDocument();
+    expect(screen.queryByText(/생년월일 없는 행/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /일괄 저장 \(1건\)/ })).not.toBeDisabled();
   });
 
@@ -184,18 +200,54 @@ describe('ClientBulkRegisterModal — 붙여넣기 정규화', () => {
 });
 
 describe('ClientBulkRegisterModal — 저장', () => {
-  it('이름만 있는 행은 나머지를 null로 담아 bulkCreateClients를 호출한다', async () => {
+  it('이름·생년월일만 있는 행은 나머지를 null로 담아 bulkCreateClients를 호출한다', async () => {
     const { onClose, onCreated } = renderModal();
-    fireEvent.change(screen.getAllByPlaceholderText('이름')[0], { target: { value: '홍길동' } });
+    fillRow(0, '홍길동', '1962-09-21');
     fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
 
     await waitFor(() => expect(mockBulkCreate).toHaveBeenCalledTimes(1));
     expect(mockBulkCreate).toHaveBeenCalledWith([
-      { name: '홍길동', birthDate: null, gender: null, phone: null, address: null, incomeBracketName: null },
+      { name: '홍길동', birthDate: '1962-09-21', gender: null, phone: null, address: null, incomeBracketName: null },
     ]);
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(okResult));
     expect(onClose).toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith('1명 일괄 등록 완료');
+  });
+
+  // 신규 등록 모달만 막으면 일괄 등록으로 우회할 수 있다. 여기도 같은 기준으로 막는다.
+  it('생년월일 없는 행이 있으면 저장하지 않고 몇 번째 행인지 알려준다', async () => {
+    const { onCreated } = renderModal();
+    fillRow(0, '홍길동', '1962-09-21');
+    fillRow(2, '김철수'); // 생년월일 없음
+
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        '생년월일이 없는 행이 있습니다 (행 3). 이름과 생년월일은 필수입니다.',
+      ),
+    );
+    expect(mockBulkCreate).not.toHaveBeenCalled();
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  it('생년월일 없는 행이 여럿이면 행 번호를 다섯 개까지만 나열한다', async () => {
+    renderModal();
+    ['가', '나', '다', '라', '마', '바'].forEach((n, i) => fillRow(i, n));
+
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        '생년월일이 없는 행이 있습니다 (행 1, 2, 3, 4, 5 외 1건). 이름과 생년월일은 필수입니다.',
+      ),
+    );
+    expect(mockBulkCreate).not.toHaveBeenCalled();
+  });
+
+  it('아무것도 입력하지 않으면 저장 버튼이 비활성이다', () => {
+    renderModal();
+    expect(screen.getByRole('button', { name: /일괄 저장/ })).toBeDisabled();
   });
 
   it('붙여넣어 정규화된 값이 payload에 그대로 담긴다(소득 미매칭은 원본 유지)', async () => {
@@ -226,7 +278,7 @@ describe('ClientBulkRegisterModal — 저장', () => {
     };
     mockBulkCreate.mockResolvedValueOnce(mixed);
     const { onClose, onCreated } = renderModal();
-    fireEvent.change(screen.getAllByPlaceholderText('이름')[0], { target: { value: '홍길동' } });
+    fillRow(0, '홍길동', '1962-09-21');
     fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
 
     await waitFor(() =>
@@ -240,7 +292,7 @@ describe('ClientBulkRegisterModal — 저장', () => {
   it('API가 예외를 던지면 에러 토스트를 띄우고 모달을 닫지 않는다', async () => {
     mockBulkCreate.mockRejectedValueOnce(new Error('일괄 등록에 실패했습니다.'));
     const { onClose, onCreated } = renderModal();
-    fireEvent.change(screen.getAllByPlaceholderText('이름')[0], { target: { value: '홍길동' } });
+    fillRow(0, '홍길동', '1962-09-21');
     fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('일괄 등록에 실패했습니다.'));

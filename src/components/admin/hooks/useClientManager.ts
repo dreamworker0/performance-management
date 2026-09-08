@@ -21,6 +21,7 @@ import type {
   ProfileUpdateInput,
   Gender,
 } from '../../../types/client';
+import { birthDateError } from '../../../types/client';
 import { getMasterItems } from '../../../lib/api/master';
 import { lookupAdminDistrict } from '../../../lib/api/addressLookup';
 import type { AdminDistrict, IncomeBracket } from '../../../types/master';
@@ -251,6 +252,17 @@ export function useClientManager() {
 
   async function handleProfileSave() {
     if (!detail) return;
+
+    // 있던 생년월일을 지우고 저장하는 길을 막는다. 신규 등록에서만 필수로 두면
+    // 등록한 뒤 편집에서 지우면 그만이라, 중복 확인 기준이 다시 사라진다.
+    const birthError = birthDateError(form.birthDate, {
+      previous: detail.profile?.birthDate?.slice(0, 10) ?? null,
+    });
+    if (birthError) {
+      toast.error(birthError);
+      return;
+    }
+
     setSavingProfile(true);
     try {
       await updateClientProfile(detail.id, form);
