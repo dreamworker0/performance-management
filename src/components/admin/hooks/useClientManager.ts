@@ -100,6 +100,7 @@ export function useClientManager() {
         adminDistrictId: filtersToUse.adminDistrictId,
         incomeBracketId: filtersToUse.incomeBracketId,
         gender: filtersToUse.gender,
+        ageBand: filtersToUse.ageBand,
       });
       if (res && typeof res === 'object' && 'clients' in res) {
         const paginated = res as PaginatedClientsResult;

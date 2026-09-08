@@ -433,6 +433,40 @@ describe('useClientManager', () => {
     );
   });
 
+  // 연령대는 화면 칩까지 잘 그려지는데 요청에 실리지 않아 목록이 그대로 나왔다
+  // (2026-09-08 현장 제보: "0~9세를 골랐는데 생년월일 없는 단체까지 나온다").
+  // 나이 계산은 서버가 생년월일 범위로 하므로, 프론트가 할 일은 값을 빠짐없이 넘기는 것뿐이다.
+  it('연령대 필터를 고르면 ageBand를 요청에 실어 보낸다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    mockGetClients.mockClear();
+    await act(async () => { result.current.applyFilter('ageBand', '0-9'); });
+
+    expect(result.current.filters.ageBand).toBe('0-9');
+    await waitFor(() =>
+      expect(mockGetClients).toHaveBeenCalledWith(
+        expect.objectContaining({ ageBand: '0-9', page: 1 }),
+      ),
+    );
+  });
+
+  it('연령대를 해제하면 ageBand를 비워 재조회한다', async () => {
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => { result.current.applyFilter('ageBand', '70+'); });
+    mockGetClients.mockClear();
+    await act(async () => { result.current.applyFilter('ageBand', undefined); });
+
+    expect(result.current.filters.ageBand).toBeUndefined();
+    await waitFor(() =>
+      expect(mockGetClients).toHaveBeenCalledWith(
+        expect.objectContaining({ ageBand: undefined, page: 1 }),
+      ),
+    );
+  });
+
   it('마운트 시 필터용 마스터(행정동·소득구분)를 불러온다', async () => {
     mockGetMasterItems.mockImplementation((kind: string) =>
       Promise.resolve(
