@@ -499,4 +499,47 @@ describe('clients routes', () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
   });
+  // ── 생년월일 형식 ────────────────────────────────────────────
+  // 2026-09-09 운영 Sentry(PERFORMANCE-MANAGEMENT-API-9 / -A): 정규식이 모양만 봐서
+  // "0000-00-00"이 통과했고, new Date()가 만든 Invalid Date를 Prisma가 던져 500이 됐다.
+  // 사용자 입력이 만드는 값이니 라우트 경계에서 400으로 끊어야 한다.
+  describe('생년월일 — 달력에 없는 날짜는 400으로 끊는다', () => {
+    it('POST /check-duplicate — DB를 조회하지 않고 400', async () => {
+      const res = await request(adminApp)
+        .post('/api/clients/check-duplicate')
+        .send({ name: '홍길동', birthDate: '0000-00-00' });
+
+      expect(res.status).toBe(400);
+      expect(prisma.client.findMany).not.toHaveBeenCalled();
+    });
+
+    it('PATCH /:id/profile — upsert까지 가지 않고 400', async () => {
+      const res = await request(adminApp)
+        .patch('/api/clients/client-1/profile')
+        .send({ birthDate: '1999-99-99' });
+
+      expect(res.status).toBe(400);
+      expect(prisma.clientProfile.upsert).not.toHaveBeenCalled();
+    });
+
+    it('제대로 된 생년월일은 그대로 통과한다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(adminApp)
+        .post('/api/clients/check-duplicate')
+        .send({ name: '홍길동', birthDate: '1962-09-21' });
+
+      expect(res.status).toBe(200);
+      expect(prisma.client.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('생년월일 없이 보내는 중복 확인은 계약대로 빈 결과다', async () => {
+      const res = await request(adminApp)
+        .post('/api/clients/check-duplicate')
+        .send({ name: '홍길동' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.duplicates).toEqual([]);
+    });
+  });
 });

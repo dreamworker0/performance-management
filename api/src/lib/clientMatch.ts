@@ -33,3 +33,69 @@ export function birthDateToISO(d: Date | null | undefined): string | null {
   if (!d) return null;
   return d.toISOString().slice(0, 10);
 }
+
+// ── 생년월일 파싱 ─────────────────────────────────────────────────
+// 2026-09-09 운영 Sentry PERFORMANCE-MANAGEMENT-API-9 / -A (2초 간격 두 건):
+//   prisma.client.findMany  where.profile.birthDate: new Date("Invalid Date")
+//   prisma.clientProfile.upsert  update.birthDate:   new Date("Invalid Date")
+// 형식 검증이 /^\d{4}-\d{2}-\d{2}$/ 하나뿐이라 모양만 맞는 "0000-00-00"이 통과했다.
+// 화면 입력칸이 숫자 8자리를 그대로 받으므로 사용자는 얼마든지 만들 수 있는 값이다.
+// Invalid Date를 Prisma에 넘기면 쿼리 검증 단계에서 던져 500이 되므로, 여기서 400으로 끊는다.
+
+const BIRTH_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * 생년월일로 쓸 수 없는 이유를 돌려준다(쓸 수 있으면 null).
+ * 라우트 zod 스키마와 parseBirthDate가 같은 판정을 쓰도록 한 곳에 둔다.
+ *
+ * 여기서 보는 것은 **저장될 수 없는 값**뿐이다 — Invalid Date, 그리고 다음 달로 굴러가
+ * 다른 날짜로 저장되는 값. "1062년생"처럼 저장은 되지만 사람의 생년월일일 수 없는
+ * 값(연도 하한·미래)은 입력 화면에서 막는다(src/types/client.ts의 birthDateError).
+ * 서버가 그 범위까지 400으로 끊으면, 하한이 생기기 전에 들어간 값을 가진 이용자는
+ * 생년월일을 고치지 않는 한 메모 한 줄도 저장할 수 없게 된다.
+ */
+export function birthDateIssue(value: string): string | null {
+  const m = BIRTH_DATE_PATTERN.exec(value.trim());
+  if (!m) return '생년월일은 YYYY-MM-DD 형식이어야 합니다.';
+
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+
+  // 달력에 실제로 있는 날짜인가. JS Date는 없는 날짜를 다음 달로 굴려버리므로
+  // (2026-02-30 → 3월 2일) 되돌려 비교한다. Invalid Date가 아니라 조용히 틀린
+  // 날짜로 저장되는 쪽이 더 나쁘다.
+  const d = new Date(Date.UTC(year, month - 1, day));
+  // Date.UTC는 0~99를 1900년대로 읽는다("0021" → 1921). 연도를 다시 못 박아야
+  // 아래 되돌려 비교가 연도 오타를 "없는 날짜"로 잘못 분류하지 않는다.
+  if (year < 100) d.setUTCFullYear(year);
+  const real =
+    d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+  // 0년은 Postgres date에 없다 — 넣으면 저장 단계에서 터지므로 여기서 끊는다.
+  if (!real || year < 1) return '달력에 없는 날짜입니다. 생년월일을 다시 확인해주세요.';
+
+  return null;
+}
+
+/**
+ * 생년월일을 Prisma에 넣을 Date로 바꾼다. 빈 값은 null, 못 쓰는 값은 400.
+ * 반환 시각은 기존 `new Date('YYYY-MM-DD')`와 같은 UTC 자정이다(@db.Date 컬럼).
+ */
+export function parseBirthDate(value: string | Date | null | undefined): Date | null {
+  if (value === null || value === undefined) return null;
+
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      throw Object.assign(new Error('생년월일이 올바르지 않습니다.'), { status: 400 });
+    }
+    return value;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const issue = birthDateIssue(trimmed);
+  if (issue) throw Object.assign(new Error(issue), { status: 400 });
+
+  return new Date(`${trimmed}T00:00:00.000Z`);
+}

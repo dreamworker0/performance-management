@@ -22,9 +22,24 @@ import {
 } from '../services/clientService.js';
 import type { ClientListFilters } from '../services/clientService.js';
 import { AGE_BAND_VALUES, type AgeBand } from '../lib/ageBand.js';
+import { birthDateIssue } from '../lib/clientMatch.js';
 import { findDuplicateGroups, planMerge, mergeClients } from '../services/clientMergeService.js';
 
 const router = Router();
+
+// ── 생년월일 입력 칸 ─────────────────────────────────────────────
+// 모양만 보던 정규식(/^\d{4}-\d{2}-\d{2}$/)으로는 "0000-00-00"이 통과해 Prisma까지
+// 갔고, Invalid Date가 쿼리 검증에서 던져 500이 됐다(2026-09-09 Sentry
+// PERFORMANCE-MANAGEMENT-API-9 / -A). 판정과 문구는 lib/clientMatch.ts의
+// birthDateIssue 한 곳에 둔다 — 프로필 저장·중복 확인·일괄 등록이 같은 기준을 쓴다.
+const BirthDateField = z
+  .string()
+  .superRefine((value, ctx) => {
+    const issue = birthDateIssue(value);
+    if (issue) ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue });
+  })
+  .nullable()
+  .optional();
 
 // ── 팀장/강사 이용자 스코프 헬퍼 ─────────────────────────────────
 // "담당(팀) 사업에 실적 또는 명단으로 연결된 이용자"만 보이도록 좁힌다.
@@ -45,7 +60,7 @@ const ClientUpdateSchema = z.object({
 
 const ProfileSchema = z.object({
   gender: z.enum(['male', 'female', 'other']).nullable().optional(),
-  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  birthDate: BirthDateField,
   phone: z.string().trim().max(20).nullable().optional(),
   address: z.string().trim().max(200).nullable().optional(),
   adminDistrictId: z.string().nullable().optional(),
@@ -68,7 +83,7 @@ const BulkRowSchema = z.object({
   clientId: z.string().trim().max(40).optional(),
   clientNumber: z.string().trim().min(1).max(20).optional(),
   gender: z.enum(['male', 'female', 'other']).nullable().optional(),
-  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  birthDate: BirthDateField,
   phone: z.string().trim().max(20).nullable().optional(),
   address: z.string().trim().max(200).nullable().optional(),
   adminDistrictName: z.string().trim().max(50).nullable().optional(),
@@ -124,7 +139,7 @@ function parseBulkRows<S extends z.ZodType<unknown>>(schema: S, body: unknown): 
 
 const CheckDuplicateSchema = z.object({
   name: z.string().trim().min(1).max(50),
-  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  birthDate: BirthDateField,
   phone: z.string().trim().max(20).nullable().optional(),
 });
 

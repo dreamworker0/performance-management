@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { generateClientNumber, generateClientNumbers } from '../lib/clientNumber.js';
 import {
   birthDateToISO,
+  parseBirthDate,
   exactMatchKey,
   hasMatchableContent,
   normalizePhone,
@@ -345,7 +346,7 @@ export async function bulkUpsertClients(
         // (null/undefined/빈 문자열은 모두 "값 없음"으로 본다.)
         const profileUpdate: Record<string, unknown> = {};
         if (row.gender) profileUpdate.gender = row.gender;
-        if (row.birthDate) profileUpdate.birthDate = new Date(row.birthDate);
+        if (row.birthDate) profileUpdate.birthDate = parseBirthDate(row.birthDate);
         if (row.phone) profileUpdate.phone = row.phone;
         if (row.address) profileUpdate.address = row.address;
         if (row.note) profileUpdate.note = row.note;
@@ -386,7 +387,7 @@ export async function bulkUpsertClients(
           profile: {
             create: {
               gender: row.gender ?? null,
-              birthDate: row.birthDate ? new Date(row.birthDate) : null,
+              birthDate: parseBirthDate(row.birthDate),
               phone: row.phone ?? null,
               address: row.address ?? null,
               adminDistrictId,
