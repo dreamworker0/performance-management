@@ -21,7 +21,7 @@ import {
   upsertClientProfile
 } from '../services/clientService.js';
 import type { ClientListFilters } from '../services/clientService.js';
-import { AGE_BAND_VALUES, type AgeBand } from '../lib/ageBand.js';
+import { AGE_BAND_VALUES, AGE_FILTER_NONE, type AgeBand } from '../lib/ageBand.js';
 import { birthDateIssue } from '../lib/clientMatch.js';
 import { findDuplicateGroups, planMerge, mergeClients } from '../services/clientMergeService.js';
 
@@ -156,7 +156,11 @@ const ListQuerySchema = z.object({
   adminDistrictId: z.string().min(1).optional().catch(undefined),
   incomeBracketId: z.string().min(1).optional().catch(undefined),
   gender: z.enum(['male', 'female', 'other']).optional().catch(undefined),
-  ageBand: z.enum(AGE_BAND_VALUES as [AgeBand, ...AgeBand[]]).optional().catch(undefined),
+  // 'none' = 생년월일 없음. 연령대와 같은 칸에서 고르므로 같은 파라미터로 받는다.
+  ageBand: z
+    .union([z.enum(AGE_BAND_VALUES as [AgeBand, ...AgeBand[]]), z.literal(AGE_FILTER_NONE)])
+    .optional()
+    .catch(undefined),
 });
 
 // ── 이용자 목록 ──────────────────────────────────────────────────

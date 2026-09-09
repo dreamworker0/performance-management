@@ -49,6 +49,22 @@ export function isAgeBand(v: unknown): v is AgeBand {
     return typeof v === 'string' && AGE_BAND_VALUES.includes(v as AgeBand);
 }
 
+// ── "생년월일 없음" ─────────────────────────────────────────────
+// 이용자 목록의 나이 칸은 연령대와 "생년월일 없음"을 함께 다룬다. 칸이 하나인 이유는
+// 두 값이 동시에 성립하지 않기 때문이다 — "40대"이면서 "생년월일 없음"일 수는 없다.
+//
+// 왜 필요했나: 연령대 필터는 생년월일 **범위** 조건이라 값이 없는 이용자는 구조적으로
+// 빠진다. 생년월일이 빈 이용자를 찾을 방법이 아예 없었다(2026-09-09, 달력에 없는
+// 생년월일이 500을 만들던 동안 중복 확인이 조용히 실패하며 그런 이용자가 남았다).
+export const AGE_FILTER_NONE = 'none';
+
+/** 나이 칸이 받는 값 — 연령대이거나 "생년월일 없음"이다. */
+export type ClientAgeFilter = AgeBand | typeof AGE_FILTER_NONE;
+
+export function isClientAgeFilter(v: unknown): v is ClientAgeFilter {
+    return v === AGE_FILTER_NONE || isAgeBand(v);
+}
+
 export function ageBandLabelOf(band: AgeBand): string {
     return AGE_BANDS.find((b) => b.value === band)?.label ?? band;
 }

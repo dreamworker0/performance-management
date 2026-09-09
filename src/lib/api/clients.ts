@@ -9,7 +9,7 @@ import type {
   ProfileUpdateInput,
 } from '../../types/client';
 import { ClientsListResponseSchema } from '../../schemas/api';
-import type { AgeBand } from '../../../shared/ageBand';
+import type { ClientAgeFilter } from '../../../shared/ageBand';
 
 export interface ListClientsParams {
   status?: 'active' | 'closed';
@@ -18,8 +18,11 @@ export interface ListClientsParams {
   limit?: number;
   /** 행정동 마스터 ID */
   adminDistrictId?: string;
-  /** 연령대. 구간 정본은 shared/ageBand.ts — 서버가 생년월일 범위로 바꿔 건다. */
-  ageBand?: AgeBand;
+  /**
+   * 연령대. 구간 정본은 shared/ageBand.ts — 서버가 생년월일 범위로 바꿔 건다.
+   * 'none'은 "생년월일 없음"이다. 나이 칸이 하나라 같은 파라미터로 보낸다.
+   */
+  ageBand?: ClientAgeFilter;
   /** 소득구분 마스터 ID */
   incomeBracketId?: string;
   gender?: Gender;

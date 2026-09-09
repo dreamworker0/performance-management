@@ -14,7 +14,7 @@ import {
 } from '../../../lib/api/clients';
 import { ApiError } from '../../../lib/api';
 import { getApiErrorMessage } from '../../../lib/api/errorMessage';
-import type { AgeBand } from '../../../../shared/ageBand';
+import type { ClientAgeFilter } from '../../../../shared/ageBand';
 import type {
   ClientListItem,
   ClientDetail,
@@ -35,8 +35,11 @@ export interface ClientFilters {
   adminDistrictId?: string;
   incomeBracketId?: string;
   gender?: Gender;
-  /** 연령대(만 나이). 서버가 생년월일 범위로 바꿔 거른다 — 페이지네이션이 맞아야 해서다. */
-  ageBand?: AgeBand;
+  /**
+   * 연령대(만 나이). 서버가 생년월일 범위로 바꿔 거른다 — 페이지네이션이 맞아야 해서다.
+   * 'none'은 "생년월일 없음". 범위로는 절대 걸리지 않는 값이라 서버가 null 조건으로 바꾼다.
+   */
+  ageBand?: ClientAgeFilter;
 }
 
 function profileToForm(c: ClientDetail): ProfileUpdateInput {

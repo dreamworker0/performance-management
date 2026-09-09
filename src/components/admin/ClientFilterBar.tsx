@@ -14,7 +14,7 @@ import type { AdminDistrict, IncomeBracket } from '../../types/master';
 import { GENDER_LABEL } from '../../types/client';
 import type { Gender } from '../../types/client';
 import SearchableSelect from '../common/SearchableSelect';
-import { AGE_BANDS, ageBandLabelOf, type AgeBand } from '../../../shared/ageBand';
+import { AGE_BANDS, AGE_FILTER_NONE, ageBandLabelOf, type ClientAgeFilter } from '../../../shared/ageBand';
 
 interface ClientFilterBarProps {
   filters: ClientFilters;
@@ -23,6 +23,9 @@ interface ClientFilterBarProps {
   districts: AdminDistrict[];
   incomes: IncomeBracket[];
 }
+
+/** 나이 칸의 마지막 항목. 칩 라벨과 같은 문구를 쓴다. */
+const AGE_FILTER_NONE_LABEL = '생년월일 없음';
 
 const SELECT_BASE =
   'w-full min-h-[44px] px-3 py-2.5 rounded-lg border bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100';
@@ -48,7 +51,15 @@ export default function ClientFilterBar({
     const name = districts.find((d) => d.id === filters.adminDistrictId)?.name ?? '행정동';
     chips.push({ key: 'adminDistrictId', label: name });
   }
-  if (filters.ageBand) chips.push({ key: 'ageBand', label: ageBandLabelOf(filters.ageBand) });
+  if (filters.ageBand) {
+    chips.push({
+      key: 'ageBand',
+      label:
+        filters.ageBand === AGE_FILTER_NONE
+          ? AGE_FILTER_NONE_LABEL
+          : ageBandLabelOf(filters.ageBand),
+    });
+  }
   if (filters.gender) chips.push({ key: 'gender', label: GENDER_LABEL[filters.gender] });
   if (filters.incomeBracketId) {
     const name = incomes.find((i) => i.id === filters.incomeBracketId)?.name ?? '소득구분';
@@ -80,13 +91,18 @@ export default function ClientFilterBar({
           <select
             id="filter-age-band"
             value={filters.ageBand ?? ''}
-            onChange={(e) => applyFilter('ageBand', (e.target.value || undefined) as AgeBand | undefined)}
+            onChange={(e) =>
+              applyFilter('ageBand', (e.target.value || undefined) as ClientAgeFilter | undefined)
+            }
             className={selectClass(!!filters.ageBand)}
           >
             <option value="">연령대 전체</option>
             {AGE_BANDS.map((b) => (
               <option key={b.value} value={b.value}>{b.label}</option>
             ))}
+            {/* 연령대와 같은 칸에 두는 이유: "40대"이면서 "생년월일 없음"일 수는 없다.
+                생년월일이 빈 이용자를 찾는 유일한 수단이다(범위 필터로는 절대 안 걸린다). */}
+            <option value={AGE_FILTER_NONE}>{AGE_FILTER_NONE_LABEL}</option>
           </select>
         </div>
 

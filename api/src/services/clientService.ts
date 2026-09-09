@@ -2,7 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { generateClientNumber } from '../lib/clientNumber.js';
 import { birthDateToISO, normalizePhone, parseBirthDate } from '../lib/clientMatch.js';
 import { isClientInTeamScope, teamScopedClientIds } from './clientScope.js';
-import { ageBandToBirthDateRange, type AgeBand } from '../lib/ageBand.js';
+import { ageBandToBirthDateRange, AGE_FILTER_NONE, type AgeBand, type ClientAgeFilter } from '../lib/ageBand.js';
 import type { Role } from '../middleware/auth.js';
 
 // ── 공개 API 호환 유지 (routes/clients.ts·테스트는 clientService에서 import) ──
@@ -31,7 +31,7 @@ export interface ClientListFilters {
    * 인덱스를 쓸 수 있고, 무엇보다 DB 가 걸러야 페이지네이션의 total 과 페이지 수가 맞는다.
    * 구간 정본은 shared/ageBand.ts (화면 라벨과 같은 곳을 본다).
    */
-  ageBand?: AgeBand;
+  ageBand?: ClientAgeFilter;
 }
 
 export async function getClientsList(
@@ -49,7 +49,13 @@ export async function getClientsList(
 
   // 연령대는 생년월일 범위로 바꾼다. 범위 조건이라 생년월일이 없는 이용자는
   // 자연히 빠진다 — 나이를 모르는 사람을 특정 연령대에 넣을 수는 없다.
-  const birthDateRange = filters?.ageBand ? ageBandToBirthDateRange(filters.ageBand) : null;
+  // 그래서 "생년월일 없음"(AGE_FILTER_NONE)은 범위가 아니라 null 조건으로 따로 건다.
+  // 나이 칸이 하나라 두 값이 함께 올 수는 없다(lib/ageBand.ts 주석).
+  const wantsMissingBirthDate = filters?.ageBand === AGE_FILTER_NONE;
+  const birthDateRange =
+    filters?.ageBand && !wantsMissingBirthDate
+      ? ageBandToBirthDateRange(filters.ageBand as AgeBand)
+      : null;
 
   const profileWhere = {
     ...(filters?.adminDistrictId ? { adminDistrictId: filters.adminDistrictId } : {}),
@@ -70,6 +76,11 @@ export async function getClientsList(
     ...(scopedClientIds !== null ? { id: { in: scopedClientIds } } : {}),
     ...(status ? { status } : {}),
     ...(Object.keys(profileWhere).length > 0 ? { profile: { is: profileWhere } } : {}),
+    // 프로필 행이 아예 없는 이용자도 "생년월일 없음"이다. 아래 검색이 OR를 쓰므로
+    // 여기서 OR를 또 쓰면 서로 지운다 — AND 안에 넣는다.
+    ...(wantsMissingBirthDate
+      ? { AND: [{ OR: [{ profile: { is: null } }, { profile: { birthDate: null } }] }] }
+      : {}),
     ...(search
       ? {
           OR: [

@@ -499,6 +499,76 @@ describe('clients routes', () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
   });
+  // ── 생년월일 없음 필터 ───────────────────────────────────────
+  // 생년월일이 빈 이용자를 찾을 방법이 없었다. 연령대 필터는 생년월일 **범위** 조건이라
+  // 값이 없는 사람은 구조적으로 빠진다. 나이 칸은 하나여야 하므로("40대"이면서
+  // "생년월일 없음"일 수는 없다) 같은 ageBand 파라미터에 'none'을 받는다.
+  describe('GET / — ageBand=none (생년월일 없음)', () => {
+    /** findMany에 실제로 넘어간 where를 꺼낸다. */
+    function whereOf(): Record<string, unknown> {
+      const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as { where: Record<string, unknown> };
+      return arg.where;
+    }
+
+    it('생년월일이 null인 이용자를 찾는다 — 프로필 행이 아예 없는 경우까지', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(adminApp).get('/api/clients?ageBand=none');
+
+      expect(res.status).toBe(200);
+      const where = whereOf();
+      expect(where.organizationId).toBe('org1');
+      expect(where.AND).toEqual([
+        { OR: [{ profile: { is: null } }, { profile: { birthDate: null } }] },
+      ]);
+      // 범위 조건이 함께 걸리면 아무도 안 걸린다(생년월일이 없으니 범위에도 안 든다).
+      expect(where.profile).toBeUndefined();
+    });
+
+    it('검색어와 함께 써도 서로 지우지 않는다 — 검색은 OR, 이 필터는 AND를 쓴다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(adminApp).get('/api/clients?ageBand=none&search=홍길동');
+
+      expect(res.status).toBe(200);
+      const where = whereOf();
+      expect(where.AND).toBeDefined();
+      expect(where.OR).toBeDefined(); // 이름·이용자번호 검색
+    });
+
+    it('다른 항목 필터와 AND로 누적된다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      await request(adminApp).get('/api/clients?ageBand=none&gender=male');
+
+      const where = whereOf();
+      expect(where.profile).toEqual({ is: { gender: 'male' } });
+      expect(where.AND).toBeDefined();
+    });
+
+    it('연령대를 고른 경우는 예전대로 범위 조건이다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      await request(adminApp).get('/api/clients?ageBand=40-49');
+
+      const where = whereOf();
+      expect(where.AND).toBeUndefined();
+      const profile = where.profile as { is: { birthDate: { lte: Date; gt?: Date } } };
+      expect(profile.is.birthDate.lte).toBeInstanceOf(Date);
+    });
+
+    it('알 수 없는 값은 예전 계약대로 조용히 무시한다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      const res = await request(adminApp).get('/api/clients?ageBand=엉뚱한값');
+
+      expect(res.status).toBe(200);
+      const where = whereOf();
+      expect(where.AND).toBeUndefined();
+      expect(where.profile).toBeUndefined();
+    });
+  });
+
   // ── 생년월일 형식 ────────────────────────────────────────────
   // 2026-09-09 운영 Sentry(PERFORMANCE-MANAGEMENT-API-9 / -A): 정규식이 모양만 봐서
   // "0000-00-00"이 통과했고, new Date()가 만든 Invalid Date를 Prisma가 던져 500이 됐다.
