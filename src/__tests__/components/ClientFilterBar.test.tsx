@@ -78,6 +78,8 @@ describe('연령대 필터', () => {
     expect(labels).toEqual([
       '연령대 전체',
       '0~9세', '10대', '20대', '30대', '40대', '50대', '60대', '70대 이상',
+      // 마지막 항목은 연령대가 아니다 — 나이를 다루는 칸이 하나여서 여기 함께 있다(아래 describe).
+      '생년월일 없음',
     ]);
   });
 
@@ -102,6 +104,48 @@ describe('연령대 필터', () => {
 
     // 셀렉트의 선택지와 칩 두 곳에 같은 글자가 있으므로 칩(해제 버튼이 딸린 쪽)을 본다.
     fireEvent.click(screen.getByRole('button', { name: '70대 이상 필터 해제' }));
+
+    expect(applyFilter).toHaveBeenCalledWith('ageBand', undefined);
+  });
+});
+
+/**
+ * 생년월일 없음 — 2026-09-09.
+ *
+ * 달력에 없는 생년월일이 500을 만들던 동안(운영 Sentry PERFORMANCE-MANAGEMENT-API-9 / -A)
+ * 중복 확인은 조용히 실패하고 이용자만 만들어졌다. 그렇게 생년월일이 빈 이용자가 남았는데,
+ * 찾을 방법이 없었다 — 연령대 필터는 생년월일 범위 조건이라 값이 없는 사람은 구조적으로 빠진다.
+ *
+ * 나이를 다루는 칸이 하나여야 한다("40대"이면서 "생년월일 없음"일 수는 없다).
+ * 그래서 연령대 select 안에 넣고, 값은 'none'을 쓴다.
+ */
+describe('생년월일 없음 — 나이 칸에서 함께 고른다', () => {
+  it('연령대 목록에 "생년월일 없음"이 있다', () => {
+    setup();
+
+    const select = screen.getByLabelText('연령대');
+    expect(within(select).getByRole('option', { name: '생년월일 없음' })).toBeInTheDocument();
+  });
+
+  it('고르면 ageBand=none으로 필터가 걸린다', () => {
+    const { applyFilter } = setup();
+
+    fireEvent.change(screen.getByLabelText('연령대'), { target: { value: 'none' } });
+
+    expect(applyFilter).toHaveBeenCalledWith('ageBand', 'none');
+  });
+
+  it('걸려 있으면 칸에 그대로 남고 칩으로도 보인다', () => {
+    setup({ ageBand: 'none' });
+
+    expect(screen.getByLabelText('연령대')).toHaveValue('none');
+    expect(screen.getByRole('button', { name: '생년월일 없음 필터 해제' })).toBeInTheDocument();
+  });
+
+  it('칩으로 해제할 수 있다', () => {
+    const { applyFilter } = setup({ ageBand: 'none' });
+
+    fireEvent.click(screen.getByRole('button', { name: '생년월일 없음 필터 해제' }));
 
     expect(applyFilter).toHaveBeenCalledWith('ageBand', undefined);
   });
