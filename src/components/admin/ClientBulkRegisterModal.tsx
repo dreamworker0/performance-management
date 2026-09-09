@@ -15,7 +15,7 @@ import toast from 'react-hot-toast';
 import { bulkCreateClients, type BulkClientRow, type BulkCreateResult } from '../../lib/api/clients';
 import type { IncomeBracket } from '../../types/master';
 import { useDialog } from '../../hooks/useDialog';
-import { BIRTH_DATE_PATTERN } from '../../types/client';
+import { birthDateError } from '../../types/client';
 
 type Gender = 'male' | 'female' | 'other';
 
@@ -110,22 +110,21 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
   // 이름이 채워진 행 = 사용자가 입력했다고 여기는 행. 그중 생년월일까지 갖춘 행만 저장된다.
   const namedRows = useMemo(() => rows.filter((r) => r.name.trim()), [rows]);
   const savableCount = useMemo(
-    () => namedRows.filter((r) => BIRTH_DATE_PATTERN.test(r.birthDate.trim())).length,
+    () => namedRows.filter((r) => birthDateError(r.birthDate, { required: true }) === null).length,
     [namedRows],
   );
-  // 생년월일이 빈 행의 **화면상 번호**(1-based) — 어느 줄을 고쳐야 하는지 알려주려고 센다.
-  const missingBirthRowNumbers = useMemo(
+  // 생년월일을 고쳐야 하는 행의 **화면상 번호**(1-based) — 어느 줄인지 알려주려고 센다.
+  // 비어 있는 행뿐 아니라 "0000-00-00"·"2026-02-30"처럼 달력에 없는 날짜도 포함한다.
+  // 판정은 신규 등록 모달과 같은 birthDateError를 쓴다.
+  const badBirthRowNumbers = useMemo(
     () =>
       rows
         .map((r, idx) => ({ r, no: idx + 1 }))
-        .filter(({ r }) => r.name.trim() && !BIRTH_DATE_PATTERN.test(r.birthDate.trim()))
+        .filter(({ r }) => r.name.trim() && birthDateError(r.birthDate, { required: true }) !== null)
         .map(({ no }) => no),
     [rows],
   );
-  const missingBirthRowSet = useMemo(
-    () => new Set(missingBirthRowNumbers),
-    [missingBirthRowNumbers],
-  );
+  const badBirthRowSet = useMemo(() => new Set(badBirthRowNumbers), [badBirthRowNumbers]);
 
   // 엑셀 붙여넣기 시 부분일치(공백·괄호 차이)도 허용하려 정규화 키 만들어 둠
   const incomeMatchMap = useMemo(() => {
@@ -220,13 +219,21 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
       return;
     }
 
-    // 생년월일이 빈 행은 조용히 빼지 않고 저장을 멈춘다 — 빼면 사용자는 등록된 줄로 안다.
+    // 생년월일이 어긋난 행은 조용히 빼지 않고 저장을 멈춘다 — 빼면 사용자는 등록된 줄로 안다.
     // 행 번호는 다섯 개까지만 적는다. 스무 줄을 다 나열하면 토스트가 읽히지 않는다.
-    if (missingBirthRowNumbers.length > 0) {
-      const shown = missingBirthRowNumbers.slice(0, 5).join(', ');
-      const rest = missingBirthRowNumbers.length - 5;
+    if (badBirthRowNumbers.length > 0) {
+      const shown = badBirthRowNumbers.slice(0, 5).join(', ');
+      const rest = badBirthRowNumbers.length - 5;
       const where = rest > 0 ? `${shown} 외 ${rest}건` : shown;
-      toast.error(`생년월일이 없는 행이 있습니다 (행 ${where}). 이름과 생년월일은 필수입니다.`);
+      // 사유는 첫 행 기준으로 붙인다 — 비어 있는 것과 날짜가 어긋난 것은 고칠 방법이 다르다.
+      // (칸이 input[type=date]라 달력에 없는 날짜는 못 들어오지만, "0021-09-21"처럼
+      //  연도가 어긋난 값은 그대로 들어온다.)
+      const firstValue = (rows[badBirthRowNumbers[0]! - 1]?.birthDate ?? '').trim();
+      toast.error(
+        firstValue
+          ? `생년월일이 잘못된 행이 있습니다 (행 ${where}). ${birthDateError(firstValue, { required: true }) ?? ''}`.trim()
+          : `생년월일이 없는 행이 있습니다 (행 ${where}). 이름과 생년월일은 필수입니다.`,
+      );
       return;
     }
 
@@ -355,9 +362,9 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                       value={row.birthDate}
                       onChange={(e) => updateCell(row.id, 'birthDate', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'birthDate')}
-                      aria-invalid={missingBirthRowSet.has(idx + 1) || undefined}
+                      aria-invalid={badBirthRowSet.has(idx + 1) || undefined}
                       className={`w-full px-2 py-1 border rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 ${
-                        missingBirthRowSet.has(idx + 1)
+                        badBirthRowSet.has(idx + 1)
                           ? 'border-red-400 dark:border-red-500'
                           : 'border-surface-300 dark:border-surface-600'
                       }`}
@@ -449,9 +456,9 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
           <p className="text-xs text-surface-600 dark:text-surface-400">
             저장 가능 <span className="font-semibold text-surface-900 dark:text-surface-100">{savableCount}건</span>
             <span className="text-surface-400 dark:text-surface-500"> · 이름·생년월일 필수</span>
-            {missingBirthRowNumbers.length > 0 && (
+            {badBirthRowNumbers.length > 0 && (
               <span className="ml-1.5 font-medium text-red-600 dark:text-red-400">
-                생년월일 없는 행 {missingBirthRowNumbers.length}건
+                생년월일 확인 필요 {badBirthRowNumbers.length}건
               </span>
             )}
           </p>

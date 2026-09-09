@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { parseBirthDate } from '../lib/clientMatch.js';
 import { Prisma } from '@prisma/client';
 import { normalizeExtraValues, type ClientExtraFieldDef } from './clientShared.js';
 import { isClientInTeamScope } from './clientScope.js';
@@ -99,11 +100,7 @@ export async function upsertClientProfile(
   void _unused;
   const profileData = {
     ...dataWithoutDistrictName,
-    ...(data.birthDate !== undefined && {
-      birthDate: data.birthDate
-        ? (typeof data.birthDate === 'string' ? new Date(data.birthDate) : (data.birthDate as Date))
-        : null
-    }),
+    ...(data.birthDate !== undefined && { birthDate: parseBirthDate(data.birthDate) }),
     ...(normalizedExtra !== undefined && { extraValues: normalizedExtra }),
     ...(resolvedDistrictId !== undefined && { adminDistrictId: resolvedDistrictId }),
   };

@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { generateClientNumber } from '../lib/clientNumber.js';
-import { birthDateToISO, normalizePhone } from '../lib/clientMatch.js';
+import { birthDateToISO, normalizePhone, parseBirthDate } from '../lib/clientMatch.js';
 import { isClientInTeamScope, teamScopedClientIds } from './clientScope.js';
 import { ageBandToBirthDateRange, type AgeBand } from '../lib/ageBand.js';
 import type { Role } from '../middleware/auth.js';
@@ -238,7 +238,7 @@ export async function checkClientDuplicate(
     where: {
       organizationId,
       name: name.trim(),
-      profile: { birthDate: new Date(birthDate) },
+      profile: { birthDate: parseBirthDate(birthDate) },
     },
     select: {
       id: true,

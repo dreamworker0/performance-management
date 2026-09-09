@@ -123,6 +123,33 @@ export function formatBirthDate(value: string): string {
 /** 서버(api)가 받는 생년월일 형식. Prisma @db.Date 컬럼이라 YYYY-MM-DD 만 받는다. */
 export const BIRTH_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+/** 사람의 생년월일일 수 있는 하한. 이 아래는 연도 오타(1062, 0921)로 본다. */
+const BIRTH_DATE_MIN_YEAR = 1900;
+
+/**
+ * 달력에 실제로 있는 날짜인가 — "1999-99-99"·"2026-02-30"을 걸러낸다.
+ *
+ * 모양만 보던 정규식으로는 이 값들이 통과해 서버까지 올라갔다. 월·일이 00이면
+ * new Date()가 Invalid Date를 만들어 Prisma가 던지고(운영 500, 2026-09-09 Sentry),
+ * 2월 30일은 더 조용하다 — 다음 달로 굴러가 3월 2일로 저장된다. 굴러간 값을
+ * 되돌려 비교해 둘 다 막는다. (엑셀 업로드 경로에도 같은 판정이 있다 —
+ * hooks/utils/clientBulkParse.ts, 서버는 api/src/lib/clientMatch.ts)
+ */
+function isRealCalendarDate(value: string): boolean {
+  const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  // Date.UTC는 0~99를 1900년대로 읽는다("0021" → 1921). 연도를 다시 못 박지 않으면
+  // 연도 오타가 "달력에 없는 날짜"로 잘못 분류돼 사유가 엉뚱해진다.
+  if (y < 100) dt.setUTCFullYear(y);
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/** 오늘 날짜(로컬)를 YYYY-MM-DD로. 문자열 비교로 미래 여부를 가린다. */
+function todayISO(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 /**
  * 저장 전 생년월일 검증 — 막아야 하면 사용자에게 보일 문구를, 통과하면 null을 돌려준다.
  *
@@ -136,6 +163,9 @@ export const BIRTH_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
  * - 8자리를 다 받는다. 연도만 적힌 값은 서버 형식 검증에서 떨어지는데, 신규 등록에서는
  *   이용자가 이미 만들어진 뒤라 "프로필 저장에 실패했습니다"만 남고 생년월일 없는
  *   이용자가 그대로 생긴다 — 막으려던 상황이 그대로 만들어진다.
+ * - 달력에 있는 날짜여야 한다. 8자리 마스크는 "0000-00-00"·"1999-99-99"도 그대로 받고,
+ *   그 값이 서버에서 Invalid Date가 되어 500으로 떨어졌다(2026-09-09 운영 Sentry).
+ *   중복 확인이 그 500으로 조용히 실패하면 이용자는 다시 중복으로 등록된다.
  */
 export function birthDateError(
     value: string | null | undefined,
@@ -148,6 +178,13 @@ export function birthDateError(
         return null;
     }
     if (!BIRTH_DATE_PATTERN.test(next)) return '생년월일 8자리를 모두 입력해주세요. (예: 19620921)';
+    if (!isRealCalendarDate(next)) return '달력에 없는 날짜입니다. 생년월일을 다시 확인해주세요.';
+    // 범위(1900년~오늘)는 **값을 바꿀 때만** 본다. 이 하한은 2026-09-09에 생긴 규칙이라
+    // 그 전에 들어간 값으로 편집 자체가 막히면, 메모 한 줄 고치려는 사람이 갇힌다.
+    const unchanged = next === (opts.previous ?? '').trim().slice(0, 10);
+    if (!unchanged && (Number(next.slice(0, 4)) < BIRTH_DATE_MIN_YEAR || next > todayISO())) {
+      return `생년월일을 다시 확인해주세요. ${BIRTH_DATE_MIN_YEAR}년부터 오늘까지만 입력할 수 있습니다.`;
+    }
     return null;
 }
 

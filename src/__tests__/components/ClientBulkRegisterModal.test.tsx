@@ -91,12 +91,14 @@ describe('ClientBulkRegisterModal — 셀 편집/행 조작', () => {
     fireEvent.change(screen.getAllByPlaceholderText('이름')[0], { target: { value: '홍길동' } });
     // 이름만 있는 행은 아직 저장 대상이 아니다 — 대신 왜 아닌지 알려준다.
     expect(screen.getByText('0건')).toBeInTheDocument();
-    expect(screen.getByText('생년월일 없는 행 1건')).toBeInTheDocument();
+    // 배지 문구는 "없는 행"이 아니라 "확인 필요" — 비어 있는 행과 날짜가 어긋난 행을
+    // 함께 가리킨다(2026-09-09, 달력에 없는 날짜·연도 오타도 저장 대상에서 뺀다).
+    expect(screen.getByText('생년월일 확인 필요 1건')).toBeInTheDocument();
 
     const dates = document.querySelectorAll('input[type="date"]');
     fireEvent.change(dates[0], { target: { value: '1962-09-21' } });
     expect(screen.getByText('1건')).toBeInTheDocument();
-    expect(screen.queryByText(/생년월일 없는 행/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/생년월일 확인 필요/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /일괄 저장 \(1건\)/ })).not.toBeDisabled();
   });
 
@@ -229,6 +231,22 @@ describe('ClientBulkRegisterModal — 저장', () => {
     );
     expect(mockBulkCreate).not.toHaveBeenCalled();
     expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  // 날짜 칸이라 "1999-99-99"는 못 들어오지만 연도는 얼마든지 어긋난다 — 달력 위젯에서
+  // 연도 네 자리를 잘못 치면 "0021-09-21"이 그대로 들어왔고, 예전에는 저장까지 됐다.
+  it('연도가 어긋난 행은 사유를 붙여 저장을 멈춘다', async () => {
+    renderModal();
+    fillRow(0, '홍길동', '0021-09-21');
+
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        '생년월일이 잘못된 행이 있습니다 (행 1). 생년월일을 다시 확인해주세요. 1900년부터 오늘까지만 입력할 수 있습니다.',
+      ),
+    );
+    expect(mockBulkCreate).not.toHaveBeenCalled();
   });
 
   it('생년월일 없는 행이 여럿이면 행 번호를 다섯 개까지만 나열한다', async () => {
