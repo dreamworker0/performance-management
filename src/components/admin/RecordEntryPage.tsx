@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import type { RecordType, PerformanceRecord } from '../../types/performance';
 import RecordBulkUploadModal from './RecordBulkUploadModal';
 import RecordBulkRegisterModal from './RecordBulkRegisterModal';
+import RecordBulkEditModal from './RecordBulkEditModal';
 import RecordCreatePanel from './RecordCreatePanel';
 import RecordDetailPanel from './RecordDetailPanel';
 import {
@@ -57,16 +58,20 @@ export default function RecordEntryPage() {
     handleDelete,
     selectedIds,
     selectedIdSet,
+    selectedRecords,
     allSelected,
     toggleSelect,
     toggleSelectAll,
     clearSelection,
     bulkDeleting,
     handleBulkDelete,
+    bulkUpdating,
+    handleBulkUpdate,
   } = useRecordEntry();
 
   const [showUpload, setShowUpload] = useState(false);
   const [showBulkRegister, setShowBulkRegister] = useState(false);
+  const [showBulkEdit, setShowBulkEdit] = useState(false);
   const [panel, setPanel] = useState<PanelMode>({ type: 'empty' });
 
   function openCreate() {
@@ -288,10 +293,17 @@ export default function RecordEntryPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={clearSelection}
-              disabled={bulkDeleting}
+              disabled={bulkDeleting || bulkUpdating}
               className="px-3 py-1.5 text-xs font-medium rounded border border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-800 disabled:opacity-50"
             >
               선택 해제
+            </button>
+            <button
+              onClick={() => setShowBulkEdit(true)}
+              disabled={bulkDeleting || bulkUpdating}
+              className="px-3 py-1.5 text-xs font-semibold rounded bg-primary-600 hover:bg-primary-700 text-white disabled:opacity-50"
+            >
+              선택 {selectedIds.length}건 수정
             </button>
             <button
               onClick={() => {
@@ -308,7 +320,7 @@ export default function RecordEntryPage() {
                   }
                 });
               }}
-              disabled={bulkDeleting}
+              disabled={bulkDeleting || bulkUpdating}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
             >
               {bulkDeleting && (
@@ -498,6 +510,27 @@ export default function RecordEntryPage() {
         onClose={() => setShowBulkRegister(false)}
         categories={categories}
         onCompleted={() => { void fetchRecords(); }}
+      />
+
+      <RecordBulkEditModal
+        open={showBulkEdit}
+        records={selectedRecords}
+        submitting={bulkUpdating}
+        onClose={() => setShowBulkEdit(false)}
+        onSubmit={(patch) => {
+          void handleBulkUpdate(patch).then((result) => {
+            if (!result || result.updated === 0) return;
+            setShowBulkEdit(false);
+            // 상세 패널이 방금 바뀐 실적을 보고 있으면 값이 어긋난다 — 닫는다.
+            if (
+              panel.type === 'view' &&
+              selectedIdSet.has(panel.record.id) &&
+              !result.skipped.some((x) => x.id === panel.record.id)
+            ) {
+              setPanel({ type: 'empty' });
+            }
+          });
+        }}
       />
     </div>
   );

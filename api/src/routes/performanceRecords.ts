@@ -12,6 +12,7 @@ import {
   updatePerformanceRecord,
   deletePerformanceRecord,
   bulkDeletePerformanceRecords,
+  bulkUpdatePerformanceRecords,
   bulkCreateAggregate,
   bulkCreateIndividual,
   bulkCreatePartner,
@@ -160,6 +161,19 @@ const BulkPartnerSchema = z.object({
 // 상한은 한 화면에 뜨는 최대 건수(목록 take 1000)와 맞춘다 — 전체 선택 후 삭제가 막히면 안 된다.
 const BulkDeleteSchema = z.object({
   ids: z.array(z.string().min(1)).min(1, '삭제할 실적을 선택해주세요.').max(1000),
+});
+
+// 일괄 수정: 체크한 실적에 같은 값을 덮어쓴다. 보낸 항목만 바뀐다.
+// 대상(이용자·단체·직원)·유형·사업은 받지 않는다 — 단건 수정에서만 옮긴다.
+const BulkUpdateSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1, '수정할 실적을 선택해주세요.').max(1000),
+  // 비어 있는지는 핸들러에서 본다 — ZodError 는 화면에 "입력값이 올바르지 않습니다."로만 닿는다.
+  patch: z.object({
+    date: DateStr.optional(),
+    session: z.number().int().min(1).optional(),
+    isPaid: z.boolean().nullable().optional(),
+    note: z.string().trim().max(500).nullable().optional(),
+  }),
 });
 
 // ── 목록 조회 ──────────────────────────────────────────────────
@@ -334,6 +348,36 @@ router.post('/bulk-delete', async (req: Request, res: Response, next: NextFuncti
       targetCount: result.deleted,
       metadata: { requested: result.requested, skipped: result.skipped.length },
     });
+
+    res.json(result);
+  } catch (err) {
+    if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
+    next(err);
+  }
+});
+
+// ── 일괄 수정 ───────────────────────────────────────────────────
+// 체크한 실적의 날짜·회차·유료무료·메모를 한 번에 고친다. 권한은 건마다 단건 수정과
+// 동일하게 보고, 막힌 건은 전체를 되돌리는 대신 사유와 함께 돌려준다.
+router.post('/bulk-update', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const { ids, patch } = BulkUpdateSchema.parse(req.body);
+    if (Object.keys(patch).length === 0) {
+      res.status(400).json({ error: '바꿀 항목을 하나 이상 지정해주세요.' });
+      return;
+    }
+
+    const result = await bulkUpdatePerformanceRecords(
+      r.organizationId,
+      r.role,
+      r.uid,
+      r.teamId,
+      ids,
+      patch,
+    );
 
     res.json(result);
   } catch (err) {

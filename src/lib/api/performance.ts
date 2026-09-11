@@ -239,6 +239,38 @@ export function bulkDeletePerformanceRecords(ids: string[]): Promise<BulkDeleteR
   });
 }
 
+/** 일괄 수정으로 덮어쓸 값. 담은 항목만 바뀐다(null은 "비움"). */
+export interface BulkUpdatePatch {
+  /** YYYY-MM-DD */
+  date?: string;
+  session?: number;
+  isPaid?: boolean | null;
+  note?: string | null;
+}
+
+export interface BulkUpdateRecordsResult {
+  /** 실제로 값이 바뀐 건수 */
+  updated: number;
+  /** 요청 건수(중복 id 제거 후) */
+  requested: number;
+  /** 바꾸지 못한 건과 사유 */
+  skipped: Array<{ id: string; reason: string }>;
+}
+
+/**
+ * 체크한 실적의 날짜·회차·유료무료·메모를 한 번에 고친다.
+ * 권한 밖·중복이 되는 건은 서버가 skipped로 돌려준다(전체를 되돌리지 않는다).
+ */
+export function bulkUpdatePerformanceRecords(
+  ids: string[],
+  patch: BulkUpdatePatch,
+): Promise<BulkUpdateRecordsResult> {
+  return apiFetch('/performance-records/bulk-update', {
+    method: 'POST',
+    body: JSON.stringify({ ids, patch }),
+  });
+}
+
 /** 실적 수정으로 고칠 수 있는 값. 대상(이용자·단체·직원)과 유형은 바꿀 수 없다. */
 export interface UpdatePerformanceRecordInput {
   categoryId?: string;
