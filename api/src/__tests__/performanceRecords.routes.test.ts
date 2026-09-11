@@ -1028,3 +1028,288 @@ describe('POST /api/performance-records/bulk-delete', () => {
     expect(vi.mocked(prisma.performanceRecord.updateMany)).not.toHaveBeenCalled();
   });
 });
+
+// POST /bulk-update — 일괄 수정
+// 출석부 일괄 등록으로 넣은 수십 건의 날짜·회차를 하나씩 고쳐야 했던 문제(2026-09-11 현장 제보).
+describe('POST /api/performance-records/bulk-update', () => {
+  const attendanceRow = (over: Record<string, unknown> = {}) => ({
+    id: 'rec1',
+    organizationId: 'org1',
+    categoryId: 'cat-leaf',
+    createdById: 'admin-uid',
+    recordType: 'ATTENDANCE',
+    date: new Date('2026-09-10'),
+    session: 1,
+    clientId: 'cli1',
+    partnerId: null,
+    participantUserId: null,
+    ...over,
+  });
+
+  it('ids가 비어 있으면 400', async () => {
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: [], patch: { session: 2 } });
+    expect(res.status).toBe(400);
+  });
+
+  it('바꿀 항목이 없으면 400', async () => {
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1'], patch: {} });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('하나 이상');
+  });
+
+  it('회차를 한 번에 바꾼다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany)
+      .mockResolvedValueOnce([
+        attendanceRow(),
+        attendanceRow({ id: 'rec2', clientId: 'cli2' }),
+      ] as never)
+      // 충돌 검사 — 목표 자리(2회차)에 아무것도 없다
+      .mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 2 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1', 'rec2'], patch: { session: 2 } });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ updated: 2, requested: 2, skipped: [] });
+    expect(vi.mocked(prisma.performanceRecord.updateMany)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { in: ['rec1', 'rec2'] },
+          organizationId: 'org1',
+          deletedAt: null,
+        }),
+        data: { session: 2 },
+      }),
+    );
+  });
+
+  it('날짜를 바꿀 때 사업의 회계연도가 다르면 건너뛴다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany)
+      .mockResolvedValueOnce([
+        attendanceRow(),
+        attendanceRow({ id: 'rec2', categoryId: 'cat-2025', clientId: 'cli2' }),
+      ] as never)
+      .mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'cat-leaf', fiscalYear: 2026, assignedUserIds: [], assignedTeamIds: [], instructorUserIds: [] },
+      { id: 'cat-2025', fiscalYear: 2025, assignedUserIds: [], assignedTeamIds: [], instructorUserIds: [] },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1', 'rec2'], patch: { date: '2026-09-11' } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(1);
+    expect(res.body.skipped).toEqual([
+      { id: 'rec2', reason: '이 사업은 2025년도 트리에 속해 2026-09-11로 옮길 수 없습니다.' },
+    ]);
+  });
+
+  it('옮길 자리에 이미 실적이 있으면 그 건만 건너뛴다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany)
+      .mockResolvedValueOnce([
+        attendanceRow(),
+        attendanceRow({ id: 'rec2', clientId: 'cli2' }),
+      ] as never)
+      // cli1은 이미 2회차에 다른 실적이 있다(선택에 없는 행)
+      .mockResolvedValueOnce([
+        attendanceRow({ id: 'other', session: 2, clientId: 'cli1' }),
+      ] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1', 'rec2'], patch: { session: 2 } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(1);
+    expect(res.body.skipped).toEqual([
+      { id: 'rec1', reason: '같은 사업·날짜·회차에 이미 등록된 실적이 있습니다.' },
+    ]);
+    expect(vi.mocked(prisma.performanceRecord.updateMany)).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: { in: ['rec2'] } }) }),
+    );
+  });
+
+  it('같이 고른 실적끼리 같은 자리가 되면 이미 그 자리에 있던 쪽이 남는다', async () => {
+    // 같은 이용자의 1회차·2회차를 같이 골라 둘 다 2회차로 바꾸면 1회차 쪽이 밀린다.
+    vi.mocked(prisma.performanceRecord.findMany)
+      .mockResolvedValueOnce([
+        attendanceRow({ id: 'rec1', session: 1 }),
+        attendanceRow({ id: 'rec2', session: 2 }),
+      ] as never)
+      .mockResolvedValueOnce([
+        attendanceRow({ id: 'rec1', session: 1 }),
+        attendanceRow({ id: 'rec2', session: 2 }),
+      ] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1', 'rec2'], patch: { session: 2 } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.skipped).toEqual([
+      { id: 'rec1', reason: '선택한 실적끼리 같은 사업·날짜·회차가 됩니다.' },
+    ]);
+    expect(vi.mocked(prisma.performanceRecord.updateMany)).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: { in: ['rec2'] } }) }),
+    );
+  });
+
+  it('집계 실적은 같은 날짜·회차가 겹쳐도 막지 않는다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany)
+      .mockResolvedValueOnce([
+        {
+          id: 'agg1',
+          organizationId: 'org1',
+          categoryId: 'cat-leaf',
+          createdById: 'admin-uid',
+          recordType: 'AGGREGATE',
+          date: new Date('2026-09-10'),
+          session: 1,
+          clientId: null,
+          partnerId: null,
+          participantUserId: null,
+        },
+      ] as never)
+      .mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['agg1'], patch: { session: 3 } });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ updated: 1, requested: 1, skipped: [] });
+  });
+
+  it('타 기관·이미 삭제된 id는 skipped로 돌려준다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany)
+      .mockResolvedValueOnce([attendanceRow()] as never)
+      .mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1', 'other-org-rec'], patch: { session: 2 } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(1);
+    expect(res.body.skipped).toEqual([
+      { id: 'other-org-rec', reason: '실적을 찾을 수 없습니다.' },
+    ]);
+  });
+
+  it('employee는 본인이 작성한 실적만 고쳐진다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany)
+      .mockResolvedValueOnce([
+        attendanceRow({ createdById: 'emp-uid' }),
+        attendanceRow({ id: 'rec2', clientId: 'cli2', createdById: 'someone-else' }),
+      ] as never)
+      .mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'cat-leaf', fiscalYear: 2026, assignedUserIds: [], assignedTeamIds: [], instructorUserIds: [] },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(employeeApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1', 'rec2'], patch: { session: 2 } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(1);
+    expect(res.body.skipped).toEqual([
+      { id: 'rec2', reason: '본인이 작성한 실적만 수정할 수 있습니다.' },
+    ]);
+  });
+
+  it('instructor는 담당 사업이 아닌 실적을 건너뛴다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany)
+      .mockResolvedValueOnce([
+        attendanceRow({ categoryId: 'cat-mine', createdById: 'inst-uid' }),
+        attendanceRow({ id: 'rec2', categoryId: 'cat-other', clientId: 'cli2', createdById: 'inst-uid' }),
+      ] as never)
+      .mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'cat-mine', fiscalYear: 2026, assignedUserIds: ['inst-uid'], assignedTeamIds: [], instructorUserIds: [] },
+      { id: 'cat-other', fiscalYear: 2026, assignedUserIds: ['someone'], assignedTeamIds: [], instructorUserIds: [] },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(instructorApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1', 'rec2'], patch: { session: 2 } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(1);
+    expect(res.body.skipped).toEqual([
+      { id: 'rec2', reason: '담당 사업의 실적만 수정할 수 있습니다.' },
+    ]);
+  });
+
+  it('유료/무료만 바꾸라고 하면 그 개념이 없는 유형은 건너뛴다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      attendanceRow(),
+      {
+        id: 'staff1',
+        organizationId: 'org1',
+        categoryId: 'cat-leaf',
+        createdById: 'admin-uid',
+        recordType: 'STAFF',
+        date: new Date('2026-09-10'),
+        session: 1,
+        clientId: null,
+        partnerId: null,
+        participantUserId: 'u1',
+      },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1', 'staff1'], patch: { isPaid: true } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(1);
+    expect(res.body.skipped).toEqual([
+      { id: 'staff1', reason: '유료/무료를 쓰지 않는 유형입니다.' },
+    ]);
+    // 날짜·회차를 건드리지 않으면 충돌 검사 쿼리도 돌지 않는다
+    expect(vi.mocked(prisma.performanceRecord.findMany)).toHaveBeenCalledTimes(1);
+  });
+
+  it('메모를 비우려면 null을 보낸다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([attendanceRow()] as never);
+    vi.mocked(prisma.performanceRecord.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1'], patch: { note: null } });
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.performanceRecord.updateMany)).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { note: null } }),
+    );
+  });
+
+  it('고칠 수 있는 건이 하나도 없으면 updateMany를 부르지 않는다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['nope'], patch: { session: 2 } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(0);
+    expect(vi.mocked(prisma.performanceRecord.updateMany)).not.toHaveBeenCalled();
+  });
+});

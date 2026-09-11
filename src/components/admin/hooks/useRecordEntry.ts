@@ -6,8 +6,10 @@ import { useOfflineQueue } from '../../../hooks/useOfflineQueue';
 import { getCategories } from '../../../lib/api/categories';
 import {
   bulkDeletePerformanceRecords,
+  bulkUpdatePerformanceRecords,
   deletePerformanceRecord,
   getPerformanceRecords,
+  type BulkUpdatePatch,
 } from '../../../lib/api/performance';
 import type { CategoryNode } from '../../../types/category';
 import type { RecordType, PerformanceRecord } from '../../../types/performance';
@@ -31,6 +33,7 @@ export function useRecordEntry() {
   // 체크박스로 고른 실적 id. 화면에서 사라진 행(필터 변경·삭제 후)은 아래 effect가 정리한다.
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
 
   useEffect(() => {
     setLoadingCats(true);
@@ -105,6 +108,12 @@ export function useRecordEntry() {
 
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
+  // 일괄 수정 모달이 "지금 무엇이 선택됐나"를 보여주려면 행 자체가 필요하다.
+  const selectedRecords = useMemo(
+    () => filtered.filter((r) => selectedIdSet.has(r.id)),
+    [filtered, selectedIdSet],
+  );
+
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
@@ -168,6 +177,38 @@ export function useRecordEntry() {
     }
   }
 
+  /**
+   * 체크한 실적의 날짜·회차 등을 한 번에 고친다.
+   *
+   * 일괄 등록으로 넣은 수십 건의 회차를 잘못 골랐을 때 하나씩 눌러 고치던 것을 없앤다.
+   * 삭제와 달리 확인창을 띄우지 않는다 — 모달에서 "무엇을 무엇으로" 바꿀지 이미 골랐고,
+   * 되돌리려면 같은 기능으로 다시 바꾸면 된다.
+   */
+  async function handleBulkUpdate(patch: BulkUpdatePatch) {
+    if (selectedIds.length === 0) return;
+
+    setBulkUpdating(true);
+    try {
+      const result = await bulkUpdatePerformanceRecords(selectedIds, patch);
+      if (result.updated > 0) {
+        toast.success(`${result.updated}건을 수정했습니다.`);
+      }
+      if (result.skipped.length > 0) {
+        // 왜 덜 바뀌었는지 모르면 사용자는 같은 시도를 반복한다. 사유를 그대로 보여준다.
+        const reasons = [...new Set(result.skipped.map((s) => s.reason))].join(' / ');
+        toast.error(`${result.skipped.length}건은 수정하지 못했습니다. ${reasons}`, { duration: 6000 });
+      }
+      if (result.updated > 0) setSelectedIds([]);
+      await fetchRecords();
+      return result;
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : '일괄 수정에 실패했습니다.');
+      return undefined;
+    } finally {
+      setBulkUpdating(false);
+    }
+  }
+
   return {
     year,
     currentYear,
@@ -194,11 +235,14 @@ export function useRecordEntry() {
     handleDelete,
     selectedIds,
     selectedIdSet,
+    selectedRecords,
     allSelected,
     toggleSelect,
     toggleSelectAll,
     clearSelection,
     bulkDeleting,
     handleBulkDelete,
+    bulkUpdating,
+    handleBulkUpdate,
   };
 }

@@ -98,6 +98,7 @@ describe('실적 라우터(performance-records) 페이지 권한 게이트', () 
     ['post', '/api/performance-records/bulk-individual', {}],
     ['post', '/api/performance-records/bulk-partner', {}],
     ['post', '/api/performance-records/bulk-delete', { ids: ['r1'] }],
+    ['post', '/api/performance-records/bulk-update', { ids: ['r1'], patch: { session: 2 } }],
     ['patch', '/api/performance-records/r1', {}],
     ['delete', '/api/performance-records/r1'],
   ];
