@@ -227,14 +227,6 @@ export default function ClientDetailPanel({
                   ))}
                 </select>
               </EditField>
-              <EditField label="메모" colSpan>
-                <textarea
-                  value={form.note ?? ''}
-                  onChange={(e) => setForm({ ...form, note: e.target.value || null })}
-                  rows={2}
-                  className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-                />
-              </EditField>
             </div>
           ) : (
             <>
@@ -357,6 +349,25 @@ export default function ClientDetailPanel({
             )}
           </Section>
         )}
+
+        {/* 메모 — 등록·수정 때 적어 둔 내용을 조회 모드에서도 그대로 읽을 수 있어야 한다.
+            편집란을 같은 자리에 둬서 읽던 위치에서 바로 고치게 한다. */}
+        <Section title="메모">
+          {editMode === 'edit' ? (
+            <textarea
+              value={form.note ?? ''}
+              onChange={(e) => setForm({ ...form, note: e.target.value || null })}
+              rows={3}
+              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            />
+          ) : detail.profile?.note ? (
+            <p className="text-sm text-surface-900 dark:text-surface-100 whitespace-pre-wrap break-words">
+              {detail.profile.note}
+            </p>
+          ) : (
+            <p className="text-sm text-surface-500">-</p>
+          )}
+        </Section>
 
         {/* 상태 전환 */}
         <button
