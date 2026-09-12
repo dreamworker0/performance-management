@@ -385,6 +385,34 @@ categories:best-practices expected >= 0.8   found NaN
 
 전부 끝나면 CLAUDE.md에는 **바뀐 사실**만 반영한다(삭제된 워크플로, 바뀐 경로, 새 서비스 파일 관례). 점수·서술은 넣지 않는다.
 
+### 7-1. 보안 감사 (계획 외, 2026-09-12)
+
+웨이브가 아니다. W6까지 끝난 뒤 사용자가 "AI 해킹 우려"를 이유로 요청해 `/cso`를 돌렸다. 기계 리포트는 `.security-reports/2026-09-12-200503.json`인데 그 디렉토리는 `.gitignore`에 있어 **로컬에만 남는다** — 저장소에 남는 기록은 이 표다.
+
+후보 19건 → 하드 제외 9 · 신뢰도 게이트 3 · 독립 검증 탈락 2 → **보고 5건**. 5건 전부 같은 날 별도 PR로 고쳐 운영에 반영했다.
+
+| # | 심각도 | 발견 | PR · 커밋 | 검증 | 운영 반영 |
+|---|---|---|---|---|---|
+| 1 | **CRITICAL** | `mealServiceLogs` update가 들어오는 `organizationId`를 안 봐서, 소속 직원이 수정 한 번으로 자기 일지를 **타 기관 장부에 밀어 넣거나** 없는 기관으로 보내 고아로 만들 수 있었다. 세 분기가 전부 `resource`(기존 문서)만 검사했다 | [#172](https://github.com/dreamworker0/performance-management/pull/172) `92e7a2c` | 에뮬레이터로 변형 4개 재현 → 수정 후 전부 거부. 변이 테스트 | Rules 배포 |
+| 2 | MEDIUM | 이용자 영구 삭제에 감사 로그가 없었다. 되돌릴 수 없는 행위인데 덜 위험한 내보내기·일괄 등록·병합은 다 남기고 있어 일관성도 안 맞았다 | [#173](https://github.com/dreamworker0/performance-management/pull/173) `da67b7f` | 라우트 테스트 추가, `auditLog.test.ts` 정적 검사 통과 | `migrate_only`([run](https://github.com/dreamworker0/performance-management/actions/runs/34691988117)) → `deploy_only`, 리비전 `-00073-srz` |
+| 3 | MEDIUM | 피드백 AI 초안의 프롬프트 인젝션. **1차** 본문이 따옴표 안에 그대로 보간(비로그인 `/api/public-feedbacks`로 가능), **2차** 해결된 문의가 `pastExamples`로 재주입돼 **이후 다른 사용자의 초안에도 계속 남았다** | [#176](https://github.com/dreamworker0/performance-management/pull/176) `429eed4` | 프롬프트 조립을 순수 함수 4개로 분리, 신규 16건 + 변이 3건. api 748건 무회귀 | 리비전 `-00074-twm` |
+| 4 | MEDIUM | 급식 사진을 같은 기관의 **아무 구성원이나 덮어쓸 수** 있었다. `allow write` 하나가 create·update·delete를 다 열었고 uid 스코프가 없었다 | [#175](https://github.com/dreamworker0/performance-management/pull/175) `dc6b187` | 에뮬레이터 테스트 2건 선작성 → 수정 전 덮어쓰기 통과(재현), 수정 후 15/15. 변이 2건 | `released rules storage.rules` |
+| 5 | LOW | 미가입자 명단(`preRegistered`)을 기관 전원이 읽었다. 정작 앱은 직원 관리 화면에서만 보여주고 그 화면은 `FULL_ACCESS_ONLY_PAGES`다 — **규칙이 앱 의도보다 넓었다** | [#174](https://github.com/dreamworker0/performance-management/pull/174) `ea380f2` | 에뮬레이터 규칙 테스트 | Rules 배포 |
+
+**발견 4의 서술을 하나 바로잡았다.** 리포트는 "덮어쓰기·**삭제**"라고 적었는데, 에뮬레이터로 보니 삭제는 당시에도 거부됐다 — 규칙이 막아서가 아니라 delete 요청에 `request.resource`가 없어 `request.resource.size`가 `Null value error`를 냈기 때문이다. 실제로 열려 있던 것은 덮어쓰기뿐이다. 조건 순서만 바뀌어도 열리는 우연이라 삭제도 명시적으로 닫았다.
+
+**같은 건에서 비자명한 사실 하나.** `allow update`를 닫는 것만으로는 덮어쓰기가 안 막힌다 — **Storage는 기존 파일 위로 올리는 업로드도 `create`로 평가한다.** `resource == null`이 있어야 한다. 첫 시도가 그대로 통과해서 알았다.
+
+**권고를 그대로 따르지 않은 곳이 한 군데 있다.** 발견 4의 권고는 경로에 uid를 넣는 것(`mealServicePhotos/{orgId}/{uid}/{file}`)이었지만, 앱이 사진을 덮어쓰지도 지우지도 않는 것을 확인하고(저장할 때마다 `Date.now()`로 새 경로, 화면의 사진 제거는 `photoUrls`만 비움) `create`만 남기는 쪽을 골랐다. 경로를 바꿨다면 **이미 올라간 사진의 이전**이 따라왔을 텐데, 이 방식은 기존 파일을 그대로 두고 구멍만 닫는다.
+
+**PR [#171](https://github.com/dreamworker0/performance-management/pull/171)은 발견의 조치가 아니다.** `3db258f`(19:17)로 리포트 생성(20:05)보다 앞선다 — W2 문서 드리프트 작업의 연장이었다. 다만 그 PR이 `/cso` 스킬의 Auth 체크리스트가 2026-07-06에 삭제된 `setCustomClaims` 함수를 가리키던 것을 고쳤고, 그 덕에 이번 감사가 실재하는 `setCustomUserClaims` 호출부 8곳을 제대로 훑었다.
+
+**남은 사용자 확인 2건** (4절·5절에 더해):
+- **AI 초안 품질** — 과거 사례에서 질문을 뺐으므로 AI가 참고하는 것은 답변의 말투·톤뿐이다. 실제 초안 몇 건을 보고 판단한다. 나빠졌으면 되돌리는 게 아니라 사례 형식을 다듬는다.
+- **급식 사진 업로드** — 영양사 계정으로 신규 저장 한 번, 수정 중 사진 교체 한 번. 앱이 매번 새 경로를 쓰므로 통과해야 정상이다.
+
+`/cso`는 읽기 전용이다. 리포트를 낸 뒤의 수정은 사용자 지시로 별도 진행했고, 감사 문서의 점수·서술은 위 한 건의 사실 정정 외에 건드리지 않았다.
+
 ---
 
 ## 8. 마스터 실행 프롬프트 (에이전트에게 붙여넣는 것)
