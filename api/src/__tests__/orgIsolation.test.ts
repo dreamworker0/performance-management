@@ -48,6 +48,11 @@ const SUPER_ADMIN_ONLY = new Map<string, string>([
   ],
   ['src/routes/superAdmins.ts', 'requireSuperAdmin — 슈퍼관리자 계정 관리'],
   [
+    'src/services/superAdminService.ts',
+    'routes/superAdmins.ts 의 쿼리를 그대로 옮겨 담은 서비스(3차 라운드 W4). 쿼리는 무변경이고, ' +
+      '호출자가 그 라우트 하나뿐이라 위 사유가 그대로 적용된다',
+  ],
+  [
     // 3차 라운드 W4에서 쿼리가 services/feedbackService.ts 로 옮겨갔다. 라우트 파일은
     // 더 이상 prisma 를 import 하지 않지만, 라우트가 다시 쿼리를 갖게 되면 사유가
     // 그대로 유효하므로 항목은 남겨 둔다.
