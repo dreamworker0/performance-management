@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.js';
 import { requireAdmin, requireSuperAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
 import {
-  mirrorOrgUpdate, mirrorOrgDelete, assignUniqueInviteCode, generateInviteCode,
-} from '../services/organizationService.js';
+  listOrganizations, createOrganization, purgeOrganization, softDeleteOrganization,
+  restoreOrganization, reissueInviteCode, updateCoordinates, getOrganizationById,
+  applyOrgUpdate,
+} from '../services/organizationCrudService.js';
 import {
   createApplication, getMyApplication, listApplications,
   approveApplication, rejectApplication, restoreApplication, saveAiVerify,
@@ -107,12 +108,7 @@ const OrgUpdateSchema = z.object({
 // 영구 삭제(purgedAt)된 행은 제외한다.
 router.get('/', requireSuperAdmin, async (_req: Request, res: Response, next: NextFunction) => {
   try {
-    const orgs = await prisma.organization.findMany({
-      where: { purgedAt: null },
-      orderBy: { createdAt: 'desc' },
-      include: { _count: { select: { users: true } } },
-    });
-    res.json(orgs);
+    res.json(await listOrganizations());
   } catch (err) { next(err); }
 });
 
@@ -129,36 +125,8 @@ router.post('/', requireSuperAdmin, async (req: Request, res: Response, next: Ne
       applicantEmail: z.string().max(255).optional(),
     }).parse(req.body);
 
-    // code 미지정 시 유일값 자동 생성 (충돌 시 재시도)
-    let org = null;
-    for (let attempt = 0; attempt < 5 && !org; attempt++) {
-      const code = data.code ?? `ORG-${generateInviteCode()}`;
-      try {
-        org = await prisma.organization.create({
-          data: { ...data, code, status: 'approved', approvedAt: new Date() },
-        });
-      } catch (err) {
-        if ((err as { code?: string }).code === 'P2002' && !data.code) continue;
-        throw err;
-      }
-    }
-    if (!org) { res.status(500).json({ error: '기관 코드 생성에 실패했습니다.' }); return; }
-
-    const inviteCode = await assignUniqueInviteCode(org.id);
-    await mirrorOrgUpdate(org.id, {
-      name: org.name,
-      address: org.address ?? null,
-      phone: org.phone ?? null,
-      uniqueNumber: data.uniqueNumber ?? null,
-      adminEmail: data.adminEmail ?? null,
-      representativeName: data.representativeName ?? null,
-      status: 'approved',
-      inviteCode,
-      approvedAt: org.approvedAt,
-      createdAt: org.createdAt,
-    });
-    res.status(201).json({ ...org, inviteCode });
-  } catch (err) { next(err); }
+    res.status(201).json(await createOrganization(data));
+  } catch (err) { handle(err, res, next); }
 });
 
 // ══════════════════════════════════════════════════════════════════
@@ -266,47 +234,20 @@ router.patch('/:id/ai-verify', requireSuperAdmin, async (req: Request, res: Resp
 // 소속 직원의 API 접근은 authenticate가 기관 status로 차단한다(무소속 취급).
 router.delete('/:id/permanent', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const orgId = req.params.id as string;
-    const members = await prisma.user.findMany({
-      where: { organizationId: orgId },
-      select: { id: true },
-    });
-    for (const m of members) {
-      await removeUserFromOrg(m.id);
-    }
-    // PG 행은 FK 무결성(실적·이용자 등) 때문에 지우지 않고 purgedAt으로 목록에서 제외
-    await prisma.organization.update({
-      where: { id: orgId },
-      data: { status: 'deleted', deletedAt: new Date(), purgedAt: new Date(), inviteCode: null },
-    });
-    await mirrorOrgDelete(orgId);
-    res.json({ ok: true, removedMembers: members.length });
+    res.json(await purgeOrganization(req.params.id as string, removeUserFromOrg));
   } catch (err) { next(err); }
 });
 
 router.delete('/:id', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const orgId = req.params.id as string;
-    const deletedAt = new Date();
-    const org = await prisma.organization.update({
-      where: { id: orgId },
-      data: { status: 'deleted', deletedAt },
-    });
-    await mirrorOrgUpdate(orgId, { status: 'deleted', deletedAt });
-    res.json(org);
+    res.json(await softDeleteOrganization(req.params.id as string));
   } catch (err) { next(err); }
 });
 
 // ── 삭제 기관 복구 (슈퍼관리자) ──────────────────────────────────
 router.post('/:id/restore', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const orgId = req.params.id as string;
-    const org = await prisma.organization.update({
-      where: { id: orgId },
-      data: { status: 'approved', deletedAt: null },
-    });
-    await mirrorOrgUpdate(orgId, { status: 'approved', deletedAt: null });
-    res.json(org);
+    res.json(await restoreOrganization(req.params.id as string));
   } catch (err) { next(err); }
 });
 
@@ -318,24 +259,19 @@ router.post('/:id/invite-code', async (req: Request, res: Response, next: NextFu
     const allowed = r.role === 'superAdmin' || (r.role === 'admin' && r.organizationId === orgId);
     if (!allowed) { res.status(403).json({ error: '권한이 없습니다.' }); return; }
 
-    const inviteCode = await assignUniqueInviteCode(orgId);
-    await mirrorOrgUpdate(orgId, { inviteCode });
-    res.json({ inviteCode });
+    res.json(await reissueInviteCode(orgId));
   } catch (err) { next(err); }
 });
 
 // ── 지도 좌표 수정 (슈퍼관리자) ──────────────────────────────────
 router.patch('/:id/coordinates', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const orgId = req.params.id as string;
     const { lat, lng } = z.object({
       lat: z.number().min(33).max(43),   // 한반도 위경도 범위
       lng: z.number().min(124).max(132),
     }).parse(req.body);
 
-    const org = await prisma.organization.update({ where: { id: orgId }, data: { lat, lng } });
-    await mirrorOrgUpdate(orgId, { lat, lng });
-    res.json(org);
+    res.json(await updateCoordinates(req.params.id as string, lat, lng));
   } catch (err) { next(err); }
 });
 
@@ -345,53 +281,9 @@ router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const org = await prisma.organization.findUnique({
-      where: { id: r.organizationId },
-      include: { _count: { select: { users: true } } },
-    });
-    if (!org) { res.status(404).json({ error: '기관을 찾을 수 없습니다.' }); return; }
-    res.json(org);
-  } catch (err) { next(err); }
+    res.json(await getOrganizationById(r.organizationId));
+  } catch (err) { handle(err, res, next); }
 });
-
-// 기관 정보 수정 공통 처리 — 기관 정보 쓰기의 단일 창구.
-// PG(사본)를 갱신하고, 워크플로 정본인 Firestore organizations/{id}에 미러한다.
-// 클라이언트가 두 저장소를 각각 쓰던 이중 경로를 서버로 일원화한다.
-// Firestore 미러 실패는 그대로 throw(5xx) — 정본·미러 불일치를 성공으로 위장하지 않음, 재시도는 멱등.
-// (docs/plans/2026-07-06-data-boundary-unify.md)
-async function applyOrgUpdate(
-  orgId: string,
-  data: z.infer<typeof OrgUpdateSchema>,
-  opts: { allowMissingPgRow?: boolean } = {},
-) {
-  // Firestore 전용 필드는 PG 컬럼이 없으므로 분리한다.
-  const { adminEmail, approvalLine, hideApprovalLine, ...pgData } = data;
-
-  let org: unknown = null;
-  try {
-    // Zod 출력 타입과 Prisma 입력 타입의 nullable/JSON 처리 차이로 정확 매핑이 어려움 — 검증은 Zod가 보장.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    org = await prisma.organization.update({ where: { id: orgId }, data: pgData as any });
-  } catch (err) {
-    // PG에 사본이 없는 기관(아직 가입자 0명) — Firestore가 유일한 원본이므로 미러만 진행.
-    if (!(opts.allowMissingPgRow && (err as { code?: string }).code === 'P2025')) throw err;
-  }
-
-  const mirror: Record<string, unknown> = {};
-  if (data.name !== undefined) mirror.name = data.name;
-  if (data.address !== undefined) mirror.address = data.address;
-  if (data.phone !== undefined) mirror.phone = data.phone;
-  if (adminEmail !== undefined) mirror.adminEmail = adminEmail;
-  if (approvalLine !== undefined) mirror.approvalLine = approvalLine;
-  if (hideApprovalLine !== undefined) mirror.hideApprovalLine = hideApprovalLine;
-
-  if (Object.keys(mirror).length > 0) {
-    const { getFirestore } = await import('firebase-admin/firestore');
-    await getFirestore().collection('organizations').doc(orgId).update(mirror);
-  }
-
-  return org;
-}
 
 // ── 내 기관 정보 수정 (관리자) ───────────────────────────────────
 router.patch('/me', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
