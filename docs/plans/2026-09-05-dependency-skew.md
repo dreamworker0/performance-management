@@ -136,3 +136,87 @@ firebase-functions  ^6.0.0  (설치본 6.6.0)
 - 어떤 패키지도 설치·업그레이드하지 않았다. `package.json`·`package-lock.json` 무변경.
 - 실제 업그레이드 후의 타입 에러 전수는 확인하지 않았다 — 올려 봐야 나온다. 위 목록은 **문서화된 breaking과 코드의 교집합**이다.
 - moderate 49건의 개별 내역은 보지 않았다. 게이트가 통과 중이고 critical·high가 0이라 이번 라운드 범위 밖으로 뒀다.
+
+---
+
+## 5. 실행 결과 — 3차 라운드 W1 (2026-09-12)
+
+이 조사는 **읽기 전용**이었고 "올려 봐야 나온다"를 명시했다. 실제로 올려 본 결과를 여기 덧붙인다.
+위 1~4절은 조사 시점의 기록이므로 고치지 않는다.
+
+| 패키지 | 결과 | PR |
+|---|---|---|
+| zod 3 → 4 (api) | **올림** | [#137](https://github.com/dreamworker0/performance-management/pull/137) |
+| firebase-admin 13 → 14 (functions) | **올림** | [#140](https://github.com/dreamworker0/performance-management/pull/140) |
+| vitest 4 → 5 (root·api) | **올림** | [#142](https://github.com/dreamworker0/performance-management/pull/142) |
+| TypeScript 6 → 7 (root·api·functions) | **보류** | — |
+
+### 조사와 달랐던 것
+
+**zod (§2) — 접점이 한 곳이 아니라 세 종류였다.** §2는 `errorHandler.ts:34`의 `err.flatten()` 한 곳을 접점으로 지목했는데, dependabot PR의 유일한 테스트 실패를 실제로 일으킨 것은 그것이 아니었다.
+
+| 깨진 것 | 곳 | 조치 |
+|---|---:|---|
+| `z.record`가 열거형 키를 **전수 필수**로 요구 (zod 3은 부분 객체 허용) | 5 (`usersPermissionRoutes.ts`) | `z.partialRecord` |
+| 단일 인자 `z.record(value)`가 타입에서 제거 (`TS2554`) | 5 (`clients.ts`·`performanceRecords.ts`) | `z.record(z.string(), …)` |
+| `err.flatten()` → 최상위 `flattenError` | 1 (`errorHandler.ts`) | §2가 지목한 그곳 |
+
+`flatten`의 **반환 구조는 동일**해 프론트(`src/lib/api/clients.ts`의 `withValidationDetail`)와의 계약은 유지됐다. 다만 zod 기본 에러 **문구**는 바뀐다(예: `String must contain at most 50 character(s)` → `Too big: expected string to have <=50 characters`).
+
+**firebase-admin (§4) — "firebase-functions@7 선행 필요"는 맞았지만 7이면 되는 게 아니었다.** peer가 `firebase-admin ^14`를 받는 것은 **7.3.0부터**다(7.0.0~7.2.5는 여전히 `^13`). 게다가 매듭이 둘 더 있었다.
+
+- `firebase-functions-test@3.5.0`(최신)의 peer도 `^13`까지 — 미사용 devDependency라 제거로 해결
+- ff7이 express 5를 써서 `@types/express` 4.17과 타입 충돌(TS2883 ×3, TS2345 ×1)
+- admin 14가 `jose@6`(순수 ESM)을 끌어온다. 13은 `jose@4.15.9`(CJS·ESM 듀얼)였다. Jest 30은 Node 24.9 미만에서 `require(esm)`을 하지 않아 jest 스텁이 필요했다
+
+---
+
+### TypeScript 6 → 7 — 보류. 코드가 아니라 생태계가 막는다
+
+**코드는 준비돼 있다.** 세 워크스페이스를 TypeScript 7.0.2로 컴파일한 결과 **오류 0건**이다.
+
+```
+$ npx -p typescript@7.0.2 tsc --version
+Version 7.0.2
+
+$ npx -p typescript@7.0.2 tsc --noEmit -p tsconfig.json           # root      → 출력 없음
+$ cd api       && npx -p typescript@7.0.2 tsc --noEmit -p tsconfig.json   # api       → 출력 없음
+$ cd functions && npx -p typescript@7.0.2 tsc --noEmit -p tsconfig.json   # functions → 출력 없음
+```
+
+(컴파일러가 실제로 7이었는지는 일부러 틀린 코드로 확인했다 — `const x: number = "문자열"` 에 `TS2322`가 나온다.)
+
+**막는 것은 peer 범위다.** 설치조차 되지 않는다.
+
+| 워크스페이스 | 막는 패키지 | peer `typescript` | 최신 버전에서도? |
+|---|---|---|---|
+| **root** | `typescript-eslint` 외 `@typescript-eslint/*` 7개 | `>=4.8.4 <6.1.0` | **그렇다** (8.70.0 동일) |
+| **functions** | `ts-jest` | `>=4.3 <7` | **그렇다** (29.4.12 동일) |
+| api | (없음) | — | 단독으로는 올릴 수 있다 |
+
+dependabot [#129](https://github.com/dreamworker0/performance-management/pull/129)의 CI 실패 원문:
+
+```
+npm error While resolving: typescript-eslint@8.68.0
+npm error Found: typescript@7.0.2
+npm error Could not resolve dependency:
+npm error peer typescript@">=4.8.4 <6.1.0" from typescript-eslint@8.68.0
+```
+
+**셋 다 보류하는 이유.** api만 올릴 수는 있지만, 3차 라운드 계획이 "셋이 `^6.0.3`으로 일치하는 상태를 유지한다. 셋 중 하나라도 못 올리면 셋 다 보류한다"를 명시했다. 한 저장소에서 같은 컴파일러의 메이저가 갈리면 워크스페이스마다 타입 판정이 달라진다.
+
+**재시도 조건 (둘 다 충족될 때).**
+
+1. `typescript-eslint`가 `typescript@7`을 peer로 받는 버전을 낸다
+2. `ts-jest`가 `typescript@7`을 peer로 받는 버전을 낸다 (또는 functions가 jest를 떠난다)
+
+그때 다시 할 일은 `package.json` 세 곳의 `^6.0.3`을 `^7.x`로 바꾸고 위 컴파일을 한 번 더 돌리는 것뿐이다 — 코드 수정은 지금 기준 필요 없다.
+
+**확인 방법.**
+
+```
+npm view typescript-eslint peerDependencies.typescript
+npm view ts-jest peerDependencies.typescript
+```
+
+둘 다 상한이 `7` 이상으로 올라가면 재시도할 때다.
