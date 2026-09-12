@@ -1,14 +1,16 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useAuth } from '../../../hooks/useAuth';
+import { useAsyncData } from '../../../hooks/useAsyncData';
 import { getPerformanceRecords, deletePerformanceRecord } from '../../../lib/api/performance';
 import type { PerformanceRecord } from '../../../types/performance';
 import { useConfirm } from '../../../hooks/useConfirm';
 import toast from 'react-hot-toast';
 
+const EMPTY_RECORDS: PerformanceRecord[] = [];
+
 export function useMyRecords() {
     const { user } = useAuth();
-    const [records, setRecords] = useState<PerformanceRecord[]>([]);
-    const [loading, setLoading] = useState(true);
+    const uid = user?.uid;
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedMonth, setSelectedMonth] = useState(() => {
@@ -20,34 +22,29 @@ export function useMyRecords() {
     
     const { confirm } = useConfirm();
 
-    useEffect(() => {
-        if (!user?.uid) { setLoading(false); return; }
-        let isMounted = true;
-        const fetchRecords = async () => {
-            try {
-                setLoading(true);
-                const data = await getPerformanceRecords();
-                if (isMounted) {
-                    const myData = data.filter(r => r.createdById === user?.uid);
-                    setRecords(myData);
-                }
-            } catch (err) {
-                console.error('실적 로드 실패:', err);
-                if (isMounted) toast.error('실적 기록을 불러오는데 실패했습니다.');
-            } finally {
-                if (isMounted) setLoading(false);
-            }
-        };
-        fetchRecords();
-        return () => { isMounted = false; };
-    }, [user?.uid]);
+    // 본인이 등록한 실적만 남긴다 (백엔드 변경 없이 목록 API + createdById 클라이언트 필터)
+    const fetchMyRecords = useCallback(async () => {
+        const data = await getPerformanceRecords();
+        return data.filter(r => r.createdById === uid);
+    }, [uid]);
+
+    const { data, loading, setData } = useAsyncData(fetchMyRecords, {
+        skip: !uid,
+        initialData: EMPTY_RECORDS,
+        onError: (err) => {
+            console.error('실적 로드 실패:', err);
+            toast.error('실적 기록을 불러오는데 실패했습니다.');
+        },
+    });
+
+    const records = data ?? EMPTY_RECORDS;
 
     const handleDelete = async (id: string) => {
         if (!await confirm({ message: '이 실적 기록을 정말 삭제하시겠습니까?\n삭제된 실적은 복구할 수 없습니다.', confirmColor: 'danger' })) return;
         try {
             await deletePerformanceRecord(id);
             toast.success('실적 기록이 성공적으로 삭제되었습니다.');
-            setRecords(prev => prev.filter(r => r.id !== id));
+            setData(prev => (prev ?? []).filter(r => r.id !== id));
         } catch (err) {
             console.error('실적 삭제 실패:', err);
             toast.error('실적 기록 삭제에 실패했습니다.');
