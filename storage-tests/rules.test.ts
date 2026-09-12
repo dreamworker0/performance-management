@@ -13,7 +13,7 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { ref, uploadBytes, getBytes } from 'firebase/storage';
+import { ref, uploadBytes, getBytes, deleteObject } from 'firebase/storage';
 import { beforeAll, afterAll, describe, it } from 'vitest';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +36,8 @@ beforeAll(async () => {
     const img = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
     await uploadBytes(ref(s, 'organizations/orgA/license.jpg'), img, { contentType: 'image/jpeg' });
     await uploadBytes(ref(s, 'feedbacks/user-a/shot.jpg'), img, { contentType: 'image/jpeg' });
+    // 덮어쓰기·삭제 시도의 표적. 이미 존재해야 update/delete 로 평가된다.
+    await uploadBytes(ref(s, 'mealServicePhotos/orgA/2026-09-12_1_0.jpg'), img, { contentType: 'image/jpeg' });
   });
 });
 
@@ -131,6 +133,27 @@ describe('mealServicePhotos/{orgId} — 급식 사진', () => {
   it('타 기관 경로 업로드는 거부된다', async () => {
     await assertFails(
       uploadBytes(ref(storage('ub', orgBMember), 'mealServicePhotos/orgA/evil.jpg'), smallImage, imageMeta),
+    );
+  });
+
+  // 아래 두 개가 이 경로의 핵심이다. 앱은 사진을 덮어쓰지도 지우지도 않는데
+  // 규칙은 allow write 로 create·update·delete 를 한꺼번에 열고 있었다.
+  it('이미 올라간 사진은 같은 기관 구성원도 덮어쓸 수 없다', async () => {
+    await assertFails(
+      uploadBytes(
+        ref(storage('ua', orgAMember), 'mealServicePhotos/orgA/2026-09-12_1_0.jpg'),
+        smallImage,
+        imageMeta,
+      ),
+    );
+  });
+
+  it('이미 올라간 사진은 기관 관리자도 지울 수 없다', async () => {
+    await assertFails(
+      deleteObject(ref(storage('ua', orgAMember), 'mealServicePhotos/orgA/2026-09-12_1_0.jpg')),
+    );
+    await assertFails(
+      deleteObject(ref(storage('adm', orgAAdmin), 'mealServicePhotos/orgA/2026-09-12_1_0.jpg')),
     );
   });
 });
