@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
+const exists = (path: string) => existsSync(resolve(root, path));
 
 function expectTermsInOrder(text: string, terms: string[]): void {
   let cursor = 0;
@@ -274,9 +275,22 @@ describe('야간 브라우저 검증 계약', () => {
     expect(nightly).toContain('workflow_dispatch:');
   });
 
-  it('E2E와 Lighthouse를 둘 다 돌린다', () => {
+  it('E2E를 돌린다', () => {
     expect(nightly).toContain('playwright test');
-    expect(nightly).toContain('lhci autorun');
+  });
+
+  // Lighthouse는 2026-09-12에 걷어냈다. 정적 프리뷰(staticDistDir)를 재느라 앱이 부팅되지
+  // 않아 accessibility·best-practices가 NaN으로 나왔고, 전 항목이 warn이라 그 상태로도
+  // run은 계속 success였다 — "검사가 있다고 믿지만 그 경로를 안 보는" 상태다.
+  // 되살아나면 같은 상태로 돌아가므로 계약으로 막는다.
+  // 접근성은 e2e/accessibility-advanced.spec.ts의 axe(하드 게이트)가, 성능은
+  // scripts/check-bundle-size.ts(매 커밋)가 대신 본다.
+  it('신호가 없던 Lighthouse는 되살리지 않는다', () => {
+    expect(nightly, 'Lighthouse가 nightly로 돌아왔습니다.').not.toContain('lhci');
+    expect(
+      exists('.lighthouserc.json'),
+      '.lighthouserc.json이 다시 생겼습니다. 되살리려면 실제 프리뷰 서버를 재는 설정이어야 합니다.',
+    ).toBe(false);
   });
 
   it('물려받을 아티팩트가 없으므로 스스로 빌드한다', () => {
