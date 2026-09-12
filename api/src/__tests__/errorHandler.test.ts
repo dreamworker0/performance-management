@@ -106,6 +106,34 @@ describe('기존 동작 유지', () => {
     expect(res.body.details).toHaveProperty('name');
   });
 
+  // 이 모양은 프론트와의 계약이다. src/lib/api/clients.ts의 withValidationDetail이
+  // details를 Record<필드명, 문구 배열>로 읽어 "필드: 사유"를 토스트에 붙인다.
+  // zod 메이저 업그레이드에서 flatten의 반환 형태가 바뀌면 화면이 사유를 잃는다.
+  it('details는 필드명 → 문구 배열 (프론트가 읽는 모양)', async () => {
+    let zerr: ZodError;
+    try {
+      z.object({
+        rows: z.array(z.unknown()).min(1),
+        name: z.string(),
+      }).parse({ rows: [] });
+      throw new Error('unreachable');
+    } catch (e) {
+      zerr = e as ZodError;
+    }
+
+    const res = await request(appThrowing(zerr!)).get('/x');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('입력값이 올바르지 않습니다.');
+    // 중첩 details가 아니라 최상위 필드명이 키다
+    expect(Object.keys(res.body.details).sort()).toEqual(['name', 'rows']);
+    for (const messages of Object.values(res.body.details)) {
+      expect(Array.isArray(messages)).toBe(true);
+      expect((messages as unknown[]).length).toBeGreaterThan(0);
+      for (const m of messages as unknown[]) expect(typeof m).toBe('string');
+    }
+  });
+
   it('status가 붙은 4xx 커스텀 에러는 그대로 전달된다', async () => {
     const res = await request(appThrowing(Object.assign(new Error('담당 이용자가 아닙니다.'), { status: 403 }))).get('/x');
 

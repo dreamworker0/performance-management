@@ -71,7 +71,7 @@ const ProfileSchema = z.object({
   note: z.string().trim().max(500).nullable().optional(),
   // 기관별 커스텀 필드 값. 정의(Organization.clientExtraFieldsDef)와 대조해 정규화.
   // null/빈 객체로 보내면 전체 비움.
-  extraValues: z.record(z.union([z.string(), z.number(), z.null()])).nullable().optional(),
+  extraValues: z.record(z.string(), z.union([z.string(), z.number(), z.null()])).nullable().optional(),
 });
 
 const CloseSchema = z.object({
@@ -89,7 +89,7 @@ const BulkRowSchema = z.object({
   adminDistrictName: z.string().trim().max(50).nullable().optional(),
   incomeBracketName: z.string().trim().max(50).nullable().optional(),
   note: z.string().trim().max(500).nullable().optional(),
-  extraValues: z.record(z.union([z.string(), z.number(), z.null()])).nullable().optional(),
+  extraValues: z.record(z.string(), z.union([z.string(), z.number(), z.null()])).nullable().optional(),
   action: z.enum(['create', 'skip', 'updateExisting']).optional(),
   existingClientId: z.string().optional(),
 });
