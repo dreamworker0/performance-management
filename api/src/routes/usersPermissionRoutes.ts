@@ -15,7 +15,11 @@ const AdminPagePermissionLevelSchema = z.enum(['none', 'read', 'write']);
 // permissions:
 //   객체 → 사용자 개별 override 저장
 //   null → override 제거 (기관 직책 기본값 사용)
-const PagePermissionsSchema = z.record(
+//
+// partialRecord를 쓰는 이유: 화면은 바뀐 페이지만 보낸다. zod 4의 z.record는 열거형 키를
+// 전수 필수로 요구하므로(키 하나라도 빠지면 400) 부분 저장이 막힌다. partialRecord가
+// zod 3의 동작 — 빠진 키는 통과, 알 수 없는 키와 잘못된 값은 거부 — 그대로다.
+const PagePermissionsSchema = z.partialRecord(
   z.enum(ADMIN_PAGE_KEYS),
   AdminPagePermissionLevelSchema,
 ).nullable();
@@ -53,9 +57,9 @@ router.patch('/:id/page-permissions', requireAdmin, async (req: Request, res: Re
 
 // ── 기관 직책별 권한 기본값 (관리자) ─────────────────────────────
 const OVERRIDABLE_ROLES = ['employee', 'instructor', 'teamLeader', 'nutritionist'] as const;
-const RolePermissionTemplatesSchema = z.record(
+const RolePermissionTemplatesSchema = z.partialRecord(
   z.enum(OVERRIDABLE_ROLES),
-  z.record(z.enum(ADMIN_PAGE_KEYS), AdminPagePermissionLevelSchema),
+  z.partialRecord(z.enum(ADMIN_PAGE_KEYS), AdminPagePermissionLevelSchema),
 );
 
 router.get('/role-permissions', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
@@ -87,9 +91,9 @@ router.put('/role-permissions', requireAdmin, async (req: Request, res: Response
 // ── 기관 직책별 핸드폰 화면 페이지 표시/숨김 기본값 (관리자) ──────
 const MOBILE_PAGE_KEYS = ['today', 'input', 'my-records', 'stats'] as const;
 const MobilePageVisibilitySchema = z.enum(['show', 'hide']);
-const MobileRolePermissionTemplatesSchema = z.record(
+const MobileRolePermissionTemplatesSchema = z.partialRecord(
   z.enum(OVERRIDABLE_ROLES),
-  z.record(z.enum(MOBILE_PAGE_KEYS), MobilePageVisibilitySchema),
+  z.partialRecord(z.enum(MOBILE_PAGE_KEYS), MobilePageVisibilitySchema),
 );
 
 router.get('/mobile-permissions', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
