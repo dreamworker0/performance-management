@@ -97,7 +97,7 @@ jobs:
       # 미리보기 URL을 PR에 sticky 코멘트로 게시(재실행 시 새 코멘트 대신 기존 코멘트 갱신)
       - name: PR 미리보기 URL 코멘트
         if: github.actor != 'dependabot[bot]' && steps.preview.outputs.url != ''
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const url = '${{ steps.preview.outputs.url }}';
