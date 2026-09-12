@@ -17,6 +17,7 @@ vi.mock('../lib/prisma.js', () => ({
     performanceRecord: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
     programEnrollment: { findMany: vi.fn(), findFirst: vi.fn() },
     counselingRecord: { count: vi.fn() },
+    auditLog: { create: vi.fn() },
     clientProfile: { upsert: vi.fn(), updateMany: vi.fn() },
     clientStatusChange: { create: vi.fn() },
     adminDistrict: { findFirst: vi.fn(), create: vi.fn() },
@@ -238,6 +239,37 @@ describe('clients routes', () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
+    /**
+     * 2026-09-12 보안 감사에서 찾은 것: 이용자 영구 삭제에 감사 로그가 없었다.
+     * 덜 위험한 내보내기·일괄 등록·병합은 모두 남기는데 가장 되돌릴 수 없는 행위만
+     * 빠져 있었다. 탈취된 관리자 계정이나 내부자가 지웠을 때 무엇이 사라졌는지
+     * 되짚을 수단이 없다는 뜻이다.
+     */
+    it('감사 로그를 남긴다 — 실제로 지워진 건만 센다', async () => {
+      vi.mocked(prisma.client.findUnique)
+        .mockResolvedValueOnce({ id: 'c1', organizationId: 'org1' } as never)
+        .mockResolvedValueOnce({ id: 'c2', organizationId: 'org1' } as never);
+      vi.mocked(prisma.performanceRecord.count)
+        .mockResolvedValueOnce(0 as never)
+        .mockResolvedValueOnce(2 as never);
+      vi.mocked(prisma.counselingRecord.count)
+        .mockResolvedValueOnce(0 as never)
+        .mockResolvedValueOnce(0 as never);
+      vi.mocked(prisma.$transaction).mockResolvedValue([] as never);
+
+      await request(adminApp).post('/api/clients/bulk-delete').send({ ids: ['c1', 'c2'] });
+
+      expect(prisma.auditLog.create).toHaveBeenCalledTimes(1);
+      const arg = vi.mocked(prisma.auditLog.create).mock.calls[0]?.[0] as {
+        data: { action: string; targetCount: number; metadata: Record<string, unknown> };
+      };
+      expect(arg.data.action).toBe('CLIENT_DELETE');
+      expect(arg.data.targetCount).toBe(1); // c2는 실패했으므로 세지 않는다
+      expect(arg.data.metadata.deletedIds).toEqual(['c1']);
+      // 감사 로그가 두 번째 유출 경로가 되면 안 된다 — id·건수만 남는다(절대 규칙 9).
+      expect(JSON.stringify(arg.data.metadata)).not.toMatch(/name|birth|phone|address/i);
+    });
+
     it('admin이 아니면 403이다 (단건 삭제와 같은 규칙)', async () => {
       const res = await request(instructorApp)
         .post('/api/clients/bulk-delete')
@@ -434,6 +466,26 @@ describe('clients routes', () => {
       const res = await request(adminApp).delete('/api/clients/client-1');
       expect(res.status).toBe(409);
       expect(res.body.error).toMatch(/실적 또는 상담 기록이 있어 삭제할 수 없습니다/);
+    });
+
+    it('정상 삭제는 감사 로그를 남긴다', async () => {
+      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+        id: 'client-1',
+        organizationId: 'org1',
+      } as never);
+      vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(0);
+      vi.mocked(prisma.counselingRecord.count).mockResolvedValueOnce(0);
+      vi.mocked(prisma.$transaction).mockResolvedValue([] as never);
+
+      await request(adminApp).delete('/api/clients/client-1');
+
+      expect(prisma.auditLog.create).toHaveBeenCalledTimes(1);
+      const arg = vi.mocked(prisma.auditLog.create).mock.calls[0]?.[0] as {
+        data: { action: string; targetId: string; targetCount: number };
+      };
+      expect(arg.data.action).toBe('CLIENT_DELETE');
+      expect(arg.data.targetId).toBe('client-1');
+      expect(arg.data.targetCount).toBe(1);
     });
 
     it('정상 삭제된다', async () => {

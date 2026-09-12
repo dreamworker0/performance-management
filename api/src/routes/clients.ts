@@ -305,6 +305,18 @@ router.post('/bulk-delete', requireAdmin, async (req: Request, res: Response, ne
 
     const { ids } = BulkIdsSchema.parse(req.body);
     const result = await bulkDeleteClients(r.organizationId, ids);
+
+    // 되돌릴 수 없는 행위 — 이용자·프로필과 소프트 삭제된 실적까지 실제로 지워진다.
+    // 이름·생년월일 같은 PII 는 남기지 않는다 — id 와 건수뿐이다.
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.CLIENT_DELETE,
+      actorUid: r.uid,
+      targetType: 'Client',
+      targetCount: result.ok.length,
+      metadata: { requestedIds: ids, deletedIds: result.ok, failedCount: result.failed.length },
+    });
+
     res.json(result);
   } catch (err) { next(err); }
 });
@@ -439,7 +451,19 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response, next: Ne
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    await deleteClientSingle(r.organizationId, req.params.id as string);
+    const targetId = req.params.id as string;
+    await deleteClientSingle(r.organizationId, targetId);
+
+    // 일괄 삭제와 같은 이유로 남긴다. 본 작업이 성공한 뒤에 기록한다.
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.CLIENT_DELETE,
+      actorUid: r.uid,
+      targetType: 'Client',
+      targetId,
+      targetCount: 1,
+    });
+
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
