@@ -291,28 +291,71 @@ describe('야간 브라우저 검증 계약', () => {
   });
 });
 
-// 문서만 바뀐 커밋에서 무엇을 건너뛰고 무엇을 계속 도는지 고정한다.
+// 어떤 커밋에서 무엇을 건너뛰고 무엇을 계속 도는지 고정한다.
 // 건너뛰는 쪽이 넓어지면 회귀가 새어 나가고, 좁아지면 과금이 돌아온다.
-describe('문서 전용 변경 게이트 계약', () => {
+describe('변경 영역 게이트 계약', () => {
   const ci = read('.github/workflows/ci.yml');
-  const GATE = "if: needs.changes.outputs.docs-only != 'true'";
+  const changesJob = extractJob(ci, 'changes', 'static');
+  const AREA_GATES = [
+    ['frontend', 'api', 'run-frontend'],
+    ['api', 'functions', 'run-api'],
+    ['functions', 'rules', 'run-functions'],
+    ['rules', 'audit', 'run-rules'],
+  ] as const;
 
-  it('소스 테스트 잡 넷은 문서 커밋에서 건너뛴다', () => {
-    for (const [job, next] of [
-      ['frontend', 'api'],
-      ['api', 'functions'],
-      ['functions', 'rules'],
-      ['rules', 'audit'],
-    ] as const) {
-      expect(extractJob(ci, job, next), `${job} 잡에 문서 게이트가 없습니다.`).toContain(GATE);
+  it('소스 테스트 잡 넷은 각자 자기 영역 게이트를 가진다', () => {
+    for (const [job, next, output] of AREA_GATES) {
+      expect(
+        extractJob(ci, job, next),
+        `${job} 잡에 영역 게이트가 없습니다.`,
+      ).toContain(`if: needs.changes.outputs.${output} == 'true'`);
     }
   });
 
-  it('정적 검사와 보안 감사는 문서 커밋에서도 반드시 돈다', () => {
-    // 문서 링크 검사·Functions 문서 동기화·시크릿 스캔이 여기 있다 —
-    // 문서야말로 이 잡이 필요한 변경이다. 게이트가 붙으면 안 된다.
-    expect(extractJob(ci, 'static', 'frontend')).not.toContain(GATE);
-    expect(extractJob(ci, 'audit')).not.toContain(GATE);
+  it('changes 잡이 네 영역 출력을 모두 내보낸다', () => {
+    // 출력이 하나라도 비면 잡 조건(== 'true')이 거짓이 되어 그 영역이 조용히 skip된다.
+    // 게이트 실수가 초록으로 보이는 유일한 경로라 여기서 막는다.
+    for (const [, , output] of AREA_GATES) {
+      expect(changesJob, `changes 잡이 ${output}을 내보내지 않습니다.`).toContain(`${output}:`);
+    }
+  });
+
+  it('판별 스크립트의 모든 종료 경로가 다섯 출력을 함께 쓴다', () => {
+    // emit 하나로만 출력을 쓰고, 이른 종료는 전부 emit/run_all을 거친다.
+    // 어느 한 경로가 출력을 빠뜨리면 fail-closed(조용한 skip)가 된다.
+    expect(changesJob).toContain('emit() {');
+    expect(changesJob).toContain('run_all() { emit false true true true true; }');
+    for (const key of ['docs_only', 'run_frontend', 'run_api', 'run_functions', 'run_rules']) {
+      // 각 키는 emit 함수 안에서 딱 한 번만 쓰인다 — 흩어져 있으면 경로별로 어긋난다.
+      const hits = changesJob.split(`echo "${key}=`).length - 1;
+      expect(hits, `${key}을 emit 밖에서도 씁니다.`).toBe(1);
+    }
+  });
+
+  it('영역을 특정할 수 없는 변경은 전부 돈다 (fail-open)', () => {
+    // shared/는 sync-faq가 api/src/lib으로 복사하고 src/도 함께 쓴다. 루트 설정·워크플로·
+    // scripts/도 마찬가지로 영역을 가릴 수 없다. 허용 목록에 이것들이 **없어야** 전부 돈다.
+    const known = changesJob.match(/KNOWN='([^']+)'/)?.[1] ?? '';
+    expect(known, 'KNOWN 목록을 찾지 못했습니다.').not.toBe('');
+    for (const global of ['shared/', 'scripts/', 'e2e/', 'package.json', 'tsconfig', '.github/']) {
+      expect(known, `${global}이 영역 허용 목록에 들어가면 전역 커플링이 초록으로 샙니다.`)
+        .not.toContain(global);
+    }
+    // 기준 커밋을 못 잡거나 변경 파일이 없으면 전부 돈다.
+    expect(changesJob).toContain('기준 커밋을 특정하지 못했다 — 전부 돈다');
+    expect(changesJob).toContain('변경 파일이 없다 — 전부 돈다');
+  });
+
+  it('문서만 바뀐 커밋에서는 소스 테스트 잡 넷이 전부 건너뛴다', () => {
+    // docs_only 경로는 네 영역을 false로 내보낸다.
+    expect(changesJob).toContain('emit true false false false false');
+  });
+
+  it('정적 검사와 보안 감사는 어떤 변경에서도 반드시 돈다', () => {
+    // 문서 링크 검사·Functions 문서 동기화·시크릿 스캔·린트·타입 체크가 여기 있다.
+    // 게이트가 붙으면 안 된다.
+    expect(extractJob(ci, 'static', 'frontend')).not.toContain('needs.changes.outputs');
+    expect(extractJob(ci, 'audit')).not.toContain('needs.changes.outputs');
   });
 
   it('배포도 문서 커밋에서 건너뛴다', () => {
