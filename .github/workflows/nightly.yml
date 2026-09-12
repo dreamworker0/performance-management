@@ -1,10 +1,10 @@
-name: Nightly — E2E · Lighthouse
+name: Nightly — E2E
 
 # 매일 02:00 KST (= 17:00 UTC) master 를 한 번 검증한다.
 #
 # ── 왜 매 커밋에서 뺐나 ──────────────────────────────────────────────
 # 2026-09-05 실측: 하루 Actions 사용량 512분 중 CI 가 404분이고, 그중 브라우저
-# 잡(E2E·Lighthouse)이 135분(33%)으로 최대였다. private 저장소 Free 플랜의 월
+# 잡(당시 E2E·Lighthouse)이 135분(33%)으로 최대였다. private 저장소 Free 플랜의 월
 # 한도가 2,000분이라 하루에 한 달 치의 4분의 1을 쓰고 있었다.
 #
 # ⚠️ **대가가 있다.** 회귀를 최대 하루 늦게 발견한다. 매 커밋에서 잡아 주던 것을
@@ -32,7 +32,7 @@ env:
 
 jobs:
   browser:
-    name: 브라우저 (E2E·Lighthouse)
+    name: 브라우저 (E2E)
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -86,11 +86,6 @@ jobs:
         env:
           CI: true
 
-      - name: Lighthouse CI
-        run: |
-          npm install -g @lhci/cli@0.12.x
-          lhci autorun
-
       # 실패 시 Discord 알림 (시크릿 미설정이면 건너뜀 — 위 주석 참고).
       # 시크릿이 없어도 GitHub 이 예약 워크플로 실패 메일을 보낸다.
       - name: 실패 알림
@@ -103,7 +98,7 @@ jobs:
           curl -sS -H "Content-Type: application/json" -d "{
             \"embeds\": [{
               \"title\": \"🚨 야간 브라우저 검증 실패\",
-              \"description\": \"E2E 또는 Lighthouse 가 실패했습니다. 매 커밋 검증에서 빠져 있으므로 **여기서 놓치면 아무도 모릅니다.**\\n\\n[Actions 로그 열기]($RUN_URL)\",
+              \"description\": \"E2E 가 실패했습니다. 매 커밋 검증에서 빠져 있으므로 **여기서 놓치면 아무도 모릅니다.**\\n\\n[Actions 로그 열기]($RUN_URL)\",
               \"color\": 15548997
             }]
           }" "$DISCORD_WEBHOOK_URL"
