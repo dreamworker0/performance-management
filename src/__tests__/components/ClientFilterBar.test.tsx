@@ -150,3 +150,47 @@ describe('생년월일 없음 — 나이 칸에서 함께 고른다', () => {
     expect(applyFilter).toHaveBeenCalledWith('ageBand', undefined);
   });
 });
+
+/**
+ * 2026-09-12 현장 제보: "행정동 전체의 상자 높이가 다른 항목과 다르다".
+ *
+ * 원인은 상자가 두 겹이었던 것이다. ClientFilterBar가 넘긴 상자 스타일(min-h-[44px]
+ * ·padding·border)을 SearchableSelect가 바깥 래퍼 div에 붙이고, 그 안의 트리거
+ * 버튼이 자기 border·padding을 또 그렸다. 나머지 넷은 <select> 하나뿐이라
+ * 행정동만 높아졌다.
+ */
+describe('필터 다섯 칸의 상자 모양', () => {
+  /** 다섯 칸이 공유해야 하는 상자 클래스 — ClientFilterBar의 SELECT_BASE와 같은 값. */
+  const BOX_CLASSES = ['min-h-[44px]', 'px-3', 'py-2.5', 'rounded-lg', 'border'];
+
+  it('행정동 트리거가 나머지 select와 같은 상자 클래스를 갖는다', () => {
+    setup();
+
+    const trigger = screen.getByRole('button', { name: /행정동/ });
+    const ageSelect = screen.getByLabelText('연령대');
+
+    for (const cls of BOX_CLASSES) {
+      expect(ageSelect.className).toContain(cls);
+      expect(trigger.className).toContain(cls);
+    }
+  });
+
+  it('상자가 두 겹으로 그려지지 않는다 — 바깥 래퍼는 위치만 잡는다', () => {
+    setup();
+
+    const trigger = screen.getByRole('button', { name: /행정동/ });
+    const wrapper = trigger.parentElement!;
+
+    // 래퍼가 자기 테두리·높이를 갖고 있으면 안쪽 버튼과 이중으로 보인다.
+    for (const cls of ['min-h-[44px]', 'px-3', 'py-2.5', 'border']) {
+      expect(wrapper.className).not.toContain(cls);
+    }
+  });
+
+  it('필터가 걸리면 강조 테두리가 트리거에 붙는다', () => {
+    setup({ adminDistrictId: 'd1' });
+
+    const trigger = screen.getByRole('button', { name: /행정동/ });
+    expect(trigger.className).toContain('border-primary-500');
+  });
+});
