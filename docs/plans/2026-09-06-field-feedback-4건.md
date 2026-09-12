@@ -130,3 +130,7 @@ uniqueFreeMale: items.reduce((s, r) => s + r.uniqueFreeMale, 0),
 
 내려오지 않았다면 남은 원인은 ④다 — 이미 등록된 중복 이용자는 이번 수정으로 사라지지
 않는다. **앞으로 쌓이는 것을 막을 뿐**이고, 기존 중복은 병합이 따로 필요하다(별도 작업).
+
+> **→ 병합 도구는 구현됐다.** 서버 `878fce7`(`api/src/services/clientMergeService.ts`,
+> `POST /clients/merge/preview`·`/merge`, `AuditAction.CLIENT_MERGE`), 화면 `897ae54`.
+> 위 "별도 작업" 문장 때문에 3차 라운드 계획을 세울 때 끝난 일이 남은 일로 보였다.
