@@ -1,8 +1,9 @@
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import toast from 'react-hot-toast';
+import { useAsyncData } from './useAsyncData';
 import { getPartners, createPartner, updatePartner, deletePartner } from '../lib/api/partners';
 import { getMasterItems } from '../lib/api/master';
-import type { Partner, CreatePartnerInput } from '../types/partner';
+import type { CreatePartnerInput } from '../types/partner';
 import type { PartnerType } from '../types/master';
 import { useConfirm } from './useConfirm';
 import { getApiErrorMessage } from '../lib/api/errorMessage';
@@ -12,11 +13,10 @@ type ActiveFilter = 'all' | 'active' | 'inactive';
 export const EMPTY_FORM: CreatePartnerInput = { name: '', partnerTypeId: '', contactName: '', phone: '', isActive: true };
 
 export function usePartnerManager() {
-  const [partners, setPartners] = useState<Partner[]>([]);
   const [types, setTypes] = useState<PartnerType[]>([]);
-  const [loading, setLoading] = useState(true);
   // 목록 페칭 실패를 화면에 남긴다 — 사라지는 토스트로는 "데이터 없음"과 구분되지 않는다.
-  const [error, setError] = useState<string | null>(null);
+  // useAsyncData는 실패 여부(boolean)만 주므로 문구는 여기서 들고 있는다.
+  const [errorMessage, setErrorMessage] = useState('단체 목록을 불러오지 못했습니다.');
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>('active');
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -29,24 +29,30 @@ export function usePartnerManager() {
   const [editForm, setEditForm] = useState<CreatePartnerInput>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
-  const detail = partners.find((p) => p.id === selectedId);
+  // 검색어는 의존성이 아니다 — 입력할 때마다 조회하지 않고, 제출·포커스아웃에서
+  // load()가 불릴 때 그 시점 값을 쓴다(예전 loadPartners가 매 렌더 새로 만들어지며
+  // 최신 search를 클로저로 잡던 것과 같은 동작이다).
+  const searchRef = useRef(search);
+  useEffect(() => { searchRef.current = search; }, [search]);
 
-  async function loadPartners() {
-    setLoading(true);
-    setError(null);
-    try {
-      const p = await getPartners({
-        isActive: activeFilter === 'all' ? undefined : activeFilter === 'active',
-        search: search.trim() || undefined,
-      });
-      setPartners(p);
-    } catch (err) {
-      setError(getApiErrorMessage(err, '단체 목록을 불러오지 못했습니다.'));
-      setPartners([]);
-    } finally {
-      setLoading(false);
-    }
-  }
+  // 필터를 빠르게 바꾸면 요청이 겹친다 — 먼저 보낸 필터의 응답이 늦게 도착해도
+  // 화면을 덮어쓰지 않아야 한다. useAsyncData가 마지막 요청만 반영한다.
+  const fetchPartners = useCallback(
+    () => getPartners({
+      isActive: activeFilter === 'all' ? undefined : activeFilter === 'active',
+      search: searchRef.current.trim() || undefined,
+    }),
+    [activeFilter],
+  );
+  const { data, loading, error: failed, refresh: loadPartners } = useAsyncData(fetchPartners, {
+    onError: (err) => setErrorMessage(getApiErrorMessage(err, '단체 목록을 불러오지 못했습니다.')),
+  });
+
+  // 실패하면 빈 목록을 보여준다 — 옛 목록이 남으면 "실패했는데 데이터가 있는" 화면이 된다.
+  const partners = failed ? [] : data ?? [];
+  const error = failed ? errorMessage : null;
+
+  const detail = partners.find((p) => p.id === selectedId);
 
   const hasLoadedMaster = useRef(false);
   async function loadMasterData() {
@@ -61,29 +67,21 @@ export function usePartnerManager() {
   }
 
   async function load() {
-    setLoading(true);
-    try {
-      await Promise.all([
-        loadMasterData(),
-        loadPartners()
-      ]);
-    } catch {
+    // loading은 loadPartners(useAsyncData)가 관리한다 — 여기서 다시 세우면
+    // 늦게 끝난 마스터 조회가 목록의 loading을 뒤늦게 내리는 경우가 생긴다.
+    await Promise.all([
+      loadMasterData(),
+      loadPartners(),
+    ]).catch(() => {
       // 에러 처리는 개별 함수 내부에서 진행함
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
-  // 마운트 시엔 마스터 데이터만 로드한다. 목록(loadPartners)은 아래 activeFilter
-  // 이펙트가 마운트 시점에도 실행하므로, 여기서 load()를 호출하면 getPartners가 중복 호출된다.
+  // 마운트 시엔 마스터 데이터만 로드한다. 목록은 useAsyncData가 activeFilter가
+  // 바뀔 때(마운트 포함) 스스로 부르므로, 여기서 load()를 호출하면 중복 호출된다.
   useEffect(() => {
     loadMasterData();
   }, []);
-
-  useEffect(() => {
-    loadPartners();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeFilter]);
 
   function openCreate() {
     setForm({ ...EMPTY_FORM, partnerTypeId: types[0]?.id ?? '' });
