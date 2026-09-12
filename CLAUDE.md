@@ -15,8 +15,9 @@
    - 기관 가입·승인 흐름, Auth Custom Claims 동기화, OCR, 이메일·알림톡·FCM, Firestore 백업·아카이브 배치
 3. **저장소**
    - PostgreSQL (Neon, ap-southeast-1): 신규 도메인(실적·이용자·사업·단체)
-   - Firestore: 기관 신청서·승인 워크플로(서버 미러), 공휴일 캐시, 알림·FCM 토큰, 급식 운영일지(`mealServiceLogs`), 직원 사전 등록
-     — 피드백·슈퍼관리자 대시보드 집계는 PG로 이관 완료([docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md))
+   - Firestore: 기관 신청서·승인 워크플로(서버 미러), 공휴일 캐시, 인앱 알림 이력, 급식 운영일지(`mealServiceLogs`), 직원 사전 등록
+     — 피드백·슈퍼관리자 대시보드 집계·FCM 토큰(`users.fcmToken`)은 PG로 이관 완료([docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md))
+     — 남은 4개를 끊는 데 무엇이 드는지는 [docs/plans/2026-09-12-firestore-exit-plan.md](docs/plans/2026-09-12-firestore-exit-plan.md). **`firebase-db` 청크에는 `firebase/storage`가 같이 들어 있어 Firestore를 다 걷어내도 통째로 사라지지 않는다**(실측)
 
 **배포**
 - Firebase Hosting → `/api/*` 요청은 Cloud Run `performance-management-api` 서비스로 rewrite
@@ -62,12 +63,14 @@
 - `src/lib/firestore/` — Firestore 직접 접근 모듈. **레거시 도메인 전용**(공휴일, 알림, 급식 운영일지, 직원 사전 등록). 신규 도메인 코드에서는 import 금지.
 - `src/types/` — 도메인별 타입. 신규 5유형 실적은 `types/performance.ts`, 상담은 `types/records.ts`. (Program/Meal/Visit 타입과 그 API 클라이언트는 M3에서 모델이 삭제되며 함께 제거됐다.)
 - `src/hooks/` — 비즈니스 로직을 컴포넌트에서 분리
+  - 조회 훅의 `loading`·`error`·`refresh` 뼈대는 [src/hooks/useAsyncData.ts](src/hooks/useAsyncData.ts)를 쓴다. 언마운트 뒤 setState 없음 · 경쟁 응답은 마지막 요청만 반영 · `refresh()`가 옛 값을 되살리지 않음 세 가지를 보장한다. **캐시가 아니다** — 캐시와 무효화는 `apiFetch`의 `invalidateApiPath()` 한 곳이 정본이다.
 - `src/store/` — Zustand 글로벌 UI 상태 (테마, Toast, 모달). 도메인 데이터는 Zustand에 넣지 않는다.
 - `scripts/` — 일회성/운영 스크립트 (`tsx`로 실행)
 
 **백엔드 — Cloud Run (`api/`)**
 - `api/prisma/schema.prisma` — DB 스키마 정의. 테이블 변경은 반드시 여기서 시작.
-- `api/src/routes/` — 도메인별 라우터. 새 라우트는 `routes/index.ts`에 등록 필수.
+- `api/src/routes/` — 도메인별 라우터. 새 라우트는 `routes/index.ts`에 등록 필수. **라우터는 게이트·파싱·호출·응답만 한다** — Prisma를 직접 부르지 않는다.
+- `api/src/services/` — 도메인 로직. Prisma 접근은 전부 여기. 관례: `organizationId`를 **첫 인자**로 받고, 4xx·5xx는 `{ status, message }`로 throw한다(라우터가 같은 형태로 되돌린다). 슈퍼관리자 전용 서비스는 `api/src/__tests__/orgIsolation.test.ts`의 예외 목록에 등록해야 정적 검사를 통과한다.
 - `api/src/middleware/auth.ts` — Firebase Auth 토큰 검증 + `organizationId` 주입 + 역할 게이트
 - `api/src/lib/prisma.ts` — Prisma 클라이언트 싱글톤
 
@@ -145,6 +148,7 @@
 - Cloud Functions: `functions/src/__tests__/` (일부 에뮬레이터 기반).
 - Cloud Run API: `api/src/__tests__/` (Vitest + Supertest, 라우트·미들웨어·서비스 커버). 실행은 `cd api && npx vitest run` — 루트 vitest와 별개.
 - E2E: `e2e/` (Playwright).
+- **CI는 바뀐 영역의 잡만 돈다**(2026-09-12~). `.github/workflows/ci.yml`의 `변경 범위 판별` 잡이 `src/`·`api/`·`functions/`·rules 중 무엇이 바뀌었는지 보고 나머지 잡을 skip한다. 영역을 특정할 수 없는 파일(공용 설정·`package.json`·`.github/` 등)이 하나라도 섞이면 **전부 돈다**(fail-open). 정적 검사·보안 감사는 게이트 밖이라 항상 돈다. 계약은 `src/__tests__/lib/operationsContracts.test.ts`가 지킨다 — 이 워크플로를 고칠 때 그 테스트를 먼저 본다.
 
 ## 에러/로깅
 
