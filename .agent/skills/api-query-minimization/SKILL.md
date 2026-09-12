@@ -98,7 +98,9 @@ await createBulkAggregate(rows);
 // 유형별로 createBulkIndividual · createBulkPartner · createBulkRecords(출석부) · bulkCreateClients(이용자) 동일 패턴
 ```
 
-> 레거시 Firestore에서 다건 수정·삭제는 개별 호출 대신 `writeBatch`로 묶어 1회 커밋한다(예: `src/lib/firestore/organizations.ts`).
+> 레거시 Firestore에서 다건 수정·삭제는 개별 호출 대신 `writeBatch`로 묶어 1회 커밋한다.
+> (예로 들던 `src/lib/firestore/organizations.ts`는 기관 도메인이 `/api/organizations`로 이관되며 삭제됐다.
+>  현재 `src/lib/firestore/`에 `writeBatch` 사용처는 없다 — 남은 레거시 모듈은 공휴일·알림·급식 운영일지·사전 등록 넷뿐이고 전부 단건 쓰기다.)
 
 ### 4. 집계는 서버에서 계산 (통계/대시보드)
 
