@@ -8,6 +8,7 @@
  * 담당 이름 해석. 사용자 조작으로 바뀌는 상태는 없다.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAsyncData } from './useAsyncData';
 import { getCategories, getCategoryYearPolicies } from '../lib/api/categories';
 import { getOrgMembers } from '../lib/api/users';
 import { getMasterItems } from '../lib/api/master';
@@ -42,11 +43,9 @@ export interface UseCategoryDataResult {
 export function useCategoryData(): UseCategoryDataResult {
   const { year, setYear, availableYears } = useFiscalYear();
   const [policies, setPolicies] = useState<CategoryYearPolicy[]>([]);
-  const [flatNodes, setFlatNodes] = useState<CategoryNode[]>([]);
-  const [tree, setTree] = useState<CategoryTreeItem[]>([]);
-  const [loading, setLoading] = useState(true);
   // 목록 페칭 실패를 화면에 남긴다 — 사라지는 토스트로는 "데이터 없음"과 구분되지 않는다.
-  const [error, setError] = useState<string | null>(null);
+  // useAsyncData는 실패 여부(boolean)만 주므로 문구는 여기서 들고 있는다.
+  const [errorMessage, setErrorMessage] = useState('사업 트리를 불러오지 못했습니다.');
 
   const currentPolicy = useMemo(() => policies.find((p) => p.fiscalYear === year) ?? null, [policies, year]);
   const levelLabels = useMemo(
@@ -60,21 +59,17 @@ export function useCategoryData(): UseCategoryDataResult {
     [levelLabels],
   );
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const rows = await getCategories(year);
-      setFlatNodes(rows);
-      setTree(buildCategoryTree(rows));
-    } catch (err) {
-      setError(getApiErrorMessage(err, '사업 트리를 불러오지 못했습니다.'));
-      setFlatNodes([]);
-      setTree([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [year]);
+  // 연도를 바꾸면 요청이 겹친다 — 먼저 보낸 연도의 응답이 늦게 도착해도 화면을
+  // 덮어쓰지 않아야 한다. useAsyncData가 마지막 요청만 반영한다.
+  const fetchCategories = useCallback(() => getCategories(year), [year]);
+  const { data, loading, error: failed, refresh: load } = useAsyncData(fetchCategories, {
+    onError: (err) => setErrorMessage(getApiErrorMessage(err, '사업 트리를 불러오지 못했습니다.')),
+  });
+
+  // 실패하면 빈 트리를 보여준다 — 옛 목록이 남으면 "실패했는데 데이터가 있는" 화면이 된다.
+  const flatNodes = useMemo(() => (failed ? [] : data ?? []), [failed, data]);
+  const tree = useMemo(() => buildCategoryTree(flatNodes), [flatNodes]);
+  const error = failed ? errorMessage : null;
 
   useEffect(() => {
     getCategoryYearPolicies()
@@ -83,10 +78,6 @@ export function useCategoryData(): UseCategoryDataResult {
         /* 정책을 못 받으면 DEFAULT_LEVEL_LABELS로 폴백한다 */
       });
   }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const nodeIdByPath = useMemo<Map<string, string>>(() => {
     const m = new Map<string, string>();

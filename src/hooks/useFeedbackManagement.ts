@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback } from 'react';
+import { useAsyncData } from './useAsyncData';
 import { getAllFeedbacks, updateFeedback, deleteFeedback, sendFeedbackReply, regenerateFeedbackDraft } from '../lib/api/feedback';
 import type { Feedback } from '../types';
 import toast from 'react-hot-toast';
@@ -14,8 +15,6 @@ function getTime(fb: Feedback | any) {
 }
 
 export default function useFeedbackManagement() {
-    const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
-    const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [filter, setFilter] = useState<'all' | 'unread' | 'resolved'>('unread');
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -31,29 +30,35 @@ export default function useFeedbackManagement() {
     const [replyError, setReplyError] = useState<string | null>(null);
     const [regeneratingDraftId, setRegeneratingDraftId] = useState<string | null>(null);
 
-    useEffect(() => {
-        let isMounted = true;
-        getAllFeedbacks().then((data) => {
-            if (!isMounted) return;
-            // getAllFeedbacks는 ApiFeedback[]을 준다 — any로 열어 둘 이유가 없었다.
-            // authorName/authorEmail/content가 정본이고, userName·userEmail·message는
-            // 화면이 쓰는 이름이라 여기서 맞춰 준다(과거 Firestore 시절 필드명).
-            const mappedData = data.map((d) => ({
-                ...d,
-                userName: d.authorName || undefined,
-                userEmail: d.authorEmail || undefined,
-                message: d.content,
-            }));
-            setFeedbacks(mappedData as Feedback[]);
-            setLoading(false);
-        }).catch(err => {
-            console.error(err);
-            if (isMounted) setLoading(false);
-        });
-
-        return () => { isMounted = false; };
-         
+    // getAllFeedbacks는 ApiFeedback[]을 준다 — any로 열어 둘 이유가 없었다.
+    // authorName/authorEmail/content가 정본이고, userName·userEmail·message는
+    // 화면이 쓰는 이름이라 여기서 맞춰 준다(과거 Firestore 시절 필드명).
+    const fetchFeedbacks = useCallback(async (): Promise<Feedback[]> => {
+        const data = await getAllFeedbacks();
+        return data.map((d) => ({
+            ...d,
+            userName: d.authorName || undefined,
+            userEmail: d.authorEmail || undefined,
+            message: d.content,
+        })) as Feedback[];
     }, []);
+
+    // 손으로 쓰던 isMounted 가드를 useAsyncData에 넘긴다. 실패해도 목록은 빈 배열로
+    // 두고 콘솔에만 남기던 동작을 그대로 유지한다(이 화면에는 에러 표면이 없다).
+    const { data: feedbacks = [], loading, setData } = useAsyncData<Feedback[]>(fetchFeedbacks, {
+        initialData: [],
+        onError: (err) => console.error(err),
+    });
+
+    /**
+     * 쓰기가 성공한 뒤 목록을 그 자리에서 고친다 — 다시 받아오지 않는다.
+     * 네 곳(상태 토글·삭제·초안 재생성·답변 발송)이 모두 갱신 함수만 넘기므로
+     * SetStateAction 전체가 아니라 갱신 함수만 받는다.
+     */
+    const setFeedbacks = useCallback(
+        (updater: (prev: Feedback[]) => Feedback[]) => setData((prev) => updater(prev ?? [])),
+        [setData],
+    );
 
     const handleToggleResolve = useCallback(async (fb: Feedback) => {
         const newStatus = (fb.status === 'read' || fb.status === 'resolved') ? 'unread' : 'resolved';
@@ -65,7 +70,7 @@ export default function useFeedbackManagement() {
         } catch (err) {
             console.error('상태 변경 실패:', err);
         }
-    }, []);
+    }, [setFeedbacks]);
 
     const handleDelete = useCallback(async () => {
         if (!deleteTarget) return;
@@ -79,7 +84,7 @@ export default function useFeedbackManagement() {
             setDeleting(false);
             setDeleteTarget(null);
         }
-    }, [deleteTarget]);
+    }, [deleteTarget, setFeedbacks]);
 
     // 필터링
     const filteredRaw = feedbacks.filter(fb => {
@@ -182,7 +187,7 @@ export default function useFeedbackManagement() {
         } finally {
             setRegeneratingDraftId(null);
         }
-    }, []);
+    }, [setFeedbacks]);
 
     // 답변 발송
     const handleSendReply = useCallback(async (feedbackId: string, replyText: string) => {
@@ -204,7 +209,7 @@ export default function useFeedbackManagement() {
         } finally {
             setSendingReply(null);
         }
-    }, []);
+    }, [setFeedbacks]);
 
     const totalFiltered = groupedFeedbacks.reduce((s, g) => s + g.items.length, 0);
     const unreadCount = feedbacks.filter(f => f.status !== 'read' && f.status !== 'resolved').length;
