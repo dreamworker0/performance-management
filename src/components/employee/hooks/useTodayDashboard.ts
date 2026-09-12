@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useAuth } from '../../../hooks/useAuth';
+import { useAsyncData } from '../../../hooks/useAsyncData';
 import { getPerformanceRecords } from '../../../lib/api/performance';
 import type { PerformanceRecord, RecordType } from '../../../types/performance';
 
@@ -18,6 +19,8 @@ function localToday(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
+
+const EMPTY_RECORDS: PerformanceRecord[] = [];
 
 const EMPTY_BY_TYPE: Record<RecordType, number> = {
   INDIVIDUAL: 0,
@@ -49,38 +52,22 @@ export interface TodayDashboardData {
  */
 export function useTodayDashboard(): TodayDashboardData {
   const { user, userData } = useAuth();
-  const [records, setRecords] = useState<PerformanceRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
+  const uid = user?.uid;
 
-  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
-
-  useEffect(() => {
-    if (!user?.uid) {
-      setLoading(false);
-      return;
-    }
-    let isMounted = true;
+  // 오늘 날짜로 좁혀 받고, 본인이 등록한 것만 남긴다.
+  const fetchToday = useCallback(async () => {
     const today = localToday();
-    (async () => {
-      try {
-        setLoading(true);
-        setError(false);
-        const data = await getPerformanceRecords({ from: today, to: today });
-        if (!isMounted) return;
-        setRecords(data.filter((r) => r.createdById === user.uid));
-      } catch (err) {
-        console.error('오늘 실적 로드 실패:', err);
-        if (isMounted) setError(true);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    })();
-    return () => {
-      isMounted = false;
-    };
-  }, [user?.uid, reloadKey]);
+    const data = await getPerformanceRecords({ from: today, to: today });
+    return data.filter((r) => r.createdById === uid);
+  }, [uid]);
+
+  const { data, loading, error, refresh } = useAsyncData(fetchToday, {
+    skip: !uid,
+    initialData: EMPTY_RECORDS,
+    onError: (err) => console.error('오늘 실적 로드 실패:', err),
+  });
+
+  const records = data ?? EMPTY_RECORDS;
 
   const summary = useMemo(() => {
     const byType: Record<RecordType, number> = { ...EMPTY_BY_TYPE };
@@ -94,6 +81,11 @@ export function useTodayDashboard(): TodayDashboardData {
       .slice(0, 5);
     return { byType, totalParticipants, totalCount: records.length, recentRecords };
   }, [records]);
+
+  // reload 의 반환 타입은 void 로 유지한다 — 컴포넌트가 그대로 쓴다.
+  const reload = useCallback(() => {
+    void refresh();
+  }, [refresh]);
 
   return {
     loading,
