@@ -63,7 +63,7 @@ const AggregateSchema = z.object({
   freeFemaleCount: z.number().int().min(0).default(0),
   paidMaleCount: z.number().int().min(0).default(0),
   paidFemaleCount: z.number().int().min(0).default(0),
-  extraValues: z.record(z.union([z.string(), z.number()])).optional(),
+  extraValues: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   note: z.string().trim().max(500).nullable().optional(),
 });
 
@@ -118,7 +118,7 @@ const BulkAggregateSchema = z.object({
       freeFemaleCount: z.number().int().min(0).default(0),
       paidMaleCount: z.number().int().min(0).default(0),
       paidFemaleCount: z.number().int().min(0).default(0),
-      extraValues: z.record(z.union([z.string(), z.number()])).optional(),
+      extraValues: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
       note: z.string().trim().max(500).nullable().optional(),
     })
   ).min(1).max(500),
@@ -405,7 +405,7 @@ router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => 
       freeFemaleCount: z.number().int().min(0).optional(),
       paidMaleCount: z.number().int().min(0).optional(),
       paidFemaleCount: z.number().int().min(0).optional(),
-      extraValues: z.record(z.union([z.string(), z.number()])).optional(),
+      extraValues: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
     });
     const data = PatchSchema.parse(req.body);
 

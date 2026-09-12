@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { ZodError } from 'zod';
+import { ZodError, flattenError } from 'zod';
 import { Prisma } from '@prisma/client';
 import { captureApiError } from '../lib/sentry.js';
 import { getRequestId, getLogger } from './requestContext.js';
@@ -32,7 +32,7 @@ export function errorHandler(
   if (err instanceof ZodError) {
     res.status(400).json({
       error: '입력값이 올바르지 않습니다.',
-      details: err.flatten().fieldErrors,
+      details: flattenError(err).fieldErrors,
     });
     return;
   }
