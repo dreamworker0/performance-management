@@ -7,48 +7,47 @@ description: functions/src/ 디렉터리에 새 Cloud Function을 추가하고 i
 
 ## functions/src/ 디렉터리 구조
 
-Cloud Functions는 **사이드이펙트 전용**(가입·승인 흐름, Auth Claims 동기화, OCR, 이메일·알림톡·FCM, 배치)이다. 비즈니스 CRUD·신규 도메인 데이터는 여기서 다루지 않고 Cloud Run API로 보낸다 ([add-api-route 스킬](../add-api-route/SKILL.md), [CLAUDE.md](../../../CLAUDE.md) 참고).
+Cloud Functions는 **사이드이펙트 전용**(신청·승인 알림, OCR, 공휴일 동기화, Firestore 백업·야간 배치, AI 질의·헬스체크)이다. 비즈니스 CRUD·신규 도메인 데이터는 여기서 다루지 않고 Cloud Run API로 보낸다 ([add-api-route 스킬](../add-api-route/SKILL.md), [CLAUDE.md](../../../CLAUDE.md) 참고).
 
-아래는 `functions/src/index.ts`에 실제로 export된 함수들이다 (진입점 확인 필수).
+**가입·승인 워크플로와 Custom Claims 설정, FCM 발송, 관리자 공지는 여기 없다** — 2026-07-06에 Cloud Run으로 이관됐다. 클레임은 API가 쓰기 시점에 직접 설정한다.
+
+아래 트리는 2026-09-12 기준 실제 파일이다. **정본은 언제나 `functions/src/index.ts`이고, 현재 export는 14개다** — 트리를 믿기 전에 진입점을 먼저 연다.
 
 ```
 functions/
 ├── src/
-│   ├── index.ts                     ← 엔트리 (모든 함수를 re-export)
-│   ├── helpers.ts                   ← 공통 유틸 (구조화 로깅, 에러 래퍼)
-│   ├── sentry.ts                    ← 헬퍼 (Sentry 초기화)
+│   ├── index.ts                     ← 엔트리 (14개 re-export). 여기 없으면 배포되지 않는다.
+│   │
+│   ├── helpers.ts                   ← 공통 유틸 (구조화 로깅, 에러 래퍼, 스케줄러 하트비트)
+│   ├── sentry.ts                    ← Sentry 초기화
+│   ├── constants.ts                 ← 공용 상수
+│   ├── rateLimit.ts                 ← Firestore 기반 레이트리밋 (_rateLimits)
+│   ├── verifyHelpers.ts             ← 검증 헬퍼
+│   ├── createAuthenticatedProxy.ts  ← 인증 프록시 생성기 (holidayProxy가 쓴다)
+│   ├── discord.ts                   ← 디스코드 웹훅 전송
+│   ├── sendAlimtalk.ts              ← 알림톡 전송 + 이름·번호 마스킹
+│   ├── escapeHtml.ts                ← 이메일 본문 이스케이프
+│   ├── faqData.ts                   ← askAI가 참조하는 FAQ
 │   │
 │   ├── ocrDocument.ts               ← onCall (고유번호증 OCR)
-│   ├── autoVerifyDocument.ts        ← Firestore 트리거 (기관 신청 AI 자동 검증)
-│   │
-│   ├── joinOrganization.ts          ← onCall (초대코드로 기관 가입, 서버사이드 검증)
-│   ├── submitOrgApplication.ts      ← 기관 신청 API (익명 로그인 대체용)
-│   ├── setCustomClaims.ts           ← Firestore 트리거 (users 변경 → Auth Custom Claims 동기화)
-│   ├── trackFirstEmployee.ts        ← Firestore 트리거 (첫 직원 등록 추적)
-│   ├── notifyRoleChange.ts          ← 권한 변경 탐지 보안 알림
-│   ├── disableUser.ts               ← onCall (사용자 비활성화 = Auth 비활성화 + Firestore 삭제)
-│   ├── restoreUser.ts               ← onCall (계정 복원)
-│   ├── onUserDelete.ts              ← 트리거 (회원 탈퇴 시 개인정보 익명화)
-│   │
-│   ├── notifyNewApplication.ts      ← 기관 신청 이메일 알림
-│   ├── sendApprovalEmail.ts         ← 기관 승인 이메일 발송
-│   ├── sendRejectionEmail.ts        ← 기관 거절 이메일 발송
-│   ├── sendManualApprovalAlimtalk.ts← onCall (수동 승인 시 알림톡 발송)
-│   ├── sendAdminNotice.ts           ← onCall (관리자 공지 발송)
-│   ├── sendBulkReminder.ts          ← 미활성 기관 일괄 알림톡 발송
-│   │
-│   ├── holidayProxy.ts              ← HTTP 프록시 (공휴일 조회)
-│   ├── syncHolidays.ts              ← 스케줄 (공휴일 동기화, 매일 오전 6시)
-│   ├── backupFirestore.ts           ← 스케줄 (Firestore 백업)
-│   ├── dailyNightlyBatch.ts         ← 스케줄 (야간 배치: 자동 퍼지/아카이빙/클린업)
-│   ├── sendInactiveOrgAlimtalkScheduled.ts ← 스케줄 (미활성 기관 알림톡, 주 1회)
-│   ├── discordScheduler.ts          ← 스케줄 (디스코드 정기 리포트/미활성 알림)
-│   │
 │   ├── askAI.ts                     ← onCall (FAQ 기반 Gemini 답변)
-│   ├── apiHealthCheck.ts            ← 슈퍼관리자 API 헬스 체크
+│   ├── apiHealthCheck.ts            ← onCall (슈퍼관리자 외부 API 헬스 체크)
+│   ├── sendApprovalEmail.ts         ← onCall (기관 승인 이메일)
+│   ├── sendRejectionEmail.ts        ← onCall (기관 거절 이메일)
+│   ├── sendManualApprovalAlimtalk.ts← onCall (수동 승인 알림톡)
+│   ├── sendBulkReminder.ts          ← onCall (미활성 기관 일괄 알림톡)
+│   │
+│   ├── notifyNewApplication.ts      ← onDocumentWritten (organizations/{orgId} → 신청 알림)
+│   ├── holidayProxy.ts              ← HTTP 프록시 (공휴일 조회)
+│   │
+│   ├── syncHolidays.ts              ← 스케줄 "0 6 1 * *" (매월 1일 06:00 KST)
+│   ├── backupFirestore.ts           ← 스케줄 "0 18 * * *" (KST 03:00, Firestore 백업)
+│   ├── dailyNightlyBatch.ts         ← 스케줄 "30 19 * * *" (KST 04:30, 자동 퍼지·증빙 이미지 정리)
+│   ├── sendInactiveOrgAlimtalkScheduled.ts ← 스케줄 "0 14 * * 1-5" (주 1회 발송, 중복 방지 로그)
+│   ├── discordScheduler.ts          ← 스케줄 "0 9 * * *" (매일, 월요일엔 주간 리포트)
 │   │
 │   └── __tests__/                   ← Cloud Functions 테스트
-├── package.json                     ← Node 22, firebase-functions v6, TypeScript
+├── package.json                     ← Node 22, firebase-functions v7, firebase-admin v14, TypeScript
 └── tsconfig.json
 ```
 

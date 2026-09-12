@@ -36,11 +36,11 @@
 │ performance-management- │         │ (asia-northeast3, Node22)│
 │ api (Express + Prisma)  │         │                          │
 │                         │         │ • OCR (Gemini)           │
-│ • Clients               │         │ • 기관 가입·승인 흐름     │
-│ • Categories (트리)      │         │ • setCustomClaims        │
-│ • Partners              │         │ • 이메일/알림톡/FCM       │
-│ • Enrollments           │         │ • Firestore 백업·아카이브 │
-│ • PerformanceRecord     │         │ • 공휴일 동기화           │
+│ • Clients               │         │ • 신청·승인 알림(메일)    │
+│ • Categories (트리)      │         │ • 알림톡·디스코드         │
+│ • Partners              │         │ • 공휴일 동기화           │
+│ • Enrollments           │         │ • Firestore 백업·배치     │
+│ • PerformanceRecord     │         │ • AI 질의·헬스체크        │
 │ • Counseling            │         └────────┬─────────────────┘
 └──────────┬──────────────┘                  │
            │                                 │
@@ -238,32 +238,22 @@ firebase deploy --only firestore:rules,storage
 
 ## 주요 Cloud Functions
 
-### 호출형 (onCall)
+총 **14개**다 — onCall 7 · onRequest 1 · onSchedule 5 · Firestore onWrite 1.
 
-| 함수명 | 용도 |
-|--------|------|
-| `ocrDashboard`, `ocrDocument` | Gemini OCR |
-| `autoVerifyDocument` (트리거) | 고유번호증 AI 검증 → 자동 승인/거절 |
-| `joinOrganization` | 초대 코드 가입 (서버사이드 권한 처리) |
-| `setCustomClaims` (트리거) | 사용자 변경 → Firebase Auth Claims 동기화 |
-| `disableUser`, `restoreUser` | 사용자 비활성화/복원 |
-| `notifyNewApplication` (트리거) | 신규 기관 신청 → 슈퍼관리자 FCM |
-| `sendApprovalEmail`, `sendRejectionEmail`, `sendManualApprovalAlimtalk` | 가입 결과 알림 |
-| `sendAdminNotice` | 관리자 공지 FCM |
-| `generateFeedbackDraft`, `regenerateFeedbackDraft`, `sendFeedbackReply` | 피드백 회신 보조 |
-| `askAI` | FAQ·매뉴얼 기반 AI 챗봇 |
-| `apiHealthCheck` | 함수 헬스 점검 |
+**목록을 여기에 옮겨 적지 않는다.** 예전에는 이 자리에 표로 두었는데, 함수가 Cloud Run으로
+이관될 때마다 표만 남아 없는 함수를 안내했다(`setCustomClaims`·`joinOrganization`·
+`disableUser` 등 8개가 그렇게 남아 있었다). 같은 드리프트를 2026-09-05 감사에서
+`docs/FUNCTIONS_REFERENCE.md`가 겪었고, 그쪽은 생성기와 CI 검사가 붙어 해결됐다.
 
-### 스케줄
+- **정본**: [`functions/src/index.ts`](functions/src/index.ts) — 여기 export되지 않으면 배포되지 않는다
+- **읽기용 목록**: [docs/FUNCTIONS_REFERENCE.md](docs/FUNCTIONS_REFERENCE.md) — `scripts/generate-functions-doc.ts`가 생성하고 CI가 코드와 대조한다
 
-| 함수명 | 주기 | 용도 |
-|--------|------|------|
-| `dailyNightlyBatch` | 매일 새벽 | 정리·아카이브·purge 통합 배치 |
-| `backupFirestore` | 매일 03:00 | Firestore 백업 → Cloud Storage |
-| `syncHolidaysScheduled` | 매월 1일 06:00 KST | 공휴일 캐시 갱신 |
-| `computeDashboardStats` | 매시간 | 슈퍼관리자 대시보드 통계 캐싱 |
+스케줄 함수 중 하나는 여기 못 박아 둔다 — `syncHolidaysScheduled`는 **매월 1일 06:00 KST**다.
+과거에 일 단위로 잘못 적혀 있었고, 지금은 `operationsContracts.test.ts`의 계약이
+코드의 cron 식과 이 문서를 함께 검사한다 — 틀린 주기 표현은 문자열째로 막는다.
 
-전체 목록은 [docs/FUNCTIONS_REFERENCE.md](docs/FUNCTIONS_REFERENCE.md) 참고.
+가입·승인 워크플로, Custom Claims 설정, FCM 발송, 관리자 공지는 **Functions에 없다** —
+2026-07-06에 Cloud Run으로 이관됐다.
 
 ---
 
@@ -272,7 +262,7 @@ firebase deploy --only firestore:rules,storage
 | 종류 | 위치 | 도구 |
 |------|------|------|
 | 프론트엔드 단위 | `src/__tests__/` (~19개) | Vitest + RTL |
-| Functions 단위 | `functions/src/__tests__/` (~14개) | Vitest |
+| Functions 단위 | `functions/src/__tests__/` (9개 파일) | **Jest** (루트는 Vitest — 워크스페이스마다 다르다) |
 | E2E | `e2e/` (~16 spec) | Playwright |
 | 보안 규칙 | `firestore-rules.test.ts` (산재) | `@firebase/rules-unit-testing` |
 
