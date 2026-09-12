@@ -35,6 +35,7 @@ describe('recordAudit — 5개 고위험 행위', () => {
     ['USER_ROLE_CHANGE', '사용자 권한 변경'],
     ['ORGANIZATION_DECISION', '기관 승인·거절'],
     ['CLIENT_BULK_CREATE', '이용자 일괄 등록'],
+    ['CLIENT_DELETE', '이용자 영구 삭제'],
   ])('%s (%s) 를 기록한다', async (action) => {
     await recordAudit({
       organizationId: 'org-1',
@@ -49,15 +50,21 @@ describe('recordAudit — 5개 고위험 행위', () => {
     expect(arg.data.organizationId).toBe('org-1');
   });
 
-  it('AuditAction 은 6개뿐이다 — 범위를 좁게 유지한다', () => {
+  it('AuditAction 은 7개뿐이다 — 범위를 좁게 유지한다', () => {
     // 늘리려면 의도적으로 이 테스트를 고쳐야 한다. 무심코 넓히면 노이즈가 늘고
     // 정작 봐야 할 행위가 묻힌다.
     //
     // CLIENT_MERGE 는 2026-09-06 에 늘렸다. 중복 이용자 병합은 실적·상담·등록명단을
     // 다른 이용자로 옮기고 중복 실적을 지운 뒤 원본을 종결하는 **되돌리기 어려운**
     // 행위다 — 나중에 "이 사람 실적이 왜 저쪽에 있지"를 되짚으려면 기록이 필요하다.
+    //
+    // CLIENT_DELETE 는 2026-09-12 보안 감사에서 늘렸다. 이용자 영구 삭제는 이용자·
+    // 프로필과 소프트 삭제된 실적까지 실제로 지우는데 기록이 없었다 — 덜 위험한
+    // 내보내기·일괄 등록·병합은 모두 남기고 있었으니 일관성도 맞지 않았다.
+    // 탈취된 관리자 계정이나 내부자가 지웠을 때 무엇이 사라졌는지 되짚을 수단이다.
     expect(Object.keys(AuditAction).sort()).toEqual([
       'CLIENT_BULK_CREATE',
+      'CLIENT_DELETE',
       'CLIENT_MERGE',
       'CLIENT_PII_EXPORT',
       'ORGANIZATION_DECISION',

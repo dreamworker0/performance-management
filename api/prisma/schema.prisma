@@ -523,6 +523,7 @@ enum AuditAction {
   ORGANIZATION_DECISION   // 기관 승인·거절
   CLIENT_BULK_CREATE      // 이용자 일괄 등록
   CLIENT_MERGE            // 중복 이용자 병합
+  CLIENT_DELETE           // 이용자 영구 삭제(단건·일괄)
 }
 
 model AuditLog {
