@@ -12,7 +12,8 @@
 1. **신규 도메인 API** (`api/` 디렉토리) — Cloud Run + Express + Prisma + Neon(PostgreSQL)
    - 이용자(Client), 사업(Category 트리), 단체(Partner), 실적(PerformanceRecord 5유형), 출석부(Enrollment), 상담(Counseling)
 2. **레거시 / 사이드이펙트** (`functions/` 디렉토리) — Cloud Functions (Node.js 22, asia-northeast3)
-   - 기관 가입·승인 흐름, Auth Custom Claims 동기화, OCR, 이메일·알림톡·FCM, Firestore 백업·아카이브 배치
+   - 신청·승인 알림(이메일·알림톡·디스코드), OCR, 공휴일 동기화, Firestore 백업·야간 배치, AI 질의·외부 API 헬스체크
+   - **가입·승인 워크플로와 Custom Claims 설정은 Cloud Run에 있다**(2026-07-06 이관). **FCM 발송도 Cloud Run**이다(`api/src/lib/notification.ts`) — `functions/`에는 messaging 코드가 한 줄도 없다. 실제 목록은 항상 `functions/src/index.ts`가 정본이다
 3. **저장소**
    - PostgreSQL (Neon, ap-southeast-1): 신규 도메인(실적·이용자·사업·단체)
    - Firestore: 기관 신청서·승인 워크플로(서버 미러), 공휴일 캐시, 인앱 알림 이력, 급식 운영일지(`mealServiceLogs`), 직원 사전 등록
