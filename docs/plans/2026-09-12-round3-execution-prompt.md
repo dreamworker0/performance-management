@@ -379,7 +379,7 @@ categories:best-practices expected >= 0.8   found NaN
 | W1d TypeScript 7 | **보류** (2026-09-12) | 없음 | 코드는 준비됐다 — 세 워크스페이스 전부 TS 7.0.2에서 컴파일 오류 0건. 막는 건 peer 범위다: `typescript-eslint` 계열 8개가 `<6.1.0`(최신 8.70.0 동일), `ts-jest`가 `<7`(최신 29.4.12 동일). 계획대로 셋 다 보류. 사유·재시도 조건은 [skew 문서 §5](2026-09-05-dependency-skew.md) |
 | W2 가지치기 | 완료 (2026-09-12) | [#145](https://github.com/dreamworker0/performance-management/pull/145) Lighthouse 제거 · [#146](https://github.com/dreamworker0/performance-management/pull/146) 문서 | 로컬 브랜치 47→1, worktree 3→1, 원격 56→9(머지된 46개 삭제, `deleteBranchOnMerge` 켬). 문서 드리프트는 계획의 12건 중 **실제 1건**뿐 — 나머지는 컴파일 산출물 경로·예시·이미 고쳐진 것이었다 |
 | W3 결정 준비 | 완료 (2026-09-12) | [#149](https://github.com/dreamworker0/performance-management/pull/149) (읽기 전용) | 산출물 [next-feature-decision.md](2026-09-12-next-feature-decision.md). M5·M6·M7 설계 모델 11개 중 현존 1개(AuditLog, 범위 다름). **가장 큰 E2E 공백은 없는 테스트가 아니라 있는데 안 도는 테스트** — `authenticated-flows.spec.ts` 3건이 `E2E_API_BASE` 미설정으로 야간에서 skip된다 |
-| W4 서비스 계층 (8개) | | | |
+| W4 서비스 계층 (8개) | 완료 (2026-09-12) | #150·#151·#152·#153·#154·#155·#156·#157·#158 (9개, organizations는 둘로 쪼갬) | Prisma 직접 호출 **88회 → 0회**. 라우트 합계 2,144줄 → 1,097줄. 기존 라우트 테스트 전부 무수정 통과. 서비스 신규 8개. Deploy API 리비전 `-00070-rt2` |
 | W5 훅 수렴 (파일럿) | | | |
 | W6 Firestore 조사 | | | |
 
