@@ -204,8 +204,37 @@ describe('직원 사전 등록 — 격리 & 역할 게이트', () => {
     await seed(PATH, { name: '홍길동', email: 'hong@x.com', role: 'employee' });
   });
 
-  it('같은 기관 멤버는 읽을 수 있다', async () => {
-    await assertSucceeds(getDoc(doc(db('ua', orgAMember), PATH)));
+  /**
+   * 2026-09-12 보안 감사에서 좁혔다.
+   *
+   * 예전에는 `allow read: if isOrgMember(orgId)` 라 기관의 모든 역할이 읽었다.
+   * 그런데 이 문서에는 **아직 가입하지도 않은 사람의 이름과 이메일**이 들어 있고,
+   * 앱은 그 명단을 직원 관리 화면에서만 보여준다 — 그 화면은 pagePermissions 의
+   * FULL_ACCESS_ONLY_PAGES 라서 admin·teamLeader 가 아니면 **항상 'none'** 이다.
+   * 즉 규칙이 앱의 의도보다 넓었고, 일반 직원이 화면 없이 콘솔로 명단을 받아갈 수 있었다.
+   *
+   * storage.rules 의 isOrgDocumentReader 가 같은 판단을 이미 한 번 했다 —
+   * 기관 증빙 서류를 "일반 직원·강사·영양사가 볼 이유가 없다"며 좁힌 것과 같은 기준이다.
+   */
+  it('일반 직원은 읽을 수 없다 — 미가입자 이름·이메일이다', async () => {
+    await assertFails(getDoc(doc(db('ua', orgAMember), PATH)));
+  });
+
+  it('강사·영양사도 읽을 수 없다', async () => {
+    await assertFails(getDoc(doc(db('ins', { role: 'instructor', orgId: 'orgA' }), PATH)));
+    await assertFails(getDoc(doc(db('nut', { role: 'nutritionist', orgId: 'orgA' }), PATH)));
+  });
+
+  it('같은 기관 관리자는 읽을 수 있다 (화면이 쓰는 경로)', async () => {
+    await assertSucceeds(getDoc(doc(db('admA', orgAAdmin), PATH)));
+  });
+
+  it('같은 기관 팀장도 읽을 수 있다 — 직원 관리 화면이 열리는 역할이다', async () => {
+    await assertSucceeds(getDoc(doc(db('tl', { role: 'teamLeader', orgId: 'orgA' }), PATH)));
+  });
+
+  it('타 기관 관리자는 읽을 수 없다 (격리가 역할보다 우선)', async () => {
+    await assertFails(getDoc(doc(db('admB', { role: 'admin', orgId: 'orgB' }), PATH)));
   });
 
   it('타 기관 멤버는 읽을 수 없다 (격리)', async () => {
