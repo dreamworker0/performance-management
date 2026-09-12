@@ -2,7 +2,8 @@
  * useEmployeeManager — 직원 관리 상태 + CRUD 로직
  * EmployeeManager에서 추출된 커스텀 훅
  */
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback } from 'react';
+import { useAsyncData } from './useAsyncData';
 import { useAuth } from './useAuth';
 import { useConfirm } from './useConfirm';
 import useRetry from './useRetry';
@@ -20,100 +21,131 @@ import { captureError } from '../lib/sentry';
 import { getApiErrorMessage } from '../lib/api/errorMessage';
 import toast from 'react-hot-toast';
 
+/** 한 번의 조회로 함께 채워지는 것들. 각각을 따로 setState 하던 것을 한 덩어리로 모았다. */
+interface EmployeeSnapshot {
+    organization: Organization | null;
+    resolvedOrgId: string;
+    teams: MasterItem[];
+    employees: User[];
+    disabledEmployees: User[];
+    preRegisteredEmployees: PreRegisteredEmployee[];
+    /** 선택된 직원을 최신 정보로 다시 맞추는 데만 쓴다. */
+    allMembers: User[];
+}
+
+// 첫 로드 전 빈 값 — 매 렌더 새 배열을 만들면 아래 useMemo들이 매번 다시 돈다.
+const EMPTY_USERS: User[] = [];
+const EMPTY_PRE_REGISTERED: PreRegisteredEmployee[] = [];
+const EMPTY_TEAMS: MasterItem[] = [];
+
 export default function useEmployeeManager() {
     const { userData } = useAuth();
     const { confirm } = useConfirm();
     const { runWithRetry } = useRetry();
-    const [employees, setEmployees] = useState<User[]>([]);
-    const [disabledEmployees, setDisabledEmployees] = useState<User[]>([]);
-    const [preRegisteredEmployees, setPreRegisteredEmployees] = useState<PreRegisteredEmployee[]>([]);
-    const [organization, setOrganization] = useState<Organization | null>(null);
-    const [teams, setTeams] = useState<MasterItem[]>([]);
     const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
-    const [loading, setLoading] = useState(true);
     // 목록 페칭 실패를 화면에 남긴다 — 지금까지는 Sentry로만 가고 화면은 빈 목록이었다.
-    const [error, setError] = useState<string | null>(null);
+    // useAsyncData는 실패 여부(boolean)만 주므로 문구는 여기서 들고 있는다.
+    const [errorMessage, setErrorMessage] = useState('직원 목록을 불러오지 못했습니다.');
     const [showAddForm, setShowAddForm] = useState(false);
     const [newEmployee, setNewEmployee] = useState({ name: '', email: '', teamId: '' });
     const [copiedType, setCopiedType] = useState<'none' | 'link' | 'code'>('none');
     const [regenerating, setRegenerating] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
-    const [resolvedOrgId, setResolvedOrgId] = useState<string | null>(null);
 
     const orgId = userData?.organizationId;
+    const role = userData?.role;
+    const isSaTest = role === 'superAdmin' && typeof window !== 'undefined' && !!localStorage.getItem('sa-test-role');
+    const canFetch = Boolean(orgId) || isSaTest;
 
-    const fetchData = useCallback(async (silent = false) => {
-        const isSaTest = userData?.role === 'superAdmin' && typeof window !== 'undefined' && localStorage.getItem('sa-test-role');
-        if (!orgId && !isSaTest) return;
-        if (!silent) setLoading(true);
-        try {
-            // 1단계: 백엔드 API를 통해 체험 모드가 보정된 진짜 기관 정보 우선 획득
-            const orgData = await getMyOrganization();
-            const realOrgId = orgData.id;
-            setResolvedOrgId(realOrgId);
+    // orgId·role은 요청 인자가 아니다(서버가 토큰의 기관·역할을 쓴다). 그래도 의존성인
+    // 이유는 체험 모드 전환처럼 둘이 바뀌면 다시 받아야 하기 때문이다 — 예전 이펙트의
+    // [orgId, userData?.role]과 같은 뜻이다.
+    const fetchAll = useCallback(async (): Promise<EmployeeSnapshot> => {
+        void orgId; void role;
+        // 1단계: 백엔드 API를 통해 체험 모드가 보정된 진짜 기관 정보 우선 획득
+        const orgData = await getMyOrganization();
+        const realOrgId = orgData.id;
 
-            // 2단계: 보정된 진짜 기관 ID를 사용하여 데이터 병렬 조회
-            const [members, preRegList, teamList] = await Promise.all([
-                getUsers() as unknown as User[],
-                getPreRegisteredEmployees(realOrgId),
-                getMasterItems<MasterItem>('teams').catch(() => [] as MasterItem[]),
-            ]);
-            
-            setTeams(teamList);
+        // 2단계: 보정된 진짜 기관 ID를 사용하여 데이터 병렬 조회
+        const [members, preRegList, teamList] = await Promise.all([
+            getUsers() as unknown as User[],
+            getPreRegisteredEmployees(realOrgId),
+            getMasterItems<MasterItem>('teams').catch(() => [] as MasterItem[]),
+        ]);
 
-            // 활성 그룹: 재직 중(active) + 휴직(onLeave) — 둘 다 로그인 가능
-            // 비활성 그룹: 퇴사/차단(resigned) + 비활성(disabled) — 둘 다 로그인 불가
-            const isBlocked = (s?: EmploymentStatus) => s === 'disabled' || s === 'resigned';
-            const activeMembers = members.filter((m) => !isBlocked(m.status as EmploymentStatus)).map(m => {
-                const team = teamList.find(t => t.id === m.teamId);
-                return { ...m, teamName: team ? team.name : undefined };
-            });
-            const disabledMembers = members.filter((m) => isBlocked(m.status as EmploymentStatus)).map(m => {
-                const team = teamList.find(t => t.id === m.teamId);
-                return { ...m, teamName: team ? team.name : undefined };
-            });
+        // 활성 그룹: 재직 중(active) + 휴직(onLeave) — 둘 다 로그인 가능
+        // 비활성 그룹: 퇴사/차단(resigned) + 비활성(disabled) — 둘 다 로그인 불가
+        const isBlocked = (s?: EmploymentStatus) => s === 'disabled' || s === 'resigned';
+        const withTeamName = (m: User) => {
+            const team = teamList.find(t => t.id === m.teamId);
+            return { ...m, teamName: team ? team.name : undefined };
+        };
+        const activeMembers = members.filter((m) => !isBlocked(m.status as EmploymentStatus)).map(withTeamName);
+        const disabledMembers = members.filter((m) => isBlocked(m.status as EmploymentStatus)).map(withTeamName);
 
-            setEmployees(
-                activeMembers.sort((a, b) => {
-                    if (a.role === 'admin' && b.role !== 'admin') return -1;
-                    if (a.role !== 'admin' && b.role === 'admin') return 1;
-                    return (a.name || '').localeCompare(b.name || '');
-                }) as User[]
-            );
-            setDisabledEmployees(
-                disabledMembers.sort((a, b) => (a.name || '').localeCompare(b.name || '')) as User[]
-            );
-            setPreRegisteredEmployees(
-                preRegList.map(pre => {
-                    const team = teamList.find(t => t.id === pre.teamId);
-                    return { 
-                        ...pre, 
-                        teamName: team ? team.name : undefined 
-                    } as { id: string; name: string; email: string; teamId?: string | null; teamName?: string; createdAt: unknown };
-                }).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-            );
-            setOrganization(orgData as unknown as Organization | null);
-            
-            // 선택된 유저 정보가 있다면 최신 상태로 갱신
+        return {
+            organization: orgData as unknown as Organization | null,
+            resolvedOrgId: realOrgId,
+            teams: teamList,
+            employees: activeMembers.sort((a, b) => {
+                if (a.role === 'admin' && b.role !== 'admin') return -1;
+                if (a.role !== 'admin' && b.role === 'admin') return 1;
+                return (a.name || '').localeCompare(b.name || '');
+            }) as User[],
+            disabledEmployees: disabledMembers.sort((a, b) => (a.name || '').localeCompare(b.name || '')) as User[],
+            preRegisteredEmployees: preRegList.map(pre => {
+                const team = teamList.find(t => t.id === pre.teamId);
+                return {
+                    ...pre,
+                    teamName: team ? team.name : undefined,
+                } as { id: string; name: string; email: string; teamId?: string | null; teamName?: string; createdAt: unknown };
+            }).sort((a, b) => (a.name || '').localeCompare(b.name || '')),
+            allMembers: [...activeMembers, ...disabledMembers] as User[],
+        };
+    }, [orgId, role]);
+
+    const { data, loading: fetching, error: failed, refresh, setData } = useAsyncData<EmployeeSnapshot>(fetchAll, {
+        skip: !canFetch,
+        // 선택된 직원은 조회 결과로 다시 맞춰야 하는 별개 상태다 — 결과가 도착한 그 턴에 세운다.
+        onSuccess: (snapshot) => {
             setSelectedEmployee(prev => {
                 if (!prev) return null;
-                const updated = [...activeMembers, ...disabledMembers].find(m => m.id === prev.id);
-                if (!updated) return null;
-                const team = teamList.find(t => t.id === updated.teamId);
-                return { ...updated, teamName: team ? team.name : undefined } as User;
+                const updated = snapshot.allMembers.find(m => m.id === prev.id);
+                return updated ?? null;
             });
-        } catch (err) {
+        },
+        onError: (err) => {
             console.error('데이터 로드 실패:', err);
-            captureError(err, { context: 'useEmployeeManager.fetchData', orgId: orgId || resolvedOrgId });
-            setError(getApiErrorMessage(err, '직원 목록을 불러오지 못했습니다.'));
-        } finally {
-            if (!silent) setLoading(false);
-        }
-    }, [orgId, userData?.role, resolvedOrgId]);
+            captureError(err, { context: 'useEmployeeManager.fetchData', orgId: orgId || data?.resolvedOrgId });
+            setErrorMessage(getApiErrorMessage(err, '직원 목록을 불러오지 못했습니다.'));
+        },
+    });
 
-    /* eslint-disable react-hooks/exhaustive-deps */
-    useEffect(() => { fetchData(); }, [orgId, userData?.role]);
-    /* eslint-enable react-hooks/exhaustive-deps */
+    // 기관을 아직 모를 때는 조회를 보내지 않지만 화면은 계속 로딩이다(예전과 같다).
+    // skip이 loading을 내려 버리면 인증이 오는 사이에 "직원 없음"이 한 번 스친다.
+    const loading = !canFetch || fetching;
+    const error = failed ? errorMessage : null;
+
+    const organization = data?.organization ?? null;
+    const teams = data?.teams ?? EMPTY_TEAMS;
+    const employees = data?.employees ?? EMPTY_USERS;
+    const disabledEmployees = data?.disabledEmployees ?? EMPTY_USERS;
+    const preRegisteredEmployees = data?.preRegisteredEmployees ?? EMPTY_PRE_REGISTERED;
+    // 아직 못 받았으면 인증이 준 기관 ID로 대신한다 — 사전 등록 추가·삭제가 이 값을 쓴다.
+    const resolvedOrgId = data?.resolvedOrgId ?? orgId ?? null;
+
+    /** 배경 갱신(silent=true)은 loading을 올리지 않는다 — 방금 고친 화면이 깜빡이지 않게. */
+    const fetchData = useCallback(
+        (silent = false) => refresh({ silent }),
+        [refresh],
+    );
+
+    /** 조회해 온 덩어리를 그 자리에서 고친다 — 낙관적 갱신과 그 롤백에만 쓴다. */
+    const patchSnapshot = useCallback(
+        (patch: (prev: EmployeeSnapshot) => EmployeeSnapshot) =>
+            setData(prev => (prev ? patch(prev) : prev)),
+        [setData],
+    );
 
     const handleAddEmployee = useCallback(async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -158,10 +190,14 @@ export default function useEmployeeManager() {
         setRegenerating(true);
         await runWithRetry('regen-code', async () => {
             const newCode = await regenerateInviteCode(resolvedOrgId);
-            setOrganization(prev => prev ? ({ ...prev, inviteCode: newCode }) : null);
+            patchSnapshot(prev => (
+                prev.organization
+                    ? { ...prev, organization: { ...prev.organization, inviteCode: newCode } }
+                    : prev
+            ));
         }, { errorMessage: '코드 재발급에 실패했습니다.' });
         setRegenerating(false);
-    }, [resolvedOrgId, confirm, runWithRetry]);
+    }, [resolvedOrgId, confirm, runWithRetry, patchSnapshot]);
 
     const getEmployeeEmoji = useCallback((email: string, name: string): string => {
         const emojis = ['👩‍🦰', '👨', '🧑', '👧', '👩', '👨‍🦱', '👩‍🦱', '👱‍♂️', '👱‍♀️', '👩‍🦲', '👦'];
@@ -271,13 +307,14 @@ export default function useEmployeeManager() {
 
         // [낙관적 업데이트] 즉시 반영
         const updatedEmployees = employees.map(e => e.id === emp.id ? { ...e, role: newRole } : e);
-        setEmployees(
-            updatedEmployees.sort((a, b) => {
+        patchSnapshot(prev => ({
+            ...prev,
+            employees: updatedEmployees.sort((a, b) => {
                 if (a.role === 'admin' && b.role !== 'admin') return -1;
                 if (a.role !== 'admin' && b.role === 'admin') return 1;
                 return (a.name || '').localeCompare(b.name || '');
-            }) as User[]
-        );
+            }) as User[],
+        }));
         if (selectedEmployee?.id === emp.id) {
             setSelectedEmployee(prev => prev ? ({ ...prev, role: newRole }) as User : null);
         }
@@ -289,10 +326,10 @@ export default function useEmployeeManager() {
             }, { errorMessage: '역할 변경에 실패했습니다.' });
         } catch {
             // [롤백] 실패 시 이전 데이터로 복구
-            setEmployees(previousEmployees);
+            patchSnapshot(prev => ({ ...prev, employees: previousEmployees }));
             setSelectedEmployee(previousSelected);
         }
-    }, [userData?.uid, employees, selectedEmployee, fetchData, runWithRetry]);
+    }, [userData?.uid, employees, selectedEmployee, fetchData, runWithRetry, patchSnapshot]);
 
     const handleUpdatePagePermissions = useCallback(async (
         empId: string,

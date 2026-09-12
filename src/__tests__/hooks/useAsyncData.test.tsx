@@ -199,6 +199,149 @@ describe('보장 3 — refresh()는 옛 값을 되살리지 않는다', () => {
     });
 });
 
+// ── onSuccess — 조회 결과에서 다른 상태를 만드는 훅을 위한 것 ──────
+describe('onSuccess — 응답이 도착했을 때', () => {
+    it('결과를 인자로 받아 호출된다', async () => {
+        const onSuccess = vi.fn();
+        const fetcher = vi.fn().mockResolvedValue(['a']);
+
+        const { result } = renderHook(() =>
+            useAsyncData(useCallback(fetcher, []), { onSuccess }),
+        );
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+        expect(onSuccess).toHaveBeenCalledWith(['a']);
+    });
+
+    it('실패에는 호출되지 않는다', async () => {
+        const onSuccess = vi.fn();
+        const fetcher = vi.fn().mockRejectedValue(new Error('실패'));
+
+        const { result } = renderHook(() =>
+            useAsyncData(useCallback(fetcher, []), { onSuccess, onError: () => {} }),
+        );
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    it('언마운트된 뒤 도착한 성공에는 호출되지 않는다', async () => {
+        const d = deferred<string[]>();
+        const onSuccess = vi.fn();
+        const fetcher = vi.fn().mockReturnValue(d.promise);
+
+        const { unmount } = renderHook(() =>
+            useAsyncData(useCallback(fetcher, []), { onSuccess }),
+        );
+
+        unmount();
+        await act(async () => {
+            d.resolve(['늦게 도착']);
+            await d.promise;
+        });
+
+        expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    it('뒤처진 요청의 성공에는 호출되지 않는다', async () => {
+        // 여기가 핵심이다. onSuccess로 다른 상태(예: 출석 체크맵)를 만드는 훅에서
+        // 뒤처진 응답이 콜백을 타면, data는 최신인데 파생 상태만 옛 응답이 된다.
+        const slow = deferred<string>();
+        const fast = deferred<string>();
+        const onSuccess = vi.fn();
+        const fetcher = vi
+            .fn()
+            .mockReturnValueOnce(slow.promise)
+            .mockReturnValueOnce(fast.promise);
+
+        const { result } = renderHook(() =>
+            useAsyncData(useCallback(fetcher, []), { onSuccess }),
+        );
+
+        act(() => {
+            void result.current.refresh();
+        });
+
+        await act(async () => {
+            fast.resolve('나중 요청');
+            await fast.promise;
+        });
+        await act(async () => {
+            slow.resolve('먼저 보낸 요청');
+            await slow.promise;
+        });
+
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+        expect(onSuccess).toHaveBeenCalledWith('나중 요청');
+    });
+});
+
+// ── refresh({ silent }) — 배경 갱신 ────────────────────────────────
+describe('refresh({ silent }) — 화면을 깜빡이지 않는 갱신', () => {
+    it('기본 갱신은 loading을 올린다', async () => {
+        const first = deferred<string>();
+        const second = deferred<string>();
+        const fetcher = vi
+            .fn()
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(second.promise);
+
+        const { result } = renderHook(() => useAsyncData(useCallback(fetcher, [])));
+        await act(async () => { first.resolve('처음'); await first.promise; });
+        expect(result.current.loading).toBe(false);
+
+        act(() => { void result.current.refresh(); });
+        expect(result.current.loading).toBe(true);
+
+        await act(async () => { second.resolve('갱신'); await second.promise; });
+        expect(result.current.loading).toBe(false);
+    });
+
+    it('silent 갱신은 loading을 올리지 않는다', async () => {
+        // 쓰기가 성공한 뒤 목록을 다시 받는 경우다. loading을 올리면 방금 고친 화면이
+        // 스켈레톤으로 한 번 깜빡인다 — 사용자가 보기에 저장이 실패한 것처럼 보인다.
+        const first = deferred<string>();
+        const second = deferred<string>();
+        const fetcher = vi
+            .fn()
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(second.promise);
+
+        const { result } = renderHook(() => useAsyncData(useCallback(fetcher, [])));
+        await act(async () => { first.resolve('처음'); await first.promise; });
+
+        act(() => { void result.current.refresh({ silent: true }); });
+        expect(result.current.loading).toBe(false);
+
+        await act(async () => { second.resolve('갱신'); await second.promise; });
+        expect(result.current.data).toBe('갱신');
+        expect(result.current.loading).toBe(false);
+    });
+
+    it('silent 갱신도 경쟁 응답 처리를 그대로 받는다', async () => {
+        const first = deferred<string>();
+        const slow = deferred<string>();
+        const fast = deferred<string>();
+        const fetcher = vi
+            .fn()
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(slow.promise)
+            .mockReturnValueOnce(fast.promise);
+
+        const { result } = renderHook(() => useAsyncData(useCallback(fetcher, [])));
+        await act(async () => { first.resolve('처음'); await first.promise; });
+
+        act(() => { void result.current.refresh({ silent: true }); });
+        act(() => { void result.current.refresh({ silent: true }); });
+
+        await act(async () => { fast.resolve('나중'); await fast.promise; });
+        await act(async () => { slow.resolve('먼저'); await slow.promise; });
+
+        expect(result.current.data).toBe('나중');
+    });
+});
+
 // ── setData — 낙관적 갱신 전용 탈출구 ──────────────────────────────
 describe('setData — 쓰기 성공 뒤 낙관적 갱신', () => {
     it('가져온 값을 그 자리에서 바꾼다 (요청을 더 보내지 않는다)', async () => {

@@ -38,14 +38,34 @@ export interface AsyncDataOptions<T> {
    * 언마운트된 뒤 도착한 실패에는 호출되지 않는다.
    */
   onError?: (err: unknown) => void;
+  /**
+   * 성공 시 결과를 받아 호출된다 — **조회 결과에서 다른 상태를 만들어야 할 때만** 쓴다.
+   *
+   * 왜 있는가: 조회 한 번의 결과로 화면 상태를 함께 세우는 훅이 있다. 예를 들어
+   * useAttendanceCheck 는 명단·기존 기록을 받아 체크맵을 만들고 "수정됨" 표시를 내린다.
+   * 이것을 data 에서 useEffect 로 파생시키면 렌더가 한 번 더 돌고, 그 사이 옛 체크맵이
+   * 새 명단과 함께 잠깐 보인다.
+   *
+   * 언마운트된 뒤, 그리고 **뒤처진 요청의 응답에는 호출되지 않는다.** 후자가 중요하다 —
+   * 여기서 만든 파생 상태만 옛 응답이 되면 data 와 어긋난 화면이 된다.
+   *
+   * 단순히 값을 보여주기만 한다면 필요 없다. `data` 를 그대로 쓴다.
+   */
+  onSuccess?: (data: T) => void;
 }
 
 export interface AsyncDataResult<T> {
   data: T | undefined;
   loading: boolean;
   error: boolean;
-  /** 다시 가져온다. 반환 프라미스는 이번 요청이 끝나면 resolve 된다. */
-  refresh: () => Promise<void>;
+  /**
+   * 다시 가져온다. 반환 프라미스는 이번 요청이 끝나면 resolve 된다.
+   *
+   * `{ silent: true }` 는 **loading 을 올리지 않는다** — 쓰기가 성공한 뒤 목록을 다시
+   * 받는 배경 갱신용이다. 이때 loading 을 올리면 방금 고친 화면이 스켈레톤으로 한 번
+   * 깜빡여, 사용자에게는 저장이 실패한 것처럼 보인다. 경쟁 응답·언마운트 처리는 그대로다.
+   */
+  refresh: (options?: { silent?: boolean }) => Promise<void>;
   /**
    * 가져온 값을 직접 바꾼다 — **쓰기가 성공한 뒤의 낙관적 갱신 전용**이다.
    *
@@ -68,7 +88,7 @@ export function useAsyncData<T>(
   fetcher: () => Promise<T>,
   options: AsyncDataOptions<T> = {},
 ): AsyncDataResult<T> {
-  const { skip = false, initialData, onError } = options;
+  const { skip = false, initialData, onError, onSuccess } = options;
 
   const [data, setData] = useState<T | undefined>(initialData);
   const [loading, setLoading] = useState(!skip);
@@ -78,12 +98,14 @@ export function useAsyncData<T>(
   const mountedRef = useRef(true);
   // 경쟁 응답 차단 — 요청마다 번호를 매기고 마지막 번호의 결과만 반영한다.
   const requestIdRef = useRef(0);
-  // onError 를 의존성에 넣으면 호출자가 useCallback 을 빠뜨렸을 때 무한 요청이 된다.
+  // 콜백을 의존성에 넣으면 호출자가 useCallback 을 빠뜨렸을 때 무한 요청이 된다.
   // 최신 참조만 들고 있는다. 렌더 중에 쓰면 React 규칙 위반이라 effect 에서 갱신한다.
   const onErrorRef = useRef(onError);
+  const onSuccessRef = useRef(onSuccess);
   useEffect(() => {
     onErrorRef.current = onError;
-  }, [onError]);
+    onSuccessRef.current = onSuccess;
+  }, [onError, onSuccess]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -92,14 +114,15 @@ export function useAsyncData<T>(
     };
   }, []);
 
-  const run = useCallback(async () => {
+  const run = useCallback(async (runOptions?: { silent?: boolean }) => {
     if (skip) {
       setLoading(false);
       return;
     }
+    const silent = runOptions?.silent === true;
 
     const requestId = ++requestIdRef.current;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(false);
 
     try {
@@ -107,12 +130,13 @@ export function useAsyncData<T>(
       // 언마운트됐거나 더 나중 요청이 이미 나갔으면 버린다.
       if (!mountedRef.current || requestId !== requestIdRef.current) return;
       setData(result);
+      onSuccessRef.current?.(result);
     } catch (err) {
       if (!mountedRef.current || requestId !== requestIdRef.current) return;
       setError(true);
       onErrorRef.current?.(err);
     } finally {
-      if (mountedRef.current && requestId === requestIdRef.current) {
+      if (!silent && mountedRef.current && requestId === requestIdRef.current) {
         setLoading(false);
       }
     }
