@@ -332,6 +332,17 @@ describe('변경 영역 게이트 계약', () => {
     }
   });
 
+  it('비ASCII 경로에서도 판별이 풀리지 않는다', () => {
+    // git 은 기본(core.quotePath=true)으로 한글 경로를 따옴표로 감싸고 8진 이스케이프한다.
+    //   docs/plans/...-4건.md → "docs/plans/...-4ê±´.md"
+    // 그러면 앞뒤 따옴표 때문에 ^docs/ 도 \.md$ 도 맞지 않아 docs-only·영역 판별이
+    // 통째로 풀린다. fail-open 이라 위험하진 않지만 게이트가 없는 것과 같다.
+    // 이 저장소는 docs/plans 에 한글 파일명을 쓴다 — PR #146 에서 실제로 그랬다.
+    expect(changesJob, 'git diff 에 core.quotePath=false 가 없습니다.').toContain(
+      "git -c core.quotePath=false diff --name-only",
+    );
+  });
+
   it('영역을 특정할 수 없는 변경은 전부 돈다 (fail-open)', () => {
     // shared/는 sync-faq가 api/src/lib으로 복사하고 src/도 함께 쓴다. 루트 설정·워크플로·
     // scripts/도 마찬가지로 영역을 가릴 수 없다. 허용 목록에 이것들이 **없어야** 전부 돈다.
