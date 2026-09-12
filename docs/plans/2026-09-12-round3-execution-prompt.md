@@ -373,7 +373,7 @@ categories:best-practices expected >= 0.8   found NaN
 | 웨이브 | 상태 | PR | 비고 |
 |---|---|---|---|
 | W0 | 완료 (2026-09-12) | 없음 (관측) | `0b4ad96` 사슬 3개 전부 success, Deploy API 완주(리비전 `-00058-k6b` 100%) |
-| W1a zod 4 | | | |
+| W1a zod 4 | 완료 (2026-09-12) | [#137](https://github.com/dreamworker0/performance-management/pull/137) 머지 `6baf64e` | 실패 원인은 `flatten()`이 아니라 `z.record` 열거형 키 전수 필수화. `z.partialRecord`로 이관. dependabot #126 닫음. Deploy API 완주, 리비전 `-00059-lrc` 100% |
 | W1b firebase-admin 14 | | | |
 | W1c vitest 5 | | | |
 | W1d TypeScript 7 | | | |
