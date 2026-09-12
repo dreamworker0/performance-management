@@ -33,8 +33,8 @@
 | 알림 (FCM 이력 + 토큰) | `notifications/*` | [src/lib/firestore/notifications.ts](../src/lib/firestore/notifications.ts) | FCM 토큰·발송 이력. 이벤트성·캐시성. |
 | 공휴일 캐시 | `system/holidays`, `organizations/{id}/customHolidays/*` | [src/lib/firestore/holidays.ts](../src/lib/firestore/holidays.ts), [src/lib/holidayApi.ts](../src/lib/holidayApi.ts) | `syncHolidaysScheduled` 함수가 매월 1일 06:00 KST에 갱신. 외부 API 폴백 캐시 역할. |
 | ~~슈퍼관리자 대시보드 캐시~~ | ~~`system/dashboardStats*` 등~~ | (모듈 삭제됨) | **PG 이관 완료** — 크로스-기관 집계는 `/api/platform-stats`([src/lib/api/platformStats.ts](../src/lib/api/platformStats.ts), 서버 [api/src/routes/platformStats.ts](../api/src/routes/platformStats.ts))가 실시간으로 계산한다. Firestore 캐시 문서·집계 스케줄 함수 모두 폐기. |
-| 기관 좌표 (지도) | `organizations/{id}.{lat,lng}` | (현재 컴포넌트에서 직접 업데이트) | 기관 메타 일부. Cloud Run `/api/organizations` 마이그레이션 대상 후보. |
-| 사전 등록 직원 명단 | `organizations/{orgId}/preRegistered/*` | (현재 훅에서 직접) | 가입 전 직원 사전 등록. 사용자가 가입하면 PostgreSQL `User`로 승격. 캡슐화 필요. |
+| ~~기관 좌표 (지도)~~ | ~~`organizations/{id}.{lat,lng}`~~ | (모듈 삭제됨) | **PG 이관 완료** — 좌표는 PG `Organization.lat/lng`이 정본이고 갱신은 [src/lib/api/organizations.ts](../src/lib/api/organizations.ts)의 `updateOrgCoordinates()`가 한다. `src/lib/firestore/organizations.ts`는 삭제됐다. (2026-09-12 W6 확인) |
+| 사전 등록 직원 명단 | `organizations/{orgId}/preRegistered/*` | [src/lib/firestore/preRegistered.ts](../src/lib/firestore/preRegistered.ts) | 가입 전 직원 사전 등록. 사용자가 가입하면 PostgreSQL `User`로 승격. 캡슐화는 끝났다 — 프론트·API가 같은 컬렉션을 양쪽에서 직접 쓰는 유일한 도메인이라 이관 후보 상위. |
 
 ---
 
@@ -46,19 +46,26 @@
 |---|---|
 | useEmployeeManager.ts (preRegistered CRUD) | `src/lib/firestore/preRegistered.ts` |
 | loadNotificationStats.ts, useServiceDashboard.ts | `src/lib/firestore/notifications.ts`, `superAdmin.ts` |
-| OrgApplicationList.tsx (users 쿼리) | `src/lib/firestore/users.ts` — `getOrgAdminUserIds()` |
-| OrgMapView.tsx, DashboardOrgTable.tsx (좌표 updateDoc) | `src/lib/firestore/organizations.ts` — `updateOrgCoordinates()` |
+| OrgApplicationList.tsx (users 쿼리) | ~~`src/lib/firestore/users.ts`~~ → 그 모듈도 이후 삭제(users 컬렉션 제거, §7-1) |
+| OrgMapView.tsx, DashboardOrgTable.tsx (좌표 updateDoc) | ~~`src/lib/firestore/organizations.ts`~~ → 그 모듈도 이후 삭제. 지금은 `src/lib/api/organizations.ts`의 `updateOrgCoordinates()` |
+
+2026-09-12 재확인: `src/lib/firestore/`에 남은 모듈은 **4개**다 — `holidays.ts`·`mealServiceLogs.ts`·`notifications.ts`·`preRegistered.ts`(+ `cache.ts`·`index.ts`). 소비처는 6개 파일이고, 프론트 전체에서 `onSnapshot`은 [notifications.ts:54](../src/lib/firestore/notifications.ts) 하나뿐이다.
 
 새 코드가 이 규칙을 어기지 않는지 확인: `grep -rln "from 'firebase/firestore'" src/components/ src/hooks/`
 
 ---
 
-## 4. Type-only Import (유지)
+## 4. 도메인 모듈 밖의 Firestore Import (유지)
 
-다음 두 파일은 Firestore의 `Timestamp`/`FieldValue`/`Converter` 타입만 참조한다. 런타임 부담 없음, 유지.
+`src/lib/firestore/` 밖에서 `firebase/firestore`를 import하는 곳. **셋 중 하나는 타입이 아니라 값이다** — 2026-09-12 W6에서 확인했고, 그 전까지 이 절은 두 개만 적으면서 "런타임 부담 없음"이라고 적고 있었다.
 
-- [src/types/common.ts](../src/types/common.ts) — `Timestamp`, `FieldValue` 타입 별칭. Firestore 컬렉션을 다루는 모듈이 사용.
-- [src/schemas/index.ts](../src/schemas/index.ts) — Zod 기반 `FirestoreDataConverter` 헬퍼.
+| 파일 | 무엇을 |
+|---|---|
+| [src/schemas/index.ts](../src/schemas/index.ts) | `import type` — `QueryDocumentSnapshot`·`DocumentData`·`FirestoreDataConverter`. 런타임 0 |
+| [src/types/common.ts](../src/types/common.ts) | `Timestamp`·`FieldValue`를 타입으로만 쓰지만 `import type`이 아니다 |
+| [src/schemas/timestamp.ts](../src/schemas/timestamp.ts) | **값이다** — `val instanceof Timestamp`. `z.custom`이 Timestamp 프로토타입을 보존하도록 쓰는 검사다 |
+
+추가로 [src/lib/firebase.ts](../src/lib/firebase.ts)가 SDK를 초기화한다(영속 캐시·에뮬레이터 연결·IndexedDB 에러 억제 약 90줄). 도메인 모듈을 전부 지워도 **이 파일이 남으면 청크는 빠지지 않는다.**
 
 ---
 
@@ -74,6 +81,17 @@
 | organizations FS 미러 완전 제거 | 배치 3종(dailyNightlyBatch·알림톡·Discord)과 `sendManualApprovalAlimtalk`·`notifyNewApplication`을 Cloud Run 스케줄/사이드이펙트로 이관해야 미러를 끊을 수 있다 (Cloud Scheduler + 알림톡/EmailJS/Discord 시크릿 이전 수반) |
 
 이 마이그레이션들은 단독 PR로 진행하고, 진행 전 이 문서를 반드시 갱신한다.
+
+### 종결 계획 (2026-09-12)
+
+남은 4개 도메인을 실제로 끊는 데 무엇이 드는지 전수 조사했다 —
+**[plans/2026-09-12-firestore-exit-plan.md](plans/2026-09-12-firestore-exit-plan.md)**.
+도메인별 읽는 곳·쓰는 곳·PG 모델 초안·따라오는 작업, 10 웨이브 실행 순서, 배포 종류 표가 거기 있다.
+
+착수 전에 알아야 할 실측 결론 하나: **`firebase-db` 청크 528KB가 통째로 사라지지 않는다.**
+그 청크에는 `firebase/storage`가 함께 들어 있고(vite `manualChunks`), Storage는 이관과 무관하게 남는다.
+없어지는 것은 raw 506 KB / gzip 146 KB이고, **초기 페이로드(하드 게이트 180 KB)는 오히려 168.6 → 175~177 KB로 나빠진다** —
+오늘 Storage가 임계 경로 밖인 이유가 Firestore 청크에 얹혀 있기 때문이라서다. 근거와 빌드 5회 실측은 위 문서 §0.
 
 ---
 

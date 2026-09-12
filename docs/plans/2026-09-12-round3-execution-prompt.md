@@ -380,8 +380,8 @@ categories:best-practices expected >= 0.8   found NaN
 | W2 가지치기 | 완료 (2026-09-12) | [#145](https://github.com/dreamworker0/performance-management/pull/145) Lighthouse 제거 · [#146](https://github.com/dreamworker0/performance-management/pull/146) 문서 | 로컬 브랜치 47→1, worktree 3→1, 원격 56→9(머지된 46개 삭제, `deleteBranchOnMerge` 켬). 문서 드리프트는 계획의 12건 중 **실제 1건**뿐 — 나머지는 컴파일 산출물 경로·예시·이미 고쳐진 것이었다 |
 | W3 결정 준비 | 완료 (2026-09-12) | [#149](https://github.com/dreamworker0/performance-management/pull/149) (읽기 전용) | 산출물 [next-feature-decision.md](2026-09-12-next-feature-decision.md). M5·M6·M7 설계 모델 11개 중 현존 1개(AuditLog, 범위 다름). **가장 큰 E2E 공백은 없는 테스트가 아니라 있는데 안 도는 테스트** — `authenticated-flows.spec.ts` 3건이 `E2E_API_BASE` 미설정으로 야간에서 skip된다 |
 | W4 서비스 계층 (8개) | 완료 (2026-09-12) | #150·#151·#152·#153·#154·#155·#156·#157·#158 (9개, organizations는 둘로 쪼갬) | Prisma 직접 호출 **88회 → 0회**. 라우트 합계 2,144줄 → 1,097줄. 기존 라우트 테스트 전부 무수정 통과. 서비스 신규 8개. Deploy API 리비전 `-00070-rt2` |
-| W5 훅 수렴 (파일럿) | | | |
-| W6 Firestore 조사 | | | |
+| W5 훅 수렴 (파일럿) | 완료 (2026-09-12) | [#160](https://github.com/dreamworker0/performance-management/pull/160) 머지 `aec8d5d` | 조회 훅 14개 실측: 언마운트 가드 6개, **경쟁 응답 처리 0개, AbortController 0개**, 새로고침 이름 제각각. `useAsyncData` 신설(보장 3개 각각 계약 테스트 + 변이 검증). 계획에 없던 `setData`를 계약에 넣었다 — `useMyRecords.handleDelete`가 낙관적 삭제를 하는데 `refresh()`로 바꾸면 동작이 달라진다. 파일럿 3개 이관(108→100, 136→133, 137→134), **컴포넌트 diff 0줄**, 번들 168.6 KB 무변동 |
+| W6 Firestore 조사 | 완료 (2026-09-12) | (이 PR, 읽기 전용) | 산출물 [firestore-exit-plan.md](2026-09-12-firestore-exit-plan.md). **계획의 전제 두 개가 틀렸다** — `firebase-db` 청크에는 `firebase/storage`가 같이 들어 있어 528KB가 통째로 빠지지 않고(실측 firestore 단독 raw 506 KB), 이관하면 초기 페이로드가 168.6 → 175~177 KB로 **나빠진다**(빌드 5회 실측). 도메인은 5개가 아니라 **4개 + 별도 트랙 1개**(기관 미러는 프론트 접점 0). 총 10 웨이브 |
 
 전부 끝나면 CLAUDE.md에는 **바뀐 사실**만 반영한다(삭제된 워크플로, 바뀐 경로, 새 서비스 파일 관례). 점수·서술은 넣지 않는다.
 
