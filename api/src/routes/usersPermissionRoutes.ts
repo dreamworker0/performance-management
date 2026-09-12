@@ -1,9 +1,15 @@
 import type { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { Prisma } from '@prisma/client';
-import { prisma } from '../lib/prisma.js';
 import { requireAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
 import { ADMIN_PAGE_KEYS } from '../lib/pagePermissions.js';
+import { isHttpError } from '../lib/httpError.js';
+import {
+  updatePagePermissions,
+  getRolePermissionTemplates,
+  saveRolePermissionTemplates,
+  getMobilePermissionTemplates,
+  saveMobilePermissionTemplates,
+} from '../services/userPermissionService.js';
 
 /**
  * 권한 관리 라우트(직원 개인 페이지 권한·기관 직책 기본값·핸드폰 표시 설정)를
@@ -11,6 +17,15 @@ import { ADMIN_PAGE_KEYS } from '../lib/pagePermissions.js';
  */
 export function registerPermissionRoutes(router: Router): void {
 const AdminPagePermissionLevelSchema = z.enum(['none', 'read', 'write']);
+
+/** 400·404는 서비스가 던지고 여기서 같은 형태로 되돌린다. */
+function handle(err: unknown, res: Response, next: NextFunction): void {
+  if (isHttpError(err)) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+  next(err);
+}
 
 // permissions:
 //   객체 → 사용자 개별 override 저장
@@ -33,26 +48,8 @@ router.patch('/:id/page-permissions', requireAdmin, async (req: Request, res: Re
       .object({ permissions: PagePermissionsSchema })
       .parse(req.body);
 
-    // 대상 사용자 조회
-    const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true, organizationId: true } });
-    if (!target || target.organizationId !== r.organizationId) {
-      res.status(404).json({ error: '사용자를 찾을 수 없습니다.' });
-      return;
-    }
-
-    // employee / instructor / nutritionist 역할에만 적용 가능
-    if (target.role !== 'employee' && target.role !== 'instructor' && target.role !== 'nutritionist') {
-      res.status(400).json({ error: '직원(employee/instructor/nutritionist) 역할에만 메뉴 권한을 설정할 수 있습니다.' });
-      return;
-    }
-
-    const updated = await prisma.user.update({
-      where: { id },
-      data: { adminPagePermissions: permissions === null ? Prisma.JsonNull : permissions },
-    });
-
-    res.json(updated);
-  } catch (err) { next(err); }
+    res.json(await updatePagePermissions(r.organizationId, id, permissions));
+  } catch (err) { handle(err, res, next); }
 });
 
 // ── 기관 직책별 권한 기본값 (관리자) ─────────────────────────────
@@ -66,11 +63,7 @@ router.get('/role-permissions', requireAdmin, async (req: Request, res: Response
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(400).json({ error: '기관 정보가 없습니다.' }); return; }
-    const org = await prisma.organization.findUnique({
-      where: { id: r.organizationId },
-      select: { rolePermissionTemplates: true },
-    });
-    res.json(org?.rolePermissionTemplates ?? {});
+    res.json(await getRolePermissionTemplates(r.organizationId));
   } catch (err) { next(err); }
 });
 
@@ -79,12 +72,7 @@ router.put('/role-permissions', requireAdmin, async (req: Request, res: Response
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(400).json({ error: '기관 정보가 없습니다.' }); return; }
     const templates = RolePermissionTemplatesSchema.parse(req.body);
-    const updated = await prisma.organization.update({
-      where: { id: r.organizationId },
-      data: { rolePermissionTemplates: templates },
-      select: { rolePermissionTemplates: true },
-    });
-    res.json(updated.rolePermissionTemplates);
+    res.json(await saveRolePermissionTemplates(r.organizationId, templates));
   } catch (err) { next(err); }
 });
 
@@ -100,11 +88,7 @@ router.get('/mobile-permissions', requireAdmin, async (req: Request, res: Respon
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(400).json({ error: '기관 정보가 없습니다.' }); return; }
-    const org = await prisma.organization.findUnique({
-      where: { id: r.organizationId },
-      select: { mobilePagePermissionTemplates: true },
-    });
-    res.json(org?.mobilePagePermissionTemplates ?? {});
+    res.json(await getMobilePermissionTemplates(r.organizationId));
   } catch (err) { next(err); }
 });
 
@@ -113,12 +97,7 @@ router.put('/mobile-permissions', requireAdmin, async (req: Request, res: Respon
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(400).json({ error: '기관 정보가 없습니다.' }); return; }
     const templates = MobileRolePermissionTemplatesSchema.parse(req.body);
-    const updated = await prisma.organization.update({
-      where: { id: r.organizationId },
-      data: { mobilePagePermissionTemplates: templates },
-      select: { mobilePagePermissionTemplates: true },
-    });
-    res.json(updated.mobilePagePermissionTemplates);
+    res.json(await saveMobilePermissionTemplates(r.organizationId, templates));
   } catch (err) { next(err); }
 });
 }
