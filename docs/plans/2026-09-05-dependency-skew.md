@@ -267,3 +267,89 @@ gh api repos/prisma/prisma/issues/25479 --jq '{state, closed_at}'
 ### 검증하지 못한 것
 
 `$extends`(soft delete 자동 주입 + PII 투명 암·복호화)의 통합 테스트는 PostgreSQL이 필요해 로컬에서 돌리지 못했다. CI의 API 잡이 `postgres:16` 컨테이너를 붙여 실행하므로 **거기서 확인한다** — 이 업그레이드에서 회귀 영향이 가장 넓은 지점이다.
+
+---
+
+## 7. 실행 결과 — Prisma 6 → 7 시도 (2026-09-12, 중단)
+
+6 배포를 먼저 확인하기로 하고 **중단했다.** 작업분은 브랜치 `chore/prisma-7`에 있었으나 푸시하지 않은 채 삭제했다 — 커밋 `c579336593340a9a2391155dd1173b386f221cde`로 되살릴 수 있다(도달 불가 객체라 `git gc` 전까지, 기본 90일).
+
+**끝까지 가지 않았다.** 타입 체크·테스트·CI 중 무엇도 이 조합으로 통과시킨 적이 없다. 아래는 "7로 가려면 무엇을 건드려야 하는가"의 목록이지 검증 결과가 아니다.
+
+시도한 조합: `@prisma/client`·`prisma` `^7.10.0`, `@prisma/adapter-pg` `^7.10.0`, `dotenv` `^17.4.2`(devDep 신규).
+
+### 접점 1 — `prisma.config.ts`가 새로 필요하다
+
+7부터 **스키마에 `datasource.url`을 둘 수 없다.** 마이그레이션·스튜디오 등 CLI가 쓰는 접속 정보가 `api/prisma.config.ts`로 옮겨간다. 런타임은 이 파일을 읽지 않는다 — 애플리케이션 접속은 어댑터가 맡는다.
+
+```ts
+import 'dotenv/config';
+import { defineConfig, env } from 'prisma/config';
+
+export default defineConfig({
+  schema: 'prisma/schema.prisma',
+  migrations: { path: 'prisma/migrations', seed: 'tsx src/lib/seed.ts' },
+  datasource: { url: env('DATABASE_URL') },
+});
+```
+
+`dotenv/config`를 명시적으로 부르는 이유: **7부터 Prisma가 `.env`를 자동으로 읽지 않는다.** 없으면 로컬 `prisma migrate dev`가 `DATABASE_URL`을 못 찾는다. (런타임은 별개다 — `api/src/index.ts`가 예전부터 `.env`를 직접 파싱한다.)
+
+### 접점 2 — 생성기가 바뀌고, ESM이라 옵션 두 개가 더 필요하다
+
+`prisma-client-js`가 폐기되고 `prisma-client`로 바뀐다. **`output`이 필수**이고, 코드가 `@prisma/client`가 아니라 그 경로를 import한다.
+
+```prisma
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"   // url 없음
+}
+```
+
+뒤의 두 옵션이 이 저장소에 특유한 부분이다. 런타임이 Node ESM이라 생성물의 상대 import에도 확장자가 붙어야 `node dist/index.js`에서 `ERR_MODULE_NOT_FOUND`가 나지 않는다.
+
+`.gitignore`에 `api/src/generated/`를 더해야 한다(`prisma generate` 산출물).
+
+### 접점 3 — import 경로가 10개 파일에서 바뀐다
+
+`@prisma/client` → `../generated/prisma/client.js`. 값(`AuditAction`)과 타입(`Prisma`, `Category`) 양쪽 다. 대상: `lib/prisma.ts`, `middleware/auth.ts`, `middleware/errorHandler.ts`, `routes/exports.ts`, `services/{auditLog,categoryBulk,categoryPolicy,clientProfile,userPermission}Service.ts`, `__tests__/errorHandler.test.ts`.
+
+### 접점 4 — 커넥션 풀의 주인이 바뀐다 (측정하지 않았다)
+
+6까지는 Prisma 엔진이 풀을 들고 있었고 기본 크기가 문서상 `물리 CPU × 2 + 1`이다. Cloud Run 1 vCPU면 3이다. 7의 드라이버 어댑터는 `pg`의 기본값(문서상 `max: 10`)을 쓴다. **그대로 두면 인스턴스당 연결이 3에서 10으로 늘어난다** — Cloud Run이 스케일아웃하면 Neon 쪽 연결 한도를 그만큼 빨리 먹는다.
+
+브랜치에서는 이전 동작을 유지하는 쪽으로 명시해 뒀다.
+
+```ts
+const POOL_MAX = Number(process.env.DATABASE_POOL_MAX ?? 3);
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: POOL_MAX });
+return new PrismaClient({ adapter, log: ... }).$extends({ ... });
+```
+
+**다만 어느 값도 실측하지 않았다.** 바꿀 때 볼 것은 성능이 아니라 한도다 — `Cloud Run 인스턴스 수 × max`가 Neon 프로젝트 연결 한도 아래인가.
+
+### 막은 것 — `orgIsolation.test.ts`가 생성 코드를 스캔한다
+
+`api/src/__tests__/orgIsolation.test.ts`의 `collectSourceFiles`는 `api/src`를 재귀로 훑으면서 `__tests__`와 `node_modules`만 건너뛰고, `.d.ts`가 아닌 `.ts`를 전부 모은다.
+
+```ts
+if (entry === '__tests__' || entry === 'node_modules') continue;
+```
+
+생성 클라이언트가 `api/src/generated/prisma/`에 떨어지므로 **그 안의 `.ts`가 전부 검사 대상이 된다.** 절대 규칙 1을 지키는 정적 검사가 자기 코드가 아닌 것을 보게 된다.
+
+푸는 방법은 둘이다. ① `output`을 `api/src` 밖으로 뺀다(그러면 import 경로가 `../../generated/...`가 되고 `tsconfig`의 `rootDir`·빌드 산출물 경로를 같이 봐야 한다). ② 저 walker에 예외를 더한다. **어느 쪽도 시도하지 않았다** — 이 지점에서 멈췄다.
+
+### 확인이 필요한 채로 남은 것
+
+`api/package.json`의 `overrides`에 `"mysql2": "^3.24.4"`가 들어가 있다. 7이 드라이버 어댑터 계열을 끌어오면서 `npm run audit` 게이트에 걸린 것으로 보이는데 **근거 로그를 남기지 않았다.** 다시 시도할 때 먼저 확인할 것. (§6의 `deepmerge-ts` override는 그대로 유지해야 한다 — 권고 범위가 `8.1.0-dev.4`까지다.)
+
+### 다시 시도한다면
+
+§6의 "다음 — 7로 갈 때"가 말한 별도 웨이브 방침은 유효하다. 순서는 **막은 것(생성 코드 스캔)을 먼저 풀고**, 그다음 접점 1~3을 한 커밋으로 올린 뒤, 접점 4는 배포 전에 한도 계산을 따로 한다. 레지스트리 상태도 다시 본다 — 이 시점의 `latest`는 `8.0.0-rc.13`(프리릴리스)이고 마지막 안정판이 `prev` 태그의 7.10.0이었다.
