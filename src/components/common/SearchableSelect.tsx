@@ -17,9 +17,25 @@ interface Props {
   disabled?: boolean;
   /** 목록이 이 개수보다 많을 때만 검색칸을 띄운다. 기본 8. */
   searchThreshold?: number;
+  /**
+   * 트리거(닫혀 있을 때 보이는 상자)의 모양을 통째로 바꾼다 — 여백·테두리·둥글기·글자색.
+   * 주면 아래 기본 모양을 **대체**한다. 옆에 놓인 `<select>`와 높이를 맞춰야 할 때 쓴다.
+   *
+   * 바깥 래퍼가 아니라 트리거에 붙이는 이유: 래퍼에 붙이면 래퍼가 그린 상자 안에
+   * 트리거가 자기 상자를 또 그려 두 겹이 되고, 그만큼 옆 칸보다 높아진다.
+   * (2026-09-12 현장 제보 "행정동 전체의 상자 높이가 다른 항목과 다르다")
+   */
   className?: string;
   'aria-label'?: string;
 }
+
+/** 트리거의 뼈대 — 모양(className)을 바꿔도 이건 남는다. */
+const TRIGGER_LAYOUT =
+  'w-full flex items-center justify-between gap-2 text-left disabled:opacity-50 disabled:cursor-not-allowed';
+
+/** className을 주지 않았을 때의 기본 모양. */
+const TRIGGER_SKIN =
+  'px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100';
 
 /**
  * 검색 가능한 선택 상자.
@@ -134,7 +150,7 @@ export default function SearchableSelect({
   }
 
   return (
-    <div ref={rootRef} className={`relative ${className}`}>
+    <div ref={rootRef} className="relative">
       <button
         type="button"
         disabled={disabled}
@@ -143,7 +159,7 @@ export default function SearchableSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
-        className="w-full flex items-center justify-between gap-2 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-left text-surface-900 dark:text-surface-100 disabled:opacity-50 disabled:cursor-not-allowed"
+        className={`${TRIGGER_LAYOUT} ${className || TRIGGER_SKIN}`}
       >
         <span className={`truncate ${selected ? '' : 'text-surface-400'}`}>
           {selected?.label ?? placeholder}
