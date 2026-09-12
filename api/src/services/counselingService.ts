@@ -1,0 +1,150 @@
+import { z } from 'zod';
+import { prisma } from '../lib/prisma.js';
+import { canEditRecord } from '../middleware/auth.js';
+import { DateParam } from '../lib/dateParam.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
+
+/**
+ * 상담(CounselingRecord) 도메인 서비스.
+ *
+ * 라우트(routes/counseling.ts)는 게이트·파싱·호출·응답만 하고 DB 접근은 여기 모인다.
+ * 3차 라운드 W4에서 옮겼고 쿼리는 무변경이다.
+ *
+ * 403·404는 { status, message } 로 throw한다 — errorHandler 의 4xx 분기가 옮기기 전
+ * res.status(...).json({ error }) 과 같은 응답을 만든다.
+ *
+ * organizationId 는 모든 쿼리의 첫 조건이다(절대 규칙 1).
+ */
+
+// 한 번에 내려줄 수 있는 최대 건수. 상한이 없어 기관 전체 상담이 통째로 나갔다.
+export const COUNSELING_LIMIT_MAX = 1000;
+
+export const CounselingTypeEnum = z.enum(['INDIVIDUAL', 'FAMILY', 'GROUP', 'CRISIS']);
+export const CounselingMethodEnum = z.enum(['FACE_TO_FACE', 'PHONE', 'ONLINE', 'VISIT']);
+
+export const RecordSchema = z.object({
+  date: DateParam,
+  type: CounselingTypeEnum,
+  method: CounselingMethodEnum,
+  clientId: z.string().nullable().optional(), // M3: Client FK. 외부인은 null
+  durationMinutes: z.number().int().min(1).max(480).optional(),
+  content: z.string().max(1000).optional(),
+  followUpRequired: z.boolean().optional().default(false),
+});
+
+// clientId가 현재 기관 소속 이용자인지 검증한다. (교차 기관 참조 차단)
+async function isClientInOrg(clientId: string, orgId: string): Promise<boolean> {
+  const client = await prisma.client.findFirst({
+    where: { id: clientId, organizationId: orgId },
+  });
+  return !!client && client.organizationId === orgId;
+}
+
+export async function listCounseling(
+  orgId: string,
+  role: AuthenticatedRequest['role'],
+  uid: string,
+  q: {
+    from?: string;
+    to?: string;
+    type?: string;
+    method?: string;
+    clientId?: string;
+    limit?: number;
+    offset?: number;
+  },
+) {
+  // employee/instructor: 본인 작성분만. admin 이상은 전체.
+  const userFilter = role === 'employee' || role === 'instructor' ? { userId: uid } : {};
+
+  return prisma.counselingRecord.findMany({
+    where: {
+      organizationId: orgId,
+      ...userFilter,
+      ...(q.type && { type: q.type as never }),
+      ...(q.method && { method: q.method as never }),
+      ...(q.clientId && { clientId: q.clientId }),
+      ...(q.from && q.to && { date: { gte: new Date(q.from), lte: new Date(q.to) } }),
+    },
+    include: {
+      user: { select: { id: true, name: true } },
+      client: { select: { id: true, clientNumber: true, name: true } },
+    },
+    orderBy: { date: 'desc' },
+    take: Math.min(q.limit ?? COUNSELING_LIMIT_MAX, COUNSELING_LIMIT_MAX),
+    skip: q.offset ?? 0,
+  });
+}
+
+export async function createCounseling(
+  orgId: string,
+  uid: string,
+  data: z.infer<typeof RecordSchema>,
+) {
+  // clientId가 있으면 같은 기관 소속인지 검증
+  if (data.clientId && !(await isClientInOrg(data.clientId, orgId))) {
+    throw { status: 404, message: '이용자를 찾을 수 없습니다.' };
+  }
+
+  return prisma.counselingRecord.create({
+    data: {
+      ...data,
+      date: new Date(data.date),
+      organizationId: orgId,
+      userId: uid,
+    },
+  });
+}
+
+/**
+ * 대상 상담을 찾고 수정·삭제 권한을 확인한다.
+ * 옮기기 전 PATCH·DELETE 가 똑같이 하던 두 단계를 그대로 묶었다.
+ */
+async function findEditable(
+  orgId: string,
+  id: string,
+  r: AuthenticatedRequest,
+  forbiddenMessage: string,
+) {
+  const existing = await prisma.counselingRecord.findFirst({
+    where: { id, organizationId: orgId },
+  });
+  if (!existing || existing.organizationId !== orgId) {
+    throw { status: 404, message: '실적을 찾을 수 없습니다.' };
+  }
+  if (!canEditRecord({ createdById: existing.userId }, r)) {
+    throw { status: 403, message: forbiddenMessage };
+  }
+  return existing;
+}
+
+/**
+ * rawBody 를 받아 여기서 파싱하는 이유: 옮기기 전 PATCH 는 404·403 확인을 **먼저** 하고
+ * 본문을 나중에 파싱했다. 라우트에서 먼저 파싱하면 "없는 id + 잘못된 본문" 요청의 응답이
+ * 404에서 400으로 바뀐다. 상태 코드를 바꾸지 않는 것이 조건이라 원래 순서를 지킨다.
+ */
+export async function updateCounseling(
+  orgId: string,
+  id: string,
+  r: AuthenticatedRequest,
+  rawBody: unknown,
+) {
+  await findEditable(orgId, id, r, '본인이 작성한 실적만 수정할 수 있습니다.');
+
+  const data = RecordSchema.partial().parse(rawBody);
+
+  // 수정으로 clientId를 바꾸는 경우에도 같은 기관 소속인지 검증 (교차 기관 연결 차단)
+  if (data.clientId && !(await isClientInOrg(data.clientId, orgId))) {
+    throw { status: 404, message: '이용자를 찾을 수 없습니다.' };
+  }
+
+  return prisma.counselingRecord.update({
+    where: { id },
+    data: { ...data, ...(data.date && { date: new Date(data.date) }) },
+  });
+}
+
+export async function deleteCounseling(orgId: string, id: string, r: AuthenticatedRequest) {
+  await findEditable(orgId, id, r, '본인이 작성한 실적만 삭제할 수 있습니다.');
+  await prisma.counselingRecord.delete({ where: { id } });
+}
