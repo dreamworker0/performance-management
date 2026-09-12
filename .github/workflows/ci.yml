@@ -108,7 +108,12 @@ jobs:
             exit 0
           fi
 
-          FILES=$(git diff --name-only "${BASE}...${HEAD_SHA}")
+          # core.quotePath=false 가 필요하다. 기본값에서 git 은 비ASCII 경로를 따옴표로 감싸고
+          # 각 바이트를 8진 이스케이프로 바꾼다. 그러면 앞뒤 따옴표 때문에 아래 허용 목록의
+          # ^docs/ 도 .md 끝 매칭도 맞지 않아 판별이 통째로 풀리고 전부 돌게 된다.
+          # fail-open 이라 위험하진 않지만 게이트가 조용히 없는 것과 같다.
+          # 이 저장소는 docs/plans 에 한글 파일명을 쓴다 — PR #146 에서 실제로 그랬다.
+          FILES=$(git -c core.quotePath=false diff --name-only "${BASE}...${HEAD_SHA}")
           echo "── 변경 파일 ──"
           echo "$FILES"
 
