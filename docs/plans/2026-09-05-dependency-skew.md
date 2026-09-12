@@ -220,3 +220,50 @@ npm view ts-jest peerDependencies.typescript
 ```
 
 둘 다 상한이 `7` 이상으로 올라가면 재시도할 때다.
+
+---
+
+## 6. 실행 결과 — Prisma 5.22 → 6 (2026-09-12)
+
+§1의 작업 순서대로 했다. **`@prisma/client`·`prisma` 6.19.3.** 스키마·마이그레이션 변경 없음.
+
+### 조사대로였던 것
+
+- **암시적 m:n 0건 · Node 최소 버전 충족** — 예상대로 둘 다 걸리지 않았다.
+- **타입 파손 0건** — `prisma generate` 뒤 `npx tsc --noEmit` 무오류. 단위 테스트 729건 무수정 통과.
+- **스키마에 `Bytes` 필드 없음** — 6의 `Buffer` → `Uint8Array` 변경이 닿지 않는다.
+- **`previewFeatures` 없음** — 프리뷰 플래그 정리에 영향 없음.
+
+### 조사와 달랐던 것 — 보안 게이트가 먼저 막는다
+
+6으로 올리자 **High 취약점이 0건에서 3건으로 늘었다.** `npm run audit`은 High에서 게이트를 실패시키므로 CI가 막는다.
+
+```
+prisma → @prisma/config → deepmerge-ts@7.1.5
+GHSA-ggr8-5vv4-36mx (stack exhaustion, deepmerge-ts <8.0.0)
+```
+
+**7·8로 올려도 해결되지 않는다** — 권고의 영향 범위가 `6.13.0-dev.1 - 8.1.0-dev.4`라 현재 나온 Prisma 전 라인이 포함된다. `@prisma/config`가 `deepmerge-ts@7.1.5`를 고정하고 있고, 수정본은 8.0.0부터다.
+
+`api/package.json`의 `overrides`에 `"deepmerge-ts": "^8.0.2"`를 더해 해소했다(`fast-uri`·`js-yaml`과 같은 방식). 메이저를 건너뛰는 override라 CLI가 실제로 도는지 확인했다 — `prisma validate`·`prisma generate` 둘 다 정상, High 0건으로 복귀.
+
+`prisma`는 devDependency(CLI 전용)이고 런타임 `@prisma/client`는 이 사슬에 없다. 그래도 게이트가 dev·prod를 가리지 않으므로 해소가 필요했다.
+
+### §1이 물었던 것 — prisma#25479 우회는 걷어낼 수 없다
+
+`api/src/lib/prisma.ts`가 result 확장 대신 결과 후처리로 복호화하는 근거였던 이슈는 **2026-09-12 현재도 열려 있다**(`bug/2-confirmed`).
+
+```
+gh api repos/prisma/prisma/issues/25479 --jq '{state, closed_at}'
+{"closed_at":null,"state":"open"}
+```
+
+우회를 그대로 둔다. 6에서의 부수적 이득은 없었다.
+
+### 다음 — 7로 갈 때
+
+레지스트리의 `latest` 태그가 `8.0.0-rc.13`(프리릴리스)을 가리키고 있고, 마지막 안정판은 `prev` 태그의 **7.10.0**이다. 7은 이 문서 §1의 "6이 안정된 뒤 별도로" 방침대로 별도 웨이브로 다룬다. 그때도 `deepmerge-ts` override는 유지해야 한다(위 범위가 8.1.0-dev.4까지다).
+
+### 검증하지 못한 것
+
+`$extends`(soft delete 자동 주입 + PII 투명 암·복호화)의 통합 테스트는 PostgreSQL이 필요해 로컬에서 돌리지 못했다. CI의 API 잡이 `postgres:16` 컨테이너를 붙여 실행하므로 **거기서 확인한다** — 이 업그레이드에서 회귀 영향이 가장 넓은 지점이다.
