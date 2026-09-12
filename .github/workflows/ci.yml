@@ -48,28 +48,35 @@ env:
 #   명시적으로 하고, 거기서는 npm이 죽으면 OSV.dev로 넘어간다.
 
 jobs:
-  # ── 0. 변경 범위 판별 — 문서만 바뀌었는가 ──────────────────────────
-  # 소스 테스트 잡 넷(프론트엔드·API·Functions·규칙)이 이 결과를 본다. `.md` 한 파일만
-  # 바뀐 커밋에서 소스 단위 테스트를 도는 것은 아무것도 검증하지 않는다.
+  # ── 0. 변경 범위 판별 — 무엇이 바뀌었는가 ──────────────────────────
+  # 소스 테스트 잡 넷(프론트엔드·API·Functions·규칙)이 각자 자기 영역 출력을 본다.
+  # `.md` 한 파일만 바뀐 커밋에서 소스 단위 테스트를 도는 것이 아무것도 검증하지 않는 것과
+  # 같은 이유로, api/ 만 바뀐 커밋에서 프론트엔드 번들을 다시 재는 것도 아무것도 검증하지
+  # 않는다. 실측: api/ 만 바꾼 PR #137이 잡 8.1분 중 4.6분을 그렇게 썼다.
   #
-  # **fail-open 이다** — 기준 커밋을 못 찾거나 판별이 애매하면 전부 돈다.
-  # 반대로 실수하면 회귀가 조용히 새어 나간다. 건너뛰는 쪽은 확실할 때만 고른다.
+  # **fail-open 이다** — 기준 커밋을 못 찾거나, 어느 영역인지 특정할 수 없는 파일이
+  # 하나라도 섞이면 전부 돈다. 반대로 실수하면 회귀가 조용히 새어 나간다.
+  # 건너뛰는 쪽은 확실할 때만 고른다.
   #
-  # **정적 검사와 보안 감사는 문서 변경에서도 항상 돈다.** 문서 링크 검사·Functions
-  # 문서 동기화·시크릿 스캔이 거기 걸려 있어서, 문서야말로 그 잡이 필요한 변경이다.
+  # **정적 검사와 보안 감사는 어떤 변경에서도 항상 돈다.** 문서 링크 검사·Functions
+  # 문서 동기화·시크릿 스캔·린트·타입 체크가 거기 걸려 있다.
   changes:
     name: 변경 범위 판별
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       docs-only: ${{ steps.detect.outputs.docs_only }}
+      run-frontend: ${{ steps.detect.outputs.run_frontend }}
+      run-api: ${{ steps.detect.outputs.run_api }}
+      run-functions: ${{ steps.detect.outputs.run_functions }}
+      run-rules: ${{ steps.detect.outputs.run_rules }}
     steps:
       - uses: actions/checkout@v4
         with:
           # 기준 커밋과 diff 하려면 이력이 필요하다(기본 depth 1 이면 못 찾는다).
           fetch-depth: 0
 
-      - name: 문서 전용 변경인지 판별
+      - name: 변경 영역 판별
         id: detect
         env:
           EVENT: ${{ github.event_name }}
@@ -79,14 +86,25 @@ jobs:
         run: |
           set -uo pipefail
 
+          # 출력은 **어느 경로로 빠져나가든 다섯 개를 전부 쓴다.** 하나라도 비면 그 잡의
+          # 조건(== 'true')이 거짓이 되어 조용히 건너뛴다 — fail-closed 사고가 된다.
+          emit() {
+            echo "docs_only=$1" >> "$GITHUB_OUTPUT"
+            echo "run_frontend=$2"  >> "$GITHUB_OUTPUT"
+            echo "run_api=$3"       >> "$GITHUB_OUTPUT"
+            echo "run_functions=$4" >> "$GITHUB_OUTPUT"
+            echo "run_rules=$5"     >> "$GITHUB_OUTPUT"
+          }
+          run_all() { emit false true true true true; }
+
           if [ "$EVENT" = "pull_request" ]; then BASE="$PR_BASE"; else BASE="$PUSH_BEFORE"; fi
 
           # 기준을 못 잡으면 무조건 검증한다. (새 브랜치 첫 push 는 before 가 0000…,
           # force-push 뒤에는 그 커밋이 이미 없을 수 있다)
           if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
              || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-            echo "기준 커밋을 특정하지 못했다 — 소스 테스트를 돈다"
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "기준 커밋을 특정하지 못했다 — 전부 돈다"
+            run_all
             exit 0
           fi
 
@@ -95,20 +113,43 @@ jobs:
           echo "$FILES"
 
           if [ -z "$FILES" ]; then
-            echo "변경 파일이 없다 — 소스 테스트를 돈다"
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "변경 파일이 없다 — 전부 돈다"
+            run_all
             exit 0
           fi
 
           # **허용 목록**으로 판별한다 — "문서가 아닌 것"을 나열하면 새 확장자가 생길 때마다
           # 구멍이 난다. 여기 없는 것이 하나라도 섞이면 코드 변경으로 본다.
-          if echo "$FILES" | grep -qvE '(\.md$|^docs/|^LICENSE$)'; then
-            echo "→ 문서 밖 변경이 섞였다. 소스 테스트를 돈다"
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
-          else
+          if ! echo "$FILES" | grep -qvE '(\.md$|^docs/|^LICENSE$)'; then
             echo "→ 문서만 변경됐다. 소스 테스트 잡을 건너뛴다"
-            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            emit true false false false false
+            exit 0
           fi
+
+          # ── 영역 판별 ──────────────────────────────────────────────────
+          # 같은 원칙을 한 겹 더 쓴다. 아래 목록은 **그 영역에만 영향을 주는 것이 확실한**
+          # 경로다. 목록에 없는 파일이 하나라도 섞이면 영역 판별을 포기하고 전부 돈다.
+          #
+          # 그래서 전역 파일을 따로 나열할 필요가 없다 — 루트 package.json·tsconfig·
+          # eslint/vite/vitest 설정·firebase.json·.github/workflows/·scripts/·shared/·
+          # e2e/ 는 어느 목록에도 없으므로 자동으로 "전부 돈다"로 떨어진다.
+          # 특히 shared/ 는 sync-faq 가 api/src/lib 으로 복사하고 src/ 도 함께 쓰므로
+          # 양쪽을 다 검증해야 한다. 여기서 좁히면 그 커플링이 초록으로 새어 나간다.
+          KNOWN='^(src/|public/|index\.html$|api/|functions/|firestore\.rules$|storage\.rules$|firestore\.indexes\.json$|firestore-tests/|storage-tests/|\.md$|docs/|LICENSE$)'
+          if echo "$FILES" | grep -qvE "$KNOWN"; then
+            echo "→ 영역을 특정할 수 없는 파일이 섞였다(전역 설정·공용 코드 등). 전부 돈다"
+            run_all
+            exit 0
+          fi
+
+          FE=false; AP=false; FN=false; RL=false
+          echo "$FILES" | grep -qE '^(src/|public/|index\.html$)' && FE=true
+          echo "$FILES" | grep -qE '^api/' && AP=true
+          echo "$FILES" | grep -qE '^functions/' && FN=true
+          echo "$FILES" | grep -qE '^(firestore\.rules$|storage\.rules$|firestore\.indexes\.json$|firestore-tests/|storage-tests/)' && RL=true
+
+          echo "→ 프론트엔드=$FE  API=$AP  Functions=$FN  보안규칙=$RL"
+          emit false "$FE" "$AP" "$FN" "$RL"
 
   # ── 1. 정적 검사 — 가장 빨리 깨지는 것부터 ─────────────────────────
   static:
@@ -194,8 +235,9 @@ jobs:
   # ── 2. 프론트엔드 단위 테스트 + 빌드 + 번들 예산 ───────────────────
   frontend:
     name: 프론트엔드 (단위·빌드·번들)
-    # 문서만 바뀐 커밋에서는 건너뛴다 — changes 잡 참고.
-    if: needs.changes.outputs.docs-only != 'true'
+    # src/·public/·index.html 이 바뀐 커밋에서만 돈다 — changes 잡 참고.
+    # 영역을 특정할 수 없는 파일(전역 설정·shared/ 등)이 섞이면 changes 가 전부 true 를 낸다.
+    if: needs.changes.outputs.run-frontend == 'true'
     needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -238,8 +280,8 @@ jobs:
   # ── 3. Cloud Run API ──────────────────────────────────────────────
   api:
     name: API (단위·통합·빌드)
-    # 문서만 바뀐 커밋에서는 건너뛴다 — changes 잡 참고.
-    if: needs.changes.outputs.docs-only != 'true'
+    # api/ 가 바뀐 커밋에서만 돈다 — changes 잡 참고.
+    if: needs.changes.outputs.run-api == 'true'
     needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -347,8 +389,8 @@ jobs:
   # ── 4. Cloud Functions ────────────────────────────────────────────
   functions:
     name: Functions (단위·빌드)
-    # 문서만 바뀐 커밋에서는 건너뛴다 — changes 잡 참고.
-    if: needs.changes.outputs.docs-only != 'true'
+    # functions/ 가 바뀐 커밋에서만 돈다 — changes 잡 참고.
+    if: needs.changes.outputs.run-functions == 'true'
     needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -379,8 +421,8 @@ jobs:
   # ── 5. 보안 규칙 (에뮬레이터) ──────────────────────────────────────
   rules:
     name: 보안 규칙 (Firestore·Storage)
-    # 문서만 바뀐 커밋에서는 건너뛴다 — changes 잡 참고.
-    if: needs.changes.outputs.docs-only != 'true'
+    # *.rules·firestore.indexes.json·규칙 테스트가 바뀐 커밋에서만 돈다 — changes 잡 참고.
+    if: needs.changes.outputs.run-rules == 'true'
     needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 15
