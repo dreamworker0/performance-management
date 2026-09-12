@@ -44,8 +44,8 @@ description: 보안 책임자(CSO) 모드. 실적관리 PWA의 보안 감사를 
 
 - **하이브리드 백엔드 3표면**
   - **Cloud Run** (`api/`, Express + Prisma + Neon PostgreSQL) — 신규 도메인 CRUD. 모든 멀티테넌트 데이터가 여기 있다.
-  - **Cloud Functions** (`functions/`, asia-northeast3) — 사이드이펙트(OCR, 가입·승인 흐름, 이메일·알림톡·FCM, 배치).
-  - **Firestore** — 레거시 워크플로(기관 신청·승인, 피드백, 공휴일 캐시, 알림 토큰, 슈퍼관리자 캐시).
+  - **Cloud Functions** (`functions/`, asia-northeast3) — 사이드이펙트만. 신청·승인 알림(이메일·알림톡·디스코드), OCR, 공휴일 동기화, Firestore 백업·야간 배치, AI 질의·헬스체크. **총 14개이고 정본은 `functions/src/index.ts`다.** 가입·승인 워크플로와 Custom Claims 설정, FCM 발송은 여기 없다 — 전부 Cloud Run이다.
+  - **Firestore** — 레거시 4도메인만 남았다: 급식 운영일지(`mealServiceLogs`), 인앱 알림 이력(`notifications`), 공휴일 캐시(`system/holidays`·`customHolidays`), 직원 사전 등록(`preRegistered`). 추가로 API가 유지하는 기관 서버 미러(`organizations`). 피드백·슈퍼관리자 캐시·FCM 토큰·`users`는 PG로 이관돼 rules가 전면 차단한다([docs/FIRESTORE_BOUNDARY.md](../../../docs/FIRESTORE_BOUNDARY.md)).
 - **프론트엔드** — React 19 + Vite, Firebase Auth로 로그인. `/api/*`는 Hosting rewrite로 Cloud Run에 전달.
 - **신뢰 경계**
   - 미인증 사용자 ↔ Firebase Auth ↔ `api/src/middleware/auth.ts`(토큰 검증 + `organizationId` 주입 + 역할 게이트).
@@ -147,7 +147,7 @@ grep -nE '^\.env' .gitignore
 - 인증 미들웨어 없이 노출된 라우트(`api/src/routes/index.ts` 등록 기준). 의도적 공개(헬스체크 등)인지 확인.
 - 역할 게이트가 클라이언트가 보낸 값(요청 바디·헤더)이 아니라 **검증된 토큰의 Custom Claims**에 근거하는지. 클라이언트 제공 역할을 신뢰하면 권한 상승.
 - 토큰 검증 우회/조건부 스킵(개발 플래그가 프로덕션에 남았는지). 에뮬레이터 스위치(`VITE_USE_EMULATOR`)가 서버 인증을 우회시키지 않는지.
-- Custom Claims 동기화(`setCustomClaims` Functions)에서 권한 부여가 검증되는지.
+- **Custom Claims를 쓰는 곳 전수** — `grep -rn "setCustomUserClaims" api/src`. 지금 8곳이다(`userService.ts` 6 · `superAdminService.ts` 2). Firestore 트리거(`setCustomClaims` 함수)는 2026-07-06에 폐기됐다 — **API가 쓰기 시점에 직접 설정한다.** 각 호출이 ① 호출자의 권한을 먼저 검증하는지 ② `orgId`를 요청 바디가 아니라 서버가 확인한 소속에서 가져오는지 본다. 여기서 틀리면 rules와 미들웨어가 믿는 근거 자체가 오염된다.
 - JWT/세션 만료·갱신 처리.
 
 **심각도:** 인증 없는 데이터 라우트 = CRITICAL. 클라이언트 제공 역할 신뢰 = CRITICAL. 프로덕션에 남은 인증 우회 플래그 = CRITICAL.
