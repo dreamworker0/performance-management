@@ -377,7 +377,7 @@ categories:best-practices expected >= 0.8   found NaN
 | W1b firebase-admin 14 | 완료 (2026-09-12) | [#140](https://github.com/dreamworker0/performance-management/pull/140) 머지 `9ef3e0a` | 매듭 4개: 미사용 firebase-functions-test 제거 · firebase-functions 6→7.3.2(peer가 admin ^14를 받는 건 7.3.0부터) · @types/express 4→5 · jose@6 ESM용 jest 스텁. Deploy(Functions) 완주, 함수 14개 전부 "Successful update operation" |
 | W1c vitest 5 | 완료 (2026-09-12) | [#142](https://github.com/dreamworker0/performance-management/pull/142) 머지 `fba7361` | root·api 동시. coverage-v8 peer가 정확 고정이라 dependabot이 따로 열어 둘 다 죽었다. 깨진 건 타입만 — jest-dom 확장이 안 붙어 307건, `setup.ts` import를 `/vitest` 서브패스로 바꿔 해결. **래칫은 내리지 않고 올렸다**(root 40/39/31/31→42/41/33/33, api 58/56/64/49→64/61/70/54) |
 | W1d TypeScript 7 | **보류** (2026-09-12) | 없음 | 코드는 준비됐다 — 세 워크스페이스 전부 TS 7.0.2에서 컴파일 오류 0건. 막는 건 peer 범위다: `typescript-eslint` 계열 8개가 `<6.1.0`(최신 8.70.0 동일), `ts-jest`가 `<7`(최신 29.4.12 동일). 계획대로 셋 다 보류. 사유·재시도 조건은 [skew 문서 §5](2026-09-05-dependency-skew.md) |
-| W2 가지치기 | | | |
+| W2 가지치기 | 완료 (2026-09-12) | [#145](https://github.com/dreamworker0/performance-management/pull/145) Lighthouse 제거 · [#146](https://github.com/dreamworker0/performance-management/pull/146) 문서 | 로컬 브랜치 47→1, worktree 3→1, 원격 56→9(머지된 46개 삭제, `deleteBranchOnMerge` 켬). 문서 드리프트는 계획의 12건 중 **실제 1건**뿐 — 나머지는 컴파일 산출물 경로·예시·이미 고쳐진 것이었다 |
 | W3 결정 준비 | | | |
 | W4 서비스 계층 (8개) | | | |
 | W5 훅 수렴 (파일럿) | | | |
