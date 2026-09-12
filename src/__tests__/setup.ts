@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom';
+import '@testing-library/jest-dom/vitest';
 import { vi } from 'vitest';
 
 // @firebase/analytics는 초기화 시 실제 dynamic config 요청을 보낸다. 그 프라미스가

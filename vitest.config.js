@@ -35,14 +35,19 @@ export default defineConfig({
             reporter: ['text', 'text-summary', 'json', 'lcov'],
             thresholds: {
                 // 래칫(ratchet) 기준선 — 실측보다 1pt 아래로 잡아 커버리지 "하락"을 CI에서 차단한다.
-                // 실측 2026-09-04: lines 41.78 / stmts 40.68 / funcs 32.88 / branches 32.38.
-                // (직전 기준선 32/31/23/21은 2026-08-22 실측에 맞춘 것이다. 거대 컴포넌트 3종을
-                //  훅·순수 함수로 분해하고 테스트 41건을 붙이면서 실측이 8~10pt 올랐다.)
+                // 실측 2026-09-12(vitest 5.0.0): lines 43.46 / stmts 42.24 / funcs 34.63 / branches 34.80.
+                // (직전 기준선 40/39/31/31은 2026-09-04 실측 41.78/40.68/32.88/32.38에 맞춘 것이다.
+                //  그 뒤 테스트가 늘어 실측이 1.7~2.4pt 올랐다.)
+                //
+                // vitest 4 → 5 업그레이드가 측정값을 바꾸지 않았다. 같은 커밋에서 두 버전으로
+                // 재 본 결과 lines 43.44 → 43.46 / stmts 42.30 → 42.24 / funcs·branches 동일이다
+                // (분모가 4줄 줄어든 만큼의 차이다). 래칫을 내려서 통과시킨 것이 아니다.
+                //
                 // 테스트를 추가하면 이 값도 함께 올린다. 중기 목표 50%.
-                lines: 40,
-                statements: 39,
-                functions: 31,
-                branches: 31
+                lines: 42,
+                statements: 41,
+                functions: 33,
+                branches: 33
             },
             include: ['src/**/*.{ts,tsx}'],
             exclude: [
