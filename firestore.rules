@@ -67,10 +67,13 @@ service cloud.firestore {
         allow write: if isOrgAdmin(orgId) || isSuperAdmin();
       }
 
-      // 집계 통계 (서브컬렉션 — Cloud Functions에서 생성/갱신)
+      // 집계 통계 (서브컬렉션) — 전면 차단.
+      // Cloud Functions가 채우고 소속 멤버가 읽던 캐시였다. 슈퍼관리자 대시보드
+      // 집계가 PG(/api/platform-stats)로 이관되면서 쓰는 함수가 폐기됐고, 읽는
+      // 코드도 저장소에 한 곳도 남지 않았다. 읽기 규칙만 남으면 살아 있는
+      // 컬렉션처럼 보인다 — feedbacks와 같은 방식으로 닫는다.
       match /stats/{statId} {
-        allow read: if isOrgMember(orgId) || isSuperAdmin();
-        allow write: if false; // Cloud Functions(admin SDK)에서만 쓰기
+        allow read, write: if false;
       }
     }
 
@@ -111,18 +114,12 @@ service cloud.firestore {
     }
 
     // === 기관 신청 ===
-    // 이메일 일치만으로 열어 주면 미인증 이메일을 단 계정이 남의 신청서를 읽을 수 있다.
-    // 검증된 이메일일 때만 본인 신청서로 인정한다.
+    // 신청 워크플로 정본은 PostgreSQL `Organization`이고(2026-07-06 이관),
+    // Firestore 쪽 짝은 organizations/{id} 서버 미러다. orgApplications를 읽거나
+    // 쓰는 코드는 프론트·API·Functions 어디에도 없다 — 이메일 검증까지 갖춘
+    // 규칙이 남아 있으면 쓰이는 컬렉션처럼 보인다. users·feedbacks와 같이 닫는다.
     match /orgApplications/{appId} {
-      allow read: if isSuperAdmin()
-                  || (isSignedIn()
-                      && request.auth.token.email_verified == true
-                      && resource.data.applicantEmail == request.auth.token.email);
-      allow create: if isSignedIn()
-                    && request.auth.token.email_verified == true
-                    && request.resource.data.applicantEmail == request.auth.token.email;
-      allow update: if isSuperAdmin();
-      allow delete: if isSuperAdmin();
+      allow read, write: if false;
     }
 
     // === 시스템 ===

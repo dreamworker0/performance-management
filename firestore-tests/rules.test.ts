@@ -218,10 +218,16 @@ describe('시스템 컬렉션 & 기본 거부', () => {
     await assertFails(setDoc(doc(db('ua', orgAMember), 'randomCollection/x'), { a: 1 }));
   });
 
-  it('stats 서브컬렉션은 소속 멤버가 읽되 클라이언트 쓰기는 금지', async () => {
+  it('stats 서브컬렉션은 전면 차단된다 — 집계를 쓰던 함수가 폐기됐다', async () => {
+    // 기관별 집계 캐시는 Cloud Functions가 채우고 소속 멤버가 읽는 구조였다.
+    // 슈퍼관리자 대시보드 집계가 PG(/api/platform-stats)로 이관되면서 쓰는 쪽이
+    // 사라졌고, 읽는 코드도 저장소에 한 곳도 남지 않았다. 규칙만 남으면
+    // "이 컬렉션이 살아 있다"는 잘못된 신호가 된다 — feedbacks와 같은 방식으로 닫는다.
     await seed('organizations/orgA/stats/s1', { total: 5 });
-    await assertSucceeds(getDoc(doc(db('ua', orgAMember), 'organizations/orgA/stats/s1')));
+    await assertFails(getDoc(doc(db('ua', orgAMember), 'organizations/orgA/stats/s1')));
     await assertFails(setDoc(doc(db('admA', orgAAdmin), 'organizations/orgA/stats/s2'), { total: 9 }));
+    // superAdmin도 예외가 아니다
+    await assertFails(getDoc(doc(db('sa', superAdmin), 'organizations/orgA/stats/s1')));
   });
 });
 
@@ -238,27 +244,22 @@ describe('피드백 & 기관 신청', () => {
     await assertFails(setDoc(doc(db('sa', superAdmin), 'feedbacks/f3'), { text: 'y' }));
   });
 
-  it('기관 신청은 본인 이메일로만 생성/조회할 수 있다', async () => {
+  it('orgApplications는 전면 차단된다 — 신청 워크플로가 PG로 이관됐다', async () => {
+    // 신청·승인 정본은 PostgreSQL Organization이고, Firestore 쪽 짝은
+    // organizations/{id} 서버 미러다(§7-2). orgApplications를 읽거나 쓰는 코드는
+    // 프론트·API·Functions 어디에도 없다. 이메일 검증까지 갖춘 규칙이 남아 있으면
+    // 쓰이는 컬렉션처럼 보인다 — 닫는다.
     const applicant = testEnv
       .authenticatedContext('appl', { email: 'me@x.com', email_verified: true })
       .firestore();
-    await assertSucceeds(setDoc(doc(applicant, 'orgApplications/a1'), { applicantEmail: 'me@x.com', name: '기관' }));
-    await assertFails(setDoc(doc(applicant, 'orgApplications/a2'), { applicantEmail: 'other@x.com', name: '기관' }));
-    // superAdmin만 삭제 가능
-    await assertFails(deleteDoc(doc(applicant, 'orgApplications/a1')));
-    await assertSucceeds(deleteDoc(doc(db('sa', superAdmin), 'orgApplications/a1')));
-  });
+    await assertFails(setDoc(doc(applicant, 'orgApplications/a1'), { applicantEmail: 'me@x.com', name: '기관' }));
 
-  it('이메일 미인증 계정은 같은 이메일이어도 신청서를 읽거나 쓰지 못한다', async () => {
-    // 이메일 일치만 보면, 검증되지 않은 주소를 단 계정이 남의 신청서를 열 수 있다.
-    const unverified = testEnv
-      .authenticatedContext('appl2', { email: 'me@x.com', email_verified: false })
-      .firestore();
     await seed('orgApplications/a9', { applicantEmail: 'me@x.com', name: '기관' });
+    await assertFails(getDoc(doc(applicant, 'orgApplications/a9')));
+    await assertFails(deleteDoc(doc(applicant, 'orgApplications/a9')));
 
-    await assertFails(getDoc(doc(unverified, 'orgApplications/a9')));
-    await assertFails(
-      setDoc(doc(unverified, 'orgApplications/a10'), { applicantEmail: 'me@x.com', name: '기관' }),
-    );
+    // superAdmin도 예외가 아니다 — 클라이언트 경로를 완전히 닫는다
+    await assertFails(getDoc(doc(db('sa', superAdmin), 'orgApplications/a9')));
+    await assertFails(deleteDoc(doc(db('sa', superAdmin), 'orgApplications/a9')));
   });
 });
