@@ -41,6 +41,11 @@ const SCOPED_OPS = [
  */
 const SUPER_ADMIN_ONLY = new Map<string, string>([
   ['src/routes/platformStats.ts', 'requireSuperAdmin — 플랫폼 전체 집계가 목적'],
+  [
+    'src/services/platformStatsService.ts',
+    'platformStats.ts 의 쿼리를 그대로 옮겨 담은 서비스(3차 라운드 W4). 쿼리는 무변경이고, ' +
+      '유일한 호출자인 routes/platformStats.ts 가 requireSuperAdmin 뒤에 마운트돼 있다',
+  ],
   ['src/routes/superAdmins.ts', 'requireSuperAdmin — 슈퍼관리자 계정 관리'],
   [
     'src/routes/feedbacks.ts',
