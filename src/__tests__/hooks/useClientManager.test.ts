@@ -647,4 +647,53 @@ describe('useClientManager', () => {
       expect(mockGetClients).toHaveBeenCalledWith({ search: '홍', page: 1, limit: 20 }),
     );
   });
+
+  // ── 조회 뼈대(useAsyncData) 이관 뒤 고정해 두는 것 ────────────────
+  describe('요청 수와 경쟁 응답', () => {
+    it('페이지를 넘길 때 조회가 한 번만 나간다', async () => {
+      // 화면(ClientListView)은 setCurrentPage(p)와 load(p)를 연달아 부른다. 조회 조건을
+      // useAsyncData의 의존성으로 올리면 상태 변경과 명시 호출이 각각 조회를 띄워 두 번
+      // 나간다 — 그래서 조건을 ref로 읽고 load가 그 값을 먼저 쓰도록 했다.
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      mockGetClients.mockClear();
+
+      await act(async () => {
+        result.current.setCurrentPage(2);
+        await result.current.load(2);
+      });
+
+      expect(mockGetClients).toHaveBeenCalledTimes(1);
+      expect(mockGetClients).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }));
+    });
+
+    it('페이지를 빠르게 넘기면 마지막 응답만 화면에 남는다', async () => {
+      // 이관 전에는 먼저 보낸 요청이 늦게 도착하면 그대로 목록을 덮어썼다.
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      let resolveSlow!: (v: unknown) => void;
+      let resolveFast!: (v: unknown) => void;
+      const slow = new Promise((r) => { resolveSlow = r; });
+      const fast = new Promise((r) => { resolveFast = r; });
+      mockGetClients.mockReturnValueOnce(slow).mockReturnValueOnce(fast);
+
+      act(() => { void result.current.load(2); });
+      act(() => { void result.current.load(3); });
+
+      // 3페이지(나중 요청)가 먼저 도착 → 반영된다.
+      await act(async () => {
+        resolveFast({ clients: [{ id: '3페이지' }], total: 42 });
+        await fast;
+      });
+      expect(result.current.clients).toEqual([{ id: '3페이지' }]);
+
+      // 2페이지(먼저 보낸 요청)가 뒤늦게 도착 → 버린다.
+      await act(async () => {
+        resolveSlow({ clients: [{ id: '2페이지' }], total: 42 });
+        await slow;
+      });
+      expect(result.current.clients).toEqual([{ id: '3페이지' }]);
+    });
+  });
 });

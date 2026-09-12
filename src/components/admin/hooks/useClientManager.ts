@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { useAsyncData } from '../../../hooks/useAsyncData';
 import {
   getClients,
   getClient,
@@ -28,6 +29,9 @@ import type { AdminDistrict, IncomeBracket } from '../../../types/master';
 import { useConfirm } from '../../../hooks/useConfirm';
 
 export type EditMode = 'none' | 'edit';
+
+/** 첫 로드 전·실패 시의 빈 목록 — 매 렌더 새 배열을 만들면 목록 행이 통째로 다시 그려진다. */
+const EMPTY_CLIENTS: ClientListItem[] = [];
 
 /** 목록 화면의 항목별 필터. 고른 항목은 AND로 누적된다. */
 export interface ClientFilters {
@@ -60,14 +64,12 @@ function profileToForm(c: ClientDetail): ProfileUpdateInput {
 export function useClientManager() {
   const { confirm } = useConfirm();
 
-  const [clients, setClients] = useState<ClientListItem[]>([]);
-  const [loading, setLoading] = useState(true);
   // 목록 페칭 실패를 화면에 남긴다 — 토스트만 띄우면 사라진 뒤 "데이터 없음"으로 보인다.
-  const [error, setError] = useState<string | null>(null);
+  // useAsyncData는 실패 여부(boolean)만 주므로 문구는 여기서 들고 있는다.
+  const [errorMessage, setErrorMessage] = useState('이용자 목록을 불러오지 못했습니다.');
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<ClientFilters>({});
   const [currentPage, setCurrentPage] = useState(1);
-  const [total, setTotal] = useState(0);
   const limit = 20;
 
   // 체크박스 선택 — 페이지를 넘겨도 유지된다(선택 해제는 명시적으로만).
@@ -91,40 +93,61 @@ export function useClientManager() {
   const [districts, setDistricts] = useState<AdminDistrict[]>([]);
   const [mastersLoaded, setMastersLoaded] = useState(false);
 
-  // filtersToUse: 필터를 막 바꾼 직후에는 state 반영 전이라 새 값을 직접 넘긴다.
-  async function load(pageToLoad = currentPage, filtersToUse: ClientFilters = filters) {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await getClients({
-        search: search.trim() || undefined,
-        page: pageToLoad,
-        limit,
-        status: filtersToUse.status,
-        adminDistrictId: filtersToUse.adminDistrictId,
-        incomeBracketId: filtersToUse.incomeBracketId,
-        gender: filtersToUse.gender,
-        ageBand: filtersToUse.ageBand,
-      });
-      if (res && typeof res === 'object' && 'clients' in res) {
-        const paginated = res as PaginatedClientsResult;
-        setClients(paginated.clients);
-        setTotal(paginated.total);
-      } else {
-        const list = (res || []) as ClientListItem[];
-        setClients(list);
-        setTotal(list.length);
-      }
-    } catch (err) {
-      // 화면에 남는 에러 상태로 처리한다(ListStateView). 사라지는 토스트로는
-      // 사용자가 실패를 "조회 결과 없음"으로 오해한다.
-      setError(getApiErrorMessage(err, '이용자 목록을 불러오지 못했습니다.'));
-      setClients([]);
-      setTotal(0);
-    } finally {
-      setLoading(false);
+  // 조회 조건은 state가 아니라 ref로 읽는다.
+  //
+  // 이 화면은 "상태를 먼저 바꾸고 곧바로 load(새값)을 부르는" 관례로 돌아간다
+  // (페이지 이동·필터 선택·검색 제출이 전부 그렇다). 상태 반영을 기다리지 않고 새 값을
+  // 인자로 받아 그 자리에서 조회하려는 것이다. 그래서 조건을 useAsyncData의 의존성으로
+  // 올리지 않는다 — 올리면 setCurrentPage와 load(page)가 각각 한 번씩, 모두 두 번 나간다.
+  // 대신 load가 인자로 받은 값을 ref에 먼저 쓰고 refresh를 부른다. 화면 쪽 호출 관례는
+  // 그대로 두면서 언마운트 가드와 경쟁 응답 처리만 얻는다.
+  const searchRef = useRef(search);
+  const pageRef = useRef(currentPage);
+  const filtersRef = useRef(filters);
+  useEffect(() => { searchRef.current = search; }, [search]);
+  useEffect(() => { pageRef.current = currentPage; }, [currentPage]);
+  useEffect(() => { filtersRef.current = filters; }, [filters]);
+
+  const fetchClients = useCallback(async () => {
+    const f = filtersRef.current;
+    const res = await getClients({
+      search: searchRef.current.trim() || undefined,
+      page: pageRef.current,
+      limit,
+      status: f.status,
+      adminDistrictId: f.adminDistrictId,
+      incomeBracketId: f.incomeBracketId,
+      gender: f.gender,
+      ageBand: f.ageBand,
+    });
+    if (res && typeof res === 'object' && 'clients' in res) {
+      const paginated = res as PaginatedClientsResult;
+      return { clients: paginated.clients, total: paginated.total };
     }
-  }
+    const list = (res || []) as ClientListItem[];
+    return { clients: list, total: list.length };
+  }, []);
+
+  const { data, loading, error: failed, refresh } = useAsyncData(fetchClients, {
+    // 화면에 남는 에러 상태로 처리한다(ListStateView). 사라지는 토스트로는
+    // 사용자가 실패를 "조회 결과 없음"으로 오해한다.
+    onError: (err) => setErrorMessage(getApiErrorMessage(err, '이용자 목록을 불러오지 못했습니다.')),
+  });
+
+  // 실패하면 목록을 비운다 — 옛 목록이 남으면 "실패했는데 데이터가 있는" 화면이 된다.
+  const clients = failed ? EMPTY_CLIENTS : data?.clients ?? EMPTY_CLIENTS;
+  const total = failed ? 0 : data?.total ?? 0;
+  const error = failed ? errorMessage : null;
+
+  // filtersToUse: 필터를 막 바꾼 직후에는 state 반영 전이라 새 값을 직접 넘긴다.
+  const load = useCallback(
+    (pageToLoad?: number, filtersToUse?: ClientFilters) => {
+      if (pageToLoad !== undefined) pageRef.current = pageToLoad;
+      if (filtersToUse !== undefined) filtersRef.current = filtersToUse;
+      return refresh();
+    },
+    [refresh],
+  );
 
   async function loadDetail(id: string) {
     setDetailLoading(true);
@@ -279,10 +302,10 @@ export function useClientManager() {
     }
   }
 
+  // 목록 첫 조회는 useAsyncData가 마운트 시 스스로 한다. 여기서는 필터 선택지만 받는다.
   useEffect(() => {
-    load(1);
     void loadFilterMasters();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, []);
 
   useEffect(() => {
