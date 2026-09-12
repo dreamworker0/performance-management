@@ -10,8 +10,9 @@
  *   · 서버에 이미 저장된 출석의 "취소"는 큐잉하지 않는다 — 추가와 취소가 섞인
  *     오프라인 저장은 복구 순서에 따라 결과가 달라져 예측할 수 없다.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import { useAsyncData } from './useAsyncData';
 import {
   getEnrollments,
   getPerformanceRecords,
@@ -36,10 +37,15 @@ interface Params {
   isOnline: boolean;
 }
 
+interface AttendanceSnapshot {
+  enrollments: Enrollment[];
+  existingRecords: PerformanceRecord[];
+}
+
+/** 첫 로드 전 빈 값 — 매 렌더 새 배열을 만들면 아래 useMemo가 매번 다시 돈다. */
+const EMPTY_SNAPSHOT: AttendanceSnapshot = { enrollments: [], existingRecords: [] };
+
 export function useAttendanceCheck({ categoryId, categoryName, date, isOnline }: Params) {
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [existingRecords, setExistingRecords] = useState<PerformanceRecord[]>([]);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   // 체크 상태: clientId → record.id (출석O) 또는 undefined (출석X)
@@ -55,26 +61,28 @@ export function useAttendanceCheck({ categoryId, categoryName, date, isOnline }:
     [queue, categoryId, date],
   );
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [enrList, recList] = await Promise.all([
-        getEnrollments(categoryId),
-        getPerformanceRecords({ categoryId, recordType: 'ATTENDANCE', from: date, to: date }),
-      ]);
-      setEnrollments(enrList);
-      setExistingRecords(recList);
-
-      setChecked(buildInitialChecked(enrList, recList));
-      setDirty(false);
-    } catch {
-      toast.error('출석 정보를 불러오지 못했습니다.');
-    } finally {
-      setLoading(false);
-    }
+  // 수업이나 날짜를 바꾸면 요청이 겹친다 — 먼저 보낸 쪽의 응답이 늦게 도착해도
+  // 명단과 체크맵을 덮어쓰지 않아야 한다. useAsyncData가 마지막 요청만 반영한다.
+  const fetchAttendance = useCallback(async (): Promise<AttendanceSnapshot> => {
+    const [enrollments, existingRecords] = await Promise.all([
+      getEnrollments(categoryId),
+      getPerformanceRecords({ categoryId, recordType: 'ATTENDANCE', from: date, to: date }),
+    ]);
+    return { enrollments, existingRecords };
   }, [categoryId, date]);
 
-  useEffect(() => { load(); }, [load]);
+  // 체크맵은 조회 결과에서 만들어진다. data를 보고 이펙트로 파생시키면 렌더가 한 번
+  // 더 돌면서 옛 체크맵이 새 명단과 함께 잠깐 보인다 — onSuccess에서 같은 턴에 세운다.
+  const { data, loading, refresh: load } = useAsyncData<AttendanceSnapshot>(fetchAttendance, {
+    initialData: EMPTY_SNAPSHOT,
+    onSuccess: (snapshot) => {
+      setChecked(buildInitialChecked(snapshot.enrollments, snapshot.existingRecords));
+      setDirty(false);
+    },
+    onError: () => toast.error('출석 정보를 불러오지 못했습니다.'),
+  });
+
+  const { enrollments, existingRecords } = data ?? EMPTY_SNAPSHOT;
 
   // 기존 출석된 clientId 집합 (초기값 기준)
   const initialCheckedIds = useMemo(
