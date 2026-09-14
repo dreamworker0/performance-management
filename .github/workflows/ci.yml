@@ -83,21 +83,29 @@ env:
 #   그 경로는 PC가 꺼져 있을 때만 쓰므로 "느려도 도는 쪽"을 택한다.
 #   계속 호스티드인 nightly.yml 은 `cache: npm` 을 그대로 둔다.
 
-# ── 테스트 워커를 --maxWorkers=5 로 묶는 이유 ──────────────────────
-# vitest 도 jest 도 워커 수를 os.cpus() 로 정한다. 호스티드에서는 잡마다 별도 VM 이라
-# 그 계산이 맞지만, 여기서는 러너 3대가 **한 머신**을 공유하면서 각자 16코어를 보고
-# 독립적으로 워커를 띄운다 — 서로의 존재를 모른 채 3배로 과다구독된다.
+# ── CI 에서 테스트 타임아웃을 20초로 두는 이유 ─────────────────────
+# 기본값 5초는 전용 2코어 VM 을 암묵적 기준으로 맞춰져 있었다. 러너 3대가 한 머신을
+# 공유하는 지금은 그 전제가 깨진다.
 #
-# 2026-09-14 이관 첫 런에서 그 대가를 치렀다. 프론트엔드 잡의 ClientBulkRegisterModal
-# 렌더 테스트가 `Test timed out in 5000ms` 로 깨졌다(1,124개 중 1개). 같은 파일을 단독
-# 실행하면 24개 전부 통과하고 개별 최장이 413ms 다 — 코드가 아니라 실행 환경 문제였다.
+# 실측(2026-09-14): ClientBulkRegisterModal 의 "기본 20행" 렌더 테스트는 **유휴 상태에서
+# 1,821ms** 다. 5초까지 여유가 2.7배뿐이라, 다른 잡이 같은 머신에서 돌기만 해도 넘는다.
+# 실제로 이관 첫날 그 테스트 하나가 1,124개 중 유일하게 `Test timed out in 5000ms` 로
+# 깨졌다 — 한 런은 통과하고 다음 런은 실패하는 간헐적 형태였다.
 #
-# 5 인 이유: 러너 3대 × 5 = 15 ≤ 16 vCPU.
-# 타임아웃을 늘리는 쪽은 택하지 않았다. 증상만 가리고, 경합으로 느려진 상태를
-# 정상으로 굳힌다. 원인은 과다구독이므로 거기를 막는다.
+# --maxWorkers 로 워커를 묶어 봤고, 틀렸다 — 기록해 둔다.
+#   과다구독(러너 3대 × os.cpus()=16)이 원인이라 보고 잡당 5로 제한했다. 결과는
+#   프론트엔드 잡 82.6초 → 135.4초로 **느려지기만 하고 같은 테스트가 같은 자리에서
+#   그대로 깨졌다**. 부하도 load 8.76 → 8.4 로 거의 변하지 않았다. 워커 수는 이 실패의
+#   지배 변수가 아니었다. 지배 변수는 테스트 하나의 절대 소요가 원래 한계에 가까웠다는
+#   것이다(1.8초 / 5초).
 #
-# 호스티드로 되돌아가도 안전하다 — maxWorkers 는 상한이라 2~4코어 러너에서는
-# 기본값이 그대로 쓰이고 5 에 걸리지 않는다.
+# 20초인 근거: 유휴 1.8초의 11배. 멈춘 테스트는 여전히 실패하므로 로직 버그를 가리지
+# 않는다. 가리는 것은 "이 테스트가 느려졌다"는 신호뿐인데, 그 신호는 공유 머신에서
+# 어차피 잡음이 더 크다.
+#
+# 근본 처방은 따로 있다 — vitest 가 매 런 알려 준다: jsdom 이 110번 생성되며 전체 시간의
+# 60%(338초)를 쓴다. pool: 'vmThreads' 나 isolate: false 로 워커당 한 번만 만들면
+# 크게 줄지만 테스트 격리 전제가 바뀐다. 별도 과제로 둔다.
 
 jobs:
   # ── 0. 변경 범위 판별 — 무엇이 바뀌었는가 ──────────────────────────
@@ -237,6 +245,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
           GITLEAKS_ENABLE_SUMMARY: "true"
+          # 셀프호스티드 러너는 /tmp 를 잡 사이에도, 러너 인스턴스 3대 사이에도 공유한다.
+          # 이 액션은 os.tmpdir() 아래 **고정 경로**(gitleaks.tmp)로 내려받기 때문에, 한 번
+          # 성공한 런이 남긴 파일이 이후 모든 런의 설치를 "already exists"로 막는다.
+          # 2026-09-14 master 에서 실제로 그랬다 — PR 런이 21:22 에 남긴 5.8MB 파일 하나가
+          # 그 뒤 정적 검사를 통째로 실패시켰다. 호스티드는 잡마다 VM 이 새로 떠서 안 겪는다.
+          # RUNNER_TEMP 는 러너가 잡 시작 때 비우므로, 여기로 돌리면 호스티드와 같아진다.
+          TMPDIR: ${{ runner.temp }}
 
       # 래칫 이력
       #   800줄 — 최초 도입. 당시 400줄+ 19개, 최대가 800줄대였다.
@@ -309,7 +324,7 @@ jobs:
         run: npm ci --no-audit
 
       - name: Unit tests (with coverage gate)
-        run: npx vitest run --coverage --maxWorkers=5
+        run: npx vitest run --coverage --testTimeout=20000
 
       # 아래 빌드 계열 단계는 dependabot PR에서 건너뛴다.
       # GitHub은 Dependabot이 띄운 런에 Actions 시크릿을 넘기지 않으므로(Dependabot 스코프는
@@ -415,7 +430,7 @@ jobs:
           NO_COLOR: "1"
         run: |
           set -o pipefail
-          npx vitest run src/__tests__/integration --reporter=verbose --maxWorkers=5 2>&1 | tee "$RUNNER_TEMP/integration.log"
+          npx vitest run src/__tests__/integration --reporter=verbose --testTimeout=20000 2>&1 | tee "$RUNNER_TEMP/integration.log"
           files_line=$(grep -E "^ *Test Files +" "$RUNNER_TEMP/integration.log" | tail -1)
           if [ -z "$files_line" ]; then
             echo "::error::vitest 요약의 Test Files 줄을 찾지 못했다"
@@ -433,7 +448,7 @@ jobs:
       # 통합 테스트는 위 전용 스텝이 맡는다. 여기서 또 돌리면 TEST_DATABASE_URL이 있는
       # 지금은 같은 실패가 두 번 나고, 위 스텝의 continue-on-error도 무의미해진다.
       - name: API unit tests (with coverage gate)
-        run: npx vitest run --coverage --exclude "**/integration/**" --maxWorkers=5
+        run: npx vitest run --coverage --exclude "**/integration/**" --testTimeout=20000
 
       # Cloud Run 배포 전 API TypeScript 컴파일 회귀 차단
       - name: API build
@@ -463,7 +478,7 @@ jobs:
 
       # 에뮬레이터 기반 테스트(*.emulator.test)는 npm test에서 제외되며 별도 실행이 필요.
       - name: Functions unit tests
-        run: npm test -- --maxWorkers=5
+        run: npm test
 
       # firebase deploy 전 Functions TypeScript 컴파일 회귀 차단
       - name: Functions build
