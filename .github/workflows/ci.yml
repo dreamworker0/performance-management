@@ -512,7 +512,25 @@ jobs:
     # *.rules·firestore.indexes.json·규칙 테스트가 바뀐 커밋에서만 돈다 — changes 잡 참고.
     if: needs.changes.outputs.run-rules == 'true'
     needs: [changes]
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # ⚠️ 이 잡만 호스티드에 남겨 둔다 — CI_RUNNER 를 쓰지 않는다.
+    #
+    #   에뮬레이터 포트가 firebase.json 에 고정돼 있다(firestore 8080 · storage 9199).
+    #   이 PC 의 WSL 에는 다른 리포(Disability_Weekly_Activity_Record_Management)의 러너도
+    #   같이 살고 있고, 그 리포의 firebase.json 도 **같은 포트**를 쓴다. 게다가 러너 안정화를
+    #   위해 .wslconfig 에 networkingMode=mirrored 를 켜 두어 WSL 이 호스트 네트워크 스택을
+    #   그대로 쓴다 — 두 리포가 하나의 포트 공간을 공유한다는 뜻이다.
+    #   그래서 두 리포의 에뮬레이터 잡이 겹치면 **반드시** 충돌한다. flake 가 아니다.
+    #     2026-09-15 실측: `Port 8080 is not open on localhost (127.0.0.1,::1)` →
+    #     `Could not start Firestore Emulator, port taken.` 같은 시각 다른 리포의
+    #     Runner.Worker 가 떠 있었고, WSL 에서 8080 바인드가 IPv4·IPv6 모두 EADDRINUSE 였다.
+    #
+    #   근본 해결은 포트를 동적으로 잡는 것이다. 다만 firestore-tests/rules.test.ts 와
+    #   storage-tests/rules.test.ts 가 host/port 를 하드코딩하고 있어(127.0.0.1:8080,
+    #   :9199) 테스트 코드까지 바꿔야 한다 — 별도 PR 로 다룬다. 그때 이 줄을
+    #   CI_RUNNER 로 되돌린다.
+    #
+    #   그때까지의 비용은 작다. 이 잡은 규칙이 바뀐 커밋에서만 돌고, 회당 몇 분이다.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
