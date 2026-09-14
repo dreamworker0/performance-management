@@ -29,7 +29,7 @@ concurrency:
 
 # setup-node 의 `cache: npm` 도 같은 맥락에서 뺐다 — 이유는 ci.yml 상단 참고.
 
-# 테스트에 붙은 --maxWorkers=5 는 러너 3대가 한 머신을 공유하기 때문이다 — ci.yml 상단 참고.
+# 테스트에 붙은 --testTimeout=20000 은 러너 3대가 한 머신을 공유하기 때문이다 — ci.yml 상단 참고.
 
 jobs:
   # ── 문서 전용 변경인가 ─────────────────────────────────────────────
@@ -186,7 +186,7 @@ jobs:
           VITE_SENTRY_RELEASE: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Unit tests
-        run: npx vitest run --maxWorkers=5
+        run: npx vitest run --testTimeout=20000
 
       # api/는 자체 의존성·Prisma client가 필요해 루트 vitest에서 제외되어 있음 (vitest.config.js)
       - name: API unit tests
@@ -194,7 +194,7 @@ jobs:
         run: |
           npm ci --no-audit
           npx prisma generate
-          npx vitest run --maxWorkers=5
+          npx vitest run --testTimeout=20000
 
       - name: Security audit
         run: npm run audit
