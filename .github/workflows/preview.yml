@@ -11,10 +11,14 @@ permissions:
   checks: write
   pull-requests: write
 
+# ── 어느 러너에서 도는가 ───────────────────────────────────────────
+# 이 PC의 WSL 셀프호스티드 러너에서 돈다(2026-09-14~). 배경과 전체 배치,
+# 되돌리는 법은 ci.yml 상단의 같은 주석에 있다.
+
 jobs:
   preview:
     if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # npm이 느린 날 설치만으로 10분을 먹어 Deploy 스텝이 취소된 적이 있다(2026-09-04).
     timeout-minutes: 20
 

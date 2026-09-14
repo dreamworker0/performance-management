@@ -19,6 +19,14 @@ concurrency:
   group: deploy-prod
   cancel-in-progress: false
 
+# ── 어느 러너에서 도는가 ───────────────────────────────────────────
+# 이 PC의 WSL 셀프호스티드 러너에서 돈다(2026-09-14~). 배경과 전체 배치는
+# ci.yml 상단의 같은 주석 참고.
+#
+# CI(CI_RUNNER)와 변수를 나눠 둔 이유 — PC가 꺼져 있을 때 **배포만** 호스티드로
+# 되돌릴 수 있어야 하기 때문이다. `gh variable delete DEPLOY_RUNNER` 한 줄이면
+# 빈 변수가 falsy 로 평가돼 ubuntu-latest 로 즉시 복귀한다(워크플로 수정 불필요).
+
 jobs:
   # ── 문서 전용 변경인가 ─────────────────────────────────────────────
   # Hosting·Functions·Rules 배포는 회당 6~7분이다. `.md` 한 파일만 바뀐 커밋에
@@ -39,7 +47,7 @@ jobs:
   # 반대로 실수하면 고친 것이 운영에 안 나간 채 초록으로 끝난다.
   changes:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -108,7 +116,7 @@ jobs:
     # 문서만 바뀐 커밋은 건너뛴다 — 위 changes 잡 참고.
     needs: [changes]
     if: ${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && needs.changes.outputs.docs-only != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     # 15분이던 시절 실제로 15분 16초가 걸려 배포가 통째로 취소된 적이 있다(2026-09-04).
     # 취소는 실패처럼 보이지만 원인이 로그에 남지 않아 진단이 더 어렵다. 여유를 둔다.
     timeout-minutes: 25
