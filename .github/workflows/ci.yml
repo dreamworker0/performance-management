@@ -83,6 +83,22 @@ env:
 #   그 경로는 PC가 꺼져 있을 때만 쓰므로 "느려도 도는 쪽"을 택한다.
 #   계속 호스티드인 nightly.yml 은 `cache: npm` 을 그대로 둔다.
 
+# ── 테스트 워커를 --maxWorkers=5 로 묶는 이유 ──────────────────────
+# vitest 도 jest 도 워커 수를 os.cpus() 로 정한다. 호스티드에서는 잡마다 별도 VM 이라
+# 그 계산이 맞지만, 여기서는 러너 3대가 **한 머신**을 공유하면서 각자 16코어를 보고
+# 독립적으로 워커를 띄운다 — 서로의 존재를 모른 채 3배로 과다구독된다.
+#
+# 2026-09-14 이관 첫 런에서 그 대가를 치렀다. 프론트엔드 잡의 ClientBulkRegisterModal
+# 렌더 테스트가 `Test timed out in 5000ms` 로 깨졌다(1,124개 중 1개). 같은 파일을 단독
+# 실행하면 24개 전부 통과하고 개별 최장이 413ms 다 — 코드가 아니라 실행 환경 문제였다.
+#
+# 5 인 이유: 러너 3대 × 5 = 15 ≤ 16 vCPU.
+# 타임아웃을 늘리는 쪽은 택하지 않았다. 증상만 가리고, 경합으로 느려진 상태를
+# 정상으로 굳힌다. 원인은 과다구독이므로 거기를 막는다.
+#
+# 호스티드로 되돌아가도 안전하다 — maxWorkers 는 상한이라 2~4코어 러너에서는
+# 기본값이 그대로 쓰이고 5 에 걸리지 않는다.
+
 jobs:
   # ── 0. 변경 범위 판별 — 무엇이 바뀌었는가 ──────────────────────────
   # 소스 테스트 잡 넷(프론트엔드·API·Functions·규칙)이 각자 자기 영역 출력을 본다.
@@ -293,7 +309,7 @@ jobs:
         run: npm ci --no-audit
 
       - name: Unit tests (with coverage gate)
-        run: npx vitest run --coverage
+        run: npx vitest run --coverage --maxWorkers=5
 
       # 아래 빌드 계열 단계는 dependabot PR에서 건너뛴다.
       # GitHub은 Dependabot이 띄운 런에 Actions 시크릿을 넘기지 않으므로(Dependabot 스코프는
@@ -399,7 +415,7 @@ jobs:
           NO_COLOR: "1"
         run: |
           set -o pipefail
-          npx vitest run src/__tests__/integration --reporter=verbose 2>&1 | tee "$RUNNER_TEMP/integration.log"
+          npx vitest run src/__tests__/integration --reporter=verbose --maxWorkers=5 2>&1 | tee "$RUNNER_TEMP/integration.log"
           files_line=$(grep -E "^ *Test Files +" "$RUNNER_TEMP/integration.log" | tail -1)
           if [ -z "$files_line" ]; then
             echo "::error::vitest 요약의 Test Files 줄을 찾지 못했다"
@@ -417,7 +433,7 @@ jobs:
       # 통합 테스트는 위 전용 스텝이 맡는다. 여기서 또 돌리면 TEST_DATABASE_URL이 있는
       # 지금은 같은 실패가 두 번 나고, 위 스텝의 continue-on-error도 무의미해진다.
       - name: API unit tests (with coverage gate)
-        run: npx vitest run --coverage --exclude "**/integration/**"
+        run: npx vitest run --coverage --exclude "**/integration/**" --maxWorkers=5
 
       # Cloud Run 배포 전 API TypeScript 컴파일 회귀 차단
       - name: API build
@@ -447,7 +463,7 @@ jobs:
 
       # 에뮬레이터 기반 테스트(*.emulator.test)는 npm test에서 제외되며 별도 실행이 필요.
       - name: Functions unit tests
-        run: npm test
+        run: npm test -- --maxWorkers=5
 
       # firebase deploy 전 Functions TypeScript 컴파일 회귀 차단
       - name: Functions build

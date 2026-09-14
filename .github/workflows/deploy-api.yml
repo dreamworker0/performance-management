@@ -72,6 +72,8 @@ concurrency:
 
 # setup-node 의 `cache: npm` 도 같은 맥락에서 뺐다 — 이유는 ci.yml 상단 참고.
 
+# 테스트에 붙은 --maxWorkers=5 는 러너 3대가 한 머신을 공유하기 때문이다 — ci.yml 상단 참고.
+
 jobs:
   # 자동 배포 전용 안전장치. 두 가지를 판정한다.
   #   1) 새 Prisma 마이그레이션이 섞였는가 → 섞였으면 자동 경로를 끊는다(fail).
@@ -208,7 +210,7 @@ jobs:
 
       # 배포 게이트 — 테스트·커버리지 통과해야 배포로 진행.
       - name: API unit tests (게이트)
-        run: npx vitest run --coverage
+        run: npx vitest run --coverage --maxWorkers=5
 
       # Dockerfile이 로컬 dist를 COPY하므로 소스 배포 전에 반드시 빌드.
       - name: Build
@@ -326,7 +328,7 @@ jobs:
         run: npx prisma generate
 
       - name: API unit tests (게이트)
-        run: npx vitest run --coverage
+        run: npx vitest run --coverage --maxWorkers=5
 
       - name: Prisma migrate deploy
         env:
