@@ -185,19 +185,26 @@ jobs:
         env:
           VITE_SENTRY_RELEASE: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Unit tests
-        run: npx vitest run --testTimeout=20000
-
-      # api/는 자체 의존성·Prisma client가 필요해 루트 vitest에서 제외되어 있음 (vitest.config.js)
-      - name: API unit tests
-        working-directory: api
-        run: |
-          npm ci --no-audit
-          npx prisma generate
-          npx vitest run --testTimeout=20000
-
-      - name: Security audit
-        run: npm run audit
+      # 여기서 단위 테스트·API 테스트·보안 감사를 다시 돌리지 않는다 — 전부 CI 가 이미 했다.
+      #
+      #   이 워크플로는 workflow_run 으로만 들어오고, 그 조건이 "CI 성공"이다(상단 on: 참고).
+      #   즉 여기 도달한 커밋은 정의상 CI 를 통과한 커밋이다. 같은 커밋에 같은 검증을 두 번
+      #   돌리는 셈이라 새로 잡히는 것이 없다.
+      #
+      #   대가는 시간이었다 — 2026-09-01~14 실측으로 Deploy 가 118회 평균 5.4분이었고,
+      #   그중 큰 몫이 root vitest · api 의 npm ci + prisma generate + vitest · npm run audit
+      #   이었다. 특히 api 는 배포에 쓰지도 않는 의존성을 통째로 설치하고 있었다.
+      #
+      #   남긴 것과 이유
+      #     Install dependencies          — Build 에 필요
+      #     Install functions dependencies — firebase.json 의 functions.predeploy 가
+      #                                      `npm --prefix functions run build` 를 돌린다
+      #     Build                          — hosting.public 이 dist 라 산출물이 있어야 한다
+      #
+      #   CI 의 frontend·api 잡은 변경 범위에 따라 skip 될 수 있다. 그래도 안전하다 —
+      #   skip 된다는 것은 그 영역이 바뀌지 않았다는 뜻이고, 마지막으로 그 영역을 실제로
+      #   검증한 CI 는 같은 내용에 대해 초록이었다. 정적 검사와 보안 감사는 게이트 밖이라
+      #   어떤 변경에서도 항상 돈다(ci.yml 참고).
 
       # Firebase 자격증명을 임시 파일로 만들어 이후 배포 스텝에서 공유.
       - name: Firebase 자격증명 설정

@@ -135,7 +135,7 @@ describe('Hosting·Functions 배포 릴리스 계약', () => {
   const deployWorkflow = read('.github/workflows/deploy.yml');
   const buildStep = deployWorkflow.slice(
     deployWorkflow.indexOf('- name: Build'),
-    deployWorkflow.indexOf('- name: Unit tests'),
+    deployWorkflow.indexOf('- name: Firebase 자격증명 설정'),
   );
 
   it('프론트 빌드에 배포 대상 커밋 SHA를 VITE_SENTRY_RELEASE로 주입한다', () => {
@@ -147,6 +147,27 @@ describe('Hosting·Functions 배포 릴리스 계약', () => {
     // checkout(ref)과 같은 식을 써야 릴리스 이름이 실제 배포된 코드를 가리킨다.
     expect(buildStep).toContain('github.event.workflow_run.head_sha || github.sha');
     expect(deployWorkflow).toContain('ref: ${{ github.event.workflow_run.head_sha || github.sha }}');
+  });
+
+  it('CI가 이미 한 검증을 배포에서 다시 하지 않는다', () => {
+    // 이 워크플로는 workflow_run(CI 성공)으로만 들어온다. 도달한 커밋은 정의상 CI를
+    // 통과한 커밋이라 같은 검증을 두 번 돌려도 새로 잡히는 것이 없다.
+    // 2026-09-01~14 실측: Deploy 118회 평균 5.4분, 큰 몫이 이 중복이었다.
+    // 주석에서 옛 구성을 설명하는 것은 괜찮다 — 실제 실행 줄만 본다.
+    const runLines = deployWorkflow
+      .split(/\r?\n/)
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .join('\n');
+    expect(runLines).not.toMatch(/vitest run/);
+    expect(runLines).not.toMatch(/npm run audit/);
+    expect(runLines).not.toMatch(/prisma generate/);
+  });
+
+  it('배포에 실제로 필요한 준비 단계는 남긴다', () => {
+    // functions.predeploy가 `npm --prefix functions run build`를 돌리므로 functions
+    // 의존성이 있어야 하고, hosting.public이 dist라 빌드 산출물이 있어야 한다.
+    expect(deployWorkflow).toContain('- name: Install functions dependencies');
+    expect(deployWorkflow).toContain('- name: Build');
   });
 
   it('주입한 값을 프론트 Sentry 초기화가 실제로 읽는다', () => {
