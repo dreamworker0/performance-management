@@ -1,0 +1,3 @@
+# 빌드(vite)가 이 파일을 LF로 다시 쓴다 — core.autocrlf=true 의 CRLF 기대와 어긋나
+# 내용 변화 없이 영구적으로 modified 로 남던 것을 막는다
+public/firebase-messaging-sw.js text eol=lf
