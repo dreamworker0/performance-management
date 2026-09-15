@@ -182,10 +182,21 @@ describe('API 통합 테스트 CI 계약', () => {
   });
 
   it('TEST_DATABASE_URL을 그 컨테이너로 물린다', () => {
-    expect(apiJob).toContain('TEST_DATABASE_URL: postgresql://');
-    expect(apiJob).toContain('localhost:5432');
+    // 접속 문자열은 스텝에서 조립해 $GITHUB_ENV로 넘긴다(잡 수준 env에서는 job 컨텍스트를 못 쓴다).
+    expect(apiJob).toContain('TEST_DATABASE_URL=');
+    expect(apiJob).toContain('$GITHUB_ENV');
     // setup.ts의 운영 DB 가드에 걸리는 이름을 쓰면 통합 테스트가 통째로 죽는다
-    expect(apiJob).not.toMatch(/TEST_DATABASE_URL:.*(prod|production)/i);
+    expect(apiJob).not.toMatch(/TEST_DATABASE_URL=.*(prod|production)/i);
+  });
+
+  it('postgres 호스트 포트를 고정하지 않는다', () => {
+    // 고정하면 같은 머신에서 이 잡이 둘 이상 동시에 뜰 때 두 번째가 반드시 깨진다.
+    //   2026-09-15 실측: Bind for 0.0.0.0:5432 failed: port is already allocated
+    // 셀프호스티드 러너가 한 PC에 여러 대 살고 있어 겹치는 것이 일상이다.
+    // 주석에서 옛 설정을 설명하는 것은 괜찮다 — 실제 매핑 줄만 본다.
+    expect(apiJob).not.toMatch(/^\s*-\s*5432:5432\s*$/m);
+    // Docker가 잡아 준 포트를 job 컨텍스트로 읽어 쓴다.
+    expect(apiJob).toMatch(/job\.services\.postgres\.ports\['5432'\]/);
   });
 
   it('테스트 전에 마이그레이션을 빈 DB에 적용한다', () => {
