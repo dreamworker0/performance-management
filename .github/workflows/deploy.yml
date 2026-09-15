@@ -59,7 +59,7 @@ jobs:
     outputs:
       docs-only: ${{ steps.judge.outputs.docs_only }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -128,7 +128,7 @@ jobs:
       TZ: "Asia/Seoul"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # workflow_run은 기본 checkout이 최신 커밋이 아닐 수 있음 — CI가 검증한 커밋을 배포
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
