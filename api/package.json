@@ -28,7 +28,7 @@
     "@google/genai": "^2.21.0",
     "@paralleldrive/cuid2": "^3.3.0",
     "@prisma/client": "^6.19.3",
-    "@sentry/node": "^8.45.0",
+    "@sentry/node": "^10.74.0",
     "compression": "^1.7.5",
     "cors": "^2.8.5",
     "express": "^5.2.1",
