@@ -34,6 +34,15 @@ function nf(n: number): string {
   return n.toLocaleString('ko-KR');
 }
 
+// <input type="month">는 사용자가 값을 지우면 빈 문자열을 준다(형식이 깨진 값도 마찬가지).
+// 그 값으로 Date를 만들면 Invalid Date가 되고, format()이 렌더 도중 RangeError를 던져
+// 현황판 전체가 하얗게 죽는다. 조회 구간에는 형식이 맞는 값만 들여보낸다.
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function isMonthValue(v: string): boolean {
+  return MONTH_PATTERN.test(v);
+}
+
 // 전월 대비 증감 표시
 function Delta({ now, prev }: { now: number; prev: number }) {
   const diff = now - prev;
@@ -77,7 +86,9 @@ export default function RecordsDashboard() {
   const role = userData?.role;
   const isInstructor = role === 'instructor';
 
-  const [month, setMonth] = useState(format(new Date(), 'yyyy-MM'));
+  // month: 실제 조회에 쓰는 마지막 유효 값 / monthInput: 입력칸이 보여 주는 날것의 값
+  const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM'));
+  const [monthInput, setMonthInput] = useState(month);
   const [overview, setOverview] = useState<PerformanceOverview | null>(null);
   const [prevOverview, setPrevOverview] = useState<PerformanceOverview | null>(null);
   const [monitor, setMonitor] = useState<ActivityMonitor | null>(null);
@@ -131,8 +142,12 @@ export default function RecordsDashboard() {
         </div>
         <input
           type="month"
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
+          value={monthInput}
+          onChange={(e) => {
+            const v = e.target.value;
+            setMonthInput(v);
+            if (isMonthValue(v)) setMonth(v);
+          }}
           className="border rounded px-2 py-1 text-sm text-surface-900 dark:text-surface-100 bg-white dark:bg-surface-800 border-surface-300 dark:border-surface-600 focus:outline-hidden focus:ring-1 focus:ring-primary-500 dark:[color-scheme:dark]"
         />
       </div>
