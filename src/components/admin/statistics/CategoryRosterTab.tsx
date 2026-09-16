@@ -6,6 +6,11 @@
  *
  * 왼쪽에서 사업을 하나 고르면(상위 사업을 고르면 그 아래 세부사업 전부) 기간 안에
  * 실적이 있는 이용자가 한 줄씩 나온다. 참여 횟수와 첫·마지막 참여일이 붙는다.
+ *
+ * 연락처는 화면에도 늘 보인다. 처음에는 가려 두고 체크박스로 켜게 했는데(전화번호는
+ * 곁을 지나가는 사람도 읽는다), 명단을 보며 바로 전화하는 쓰임이라 켜는 손이 매번
+ * 든다고 해서 상시 노출로 바꿨다(2026-09-16 현장 요청). 이 화면은 통계 권한(progress)
+ * 뒤에 있고, 파일로 나가는 경로에는 사유·감사 기록이 그대로 붙는다.
  */
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -50,15 +55,6 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
   const [result, setResult] = useState<CategoryRosterResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>('name');
-  /**
-   * 연락처는 기본으로 가려 둔다.
-   *
-   * 명단은 띄워 놓고 다른 일을 하는 화면이고, 전화번호는 곁을 지나가는 사람도 읽는다.
-   * 이 저장소도 검색 결과 표시 항목에서 연락처를 "상시 노출되면 곤란한 개인정보"로
-   * 다룬다(lib/clientSearchFields.ts의 PII_CLIENT_SEARCH_FIELDS). 엑셀에는 늘 담긴다 —
-   * 그쪽은 사유를 적고 감사 기록이 남는 경로다.
-   */
-  const [showPhone, setShowPhone] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -174,15 +170,6 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <label className="flex items-center gap-1.5 cursor-pointer select-none text-xs text-surface-600 dark:text-surface-400">
-                  <input
-                    type="checkbox"
-                    checked={showPhone}
-                    onChange={(e) => setShowPhone(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-surface-300 dark:border-surface-600 text-primary-600 focus:ring-primary-500"
-                  />
-                  연락처 보기
-                </label>
                 <select
                   value={sortKey}
                   onChange={(e) => setSortKey(e.target.value as SortKey)}
@@ -229,7 +216,7 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
                       <th className="px-3 py-2 text-left w-14">성별</th>
                       <th className="px-3 py-2 text-left">생년월일</th>
                       <th className="px-3 py-2 text-right w-14">나이</th>
-                      {showPhone && <th className="px-3 py-2 text-left">연락처</th>}
+                      <th className="px-3 py-2 text-left">연락처</th>
                       <th className="px-3 py-2 text-right w-20">참여</th>
                       <th className="px-3 py-2 text-left">첫 참여</th>
                       <th className="px-3 py-2 text-left">마지막 참여</th>
@@ -247,9 +234,7 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
                         </td>
                         <td className="px-3 py-1.5 text-surface-600 dark:text-surface-400 tabular-nums">{r.birthDate || '-'}</td>
                         <td className="px-3 py-1.5 text-right text-surface-600 dark:text-surface-400 tabular-nums">{r.age ?? '-'}</td>
-                        {showPhone && (
-                          <td className="px-3 py-1.5 text-surface-600 dark:text-surface-400 tabular-nums">{r.phone || '-'}</td>
-                        )}
+                        <td className="px-3 py-1.5 text-surface-600 dark:text-surface-400 tabular-nums">{r.phone || '-'}</td>
                         <td className="px-3 py-1.5 text-right font-semibold text-gray-900 dark:text-gray-100 tabular-nums">{r.visits}</td>
                         <td className="px-3 py-1.5 text-surface-600 dark:text-surface-400 tabular-nums">{r.firstDate}</td>
                         <td className="px-3 py-1.5 text-surface-600 dark:text-surface-400 tabular-nums">{r.lastDate}</td>
