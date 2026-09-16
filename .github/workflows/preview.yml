@@ -3,6 +3,8 @@ name: Preview — PR 미리보기
 on:
   pull_request:
     branches: [master]
+    # closed는 기본 types에 없다. 미리보기 채널을 PR이 닫힐 때 지우려고 명시한다.
+    types: [opened, synchronize, reopened, closed]
 
 # Firebase 미리보기 배포 액션이 check run 생성 + PR에 미리보기 URL 코멘트를
 # 달기 위해 checks: write·pull-requests: write 필요 (기본 read-only면 403).
@@ -19,7 +21,7 @@ permissions:
 
 jobs:
   preview:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # npm이 느린 날 설치만으로 10분을 먹어 Deploy 스텝이 취소된 적이 있다(2026-09-04).
     timeout-minutes: 20
@@ -121,3 +123,42 @@ jobs:
                 owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body,
               });
             }
+
+  # ── PR이 닫히면 그 미리보기 채널을 지운다 ─────────────────────────
+  # 채널은 7일 뒤 만료되지만 만료만으로는 부족하다. Firebase Hosting은 사이트당 채널
+  # 50개가 상한인데, 2026-09-16에 머지된 PR들의 채널이 그대로 쌓여 50개를 채웠고
+  # 그때부터 새로 열리는 모든 PR의 preview가 429("channel quota reached")로 실패했다.
+  # 50개를 손으로 지워 풀었다 — 되풀이하지 않도록 닫는 시점에 정리한다.
+  cleanup:
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+
+    steps:
+      # firebase.json이 있어야 hosting 명령이 대상 사이트를 찾는다.
+      - uses: actions/checkout@v7
+
+      - name: Firebase 자격증명 설정
+        run: |
+          cred="$(mktemp)"
+          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$cred"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$cred" >> "$GITHUB_ENV"
+
+      # 채널 ID는 배포 잡과 같은 규칙(pr<번호>)이어야 한다 — 어긋나면 이 잡은
+      # 성공한 얼굴로 아무것도 지우지 않는다. 계약 테스트가 두 곳을 함께 본다.
+      - name: 미리보기 채널 삭제
+        run: |
+          set +e
+          out="$(npx --yes firebase-tools hosting:channel:delete "pr${{ github.event.number }}" --project performance-management-e52ed --force 2>&1)"
+          code=$?
+          echo "$out"
+          # 채널을 만든 적 없는 PR도 닫힌다(dependabot PR, 빌드가 깨져 배포까지 못 간 PR).
+          # 그때 나는 Not Found로 빨개지면 아무도 안 보는 빨간불이 하나 늘 뿐이다.
+          if [ "$code" -ne 0 ]; then
+            if printf '%s' "$out" | grep -qiE "not found|404"; then
+              echo "::notice::지울 미리보기 채널이 없습니다 — 건너뜁니다"
+              exit 0
+            fi
+            echo "::error::hosting:channel:delete 실패 (exit $code)"
+            exit "$code"
+          fi
