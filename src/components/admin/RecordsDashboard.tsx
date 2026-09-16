@@ -119,24 +119,53 @@ export default function RecordsDashboard() {
   const prevFrom = format(startOfMonth(subMonths(monthDate, 1)), 'yyyy-MM-dd');
   const prevTo = format(endOfMonth(subMonths(monthDate, 1)), 'yyyy-MM-dd');
 
+  /**
+   * 세 조회를 따로 센다.
+   *
+   * 예전에는 Promise.all로 묶어 하나가 실패하면 **셋 다 버렸다.** 지난달 비교만
+   * 실패했는데 이번 달 숫자까지 빈 화면이 됐고, 안내는 "실적 현황을 불러오지
+   * 못했습니다" 한 문장이라 어느 쪽이 문제인지 알 수 없었다.
+   *
+   * allSettled로 성공한 것은 그대로 그리고, 실패한 것만 이름을 불러 알린다.
+   * 실패한 조각은 비운다 — 지난달 값을 남겨 두면 이번 달 머리글 아래에 지난달
+   * 숫자가 붙은 화면이 된다.
+   */
   const load = useCallback(async () => {
     setLoading(true);
-    try {
-      const [ov, prevOv, mon] = await Promise.all([
-        getPerformanceOverview({ from, to }),
-        getPerformanceOverview({ from: prevFrom, to: prevTo }),
-        getActivityMonitor({ from, to }),
-      ]);
-      setOverview(ov);
-      setPrevOverview(prevOv);
-      setMonitor(mon);
+    const [nowRes, prevRes, monitorRes] = await Promise.allSettled([
+      getPerformanceOverview({ from, to }),
+      getPerformanceOverview({ from: prevFrom, to: prevTo }),
+      getActivityMonitor({ from, to }),
+    ]);
+
+    setOverview(nowRes.status === 'fulfilled' ? nowRes.value : null);
+    setPrevOverview(prevRes.status === 'fulfilled' ? prevRes.value : null);
+    setMonitor(monitorRes.status === 'fulfilled' ? monitorRes.value : null);
+    setLoading(false);
+
+    const failed = ([
+      ['이번 달 실적을', nowRes],
+      ['지난달 비교를', prevRes],
+      ['운영 현황을', monitorRes],
+    ] as const).filter(([, r]) => r.status === 'rejected');
+
+    if (failed.length === 0) {
       setLoadedOnce(true);
-    } catch (err) {
-      // 세 조회를 한꺼번에 하므로 어느 쪽인지는 알 수 없지만, 서버가 준 사유는 살린다.
-      toast.error(getApiErrorMessage(err, '실적 현황을 불러오지 못했습니다.'));
-    } finally {
-      setLoading(false);
+      return;
     }
+
+    // 실패한 조회가 여럿이면 토스트를 여러 개 띄우지 않는다 — 한 줄에 이름을 모아 적는다.
+    const reason = getApiErrorMessage(
+      (failed[0]![1] as PromiseRejectedResult).reason,
+      '사유를 알 수 없습니다.',
+    );
+    toast.error(
+      failed.length === 1
+        ? `${failed[0]![0]} 불러오지 못했습니다. (${reason})`
+        : `일부를 불러오지 못했습니다 — ${failed
+            .map(([label]) => label.replace(/[을를]$/, ''))
+            .join(', ')}. (${reason})`,
+    );
   }, [from, to, prevFrom, prevTo]);
 
   useEffect(() => {
@@ -148,7 +177,12 @@ export default function RecordsDashboard() {
   useEffect(() => () => resetLoadNotice('records-dashboard'), []);
 
   const totalNow = overview ? overview.individualTotal + overview.aggregateTotal : 0;
-  const totalPrev = prevOverview ? prevOverview.individualTotal + prevOverview.aggregateTotal : 0;
+  // 지난달을 못 불러왔으면 비교를 그리지 않는다(undefined). 0으로 두면 "지난달 0건
+  // 대비 급증"처럼 보이는데, 그건 지난달이 0이라는 뜻이 아니라 못 불러왔다는 뜻이다.
+  // 아래 두 카드는 진작 prevOverview?.… 로 같은 동작이었다 — 이 카드만 0으로 새고 있었다.
+  const totalPrev = prevOverview
+    ? prevOverview.individualTotal + prevOverview.aggregateTotal
+    : undefined;
   const topCategories = (overview?.byCategory ?? []).slice(0, 10);
   const maxTotal = topCategories.reduce((m, c) => Math.max(m, c.total), 0);
   // 서버가 이미 "손이 가야 하는 사람" 순으로 보낸다(미입력 담당 많은 순 → 입력 적은 순).
