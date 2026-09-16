@@ -19,9 +19,9 @@ vi.mock('../../lib/api/categories', () => ({
   getCategoryYearPolicy: () => Promise.resolve(null),
 }));
 
-const mockGetPerformanceRecords = vi.fn();
+const mockExportPerformanceRecords = vi.fn();
 vi.mock('../../lib/api/performance', () => ({
-  getPerformanceRecords: (...args: unknown[]) => mockGetPerformanceRecords(...args),
+  exportPerformanceRecords: (...args: unknown[]) => mockExportPerformanceRecords(...args),
 }));
 
 const mockDownloadPerformanceExcel = vi.fn();
@@ -97,7 +97,7 @@ describe('StatisticsDashboard — 실적 엑셀 내보내기 범위', () => {
     vi.clearAllMocks();
     mockActiveYear = CURRENT_YEAR;
     mockGetCategories.mockResolvedValue([]);
-    mockGetPerformanceRecords.mockResolvedValue([]);
+    mockExportPerformanceRecords.mockResolvedValue([]);
     mockDownloadPerformanceExcel.mockResolvedValue(true);
   });
 
@@ -108,25 +108,50 @@ describe('StatisticsDashboard — 실적 엑셀 내보내기 범위', () => {
     await screen.findByText('이용자 본문');
   }
 
+  // 사유를 적어야 실제 내보내기가 나간다.
+  async function exportWithReason(openButtonName: string, reason = '구청 분기 보고 제출') {
+    fireEvent.click(screen.getByRole('button', { name: openButtonName }));
+    fireEvent.change(await screen.findByLabelText('내보내기 사유'), { target: { value: reason } });
+    fireEvent.click(screen.getByRole('button', { name: '내보내기' }));
+  }
+
   it('아무도 고르지 않았으면 기간 전체를 내보낸다', async () => {
     await openClientTab();
-    fireEvent.click(screen.getByRole('button', { name: '실적 엑셀 내보내기' }));
+    await exportWithReason('실적 엑셀 내보내기');
 
-    await waitFor(() => expect(mockGetPerformanceRecords).toHaveBeenCalled());
-    expect(mockGetPerformanceRecords.mock.calls[0]![0]).not.toHaveProperty('clientId');
+    await waitFor(() => expect(mockExportPerformanceRecords).toHaveBeenCalled());
+    expect(mockExportPerformanceRecords.mock.calls[0]![0]).not.toHaveProperty('clientId');
     expect(mockDownloadPerformanceExcel.mock.calls[0]![1]).toContain('전체');
   });
 
   it('이용자를 고르면 그 사람 실적만 내보낸다', async () => {
     await openClientTab();
     fireEvent.click(screen.getByRole('button', { name: '오정희 고르기' }));
+    await screen.findByRole('button', { name: '오정희 실적 내보내기' });
 
-    fireEvent.click(await screen.findByRole('button', { name: '오정희 실적 내보내기' }));
+    await exportWithReason('오정희 실적 내보내기', '본인 요청 자료 제공');
 
-    await waitFor(() => expect(mockGetPerformanceRecords).toHaveBeenCalled());
-    expect(mockGetPerformanceRecords.mock.calls[0]![0]).toMatchObject({ clientId: 'c-1' });
+    await waitFor(() => expect(mockExportPerformanceRecords).toHaveBeenCalled());
+    expect(mockExportPerformanceRecords.mock.calls[0]![0]).toMatchObject({ clientId: 'c-1' });
     // 파일 이름도 그 사람 것이어야 한다 — 열어 보기 전에 무엇인지 알 수 있어야 한다.
     expect(mockDownloadPerformanceExcel.mock.calls[0]![1]).toContain('오정희');
+  });
+
+  it('사유 없이는 내보내지 않는다 — 기록이 남아야 할 행위다', async () => {
+    await openClientTab();
+    fireEvent.click(screen.getByRole('button', { name: '실적 엑셀 내보내기' }));
+    await screen.findByLabelText('내보내기 사유');
+
+    expect(screen.getByRole('button', { name: '내보내기' })).toBeDisabled();
+    expect(mockExportPerformanceRecords).not.toHaveBeenCalled();
+  });
+
+  it('적은 사유를 그대로 서버에 보낸다', async () => {
+    await openClientTab();
+    await exportWithReason('실적 엑셀 내보내기', '구청 분기 보고 제출');
+
+    await waitFor(() => expect(mockExportPerformanceRecords).toHaveBeenCalled());
+    expect(mockExportPerformanceRecords.mock.calls[0]![0]).toMatchObject({ reason: '구청 분기 보고 제출' });
   });
 
   it('다른 탭으로 옮기면 다시 기간 전체가 된다', async () => {

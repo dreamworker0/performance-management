@@ -527,6 +527,7 @@ enum AuditAction {
   CLIENT_BULK_CREATE      // 이용자 일괄 등록
   CLIENT_MERGE            // 중복 이용자 병합
   CLIENT_DELETE           // 이용자 영구 삭제(단건·일괄)
+  PERFORMANCE_EXPORT      // 실적 내보내기(엑셀) — 사유를 함께 남긴다
 }
 
 model AuditLog {

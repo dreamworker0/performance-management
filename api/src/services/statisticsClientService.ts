@@ -69,6 +69,8 @@ export async function getStatisticsByClient(
       date: true,
       session: true,
       categoryId: true,
+      // 실적 입력 때 적은 메모. 그 날 무엇을 했는지가 여기 있어 화면·인쇄물에 함께 보여준다.
+      note: true,
       category: { select: { id: true, name: true, path: true } },
     },
     orderBy: [{ date: 'asc' }, { session: 'asc' }],
@@ -91,6 +93,7 @@ export async function getStatisticsByClient(
     categoryId: rec.categoryId,
     categoryName: rec.category?.name ?? '',
     categoryPath: rec.category?.path ?? '',
+    note: rec.note,
   }));
 
   return {

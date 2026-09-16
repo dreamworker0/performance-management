@@ -12,6 +12,22 @@ export interface ListRecordsParams {
   to?: string;
 }
 
+/**
+ * 내보내기용 조회 — 사유를 함께 보낸다.
+ *
+ * 목록(GET)과 데이터는 같지만 서버가 **사유를 받고 감사 로그를 남긴다**. 실적 엑셀에는
+ * 이용자 이름·이용자번호가 줄줄이 들어가므로, 무엇 때문에 내려받았는지가 남아야 한다.
+ */
+export function exportPerformanceRecords(
+  params: ListRecordsParams & { from: string; to: string; reason: string },
+): Promise<PerformanceRecord[]> {
+  return apiFetch('/performance-records/export', {
+    method: 'POST',
+    body: JSON.stringify(params),
+    schema: PerformanceRecordsResponseSchema,
+  });
+}
+
 export function getPerformanceRecords(params: ListRecordsParams = {}): Promise<PerformanceRecord[]> {
   const q = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); });

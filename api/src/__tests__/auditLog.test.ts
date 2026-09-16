@@ -35,6 +35,7 @@ describe('recordAudit — 5개 고위험 행위', () => {
     ['USER_ROLE_CHANGE', '사용자 권한 변경'],
     ['ORGANIZATION_DECISION', '기관 승인·거절'],
     ['CLIENT_BULK_CREATE', '이용자 일괄 등록'],
+    ['PERFORMANCE_EXPORT', '실적 내보내기'],
     ['CLIENT_DELETE', '이용자 영구 삭제'],
   ])('%s (%s) 를 기록한다', async (action) => {
     await recordAudit({
@@ -50,7 +51,7 @@ describe('recordAudit — 5개 고위험 행위', () => {
     expect(arg.data.organizationId).toBe('org-1');
   });
 
-  it('AuditAction 은 7개뿐이다 — 범위를 좁게 유지한다', () => {
+  it('AuditAction 은 8개뿐이다 — 범위를 좁게 유지한다', () => {
     // 늘리려면 의도적으로 이 테스트를 고쳐야 한다. 무심코 넓히면 노이즈가 늘고
     // 정작 봐야 할 행위가 묻힌다.
     //
@@ -62,6 +63,10 @@ describe('recordAudit — 5개 고위험 행위', () => {
     // 프로필과 소프트 삭제된 실적까지 실제로 지우는데 기록이 없었다 — 덜 위험한
     // 내보내기·일괄 등록·병합은 모두 남기고 있었으니 일관성도 맞지 않았다.
     // 탈취된 관리자 계정이나 내부자가 지웠을 때 무엇이 사라졌는지 되짚을 수단이다.
+    //
+    // PERFORMANCE_EXPORT 는 2026-09-16 에 늘렸다. 실적 엑셀에는 이용자 이름·이용자번호가
+    // 줄줄이 들어가는데, 덜 위험한 이용자 목록 내보내기(CLIENT_PII_EXPORT)는 남기면서
+    // 이쪽은 아무 기록이 없었다. 여기에는 **사유**도 함께 받는다.
     expect(Object.keys(AuditAction).sort()).toEqual([
       'CLIENT_BULK_CREATE',
       'CLIENT_DELETE',
@@ -69,6 +74,7 @@ describe('recordAudit — 5개 고위험 행위', () => {
       'CLIENT_PII_EXPORT',
       'ORGANIZATION_DECISION',
       'PERFORMANCE_BULK_DELETE',
+      'PERFORMANCE_EXPORT',
       'USER_ROLE_CHANGE',
     ]);
   });

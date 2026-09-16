@@ -1,0 +1,94 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import ClientStatsTab from '../../components/admin/statistics/ClientStatsTab';
+import type { ClientStatResult } from '../../lib/api/statistics';
+
+vi.mock('react-hot-toast', () => ({
+  default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+}));
+
+const mockGetClientStats = vi.fn();
+vi.mock('../../lib/api/statistics', () => ({
+  getClientStats: (...a: unknown[]) => mockGetClientStats(...a),
+}));
+
+// 검색은 useClientSearch가 맡고 그쪽에 테스트가 있다 — 여기서는 고정 결과를 준다.
+vi.mock('../../hooks/useClientSearch', () => ({
+  useClientSearch: (term: string) => ({
+    results: term.trim()
+      ? [{ id: 'c-1', name: '권민지', clientNumber: 'GYWD-78BR', status: 'active', closedAt: null, createdAt: '', profile: null }]
+      : [],
+    searching: false,
+  }),
+}));
+
+const STATS: ClientStatResult = {
+  client: {
+    id: 'c-1',
+    clientNumber: 'GYWD-78BR',
+    name: '권민지',
+    status: 'active',
+    profile: {
+      gender: 'female',
+      birthDate: '1986-12-15',
+      phone: '010-0000-0000',
+      address: '강서구 개화동로 21길 4',
+      adminDistrict: { id: 'd1', name: '방화2동' },
+      incomeBracket: { id: 'i1', name: '일반' },
+    },
+  },
+  byCategory: [{ categoryId: 'cat-1', name: '무료급식-밑반찬배달', path: '/A/무료급식-밑반찬배달', sessions: 2 }],
+  timeline: [
+    { date: '2026-09-14', session: 1, categoryId: 'cat-1', categoryName: '무료급식-밑반찬배달', categoryPath: '/A', note: '본인 부재로 경비실 보관' },
+    { date: '2026-09-15', session: 1, categoryId: 'cat-1', categoryName: '무료급식-밑반찬배달', categoryPath: '/A', note: null },
+  ],
+} as ClientStatResult;
+
+async function selectClient() {
+  render(<ClientStatsTab startDate="2026-01-01" endDate="2026-12-31" />);
+  fireEvent.change(screen.getByPlaceholderText('이름 또는 이용자번호'), { target: { value: '권민지' } });
+  fireEvent.click(await screen.findByText('권민지'));
+  await screen.findByText('날짜별 참여 프로그램');
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockGetClientStats.mockResolvedValue(STATS);
+});
+
+describe('ClientStatsTab — 날짜별 참여 프로그램', () => {
+  it('실적 입력 때 적은 메모를 사업세부분류 옆에 보여준다', async () => {
+    await selectClient();
+    expect(screen.getByText('본인 부재로 경비실 보관')).toBeInTheDocument();
+  });
+
+  it('메모가 없는 날은 빈 칸 대신 "-"로 둔다', async () => {
+    await selectClient();
+    const row = screen.getByText('2026-09-15').closest('tr')!;
+    expect(row.textContent).toContain('-');
+  });
+
+  it('서비스 현황을 인쇄할 수 있다', async () => {
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    await selectClient();
+
+    fireEvent.click(screen.getByRole('button', { name: /서비스 현황 인쇄/ }));
+
+    expect(print).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('고른 이용자를 위쪽 화면에 알린다 — 내보내기 범위가 그 사람으로 좁혀진다', async () => {
+    const onSelectedClientChange = vi.fn();
+    render(
+      <ClientStatsTab startDate="2026-01-01" endDate="2026-12-31" onSelectedClientChange={onSelectedClientChange} />,
+    );
+    fireEvent.change(screen.getByPlaceholderText('이름 또는 이용자번호'), { target: { value: '권민지' } });
+    fireEvent.click(await screen.findByText('권민지'));
+
+    await waitFor(() =>
+      expect(onSelectedClientChange).toHaveBeenCalledWith({ id: 'c-1', name: '권민지' }),
+    );
+  });
+});
