@@ -74,7 +74,15 @@ export interface PartnerRow {
   categoryId: string;
   date: string;
   session: number;
-  partnerName: string;
+  /**
+   * 화면에서 고른 단체. 있으면 이것으로 찾는다.
+   *
+   * 단체명은 유형별로만 유일해서(상가 "미누플레르"와 후원처 "미누플레르") 이름만으로는
+   * 누구인지 못 가릴 수 있다. 목록에서 고른 경로는 id를 그대로 보낸다.
+   */
+  partnerId?: string;
+  /** 엑셀에서 온 경로 — 이름으로 찾는다. 같은 이름이 둘 이상이면 오류로 돌려준다. */
+  partnerName?: string;
   headCount: number;
   isPaid?: boolean | null;
   note?: string | null;
@@ -378,12 +386,26 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
   assertBulkRowLimit(rows.length, '실적');
   const categoryMap = await loadCategoryMap(ctx.organizationId, rows.map((row) => row.categoryId));
 
-  const partnerNames = Array.from(new Set(rows.map((row) => row.partnerName)));
+  const partnerNames = Array.from(new Set(rows.map((row) => row.partnerName).filter(Boolean) as string[]));
+  const partnerIds = Array.from(new Set(rows.map((row) => row.partnerId).filter(Boolean) as string[]));
   const partners = await prisma.partnerOrganization.findMany({
-    where: { organizationId: ctx.organizationId, name: { in: partnerNames } },
-    select: { id: true, name: true },
+    where: {
+      organizationId: ctx.organizationId,
+      OR: [
+        ...(partnerNames.length > 0 ? [{ name: { in: partnerNames } }] : []),
+        ...(partnerIds.length > 0 ? [{ id: { in: partnerIds } }] : []),
+      ],
+    },
+    select: { id: true, name: true, partnerType: { select: { name: true } } },
   });
-  const partnerByName = new Map(partners.map((p) => [p.name, p]));
+  const partnerById = new Map(partners.map((p) => [p.id, p]));
+  // 이름은 유형별로만 유일하다 — 같은 이름이 둘 이상일 수 있어 배열로 모은다.
+  const partnersByName = new Map<string, typeof partners>();
+  for (const p of partners) {
+    const list = partnersByName.get(p.name);
+    if (list) list.push(p);
+    else partnersByName.set(p.name, [p]);
+  }
 
   const errors: RowError[] = [];
   const resolvedPartnerIds: string[] = [];
@@ -392,13 +414,35 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
     const rowNo = rowNoOf(ctx, i);
     const catErr = categoryRowError(categoryMap.get(row.categoryId), ctx, row.date, rowNo);
     if (catErr) { errors.push({ index: i, message: catErr }); resolvedPartnerIds.push(''); return; }
-    const partner = partnerByName.get(row.partnerName);
-    if (!partner) {
+
+    if (row.partnerId) {
+      // 화면에서 고른 경로. 조회가 기관으로 이미 좁혀져 있으므로 맵에 없으면 남의 기관 것이다.
+      const byId = partnerById.get(row.partnerId);
+      if (!byId) {
+        errors.push({ index: i, message: `${rowNo}행: 단체를 찾을 수 없습니다.` });
+        resolvedPartnerIds.push('');
+        return;
+      }
+      resolvedPartnerIds.push(byId.id);
+      return;
+    }
+
+    const matches = partnersByName.get(row.partnerName ?? '') ?? [];
+    if (matches.length === 0) {
       errors.push({ index: i, message: `${rowNo}행: 단체 "${row.partnerName}"를 찾을 수 없습니다. 단체 관리에서 먼저 등록하세요.` });
       resolvedPartnerIds.push('');
       return;
     }
-    resolvedPartnerIds.push(partner.id);
+    if (matches.length > 1) {
+      const types = matches.map((m) => m.partnerType?.name ?? '유형 없음').join(' · ');
+      errors.push({
+        index: i,
+        message: `${rowNo}행: 단체 "${row.partnerName}"가 ${matches.length}개입니다(${types}). 실적 입력 화면에서 골라 등록해주세요.`,
+      });
+      resolvedPartnerIds.push('');
+      return;
+    }
+    resolvedPartnerIds.push(matches[0]!.id);
   });
 
   if (errors.length > 0) return { ok: false, errors };
@@ -409,9 +453,10 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
     resolvedPartnerIds,
     'partnerId',
     ['PARTNER'],
-    (row) => {
+    (row, i) => {
       const categoryName = categoryMap.get(row.categoryId)?.name ?? '사업';
-      return `${row.partnerName} · ${categoryName} · ${row.date} ${row.session}회차`;
+      const name = row.partnerName ?? partnerById.get(resolvedPartnerIds[i] ?? '')?.name ?? '단체';
+      return `${name} · ${categoryName} · ${row.date} ${row.session}회차`;
     },
     ctx.rowOffset ?? 0,
   );

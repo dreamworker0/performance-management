@@ -33,6 +33,8 @@ export default function StatisticsDashboard() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  // 이용자별 서비스 현황 탭에서 고른 사람. 내보내기 범위를 그 사람으로 좁힌다.
+  const [selectedClient, setSelectedClient] = useState<{ id: string; name: string } | null>(null);
   // 집계 기준·열 머리글에 쓰는 단계명. 회계연도(시작일 연도) 정책을 따른다.
   const [levelLabels, setLevelLabels] = useState<string[]>([...DEFAULT_LEVEL_LABELS]);
 
@@ -90,19 +92,24 @@ export default function StatisticsDashboard() {
     });
   }
 
+  // 이용자 한 명을 보고 있으면 그 사람 것만 내보낸다. 그 탭이 아니거나 아직 아무도
+  // 고르지 않았으면 예전처럼 기간 전체다.
+  const exportClient = activeTab === 'client' ? selectedClient : null;
+
   async function handleExportExcel() {
     setExporting(true);
     try {
       const records = await getPerformanceRecords({
         from: startDate,
         to: endDate,
+        ...(exportClient ? { clientId: exportClient.id } : {}),
       });
       // 통계 탭(AgeStatsTab·CategoryStatsTab)과 동일하게 동적 import로 통일해
       // excelExport(및 xlsx)를 별도 청크로 분리한다.
       const { downloadPerformanceExcel } = await import('../../lib/excelExport');
       const success = await downloadPerformanceExcel(
         records,
-        `실적내역_전체_${startDate}_${endDate}`,
+        `실적내역_${exportClient ? exportClient.name : '전체'}_${startDate}_${endDate}`,
         { onError: (msg) => toast.error(msg) },
       );
       if (success) toast.success('엑셀 파일이 다운로드되었습니다.');
@@ -135,7 +142,7 @@ export default function StatisticsDashboard() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
                 </svg>
               )}
-              실적 엑셀 내보내기
+              {exportClient ? `${exportClient.name} 실적 내보내기` : '실적 엑셀 내보내기'}
             </button>
             <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">기간</label>
             <div className="flex items-center gap-1">
@@ -188,7 +195,11 @@ export default function StatisticsDashboard() {
         />
       )}
       {activeTab === 'client' && (
-        <ClientStatsTab startDate={startDate} endDate={endDate} />
+        <ClientStatsTab
+          startDate={startDate}
+          endDate={endDate}
+          onSelectedClientChange={setSelectedClient}
+        />
       )}
       {activeTab === 'age' && (
         <AgeStatsTab

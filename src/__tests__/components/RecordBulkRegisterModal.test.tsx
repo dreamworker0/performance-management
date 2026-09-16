@@ -14,6 +14,21 @@ vi.mock('../../lib/api/performance', () => ({
   createBulkPartner: vi.fn(),
 }));
 
+// 이름 자동완성 — 실제 검색(디바운스·요청)은 useClientSearch가 맡고 그쪽에 테스트가 있다.
+// 여기서는 "고르면 번호·생년월일이 채워지는가"만 본다.
+const searchResults = vi.hoisted(() => ({ current: [] as unknown[] }));
+vi.mock('../../hooks/useClientSearch', () => ({
+  useClientSearch: (term: string) => ({
+    results: term.trim() ? searchResults.current : [],
+    searching: false,
+  }),
+}));
+
+const 김영자들 = [
+  { id: 'c-1', clientNumber: '0001', name: '김영자', status: 'active', closedAt: null, createdAt: '', profile: { gender: 'female', birthDate: '1950-03-15', phone: null } },
+  { id: 'c-2', clientNumber: '0002', name: '김영자', status: 'active', closedAt: null, createdAt: '', profile: { gender: 'female', birthDate: '1948-11-02', phone: null } },
+];
+
 const CATEGORIES = [
   { id: 'c1', name: '한글교실', isLeaf: true, isActive: true },
 ] as unknown as CategoryNode[];
@@ -80,5 +95,68 @@ describe('RecordBulkRegisterModal 유료/무료 칸', () => {
     fireEvent.blur(cell);
 
     expect(paidCells()[0]!.value).toBe('무료');
+  });
+});
+
+// 동명이인이면 이름만으로는 서버가 누구인지 가리지 못해 저장이 통째로 막힌다.
+// 표에서 바로 고르고, 고른 사람의 번호·생년월일이 그 행에 들어가야 한다.
+describe('RecordBulkRegisterModal 이름 자동완성', () => {
+  beforeEach(() => { searchResults.current = 김영자들; });
+
+  function nameCell() {
+    return screen.getAllByPlaceholderText('이름')[0] as HTMLInputElement;
+  }
+
+  it('이름을 치면 동명이인이 생년월일·번호와 함께 뜬다', () => {
+    renderModal();
+    fireEvent.change(nameCell(), { target: { value: '김영자' } });
+
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent('1950-03-15');
+    expect(options[1]).toHaveTextContent('1948-11-02');
+  });
+
+  it('고르면 이용자번호와 생년월일이 그 행에 채워진다', () => {
+    renderModal();
+    fireEvent.change(nameCell(), { target: { value: '김영자' } });
+    fireEvent.mouseDown(screen.getAllByRole('option')[1]!);
+
+    expect(nameCell().value).toBe('김영자');
+    expect((screen.getAllByPlaceholderText('번호')[0] as HTMLInputElement).value).toBe('0002');
+    expect(document.querySelectorAll<HTMLInputElement>('input[type="date"]')[1]!.value).toBe('1948-11-02');
+    expect(screen.queryByRole('option')).toBeNull(); // 고르면 목록은 닫힌다
+  });
+
+  it('위아래 키로 옮기고 Enter로 고를 수 있다', () => {
+    renderModal();
+    const cell = nameCell();
+    fireEvent.change(cell, { target: { value: '김영자' } });
+    fireEvent.keyDown(cell, { key: 'ArrowDown' });
+    fireEvent.keyDown(cell, { key: 'ArrowDown' });
+    fireEvent.keyDown(cell, { key: 'Enter' });
+
+    expect((screen.getAllByPlaceholderText('번호')[0] as HTMLInputElement).value).toBe('0002');
+  });
+
+  it('Escape는 목록만 닫고 모달은 그대로 둔다', () => {
+    const { onClose } = renderModal();
+    const cell = nameCell();
+    fireEvent.change(cell, { target: { value: '김영자' } });
+    fireEvent.keyDown(cell, { key: 'Escape' });
+
+    expect(screen.queryByRole('option')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(cell.value).toBe('김영자'); // 적던 글자는 남는다
+  });
+
+  it('목록은 입력 중인 행에만 뜬다', () => {
+    renderModal();
+    fireEvent.change(nameCell(), { target: { value: '김영자' } });
+
+    // 세부사업명·유료/무료 칸도 list가 붙어 있어 combobox로 잡힌다 — 이름 칸만 본다.
+    const nameCells = screen.getAllByPlaceholderText('이름');
+    expect(nameCells[0]).toHaveAttribute('aria-expanded', 'true');
+    expect(nameCells[1]).toHaveAttribute('aria-expanded', 'false');
   });
 });

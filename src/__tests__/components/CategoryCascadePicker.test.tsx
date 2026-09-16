@@ -191,3 +191,41 @@ describe('CategoryCascadePicker', () => {
     expect(onCategoryChange).not.toHaveBeenCalled();
   });
 });
+
+// 출석부 관리는 가운데 "사업" 단계를 쓰지 않는다 — 세부 프로그램이 이름으로 바로 검색된다.
+describe('CategoryCascadePicker — showParent=false', () => {
+  const onOwnerChange = vi.fn();
+  const onParentPathChange = vi.fn();
+  const onCategoryChange = vi.fn();
+
+  beforeEach(() => vi.clearAllMocks());
+
+  function renderWithoutParent(parentPath = '') {
+    return render(
+      <CategoryCascadePicker
+        categories={CATEGORIES}
+        members={MEMBERS}
+        teams={TEAMS}
+        owner=""
+        onOwnerChange={onOwnerChange}
+        parentPath={parentPath}
+        onParentPathChange={onParentPathChange}
+        categoryId=""
+        onCategoryChange={onCategoryChange}
+        showParent={false}
+      />,
+    );
+  }
+
+  it('사업 선택 칸이 없다', () => {
+    renderWithoutParent();
+    expect(screen.queryByLabelText('상위 사업 선택')).toBeNull();
+    expect(screen.getByLabelText('담당 선택')).toBeInTheDocument();
+    expect(screen.getByLabelText('세부 프로그램 선택')).toBeInTheDocument();
+  });
+
+  it('걸려 있던 상위 사업 필터는 푼다 — 숨기면 풀 수단이 없다', () => {
+    renderWithoutParent('/A/B');
+    expect(onParentPathChange).toHaveBeenCalledWith('');
+  });
+});

@@ -84,6 +84,7 @@ export default function EnrollmentManager() {
           categoryId={categoryId}
           onCategoryChange={setCategoryId}
           disabled={categories.length === 0}
+          showParent={false}
         />
         <div className="flex gap-1 bg-surface-100 dark:bg-surface-800 p-1 rounded">
           <button onClick={() => setTab('enrollment')} className={`px-3 py-1.5 text-xs font-medium rounded ${tab === 'enrollment' ? 'bg-white dark:bg-surface-700 text-surface-900 dark:text-surface-100 shadow-sm' : 'text-surface-600 dark:text-surface-400'}`}>

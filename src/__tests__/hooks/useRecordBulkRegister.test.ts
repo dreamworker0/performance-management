@@ -274,3 +274,46 @@ describe('useRecordBulkRegister — 유료/무료 붙여넣기', () => {
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('유료'));
   });
 });
+
+// 1,600행 표에서 한 글자 칠 때마다 전체가 다시 그려지던 문제.
+// 행 컴포넌트(BulkRow)를 memo로 감쌌고, 그게 통하려면 아래 두 가지가 지켜져야 한다.
+describe('useRecordBulkRegister — 큰 표에서 다시 그리는 범위', () => {
+  it('콜백은 렌더 사이에 같은 참조를 유지한다', () => {
+    const { result, rerender } = setup();
+    const before = {
+      updateCell: result.current.updateCell,
+      deleteRow: result.current.deleteRow,
+      handlePaste: result.current.handlePaste,
+      addRows: result.current.addRows,
+    };
+
+    fillFirstRow(result, { categoryName: '한글교실' });
+    rerender();
+
+    expect(result.current.updateCell).toBe(before.updateCell);
+    expect(result.current.deleteRow).toBe(before.deleteRow);
+    expect(result.current.handlePaste).toBe(before.handlePaste);
+    expect(result.current.addRows).toBe(before.addRows);
+  });
+
+  it('한 칸을 고쳐도 다른 행 객체는 그대로다', () => {
+    const { result } = setup();
+    const others = result.current.rows.slice(1);
+
+    fillFirstRow(result, { clientName: '홍길동' });
+
+    expect(result.current.rows.slice(1)).toEqual(others);
+    result.current.rows.slice(1).forEach((row, i) => {
+      expect(row).toBe(others[i]); // 참조까지 같아야 memo가 건너뛴다
+    });
+  });
+
+  it('유형을 바꾸면 handlePaste는 새 열 순서를 쓴다', () => {
+    const { result } = setup();
+    const before = result.current.handlePaste;
+
+    act(() => { result.current.switchType('PARTNER'); });
+
+    expect(result.current.handlePaste).not.toBe(before);
+  });
+});

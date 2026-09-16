@@ -514,6 +514,15 @@ export async function getPerformanceOverview(
         const head = rec.headCount ?? 0;
         aggregateTotal += head;
         cat.total += head;
+        // 단체는 참여자 개인을 식별하지 않지만, 단체 자체가 하나의 참여 주체다.
+        // 그래서 실인원 1로 센다(같은 단체가 여러 번 와도 1). 사업 분류별 통계 탭은
+        // 진작 이 규칙이었는데(statisticsGrouping의 uniqueTotal) 현황판만 0으로 셌다.
+        // 이용자 id와 섞이지 않도록 접두사를 붙인다.
+        if (rec.partnerId) {
+          const key = `partner:${rec.partnerId}`;
+          uniqueClients.add(key);
+          cat.unique.add(key);
+        }
         break;
       }
     }

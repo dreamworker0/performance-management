@@ -21,6 +21,14 @@ interface Props {
   categoryId: string;
   onCategoryChange: (v: string) => void;
   disabled?: boolean;
+  /**
+   * 가운데 "사업" 단계를 보일지. 기본은 보인다.
+   *
+   * 출석부 관리에서는 뺐다 — 세부 프로그램 칸이 이름으로 바로 검색되므로 중간 단계가
+   * 한 번 더 고르게 만드는 일만 했다. 숨기면 상위 사업 필터가 걸리지 않아
+   * 세부 프로그램 목록에 전부 나온다.
+   */
+  showParent?: boolean;
 }
 
 /**
@@ -41,6 +49,7 @@ export default function CategoryCascadePicker({
   categoryId,
   onCategoryChange,
   disabled,
+  showParent = true,
 }: Props) {
   const memberNameById = useMemo(
     () => new Map(members.map((m) => [m.id, m.name])),
@@ -116,10 +125,15 @@ export default function CategoryCascadePicker({
   // 위 단계를 바꾸면 아래 선택이 목록 밖으로 나갈 수 있다.
   // 남길 수 있으면 남기고, 안 되면 후보가 하나뿐일 때만 자동으로 골라 준다.
   useEffect(() => {
+    // 단계를 숨기면 고를 수단이 없으므로 걸려 있던 필터도 푼다.
+    if (!showParent) {
+      if (parentPath) onParentPathChange('');
+      return;
+    }
     if (parentPath && !parentOptions.some((o) => o.id === parentPath)) {
       onParentPathChange('');
     }
-  }, [parentOptions, parentPath, onParentPathChange]);
+  }, [parentOptions, parentPath, onParentPathChange, showParent]);
 
   useEffect(() => {
     if (categoryId && leafOptions.some((o) => o.id === categoryId)) return;
@@ -127,7 +141,7 @@ export default function CategoryCascadePicker({
   }, [leafOptions, categoryId, onCategoryChange]);
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full max-w-3xl">
+    <div className={`grid grid-cols-1 gap-2 w-full ${showParent ? 'sm:grid-cols-3 max-w-3xl' : 'sm:grid-cols-2 max-w-2xl'}`}>
       <div>
         <p className="text-xs text-surface-500 mb-1">담당</p>
         <SearchableSelect
@@ -140,18 +154,20 @@ export default function CategoryCascadePicker({
           aria-label="담당 선택"
         />
       </div>
-      <div>
-        <p className="text-xs text-surface-500 mb-1">사업</p>
-        <SearchableSelect
-          value={parentPath}
-          onChange={onParentPathChange}
-          options={parentOptions}
-          emptyOptionLabel="전체 사업"
-          placeholder="사업명으로 검색"
-          disabled={disabled || parentOptions.length === 0}
-          aria-label="상위 사업 선택"
-        />
-      </div>
+      {showParent && (
+        <div>
+          <p className="text-xs text-surface-500 mb-1">사업</p>
+          <SearchableSelect
+            value={parentPath}
+            onChange={onParentPathChange}
+            options={parentOptions}
+            emptyOptionLabel="전체 사업"
+            placeholder="사업명으로 검색"
+            disabled={disabled || parentOptions.length === 0}
+            aria-label="상위 사업 선택"
+          />
+        </div>
+      )}
       <div>
         <p className="text-xs text-surface-500 mb-1">
           세부 프로그램

@@ -440,7 +440,7 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <StatCard label="실인원" value={data!.uniqueClients} unit="명" icon="🧍" color="blue" sub="중복 제외 고유 이용자" />
+              <StatCard label="실인원" value={data!.uniqueClients} unit="명" icon="🧍" color="blue" sub="중복 제외 고유 이용자·단체" />
               <StatCard label="개별 연인원" value={data!.individualTotal} unit="명" icon="📊" color="green" sub="개별·출석 실적 합" />
               <StatCard label="대량 연인원" value={data!.aggregateTotal} unit="명" icon="📣" color="orange" sub="집계·단체 실적 합" />
             </div>

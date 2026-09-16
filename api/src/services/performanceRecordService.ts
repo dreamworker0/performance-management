@@ -89,9 +89,9 @@ export async function getPerformanceRecordsList(
   role: Role,
   uid: string,
   teamId: string | null,
-  query: { categoryId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string }
+  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string }
 ) {
-  const { categoryId, recordType, from, to, mode, limit, offset } = query;
+  const { categoryId, clientId, recordType, from, to, mode, limit, offset } = query;
 
   const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
   const scopedCategoryFilter = buildScopedCategoryFilter(scope, categoryId);
@@ -104,6 +104,8 @@ export async function getPerformanceRecordsList(
       organizationId,
       ...scopedCategoryFilter,
       ...(recordType && { recordType: recordType as never }),
+      // 한 이용자만 보는 화면(통계의 이용자별 서비스 현황)이 그 사람 것만 내보낼 때 쓴다.
+      ...(clientId && { clientId }),
       ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
     },
     orderBy: [{ date: 'desc' }, { session: 'asc' }],

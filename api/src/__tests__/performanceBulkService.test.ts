@@ -325,3 +325,67 @@ describe('performanceBulkService — 중복 제외 안내', () => {
     expect(vi.mocked(prisma.performanceRecord.findMany)).not.toHaveBeenCalled();
   });
 });
+
+// 단체명은 유형별로만 유일하다(상가 "미누플레르"와 후원처 "미누플레르"가 함께 존재할 수 있다).
+// 이름만으로 찾는 엑셀 경로는 그럴 때 누구인지 못 가리므로 거절하고, 화면에서 고른
+// 경로는 id를 보내 헷갈릴 여지를 없앤다.
+describe('bulkCreatePartner — 단체 식별', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(prisma.category.findMany).mockResolvedValue([categoryBase] as never);
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.performanceRecord.createMany).mockResolvedValue({ count: 1 } as never);
+  });
+
+  const row = { categoryId: 'cat-leaf', date: '2026-01-01', session: 1, headCount: 3 };
+
+  it('partnerId로 보내면 그 단체로 등록한다', async () => {
+    vi.mocked(prisma.partnerOrganization.findMany).mockResolvedValueOnce([
+      { id: 'p-1', name: '미누플레르', partnerType: { name: '상가' } },
+    ] as never);
+
+    const result = await bulkCreatePartner(adminCtx, [{ ...row, partnerId: 'p-1' }]);
+
+    expect(result.ok).toBe(true);
+    const arg = vi.mocked(prisma.performanceRecord.createMany).mock.calls[0]![0] as { data: Array<{ partnerId: string }> };
+    expect(arg.data[0]!.partnerId).toBe('p-1');
+  });
+
+  it('남의 기관 partnerId는 찾을 수 없다고 돌려준다', async () => {
+    vi.mocked(prisma.partnerOrganization.findMany).mockResolvedValueOnce([] as never);
+
+    const result = await bulkCreatePartner(adminCtx, [{ ...row, partnerId: 'p-남의기관' }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors[0]?.message).toContain('단체를 찾을 수 없습니다');
+    expect(vi.mocked(prisma.performanceRecord.createMany)).not.toHaveBeenCalled();
+  });
+
+  it('같은 이름의 단체가 둘이면 유형을 알려주며 거절한다', async () => {
+    vi.mocked(prisma.partnerOrganization.findMany).mockResolvedValueOnce([
+      { id: 'p-1', name: '미누플레르', partnerType: { name: '상가' } },
+      { id: 'p-2', name: '미누플레르', partnerType: { name: '후원처' } },
+    ] as never);
+
+    const result = await bulkCreatePartner(adminCtx, [{ ...row, partnerName: '미누플레르' }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors[0]?.message).toContain('2개입니다');
+      expect(result.errors[0]?.message).toContain('상가');
+      expect(result.errors[0]?.message).toContain('후원처');
+    }
+  });
+
+  it('이름이 하나뿐이면 예전처럼 이름으로 찾는다', async () => {
+    vi.mocked(prisma.partnerOrganization.findMany).mockResolvedValueOnce([
+      { id: 'p-9', name: '방화초등학교', partnerType: { name: '상가' } },
+    ] as never);
+
+    const result = await bulkCreatePartner(adminCtx, [{ ...row, partnerName: '방화초등학교' }]);
+
+    expect(result.ok).toBe(true);
+    const arg = vi.mocked(prisma.performanceRecord.createMany).mock.calls[0]![0] as { data: Array<{ partnerId: string }> };
+    expect(arg.data[0]!.partnerId).toBe('p-9');
+  });
+});
