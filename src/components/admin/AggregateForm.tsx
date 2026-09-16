@@ -97,7 +97,7 @@ export function AggregateForm({
             className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
-        <EditField label="메모" colSpan>
+        <EditField label="활동" colSpan>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}

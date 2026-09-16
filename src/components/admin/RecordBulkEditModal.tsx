@@ -100,7 +100,7 @@ export default function RecordBulkEditModal({
       const n = Number(session);
       if (!Number.isInteger(n) || n < 1) return '회차는 1 이상의 숫자여야 합니다.';
     }
-    if (enabled.note && note.length > 500) return '메모는 500자를 넘을 수 없습니다.';
+    if (enabled.note && note.length > 500) return '활동은 500자를 넘을 수 없습니다.';
     return null;
   }
 
@@ -228,7 +228,7 @@ export default function RecordBulkEditModal({
                 disabled={submitting}
                 className="w-4 h-4 accent-primary-600"
               />
-              메모
+              활동
             </label>
             <div>
               <textarea
@@ -237,8 +237,8 @@ export default function RecordBulkEditModal({
                 disabled={!enabled.note || submitting}
                 rows={2}
                 maxLength={500}
-                placeholder="비워 두면 메모가 지워집니다"
-                aria-label="바꿀 메모"
+                placeholder="비워 두면 활동이 지워집니다"
+                aria-label="바꿀 활동"
                 className={INPUT_CLASS}
               />
             </div>

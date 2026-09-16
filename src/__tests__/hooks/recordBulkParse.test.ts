@@ -196,3 +196,22 @@ describe('parseRow — PARTNER', () => {
     expect(row.isPaid).toBe(false);
   });
 });
+
+// 템플릿 머리글을 '메모'에서 '활동'으로 바꿨다(개별의 "메모"·단체의 "활동 내용"을 하나로).
+// 예전에 내려받아 쓰던 파일이 그대로 올라가야 한다.
+describe('parseRow — 활동(구 메모) 머리글', () => {
+  it("'활동' 열을 읽는다", () => {
+    const row = parseRow('INDIVIDUAL', 2, { 세부사업명: '한글교실', 날짜: '2026-07-02', 이름: '홍길동', 활동: '가정방문' }, CAT);
+    expect(row.note).toBe('가정방문');
+  });
+
+  it("예전 파일의 '메모' 열도 그대로 받는다", () => {
+    const row = parseRow('INDIVIDUAL', 2, { 세부사업명: '한글교실', 날짜: '2026-07-02', 이름: '홍길동', 메모: '가정방문' }, CAT);
+    expect(row.note).toBe('가정방문');
+  });
+
+  it("둘 다 있으면 새 머리글('활동')을 쓴다", () => {
+    const row = parseRow('INDIVIDUAL', 2, { 세부사업명: '한글교실', 날짜: '2026-07-02', 이름: '홍길동', 활동: '새', 메모: '옛' }, CAT);
+    expect(row.note).toBe('새');
+  });
+});

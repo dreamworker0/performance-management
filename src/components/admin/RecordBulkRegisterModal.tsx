@@ -227,7 +227,7 @@ const BulkRow = memo(function BulkRow({
           <input type="text" value={row.note}
             onChange={(e) => updateCell(row.id, 'note', e.target.value)}
             onPaste={(e) => handlePaste(e, idx, 'note')}
-            placeholder="메모"
+            placeholder="활동"
             className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
           />
         </td>
@@ -424,7 +424,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                   <th className="text-right px-2 py-2 w-20">참여인원</th>
                   <th className="text-left px-2 py-2 w-24">유료/무료</th>
                 </>)}
-                <th className="text-left px-2 py-2">메모</th>
+                <th className="text-left px-2 py-2">활동</th>
                 <th className="text-center px-2 py-2 w-10"> </th>
               </tr>
             </thead>
