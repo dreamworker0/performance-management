@@ -13,6 +13,7 @@ vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findUnique: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
     performanceRecord: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), delete: vi.fn() },
+    auditLog: { create: vi.fn() },
     programEnrollment: { findUnique: vi.fn(), findMany: vi.fn() },
     // 참조 엔티티 기관 소속 검증용
     // (user.findUnique는 scopeCategoriesForRole의 `&& prisma.user` 가드가 참이 되면 호출되므로 함께 제공)
@@ -1377,5 +1378,69 @@ describe('POST /api/performance-records/bulk-update', () => {
     expect(res.status).toBe(200);
     expect(res.body.updated).toBe(0);
     expect(vi.mocked(prisma.performanceRecord.updateMany)).not.toHaveBeenCalled();
+  });
+});
+
+// 실적 엑셀에는 이용자 이름·이용자번호가 줄줄이 들어간다. 무엇 때문에 내려받았는지
+// 남기지 않으면, 나중에 유출 의심이 있어도 경위를 되짚을 수 없다.
+describe('POST /api/performance-records/export', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.auditLog.create).mockReset();
+    vi.mocked(prisma.auditLog.create).mockResolvedValue({ id: 'a1' } as never);
+  });
+
+  it('사유 없이는 내보낼 수 없다', async () => {
+    const res = await request(adminApp)
+      .post('/api/performance-records/export')
+      .send({ from: '2026-01-01', to: '2026-12-31' });
+
+    expect(res.status).toBe(400);
+    expect(vi.mocked(prisma.performanceRecord.findMany)).not.toHaveBeenCalled();
+    expect(vi.mocked(prisma.auditLog.create)).not.toHaveBeenCalled();
+  });
+
+  it('사유를 적으면 목록을 돌려주고 감사 로그를 남긴다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([{ id: 'r1' }] as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/export')
+      .send({ from: '2026-01-01', to: '2026-12-31', reason: '구청 분기 보고 제출' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+
+    const audit = vi.mocked(prisma.auditLog.create).mock.calls[0]![0] as { data: Record<string, unknown> };
+    expect(audit.data.action).toBe('PERFORMANCE_EXPORT');
+    expect(audit.data.targetCount).toBe(1);
+    expect(audit.data.organizationId).toBe('org1');
+    expect(audit.data.metadata).toMatchObject({ reason: '구청 분기 보고 제출', scope: 'all' });
+  });
+
+  it('한 이용자만 내보내면 그 범위를 기록에 남긴다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+
+    await request(adminApp)
+      .post('/api/performance-records/export')
+      .send({ from: '2026-01-01', to: '2026-12-31', clientId: 'c-9', reason: '본인 요청 자료 제공' });
+
+    const where = (vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]![0] as never as { where: Record<string, unknown> }).where;
+    expect(where.clientId).toBe('c-9');
+
+    const audit = vi.mocked(prisma.auditLog.create).mock.calls[0]![0] as { data: Record<string, unknown> };
+    expect(audit.data.metadata).toMatchObject({ scope: 'client', clientId: 'c-9' });
+  });
+
+  it('감사 기록이 실패해도 내보내기는 된다', async () => {
+    // 기록 실패가 본 작업을 막으면 사용자는 영문을 모른 채 막힌다(auditLogService 원칙 1).
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.auditLog.create).mockRejectedValueOnce(new Error('DB 연결 끊김'));
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/export')
+      .send({ from: '2026-01-01', to: '2026-12-31', reason: '연말 정산 자료' });
+
+    expect(res.status).toBe(200);
+    spy.mockRestore();
   });
 });

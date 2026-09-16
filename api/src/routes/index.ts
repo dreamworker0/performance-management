@@ -13,6 +13,7 @@ import enrollmentsRouter from './enrollments.js';
 import performanceRecordsRouter from './performanceRecords.js';
 import importsRouter from './imports.js';
 import exportsRouter from './exports.js';
+import auditLogsRouter from './auditLogs.js';
 import addressLookupRouter from './addressLookup.js';
 import paymentsRouter from './payments.js';
 import statisticsRouter from './statistics.js';
@@ -91,6 +92,8 @@ router.use('/enrollments', enrollmentsRouter);
 router.use('/performance-records', performanceRecordsRouter);
 router.use('/import', importsRouter);
 router.use('/exports', exportsRouter);
+// 감사 로그 열람 — 기관 관리자 전용(라우터 안에서 requireAdmin).
+router.use('/audit-logs', auditLogsRouter);
 router.use('/address', addressLookupRouter);
 router.use('/payments', paymentsRouter);
 router.use('/statistics', statisticsRouter);

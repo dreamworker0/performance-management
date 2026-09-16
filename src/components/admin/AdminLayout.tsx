@@ -23,6 +23,7 @@ const SIDEBAR_COLLAPSED_KEY = 'admin-sidebar-collapsed';
 const RecordsDashboard = lazyWithRetry(() => import('./RecordsDashboard'));
 const EmployeeManager = lazyWithRetry(() => import('./EmployeeManager'));
 const Settings = lazyWithRetry(() => import('./Settings'));
+const AuditLogPage = lazyWithRetry(() => import('./AuditLogPage'));
 const MasterDataManager = lazyWithRetry(() => import('./MasterDataManager'));
 const ClientManager = lazyWithRetry(() => import('./ClientManager'));
 const ClientDetailPage = lazyWithRetry(() => import('./ClientDetailPage'));
@@ -158,6 +159,11 @@ export default function AdminLayout() {
             icon: <UserIcon className="w-5 h-5" />,
         },
         {
+            to: '/admin/audit',
+            label: '감사 로그',
+            icon: <ClipboardCheckIcon className="w-5 h-5" />,
+        },
+        {
             to: '/admin/settings',
             label: '기관 설정',
             icon: <CogIcon className="w-5 h-5" />,
@@ -175,7 +181,9 @@ export default function AdminLayout() {
             const key = item.to.replace('/admin/', '') as AdminPageKey;
             return getPagePermission(key) !== 'none';
         })
-    ).filter(item => item.to !== '/admin/payment' || isAdmin);
+    ).filter(item => item.to !== '/admin/payment' || isAdmin)
+        // 감사 로그는 고위험 행위의 기록이라 기관 관리자만 본다(서버도 requireAdmin).
+        .filter(item => item.to !== '/admin/audit' || isAdmin);
     return (
         <div className="h-dvh overflow-hidden bg-surface-50 dark:bg-surface-950 flex">
             {/* 모바일 오버레이 */}
@@ -324,6 +332,8 @@ export default function AdminLayout() {
                             {isFullAccess && <Route path="settings" element={<Settings />} />}
                             {/* 개인 설정은 모든 역할 접근 가능 */}
                             <Route path="me" element={<PersonalSettings />} />
+                            {/* 감사 로그는 관리자 전용 — 서버도 requireAdmin으로 막는다 */}
+                            {isAdmin && <Route path="audit" element={<AuditLogPage />} />}
                             {/* 결제 관리는 관리자 전용 */}
                             {isAdmin && <Route path="payment" element={<PaymentHistoryPage />} />}
                             {isAdmin && <Route path="payment/checkout" element={<PaymentPage />} />}

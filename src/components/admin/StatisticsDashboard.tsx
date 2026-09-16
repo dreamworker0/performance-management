@@ -1,7 +1,8 @@
 import { useEffect, useState, Suspense } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories, getCategoryYearPolicy } from '../../lib/api/categories';
-import { getPerformanceRecords } from '../../lib/api/performance';
+import { exportPerformanceRecords } from '../../lib/api/performance';
+import Modal from '../common/Modal';
 import type { CategoryTreeItem } from '../../types/category';
 import { buildCategoryTree, DEFAULT_LEVEL_LABELS } from '../../types/category';
 import CategoryStatsTab from './statistics/CategoryStatsTab';
@@ -35,6 +36,15 @@ export default function StatisticsDashboard() {
   const [exporting, setExporting] = useState(false);
   // 이용자별 서비스 현황 탭에서 고른 사람. 내보내기 범위를 그 사람으로 좁힌다.
   const [selectedClient, setSelectedClient] = useState<{ id: string; name: string } | null>(null);
+  /**
+   * 내보내기 사유.
+   *
+   * 실적 엑셀에는 이용자 이름·이용자번호가 줄줄이 들어간다. 무엇 때문에 내려받았는지가
+   * 남지 않으면 나중에 유출 의심이 있어도 경위를 되짚을 수 없다.
+   * 서버도 사유 없이는 거절한다 — 화면에서만 물으면 요청을 직접 불러 건너뛸 수 있다.
+   */
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const [reason, setReason] = useState('');
   // 집계 기준·열 머리글에 쓰는 단계명. 회계연도(시작일 연도) 정책을 따른다.
   const [levelLabels, setLevelLabels] = useState<string[]>([...DEFAULT_LEVEL_LABELS]);
 
@@ -97,11 +107,17 @@ export default function StatisticsDashboard() {
   const exportClient = activeTab === 'client' ? selectedClient : null;
 
   async function handleExportExcel() {
+    const trimmed = reason.trim();
+    if (trimmed.length < 2) {
+      toast.error('내보내는 사유를 적어주세요.');
+      return;
+    }
     setExporting(true);
     try {
-      const records = await getPerformanceRecords({
+      const records = await exportPerformanceRecords({
         from: startDate,
         to: endDate,
+        reason: trimmed,
         ...(exportClient ? { clientId: exportClient.id } : {}),
       });
       // 통계 탭(AgeStatsTab·CategoryStatsTab)과 동일하게 동적 import로 통일해
@@ -112,7 +128,11 @@ export default function StatisticsDashboard() {
         `실적내역_${exportClient ? exportClient.name : '전체'}_${startDate}_${endDate}`,
         { onError: (msg) => toast.error(msg) },
       );
-      if (success) toast.success('엑셀 파일이 다운로드되었습니다.');
+      if (success) {
+        toast.success('엑셀 파일이 다운로드되었습니다.');
+        setReasonOpen(false);
+        setReason('');
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '다운로드 중 오류가 발생했습니다.');
     } finally {
@@ -131,7 +151,7 @@ export default function StatisticsDashboard() {
           <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">통계</h1>
           <div className="flex items-center gap-3 flex-wrap">
             <button
-              onClick={handleExportExcel}
+              onClick={() => setReasonOpen(true)}
               disabled={exporting}
               className="btn-secondary btn-sm flex items-center gap-1.5 border-surface-300 dark:border-surface-700 hover:border-primary-500 text-surface-700 dark:text-surface-300 rounded-lg text-sm px-3 py-1"
             >
@@ -183,6 +203,60 @@ export default function StatisticsDashboard() {
           ))}
         </nav>
       </header>
+
+      {/* 내보내기 사유 — 남는 기록이 있어야 나중에 경위를 되짚을 수 있다.
+          관리자는 "기관 설정 > 감사 로그"에서 이 사유를 본다. */}
+      <Modal
+        open={reasonOpen}
+        onClose={() => { if (!exporting) { setReasonOpen(false); setReason(''); } }}
+        disableClose={exporting}
+        size="md"
+        title="실적 엑셀 내보내기"
+      >
+        <div className="p-5 space-y-3">
+          <p className="text-sm text-surface-600 dark:text-surface-300">
+            {exportClient
+              ? `${exportClient.name} 님의 실적을 내려받습니다.`
+              : '기간 안의 실적을 모두 내려받습니다.'}
+            {' '}이용자 이름·이용자번호가 함께 담기므로 사유를 남깁니다.
+          </p>
+          <label className="block">
+            <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">
+              사유 <span className="text-red-500">*</span>
+            </span>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={200}
+              rows={3}
+              placeholder="예) 구청 분기 보고 제출, 본인 요청 자료 제공"
+              aria-label="내보내기 사유"
+              className="mt-1 w-full px-2 py-1.5 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            />
+          </label>
+          <p className="text-xs text-surface-500 dark:text-surface-400">
+            기간 {startDate} ~ {endDate} · 남긴 사유는 기관 관리자가 감사 로그에서 봅니다.
+          </p>
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => { setReasonOpen(false); setReason(''); }}
+              disabled={exporting}
+              className="px-4 py-2 text-sm font-medium rounded border border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-800 disabled:opacity-50"
+            >
+              취소
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={exporting || reason.trim().length < 2}
+              className="px-4 py-2 text-sm font-medium rounded bg-primary-600 hover:bg-primary-700 disabled:bg-surface-300 dark:disabled:bg-surface-700 disabled:text-surface-500 text-white"
+            >
+              {exporting ? '내보내는 중…' : '내보내기'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {activeTab === 'category' && (
         <CategoryStatsTab

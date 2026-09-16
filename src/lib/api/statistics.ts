@@ -36,6 +36,8 @@ export interface ClientStatTimelineEntry {
   categoryId: string;
   categoryName: string;
   categoryPath: string;
+  /** 실적 입력 때 적은 메모. 없으면 null. */
+  note: string | null;
 }
 
 export interface ClientStatResult {

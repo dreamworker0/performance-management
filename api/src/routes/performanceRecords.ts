@@ -193,6 +193,57 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   } catch (err) { next(err); }
 });
 
+// ── 내보내기 ────────────────────────────────────────────────────
+// 목록 조회(GET /)와 데이터는 같지만 **사유를 받고 감사 로그를 남긴다**.
+//
+// 실적 엑셀에는 이용자 이름·이용자번호가 줄줄이 들어간다. 이용자 개인정보 내보내기는
+// 진작 기록하고 있었는데(CLIENT_PII_EXPORT) 실적 쪽은 아무 기록이 없었다.
+// 사유를 서버에서 받는 이유: 화면에서만 물으면 요청을 직접 부르는 것으로 건너뛸 수 있다.
+const ExportSchema = z.object({
+  from: DateStr,
+  to: DateStr,
+  clientId: z.string().optional(),
+  categoryId: z.string().optional(),
+  recordType: z.preprocess(blankToUndefined, z.enum(RECORD_TYPES).optional()),
+  reason: z.string().trim().min(2, '내보내는 사유를 적어주세요.').max(200),
+});
+
+router.post('/export', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const { reason, ...query } = ExportSchema.parse(req.body);
+    const records = await getPerformanceRecordsList(
+      r.organizationId,
+      r.role,
+      r.uid,
+      r.teamId,
+      query,
+    );
+
+    // 본 작업(조회)이 끝난 뒤에 남긴다. 기록 실패는 내보내기를 막지 않는다.
+    // metadata 에 PII 원문은 넣지 않는다 — 누구 것을 몇 건, 왜 내보냈는지까지만.
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.PERFORMANCE_EXPORT,
+      actorUid: r.uid,
+      targetType: 'PerformanceRecord',
+      targetCount: records.length,
+      metadata: {
+        reason,
+        from: query.from,
+        to: query.to,
+        scope: query.clientId ? 'client' : query.categoryId ? 'category' : 'all',
+        ...(query.clientId ? { clientId: query.clientId } : {}),
+        ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      },
+    });
+
+    res.json(records);
+  } catch (err) { next(err); }
+});
+
 // ── 단건 등록 (recordType으로 분기) ──────────────────────────────
 router.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
