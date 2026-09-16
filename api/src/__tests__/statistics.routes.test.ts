@@ -311,3 +311,76 @@ describe('GET /api/statistics/members (기관 추가 필드 집계)', () => {
     expect(hcount.items.every((i) => i.total === 1)).toBe(true);
   });
 });
+
+describe('단일 categoryId 파라미터', () => {
+  // parseCategoryIds는 값이 없을 때 null이 아니라 **빈 배열**을 준다. 빈 배열은 truthy라
+  // `parseCategoryIds(ids) || (categoryId ? [categoryId] : [])`로 이으면 오른쪽이 영영
+  // 평가되지 않는다 — categoryId 하나만 넘긴 호출이 필터 없이 기관 전체를 집계했다.
+  const LEAF1_DETAIL = { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: null, targetUniquePeople: null, targetTotalPeople: null };
+  const LEAF2_DETAIL = { id: 'leaf2', path: '/A/leaf2', name: 'leaf2', targetCount: null, targetUniquePeople: null, targetTotalPeople: null };
+
+  // resolveLeafCategories의 두 경로를 where로 갈라 답한다.
+  // id 필터가 있으면 "지정 노드" 경로(1회차 노드 조회 → 2회차 leaf 상세),
+  // 없으면 "기관 전체 leaf" 경로(leaf1+leaf2)다. 필터가 무시되면 leaf2가 딸려 온다.
+  function mockCategoryLookup() {
+    let idScopedCall = 0;
+    vi.mocked(prisma.category.findMany).mockImplementation(((args: { where?: { id?: { in?: string[] } } }) => {
+      if (args?.where?.id?.in) {
+        idScopedCall += 1;
+        return Promise.resolve(
+          idScopedCall === 1
+            ? [{ id: 'leaf1', path: '/A/leaf1', isLeaf: true, fiscalYear: 2026 }]
+            : [LEAF1_DETAIL],
+        );
+      }
+      return Promise.resolve([LEAF1_DETAIL, LEAF2_DETAIL]);
+    }) as never);
+  }
+
+  function recordWhereOf(callIndex = 0) {
+    const args = vi.mocked(prisma.performanceRecord.findMany).mock.calls[callIndex]?.[0] as
+      | { where?: { categoryId?: { in?: string[] } } }
+      | undefined;
+    return args?.where?.categoryId?.in;
+  }
+
+  it('by-category: categoryId 하나만 넘기면 그 leaf만 집계한다', async () => {
+    mockCategoryLookup();
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await request(adminApp).get('/api/statistics/by-category?from=2026-01-01&to=2026-12-31&categoryId=leaf1');
+
+    expect(res.status).toBe(200);
+    expect(recordWhereOf()).toEqual(['leaf1']);
+    expect(res.body.rows.map((r: { categoryId: string }) => r.categoryId)).toEqual(['leaf1']);
+  });
+
+  it('by-age: categoryId 하나만 넘기면 그 leaf만 집계한다', async () => {
+    mockCategoryLookup();
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await request(adminApp).get('/api/statistics/by-age?from=2026-01-01&to=2026-12-31&categoryId=leaf1');
+
+    expect(res.status).toBe(200);
+    expect(recordWhereOf()).toEqual(['leaf1']);
+    const ids = new Set((res.body.rows as Array<{ categoryId: string }>).map((r) => r.categoryId));
+    expect([...ids]).toEqual(['leaf1']);
+  });
+
+  it('performance-overview: categoryId 하나만 넘기면 그 leaf만 집계한다', async () => {
+    mockCategoryLookup();
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ clientExtraFieldsDef: null } as never);
+    // leaf2 실적이 섞여 있어도 지정한 leaf1만 세야 한다.
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', clientId: 'c1', partnerId: null, headCount: null, isPaid: true, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c1', profile: { gender: 'male', birthDate: null, incomeBracket: null } } },
+      { categoryId: 'leaf2', recordType: 'INDIVIDUAL', clientId: 'c2', partnerId: null, headCount: null, isPaid: true, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c2', profile: { gender: 'male', birthDate: null, incomeBracket: null } } },
+    ] as never);
+
+    const res = await request(adminApp).get('/api/statistics/performance-overview?from=2026-01-01&to=2026-12-31&categoryId=leaf1');
+
+    expect(res.status).toBe(200);
+    expect(recordWhereOf()).toEqual(['leaf1']);
+    expect(res.body.byCategory.map((c: { name: string }) => c.name)).toEqual(['leaf1']);
+    expect(res.body.individualTotal).toBe(1);
+  });
+});

@@ -96,9 +96,9 @@ export function getClientStats(clientId: string, p: { from: string; to: string }
   return apiFetch(`/statistics/by-client/${clientId}?${q.toString()}`);
 }
 
-export function getAgeStats(p: { from: string; to: string; categoryId?: string; categoryIds?: string[] }): Promise<{ rows: AgeStatRow[] }> {
+// 서버는 단일 categoryId도 받지만(옛 번들 호환) 클라이언트는 복수형 하나로만 보낸다.
+export function getAgeStats(p: { from: string; to: string; categoryIds?: string[] }): Promise<{ rows: AgeStatRow[] }> {
   const q = new URLSearchParams({ from: p.from, to: p.to });
-  if (p.categoryId) q.set('categoryId', p.categoryId);
   if (p.categoryIds && p.categoryIds.length > 0) q.set('categoryIds', p.categoryIds.join(','));
   return apiFetch(`/statistics/by-age?${q.toString()}`);
 }
