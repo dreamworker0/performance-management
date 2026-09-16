@@ -86,3 +86,82 @@ describe('RecordsDashboard — 월 선택', () => {
     expect(screen.getByText(/2026-03-01 ~ 2026-03-31/)).toBeInTheDocument();
   });
 });
+
+// 예전에는 건수만 보여 줬다. "0건"이 담당 사업이 없어서인지, 담당이 다섯인데 하나도
+// 안 넣어서인지 구별되지 않았다 — 무엇을 해야 하는지가 안 나오는 숫자였다.
+describe('RecordsDashboard — 직원별 입력 현황', () => {
+  function employee(over: Partial<{
+    id: string; name: string; role: string; count: number;
+    assignedCount: number; uninputCount: number; lastInputAt: string | null;
+  }> = {}) {
+    return {
+      id: 'u1', name: '김종원', role: 'employee',
+      count: 3, assignedCount: 2, uninputCount: 0, lastInputAt: new Date().toISOString(),
+      ...over,
+    };
+  }
+
+  function givenEmployees(list: ReturnType<typeof employee>[]) {
+    mockGetPerformanceOverview.mockResolvedValue(OVERVIEW);
+    mockGetActivityMonitor.mockResolvedValue({ ...MONITOR, employeeActivity: list });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('입력 건수·미입력 담당 사업·마지막 입력을 한 줄에 놓는다', async () => {
+    givenEmployees([employee({ count: 7, assignedCount: 5, uninputCount: 2 })]);
+    render(<RecordsDashboard />);
+
+    expect(await screen.findByText('7건')).toBeInTheDocument();
+    expect(screen.getByText('2/5개')).toBeInTheDocument();
+    expect(screen.getByText('오늘')).toBeInTheDocument();
+  });
+
+  it('담당 사업이 없어 0건인 사람은 미입력으로 세지 않는다', async () => {
+    givenEmployees([employee({ count: 0, assignedCount: 0, uninputCount: 0 })]);
+    render(<RecordsDashboard />);
+
+    expect(await screen.findByText('담당 없음')).toBeInTheDocument();
+    // 확인 필요 배지가 붙지 않는다 — 이 0건은 설명되는 0건이다.
+    expect(screen.queryByText(/확인 필요/)).not.toBeInTheDocument();
+  });
+
+  it('담당이 있는데 안 넣은 사람은 확인 필요로 센다', async () => {
+    givenEmployees([
+      employee({ id: 'u1', name: '나재현', count: 0, assignedCount: 3, uninputCount: 3 }),
+      employee({ id: 'u2', name: '김종원', count: 9, assignedCount: 2, uninputCount: 0 }),
+    ]);
+    render(<RecordsDashboard />);
+
+    expect(await screen.findByText('확인 필요 1명')).toBeInTheDocument();
+    expect(screen.getByText('3/3개')).toBeInTheDocument();
+  });
+
+  it('마지막 입력이 오래됐으면 날짜로, 없으면 그렇다고 적는다', async () => {
+    givenEmployees([
+      employee({ id: 'u1', name: '나재현', lastInputAt: '2026-06-20T05:30:00.000Z' }),
+      employee({ id: 'u2', name: '권민지', lastInputAt: null }),
+    ]);
+    render(<RecordsDashboard />);
+
+    expect(await screen.findByText('2026-06-20')).toBeInTheDocument();
+    expect(screen.getByText('입력 이력 없음')).toBeInTheDocument();
+  });
+
+  it('서버가 보낸 순서를 그대로 쓴다 — 손이 가야 하는 사람이 위다', async () => {
+    givenEmployees([
+      employee({ id: 'u1', name: '나재현', uninputCount: 3, assignedCount: 3 }),
+      employee({ id: 'u2', name: '권민지', uninputCount: 1, assignedCount: 4 }),
+      employee({ id: 'u3', name: '김종원', uninputCount: 0, assignedCount: 2 }),
+    ]);
+    render(<RecordsDashboard />);
+
+    await screen.findByText('확인 필요 2명');
+    const names = screen.getAllByRole('row').slice(1).map((tr) => tr.querySelectorAll('td')[0]!.textContent);
+    expect(names.map((n) => n!.replace(/직원|팀장|강사|영양사/, '').trim())).toEqual([
+      '나재현', '권민지', '김종원',
+    ]);
+  });
+});

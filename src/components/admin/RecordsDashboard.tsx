@@ -34,6 +34,21 @@ function nf(n: number): string {
   return n.toLocaleString('ko-KR');
 }
 
+/**
+ * 마지막 입력 일시를 "오늘 · 3일 전 · 2026-06-20"으로 읽히게 만든다.
+ * 날짜만 적으면 그게 오래된 것인지 한 번 더 세어 봐야 한다 — 이 칸은 그걸 알려고 있다.
+ */
+function lastInputLabel(iso: string | null): string {
+  if (!iso) return '입력 이력 없음';
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return '-';
+  const days = Math.floor((Date.now() - then.getTime()) / 86_400_000);
+  if (days <= 0) return '오늘';
+  if (days === 1) return '어제';
+  if (days < 14) return `${days}일 전`;
+  return format(then, 'yyyy-MM-dd');
+}
+
 // <input type="month">는 사용자가 값을 지우면 빈 문자열을 준다(형식이 깨진 값도 마찬가지).
 // 그 값으로 Date를 만들면 Invalid Date가 되고, format()이 렌더 도중 RangeError를 던져
 // 현황판 전체가 하얗게 죽는다. 조회 구간에는 형식이 맞는 값만 들여보낸다.
@@ -126,8 +141,10 @@ export default function RecordsDashboard() {
   const totalPrev = prevOverview ? prevOverview.individualTotal + prevOverview.aggregateTotal : 0;
   const topCategories = (overview?.byCategory ?? []).slice(0, 10);
   const maxTotal = topCategories.reduce((m, c) => Math.max(m, c.total), 0);
-  const silentEmployees = (monitor?.employeeActivity ?? []).filter((e) => e.count === 0);
-  const activeEmployees = (monitor?.employeeActivity ?? []).filter((e) => e.count > 0);
+  // 서버가 이미 "손이 가야 하는 사람" 순으로 보낸다(미입력 담당 많은 순 → 입력 적은 순).
+  const employees = monitor?.employeeActivity ?? [];
+  // 담당 사업이 있는데 그중 안 넣은 것이 있는 사람. 담당이 없어 0건인 사람은 세지 않는다.
+  const needsAttention = employees.filter((e) => e.uninputCount > 0).length;
 
   return (
     <div className="p-4 space-y-5">
@@ -268,50 +285,71 @@ export default function RecordsDashboard() {
             </div>
           </section>
 
-          {/* 직원별 입력 현황 — instructor에게는 숨김 */}
+          {/* 직원별 입력 현황 — instructor에게는 숨김
+              건수만 보여 주던 자리다. "0건"이 담당 사업이 없어서인지, 담당이 다섯인데
+              하나도 안 넣어서인지 구별되지 않았다. 담당 중 미입력 수와 마지막 입력을
+              같이 놓아 그 둘을 가른다. */}
           {!isInstructor && (
             <section className="rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800">
               <header className="flex items-center gap-2 border-b border-surface-200 dark:border-surface-700 px-4 py-3">
                 <UsersGroupIcon className="w-5 h-5 text-primary-500" />
                 <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100">직원별 입력 현황</h2>
-              </header>
-              <div className="max-h-72 overflow-y-auto p-4 space-y-4">
-                {silentEmployees.length > 0 && (
-                  <div>
-                    <p className="mb-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                      미입력 직원 {nf(silentEmployees.length)}명
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {silentEmployees.map((e) => (
-                        <span
-                          key={e.id}
-                          className="rounded-full bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300"
-                        >
-                          {e.name}
-                          <span className="ml-1 text-amber-400">{ROLE_LABEL[e.role] ?? e.role}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+                {needsAttention > 0 && (
+                  <span className="ml-auto rounded-full bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                    확인 필요 {nf(needsAttention)}명
+                  </span>
                 )}
-                {activeEmployees.length === 0 ? (
-                  <p className="py-2 text-center text-sm text-surface-400">입력 활동이 있는 직원이 없습니다.</p>
+              </header>
+              <div className="max-h-72 overflow-y-auto">
+                {employees.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-surface-400">등록된 직원이 없습니다.</p>
                 ) : (
-                  <ul className="space-y-1.5">
-                    {[...activeEmployees]
-                      .sort((a, b) => b.count - a.count)
-                      .map((e) => (
-                        <li key={e.id} className="flex items-center justify-between text-sm">
-                          <span className="text-surface-800 dark:text-surface-200">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-surface-50 dark:bg-surface-900 text-xs text-surface-500 dark:text-surface-400">
+                      <tr>
+                        <th className="px-4 py-2 text-left font-medium">이름</th>
+                        <th className="px-2 py-2 text-right font-medium">입력</th>
+                        <th className="px-2 py-2 text-right font-medium">미입력 사업</th>
+                        <th className="px-4 py-2 text-right font-medium">마지막 입력</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-surface-100 dark:divide-surface-700">
+                      {employees.map((e) => (
+                        <tr
+                          key={e.id}
+                          className={e.uninputCount > 0 ? 'bg-amber-50/50 dark:bg-amber-950/20' : undefined}
+                        >
+                          <td className="px-4 py-1.5 text-surface-800 dark:text-surface-200">
                             {e.name}
                             <span className="ml-1 text-xs text-surface-400">{ROLE_LABEL[e.role] ?? e.role}</span>
-                          </span>
-                          <span className="text-surface-500 dark:text-surface-400">{nf(e.count)}건</span>
-                        </li>
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-surface-600 dark:text-surface-300">
+                            {e.count === 0 ? <span className="text-amber-600 dark:text-amber-400">0건</span> : `${nf(e.count)}건`}
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums">
+                            {e.assignedCount === 0 ? (
+                              // 담당 사업이 없으면 0건이 당연하다 — 미입력으로 셀 것이 없다.
+                              <span className="text-surface-400">담당 없음</span>
+                            ) : e.uninputCount === 0 ? (
+                              <span className="text-surface-400">없음</span>
+                            ) : (
+                              <span className="font-medium text-amber-700 dark:text-amber-400">
+                                {nf(e.uninputCount)}/{nf(e.assignedCount)}개
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-1.5 text-right text-xs text-surface-500 dark:text-surface-400">
+                            {lastInputLabel(e.lastInputAt)}
+                          </td>
+                        </tr>
                       ))}
-                  </ul>
+                    </tbody>
+                  </table>
                 )}
               </div>
+              <p className="border-t border-surface-200 dark:border-surface-700 px-4 py-2 text-xs text-surface-400">
+                입력·미입력은 보고 있는 달({month}) 기준입니다. 마지막 입력은 기간과 무관하게 가장 최근입니다.
+              </p>
             </section>
           )}
         </div>
