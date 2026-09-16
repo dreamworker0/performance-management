@@ -309,6 +309,46 @@ describe('CI 시크릿 게이트 계약 — dependabot PR', () => {
   });
 });
 
+// 미리보기 채널은 Firebase Hosting 사이트당 50개가 상한이다. PR이 닫혀도 채널이 남아
+// 2026-09-16에 50개가 꽉 찼고, 그 뒤로 열리는 모든 PR의 preview 잡이 429
+// ("channel quota reached")로 실패했다 — 손으로 50개를 지워 풀었다.
+// 만료(7d)에 기대면 같은 일이 반복되므로 PR이 닫히는 시점에 지우는 것을 계약으로 고정한다.
+describe('미리보기 채널 정리 계약', () => {
+  const preview = read('.github/workflows/preview.yml');
+  const deployJob = extractJob(preview, 'preview', 'cleanup');
+  const cleanupJob = extractJob(preview, 'cleanup');
+
+  it('PR이 닫히는 것도 트리거로 받는다', () => {
+    // 기본 types(opened·synchronize·reopened)에는 closed가 없다 — 명시해야 잡이 돈다.
+    expect(preview).toMatch(/types:\s*\[[^\]]*closed[^\]]*\]/);
+  });
+
+  it('닫힘 이벤트에서는 빌드·배포 잡이 돌지 않는다', () => {
+    // 닫힌 PR에 채널을 다시 만들면 정리 잡과 경합한다.
+    expect(deployJob).not.toBe('');
+    expect(deployJob).toContain("github.event.action != 'closed'");
+  });
+
+  it('정리 잡은 닫힘 이벤트에서만 돌며 채널을 지운다', () => {
+    expect(cleanupJob, 'preview.yml에 cleanup 잡이 없습니다.').not.toBe('');
+    expect(cleanupJob).toContain("github.event.action == 'closed'");
+    expect(cleanupJob).toContain('hosting:channel:delete');
+  });
+
+  it('배포와 정리가 같은 채널 ID 규칙을 쓴다', () => {
+    // 두 곳이 어긋나면 정리 잡은 성공한 얼굴로 아무것도 지우지 않는다.
+    const channelId = 'pr${{ github.event.number }}';
+    expect(deployJob).toContain(`hosting:channel:deploy "${channelId}"`);
+    expect(cleanupJob).toContain(`hosting:channel:delete "${channelId}"`);
+  });
+
+  it('지울 채널이 없어도 실패하지 않는다', () => {
+    // dependabot PR처럼 채널을 만든 적 없는 PR이 닫히면 "not found"가 난다.
+    // 그걸로 워크플로가 빨개지면 아무도 안 보게 된다.
+    expect(cleanupJob).toMatch(/[Nn]ot [Ff]ound/);
+  });
+});
+
 // E2E·Lighthouse를 매 커밋에서 야간 1회로 옮긴 대가는 "회귀를 최대 하루 늦게 발견한다"이다.
 // 그 대가가 성립하려면 야간 검증이 **실제로 돌고, 실패하면 누군가 알아야** 한다.
 // 둘 중 하나라도 빠지면 검증을 없앤 것과 같아진다 — 그래서 계약으로 고정한다.
