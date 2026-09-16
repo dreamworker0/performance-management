@@ -151,11 +151,12 @@ describe('GraphStatsTab — 회원 통계 서브탭', () => {
     expect(toast.success).toHaveBeenCalledTimes(2);
   });
 
-  it('못 불러오면 알리지 않는다', async () => {
-    mockGetMemberStats.mockRejectedValue(new Error('boom'));
+  it('못 불러오면 알리지 않고, 서버가 준 사유를 그대로 띄운다', async () => {
+    mockGetMemberStats.mockRejectedValue(new Error('통계 범위가 너무 넓습니다.'));
     await openMemberTab();
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    // 한 문장으로 뭉개면 "가끔 못 불러온다"는 제보를 좁힐 단서가 사라진다.
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('통계 범위가 너무 넓습니다.'));
     expect(toast.success).toHaveBeenCalledTimes(1); // 실적 쪽 알림만
   });
 });

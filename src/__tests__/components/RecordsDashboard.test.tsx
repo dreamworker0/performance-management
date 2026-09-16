@@ -198,11 +198,11 @@ describe('RecordsDashboard — 불러왔다는 알림', () => {
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
-  it('못 불러오면 알리지 않는다', async () => {
-    mockGetPerformanceOverview.mockRejectedValue(new Error('boom'));
+  it('못 불러오면 알리지 않고, 서버가 준 사유를 그대로 띄운다', async () => {
+    mockGetPerformanceOverview.mockRejectedValue(new Error('권한이 없습니다.'));
     render(<RecordsDashboard />);
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('권한이 없습니다.'));
     expect(toast.success).not.toHaveBeenCalled();
   });
 });

@@ -9,6 +9,7 @@ import {
 } from '../../lib/api/statistics';
 import { useAuth } from '../../hooks/useAuth';
 import { useLoadNotice, resetLoadNotice } from '../../hooks/useLoadNotice';
+import { getApiErrorMessage } from '../../lib/api/errorMessage';
 import {
   ChartBarIcon,
   ExclamationTriangleIcon,
@@ -130,8 +131,9 @@ export default function RecordsDashboard() {
       setPrevOverview(prevOv);
       setMonitor(mon);
       setLoadedOnce(true);
-    } catch {
-      toast.error('실적 현황을 불러오지 못했습니다.');
+    } catch (err) {
+      // 세 조회를 한꺼번에 하므로 어느 쪽인지는 알 수 없지만, 서버가 준 사유는 살린다.
+      toast.error(getApiErrorMessage(err, '실적 현황을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
