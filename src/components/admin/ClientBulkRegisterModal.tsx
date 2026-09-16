@@ -11,6 +11,7 @@
  * - 서버 호출은 bulkCreateClients(/api/clients/bulk) 1회. 중복은 서버 결과로 안내.
  */
 import { useMemo, useState } from 'react';
+import { useUnsavedGuard, confirmDiscardInput } from '../../hooks/useUnsavedGuard';
 import toast from 'react-hot-toast';
 import { bulkCreateClients, type BulkClientRow, type BulkCreateResult } from '../../lib/api/clients';
 import type { IncomeBracket } from '../../types/master';
@@ -53,6 +54,14 @@ function makeEmptyRow(): Row {
     address: '',
     incomeBracketName: '',
   };
+}
+
+/** 그 행에 사람이 넣은 것이 있는지. 빈 표를 열어 둔 것만으로 "입력 중"이 되면 헛경고가 난다. */
+function rowHasInput(r: Row): boolean {
+  return Boolean(
+    r.name.trim() || r.birthDate.trim() || r.gender
+    || r.phone.trim() || r.address.trim() || r.incomeBracketName.trim(),
+  );
 }
 
 function makeRows(count: number): Row[] {
@@ -136,11 +145,26 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
     return m;
   }, [incomes]);
 
+  // 표에 쳐 놓은 것이 있으면 메뉴 이동·창 닫기 전에 한 번 묻는다.
+  // 배경을 한 번 잘못 클릭하면 붙여넣은 명단이 통째로 사라졌다.
+  const hasInput = useMemo(() => rows.some(rowHasInput), [rows]);
+  useUnsavedGuard(open && hasInput, '이용자 일괄 등록');
+
+  const discard = () => {
+    setRows(makeRows(DEFAULT_ROW_COUNT));
+    onClose();
+  };
+  const requestClose = () => {
+    if (saving) return;
+    if (!hasInput) { discard(); return; }
+    void confirmDiscardInput('이용자 일괄 등록').then((ok) => { if (ok) discard(); });
+  };
+
   // 접근성 동작(Escape·포커스 트랩·포커스 복원·배경 스크롤 잠금)은 useDialog 가 맡는다.
   // early return 보다 위에 있어야 한다 — 훅 호출은 조건부일 수 없다.
   const { dialogProps, titleId } = useDialog({
     open,
-    onClose: () => { if (!saving) { setRows(makeRows(DEFAULT_ROW_COUNT)); onClose(); } },
+    onClose: () => requestClose(),
     disableClose: saving,
   });
 
@@ -207,12 +231,6 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
     });
   };
 
-  const handleClose = () => {
-    if (saving) return;
-    setRows(makeRows(DEFAULT_ROW_COUNT));
-    onClose();
-  };
-
   const handleSubmit = async () => {
     if (namedRows.length === 0) {
       toast.error('등록할 행이 없습니다. 이름과 생년월일은 필수입니다.');
@@ -276,7 +294,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" role="presentation" onClick={handleClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" role="presentation" onClick={requestClose}>
       <div
         {...dialogProps}
         className="bg-white dark:bg-surface-900 rounded-lg w-full max-w-6xl max-h-[90vh] flex flex-col border border-surface-200 dark:border-surface-700"
@@ -293,7 +311,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
           </h2>
           <button
             type="button"
-            onClick={handleClose}
+            onClick={requestClose}
             className="p-1.5 rounded text-surface-400 hover:text-surface-600 hover:bg-surface-100 dark:hover:text-surface-300 dark:hover:bg-surface-800"
             aria-label="닫기"
           >
@@ -465,7 +483,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleClose}
+              onClick={requestClose}
               disabled={saving}
               className="px-4 py-2 text-sm font-medium rounded border border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-800 disabled:opacity-50"
             >

@@ -11,6 +11,7 @@ import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { formatClientSearchHint, normalizeClientSearchFields } from '../../lib/clientSearchFields';
 import { EditField } from './RecordEntryFormHelpers';
 import { useClientSearch } from '../../hooks/useClientSearch';
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 
 // lockedClient가 주어지면 이용자 선택 UI 대신 readonly 표시. 통합 검색에서
 // 이용자를 먼저 골랐을 때 사용한다.
@@ -40,6 +41,13 @@ export function IndividualForm({
   // 다중 이용자 선택 상태 배열 (prefill된 lockedClients 목록이 있다면 초기값으로 사용)
   const [selectedClients, setSelectedClients] = useState<ClientListItem[]>(
     lockedClients ?? []
+  );
+
+  // 메뉴를 눌러 나가기 전에 한 번 묻는다. 먼저 골라 둔 이용자(lockedClients)는
+  // 세지 않는다 — 폼이 열린 것만으로 경고가 뜨면 헛경고가 된다.
+  useUnsavedGuard(
+    note.trim() !== '' || selectedClients.length > (lockedClients?.length ?? 0),
+    '실적 입력',
   );
 
   // 자동완성(Autocomplete)을 위한 로컬 상태

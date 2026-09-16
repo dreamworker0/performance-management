@@ -14,6 +14,7 @@ import { getPartners } from '../../lib/api/partners';
 import { createBulkPartner } from '../../lib/api/performance';
 import type { Partner } from '../../types/partner';
 import { EditField } from './RecordEntryFormHelpers';
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 
 export function PartnerForm({
   categoryId,
@@ -34,6 +35,9 @@ export function PartnerForm({
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
+
+  // 체크한 단체·적어 둔 활동이 있으면 메뉴 이동 전에 묻는다.
+  useUnsavedGuard(picked.size > 0 || note.trim() !== '', '단체 실적 입력');
 
   useEffect(() => {
     getPartners({ isActive: true })

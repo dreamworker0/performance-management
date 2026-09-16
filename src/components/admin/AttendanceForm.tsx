@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { createBulkRecords, getEnrollments } from '../../lib/api/performance';
 import type { Enrollment } from '../../types/performance';
 import { EditField } from './RecordEntryFormHelpers';
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 
 export function AttendanceForm({
   categoryId,
@@ -30,6 +31,9 @@ export function AttendanceForm({
    * 그 날만 무료로 연 수업처럼 다르게 넣어야 할 때 여기서 한 번에 덮어쓴다.
    */
   const [paidMode, setPaidMode] = useState<'enrollment' | 'true' | 'false'>('enrollment');
+
+  // 명단을 체크해 둔 것은 다시 하려면 그만큼 다시 눌러야 한다.
+  useUnsavedGuard(checked.size > 0, '출석부 입력');
 
   useEffect(() => {
     setLoading(true);

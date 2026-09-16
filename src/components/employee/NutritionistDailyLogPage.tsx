@@ -4,7 +4,9 @@
  * - 기본: 새 입력 전용 (같은 날+사업 중복 시 차단)
  * - 목록에서 수정 버튼 → 편집 모드로 진입
  */
+import { useState } from 'react';
 import { useNutritionistDailyLog } from './hooks/useNutritionistDailyLog';
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 
 export default function NutritionistDailyLogPage() {
     const {
@@ -23,6 +25,13 @@ export default function NutritionistDailyLogPage() {
         handleSubmit,
         navigate
     } = useNutritionistDailyLog();
+
+    // 손으로 적는 칸만 본다 — 날짜·사업은 화면이 스스로 채우므로 그걸 입력으로 세면
+    // 아무것도 안 했는데 경고가 뜬다. 수정 모드에서는 불러온 값이 기준선이 된다.
+    const typed = [form.menu, form.personnel, form.issues, form.unreceivedReason, form.notes].join('|');
+    // 기준선은 처음 그려질 때의 값으로 한 번만 잡는다(ref는 렌더 중에 읽을 수 없다).
+    const [typedAtOpen] = useState(typed);
+    useUnsavedGuard(typed !== typedAtOpen || images.length > 0, '식단 운영일지');
 
     const displayPhoto = images.length > 0
         ? { src: images[0].preview }

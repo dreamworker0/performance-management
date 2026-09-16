@@ -10,6 +10,7 @@ import AdminNotice from './AdminNotice';
 import { useTheme } from '../../hooks/useTheme';
 import useBackButton from '../../hooks/useBackButton';
 import useAdminBadges from '../../hooks/useAdminBadges';
+import { confirmLeaveUnsaved } from '../../hooks/useUnsavedGuard';
 import type { AdminPageKey } from '../../types/user';
 import {
     DashboardIcon, UsersGroupIcon, UserCircleIcon, BuildingIcon,
@@ -89,16 +90,21 @@ export default function AdminLayout() {
 
     const { employeeCount } = useAdminBadges(); // 사이드바 배지 카운트
 
+    // 메뉴 이동은 전부 여기를 지난다 — 입력 중인 내용이 있으면 옮기기 전에 묻는다.
+    // 사이드바는 먼저 닫는다. "계속 입력"을 골랐을 때 가려져 있던 폼으로 바로 돌아간다.
     const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, to: string) => {
         if (location.pathname === to) {
             e.preventDefault();
             return;
         }
         e.preventDefault();
-        startTransition(() => {
-            navigate(to);
-        });
         setSidebarOpen(false); // 모바일에서 클릭 시 닫기
+        void confirmLeaveUnsaved().then((ok) => {
+            if (!ok) return;
+            startTransition(() => {
+                navigate(to);
+            });
+        });
     };
 
     const menuItems = [
@@ -257,7 +263,7 @@ export default function AdminLayout() {
                             </button>
                         </div>
                     )}
-                    <button onClick={logout} title={collapsed ? '로그아웃' : undefined} className={`sidebar-link w-full text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-300 ${collapsed ? 'lg:justify-center' : ''}`}>
+                    <button onClick={() => { void confirmLeaveUnsaved().then((ok) => { if (ok) logout(); }); }} title={collapsed ? '로그아웃' : undefined} className={`sidebar-link w-full text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-300 ${collapsed ? 'lg:justify-center' : ''}`}>
                         <LogoutIcon className="w-5 h-5" />
                         <span className={collapsed ? 'lg:hidden' : ''}>로그아웃</span>
                     </button>
@@ -294,8 +300,11 @@ export default function AdminLayout() {
                                         window.location.href = '/employee';
                                     });
                                 } else {
-                                    startTransition(() => {
-                                        navigate('/employee');
+                                    void confirmLeaveUnsaved().then((ok) => {
+                                        if (!ok) return;
+                                        startTransition(() => {
+                                            navigate('/employee');
+                                        });
                                     });
                                 }
                             }}

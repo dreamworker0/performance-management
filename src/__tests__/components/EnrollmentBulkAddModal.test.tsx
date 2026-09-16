@@ -3,6 +3,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import EnrollmentBulkAddModal from '../../components/admin/EnrollmentBulkAddModal';
 import type { ClientListItem } from '../../types/client';
 import type { Enrollment } from '../../types/performance';
+import { useConfirmStore } from '../../store/useConfirmStore';
+import { unsavedLabels, useUnsavedStore } from '../../hooks/useUnsavedGuard';
 
 vi.mock('react-hot-toast', () => ({
   default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
@@ -131,4 +133,33 @@ describe('EnrollmentBulkAddModal', () => {
     expect(mockGetClients).toHaveBeenCalledTimes(1);
     expect(mockGetClients).toHaveBeenCalledWith({ status: 'active' });
   });
+});
+
+// 붙여넣은 명단이 배경 클릭 한 번으로 사라지면 엑셀에서 다시 찾아 복사해 와야 한다.
+describe('EnrollmentBulkAddModal 붙여넣은 명단 지키기', () => {
+    beforeEach(() => {
+        useUnsavedStore.setState({ sources: new Map() });
+        useConfirmStore.setState({ open: false, options: { message: '' }, resolveCallback: null });
+    });
+
+    it('아무것도 붙여넣지 않았으면 묻지 않고 닫는다', async () => {
+        const { onClose } = renderModal();
+        await screen.findByLabelText('명단 붙여넣기');
+
+        fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+        expect(onClose).toHaveBeenCalled();
+        expect(useConfirmStore.getState().open).toBe(false);
+    });
+
+    it('붙여넣은 것이 있으면 닫기 전에 묻는다', async () => {
+        const { onClose } = renderModal();
+        await paste('김유빈\n권민지');
+
+        expect(unsavedLabels()).toEqual(['명단 일괄 등록']);
+        fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+        expect(useConfirmStore.getState().open).toBe(true);
+        expect(onClose).not.toHaveBeenCalled();
+    });
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getCategories } from '../../lib/api/categories';
 import { useOfflineQueue } from '../../hooks/useOfflineQueue';
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 import { useAttendanceCheck } from '../../hooks/useAttendanceCheck';
 import { useFiscalYear } from '../../hooks/useFiscalYear';
 import type { CategoryNode } from '../../types/category';
@@ -231,6 +232,9 @@ function AttendanceCheckPanel({ categoryId, categoryName, date, readOnly, isOnli
     uncheckAll,
     handleSave,
   } = useAttendanceCheck({ categoryId, categoryName, date, isOnline });
+
+  // 체크만 해 놓고 저장하지 않은 채 탭을 옮기면 그 체크가 사라졌다.
+  useUnsavedGuard(dirty, '출석 체크');
 
 
   if (loading) {

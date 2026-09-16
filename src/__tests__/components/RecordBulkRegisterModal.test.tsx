@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import RecordBulkRegisterModal from '../../components/admin/RecordBulkRegisterModal';
 import type { CategoryNode } from '../../types/category';
+import { useConfirmStore } from '../../store/useConfirmStore';
+import { useUnsavedStore, unsavedLabels } from '../../hooks/useUnsavedGuard';
 
 vi.mock('react-hot-toast', () => {
   const fn = Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() });
@@ -158,5 +160,58 @@ describe('RecordBulkRegisterModal 이름 자동완성', () => {
     const nameCells = screen.getAllByPlaceholderText('이름');
     expect(nameCells[0]).toHaveAttribute('aria-expanded', 'true');
     expect(nameCells[1]).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+// 이 표는 1,600행을 붙여넣는 곳이다. 배경을 한 번 잘못 클릭해 통째로 사라지면
+// 되돌릴 방법이 없다 — 다시 치는 것밖에.
+describe('RecordBulkRegisterModal 적어 둔 표 지키기', () => {
+  beforeEach(() => {
+    useUnsavedStore.setState({ sources: new Map() });
+    useConfirmStore.setState({ open: false, options: { message: '' }, resolveCallback: null });
+  });
+
+  function typeNote(text: string) {
+    fireEvent.change(screen.getAllByPlaceholderText('활동')[0]!, { target: { value: text } });
+  }
+
+  it('빈 표는 묻지 않고 닫는다 — 사라질 것이 없다', () => {
+    const { onClose } = renderModal();
+
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    expect(onClose).toHaveBeenCalled();
+    expect(useConfirmStore.getState().open).toBe(false);
+  });
+
+  it('쳐 놓은 것이 있으면 닫기 전에 묻고, 답하기 전에는 닫지 않는다', () => {
+    const { onClose } = renderModal();
+    typeNote('한글교실 1회차');
+
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    expect(useConfirmStore.getState().open).toBe(true);
+    expect(useConfirmStore.getState().options.message).toContain('실적 일괄 등록');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('"계속 입력"을 고르면 적은 것이 그대로 남는다', async () => {
+    const { onClose } = renderModal();
+    typeNote('한글교실 1회차');
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    await act(async () => { useConfirmStore.getState().handleCancel(); });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect((screen.getAllByPlaceholderText('활동')[0] as HTMLInputElement).value).toBe('한글교실 1회차');
+  });
+
+  it('입력 중이면 다른 메뉴로 옮길 때도 경고가 나가게 등록한다', () => {
+    renderModal();
+    expect(unsavedLabels()).toEqual([]);
+
+    typeNote('한글교실 1회차');
+
+    expect(unsavedLabels()).toEqual(['실적 일괄 등록']);
   });
 });

@@ -8,6 +8,7 @@ import NotificationBell from '../common/NotificationBell';
 import AdminNotice from '../admin/AdminNotice';
 import IOSInstallPrompt from '../common/IOSInstallPrompt';
 import useBackButton from '../../hooks/useBackButton';
+import { confirmLeaveUnsaved } from '../../hooks/useUnsavedGuard';
 import ErrorBoundary from '../common/ErrorBoundary';
 import { ADMIN_PAGE_KEYS } from '../../types/user';
 import {
@@ -30,6 +31,14 @@ export default function EmployeeLayout() {
     const { userData, isSuperAdmin, getPagePermission, getMobilePagePermission } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
+
+    // 탭 이동은 전부 여기를 지난다 — 입력 중인 내용이 있으면 옮기기 전에 묻는다.
+    const goGuarded = (to: string) => {
+        void confirmLeaveUnsaved().then((ok) => {
+            if (!ok) return;
+            startTransition(() => { navigate(to); });
+        });
+    };
 
     const hasAdminAccess = useMemo(() => {
         if (!userData) return false;
@@ -85,9 +94,7 @@ export default function EmployeeLayout() {
                                     localStorage.setItem(SA_TEST_ROLE_KEY, 'admin');
                                     window.location.href = '/admin';
                                 } else {
-                                    startTransition(() => {
-                                        navigate('/admin');
-                                    });
+                                    goGuarded('/admin');
                                 }
                             }}
                             className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600"
@@ -154,7 +161,7 @@ export default function EmployeeLayout() {
                             const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => {
                                 if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
                                     e.preventDefault();
-                                    startTransition(() => navigate(item.to));
+                                    goGuarded(item.to);
                                 }
                             };
                             return (
@@ -190,7 +197,7 @@ export default function EmployeeLayout() {
                             const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => {
                                 if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
                                     e.preventDefault();
-                                    startTransition(() => navigate(item.to));
+                                    goGuarded(item.to);
                                 }
                             };
                             return (
@@ -221,7 +228,7 @@ export default function EmployeeLayout() {
                         const navClick = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>, to: string) => {
                             if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
                                 e.preventDefault();
-                                startTransition(() => { navigate(to); });
+                                goGuarded(to);
                             }
                         };
                         const renderTab = (item: { to: string; label: string; icon: React.ReactElement }) => (
