@@ -313,9 +313,12 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
       return stats.getPerformanceOverview(orgA, 'admin', userA, null, FROM, TO);
     }
 
-    it('실인원은 개별·출석에 등장한 이용자 수다', async () => {
+    it('실인원은 개별·출석에 등장한 이용자 수 + 참여한 단체 수다', async () => {
       const r = await run();
-      expect(r.uniqueClients).toBe(3);
+      // 2026-09-16 변경: 단체는 참여자 개인을 식별하지 않지만 단체 자체가 하나의 참여
+      // 주체다. 사업 분류별 통계 탭(statisticsGrouping의 uniqueTotal)은 진작 그렇게
+      // 세고 있었는데 현황판만 0으로 셌다. 이용자 3명 + 단체 1곳 = 4.
+      expect(r.uniqueClients).toBe(4);
     });
 
     it('개별 연인원과 집계 인원이 따로 계산된다', async () => {
@@ -346,13 +349,14 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
       expect(byName.size).toBe(1);
       // 개별·출석 4 + 집계 10 + 단체 headCount 20
       expect(byName.get('한글교실')!.total).toBe(34);
-      expect(byName.get('한글교실')!.unique).toBe(3);
+      // 이용자 3명 + 단체 1곳(같은 단체가 여러 번 와도 1).
+      expect(byName.get('한글교실')!.unique).toBe(4);
     });
 
     it('타 기관 실적은 섞이지 않는다', async () => {
       const r = await run();
-      // 타 기관 이용자가 섞였다면 실인원이 4가 된다.
-      expect(r.uniqueClients).toBe(3);
+      // 이 기관 것만: 이용자 3명 + 단체 1곳. 타 기관 이용자가 섞였다면 5가 된다.
+      expect(r.uniqueClients).toBe(4);
     });
 
     it('연령 분포는 값이 있는 대역만 담는다', async () => {
