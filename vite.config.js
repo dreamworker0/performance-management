@@ -81,9 +81,22 @@ export default defineConfig({
           // 그 청크가 엔트리의 정적 그래프에 걸려 index.html의 modulepreload에 올라간다.
           // lib/firebase.ts가 동적 import로 미뤄 둔 의도가 무력화되고, 첫 페인트에
           // analytics(gzip 약 15KB)를 그대로 받아 오게 된다. 자동 분할에 맡긴다.
-          if (id.includes('/react-router') || id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) return 'react-vendor';
-          if (id.includes('/xlsx/')) return 'xlsx';
+          // @sentry 를 react 규칙보다 **먼저** 본다.
+          // '/react/' 는 node_modules/@sentry/react/ 경로에도 걸린다. 순서가 뒤였을 때
+          // @sentry/react 가 react-vendor 로 들어갔고, react-vendor 는 엔트리가 정적으로
+          // 의존하는 청크라 첫 화면 modulepreload 에 올라온다 — 늦게 초기화하려고
+          // appEntry 에서 동적 import 해 둔 Sentry 가 부팅에 실려 오고 있었다.
           if (id.includes('/@sentry')) return 'sentry';
+          // react 계열은 node_modules 직하 경로로 좁혀 잡는다. '/react/' 같은 느슨한
+          // 조각은 스코프 패키지(@sentry/react·@testing-library/react…)를 함께 삼킨다.
+          if (
+            id.includes('node_modules/react/')
+            || id.includes('node_modules/react-dom/')
+            || id.includes('node_modules/scheduler/')
+            || id.includes('node_modules/react-router/')
+            || id.includes('node_modules/react-router-dom/')
+          ) return 'react-vendor';
+          if (id.includes('/xlsx/')) return 'xlsx';
           if (id.includes('/date-fns/')) return 'date-fns';
           if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) return 'recharts';
           if (id.includes('/leaflet/')) return 'leaflet';

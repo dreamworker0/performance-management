@@ -45,6 +45,14 @@ const BUDGETS = {
     // 필요 없는 청크가 modulepreload에 올라오는" 변화이고, 그런 청크는 최소 12KB 이상이다
     // (예: react-query 12.3KB). 여유를 그보다 크게 두면 게이트가 침묵한다.
     // 의존성 상향으로 이 값을 넘기면 CI 실측으로 기준선을 다시 잡을 것.
+    //
+    // 2026-09-17: 174.3KB(여유 5.7KB)까지 차올랐던 것을 **144.4KB**로 내렸다.
+    // 원인은 의존성이 아니라 manualChunks 규칙이었다 — '/react/' 조각이
+    // node_modules/@sentry/react/ 에도 걸려 @sentry/react 가 react-vendor 로 들어갔고,
+    // react-vendor 는 엔트리가 정적으로 의존하는 청크라 첫 화면 modulepreload 에 올라온다.
+    // 늦게 초기화하려고 동적 import 해 둔 Sentry 가 부팅에 30KB 실려 오고 있었다.
+    // 예산은 그대로 둔다 — 이 게이트가 잡아야 하는 것이 정확히 그 종류의 사고였고,
+    // 실제로 잡아 줬다(여유가 5.7KB까지 좁아진 것이 신호였다).
     initialGzip: 180 * 1024,
 };
 
