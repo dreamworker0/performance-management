@@ -8,6 +8,7 @@ import {
   type ActivityMonitor,
 } from '../../lib/api/statistics';
 import { useAuth } from '../../hooks/useAuth';
+import { useLoadNotice, resetLoadNotice } from '../../hooks/useLoadNotice';
 import {
   ChartBarIcon,
   ExclamationTriangleIcon,
@@ -108,6 +109,8 @@ export default function RecordsDashboard() {
   const [prevOverview, setPrevOverview] = useState<PerformanceOverview | null>(null);
   const [monitor, setMonitor] = useState<ActivityMonitor | null>(null);
   const [loading, setLoading] = useState(true);
+  // 첫 조회가 성공했는지. 달을 옮길 때마다 알리면 읽지 않게 된다 — 처음 한 번만 알린다.
+  const [loadedOnce, setLoadedOnce] = useState(false);
 
   const monthDate = new Date(month + '-01T00:00:00');
   const from = format(startOfMonth(monthDate), 'yyyy-MM-dd');
@@ -126,6 +129,7 @@ export default function RecordsDashboard() {
       setOverview(ov);
       setPrevOverview(prevOv);
       setMonitor(mon);
+      setLoadedOnce(true);
     } catch {
       toast.error('실적 현황을 불러오지 못했습니다.');
     } finally {
@@ -136,6 +140,10 @@ export default function RecordsDashboard() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useLoadNotice('records-dashboard', loadedOnce, '실적 현황을 불러왔습니다.');
+  // 화면을 떠나면 기록을 지운다 — 다시 들어오면 한 번은 알린다.
+  useEffect(() => () => resetLoadNotice('records-dashboard'), []);
 
   const totalNow = overview ? overview.individualTotal + overview.aggregateTotal : 0;
   const totalPrev = prevOverview ? prevOverview.individualTotal + prevOverview.aggregateTotal : 0;

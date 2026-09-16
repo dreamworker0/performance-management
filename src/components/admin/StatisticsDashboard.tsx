@@ -10,6 +10,7 @@ import ClientStatsTab from './statistics/ClientStatsTab';
 import AgeStatsTab from './statistics/AgeStatsTab';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { useFiscalYear } from '../../hooks/useFiscalYear';
+import { resetLoadNotice } from '../../hooks/useLoadNotice';
 import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
 
 // 그래프 탭만 recharts(≈374KB)를 끌어온다. 그래프 탭을 열 때만 로드되도록 지연 import.
@@ -48,6 +49,10 @@ export default function StatisticsDashboard() {
   const [reasonOpen, setReasonOpen] = useState(false);
   // 집계 기준·열 머리글에 쓰는 단계명. 회계연도(시작일 연도) 정책을 따른다.
   const [levelLabels, setLevelLabels] = useState<string[]>([...DEFAULT_LEVEL_LABELS]);
+
+  // "불러왔습니다" 알림은 이 화면에 처음 들어왔을 때 한 번이다. 떠날 때 기록을 지워
+  // 다시 들어오면 다시 한 번 알린다(탭 사이 이동으로는 다시 알리지 않는다).
+  useEffect(() => () => resetLoadNotice('statistics'), []);
 
   // 활성 회계연도는 기관 설정을 읽어온 뒤 확정된다(초기값은 올해). 확정 시점에 구간을 옮긴다.
   useEffect(() => {

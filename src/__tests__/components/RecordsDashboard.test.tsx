@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { format, startOfMonth, endOfMonth } from 'date-fns';
+import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 
 // ── Mocks ──
 vi.mock('../../hooks/useAuth', () => ({
@@ -19,6 +19,8 @@ vi.mock('react-hot-toast', () => ({
 }));
 
 import RecordsDashboard from '../../components/admin/RecordsDashboard';
+import toast from 'react-hot-toast';
+import { clearAllLoadNotices } from '../../hooks/useLoadNotice';
 
 const OVERVIEW = {
   uniqueClients: 0,
@@ -163,5 +165,44 @@ describe('RecordsDashboard — 직원별 입력 현황', () => {
     expect(names.map((n) => n!.replace(/직원|팀장|강사|영양사/, '').trim())).toEqual([
       '나재현', '권민지', '김종원',
     ]);
+  });
+});
+
+// "가끔 못 불러온다"는 제보와 함께 "잘 불러왔으면 알려 달라"는 요청이 있었다.
+// 다만 달을 옮길 때마다 띄우면 읽지 않게 되고, 그때부터 실패 알림도 같이 지나친다.
+describe('RecordsDashboard — 불러왔다는 알림', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearAllLoadNotices();
+    mockGetPerformanceOverview.mockResolvedValue(OVERVIEW);
+    mockGetActivityMonitor.mockResolvedValue(MONITOR);
+  });
+
+  it('처음 들어왔을 때 한 번 알린다', async () => {
+    render(<RecordsDashboard />);
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('실적 현황을 불러왔습니다.', expect.anything()),
+    );
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('달을 옮겨 다시 불러와도 또 알리지 않는다', async () => {
+    render(<RecordsDashboard />);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+
+    const prevMonth = format(subMonths(now, 1), 'yyyy-MM');
+    fireEvent.change(monthInput(), { target: { value: prevMonth } });
+    await waitFor(() => expect(mockGetActivityMonitor).toHaveBeenCalledTimes(2));
+
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('못 불러오면 알리지 않는다', async () => {
+    mockGetPerformanceOverview.mockRejectedValue(new Error('boom'));
+    render(<RecordsDashboard />);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });

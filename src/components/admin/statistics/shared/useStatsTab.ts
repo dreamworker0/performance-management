@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '../../../../lib/api/errorMessage';
+import { useLoadNotice } from '../../../../hooks/useLoadNotice';
 
 interface Params<TRow> {
     from: string;
@@ -21,6 +22,13 @@ interface Params<TRow> {
     }>;
     /** 서버가 사유를 주지 않을 때 쓸 문구. */
     errorMessage: string;
+    /**
+     * 첫 조회가 성공했을 때 한 번 띄울 문구. 화면 단위로 한 번이다
+     * (기간·사업을 만질 때마다 띄우면 읽지 않게 된다 — useLoadNotice 주석 참고).
+     */
+    loadedMessage?: string;
+    /** 그 알림을 묶을 화면 키. loadedMessage와 함께 넘긴다. */
+    noticeKey?: string;
 }
 
 /**
@@ -33,10 +41,15 @@ interface Params<TRow> {
  *
  * 그룹화·집계 같은 탭별 로직은 여기 넣지 않는다 — 진짜 다른 부분이다.
  */
-export function useStatsTab<TRow>({ from, to, categoryIds, selectionKey, fetcher, errorMessage }: Params<TRow>) {
+export function useStatsTab<TRow>({
+    from, to, categoryIds, selectionKey, fetcher, errorMessage,
+    loadedMessage, noticeKey,
+}: Params<TRow>) {
     const [rows, setRows] = useState<TRow[]>([]);
     const [groupsByDepth, setGroupsByDepth] = useState<Record<number, TRow[]>>({});
     const [loading, setLoading] = useState(false);
+    // 첫 조회가 성공했는지. 실패는 세지 않는다 — 실패는 실패 알림이 따로 말한다.
+    const [loadedOnce, setLoadedOnce] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
@@ -48,6 +61,7 @@ export function useStatsTab<TRow>({ from, to, categoryIds, selectionKey, fetcher
                 if (cancelled) return;
                 setRows(res.rows);
                 setGroupsByDepth(res.groupsByDepth ?? {});
+                setLoadedOnce(true);
             })
             .catch((err) => {
                 if (cancelled) return;
@@ -61,6 +75,8 @@ export function useStatsTab<TRow>({ from, to, categoryIds, selectionKey, fetcher
         // 새로 만들어져도 의미가 같으므로 의존성에서 뺀다.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [from, to, selectionKey]);
+
+    useLoadNotice(noticeKey ?? '', Boolean(loadedMessage && noticeKey) && loadedOnce, loadedMessage ?? '');
 
     /**
      * 엑셀 내보내기 공통 껍데기.
