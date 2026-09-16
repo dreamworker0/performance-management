@@ -52,7 +52,11 @@ export default function StatisticsDashboard() {
 
   // "불러왔습니다" 알림은 이 화면에 처음 들어왔을 때 한 번이다. 떠날 때 기록을 지워
   // 다시 들어오면 다시 한 번 알린다(탭 사이 이동으로는 다시 알리지 않는다).
-  useEffect(() => () => resetLoadNotice('statistics'), []);
+  useEffect(() => () => {
+    resetLoadNotice('statistics');
+    // 그래프 탭은 recharts를 내려받는 별도의 기다림이라 알림을 따로 센다.
+    resetLoadNotice('statistics-graph');
+  }, []);
 
   // 활성 회계연도는 기관 설정을 읽어온 뒤 확정된다(초기값은 올해). 확정 시점에 구간을 옮긴다.
   useEffect(() => {

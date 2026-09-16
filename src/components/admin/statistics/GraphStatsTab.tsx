@@ -10,6 +10,7 @@ import {
   type PerformanceOverview, type MemberStats, type GenderBand, type ExtraFieldStat,
 } from '../../../lib/api/statistics';
 import { useAuth } from '../../../hooks/useAuth';
+import { useLoadNotice } from '../../../hooks/useLoadNotice';
 
 type SubTab = 'performance' | 'member';
 
@@ -286,6 +287,8 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
   const maxLevel = Math.max(1, levelLabels.length);
   const [data, setData] = useState<PerformanceOverview | null>(null);
   const [loading, setLoading] = useState(false);
+  // 첫 조회가 성공했는지. 기간·사업을 만질 때마다 알리지 않기 위해 따로 둔다.
+  const [loadedOnce, setLoadedOnce] = useState(false);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [onlyMine, setOnlyMine] = useState(false);
   // 집계 깊이(1..maxLevel). 기본은 3단계(또는 그보다 얕으면 최하위).
@@ -317,7 +320,7 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
     setLoading(true);
     const ids = checkedIds.size > 0 ? [...checkedIds] : undefined;
     getPerformanceOverview({ from: startDate, to: endDate, categoryIds: ids })
-      .then((res) => { if (!cancelled) setData(res); })
+      .then((res) => { if (!cancelled) { setData(res); setLoadedOnce(true); } })
       // 무엇 때문에 실패했는지 서버가 말해 준 것을 그대로 띄운다.
       // 예전에는 한 문장으로 뭉개서, 가끔 뜬다는 제보가 와도 원인을 좁힐 수 없었다.
       .catch((err) => {
@@ -327,6 +330,16 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate, endDate, checkedIdsKey]);
+
+  /**
+   * 그래프는 recharts(≈374KB)를 내려받은 뒤에 그려지기 시작해, 다른 탭보다 눈에 띄게
+   * 기다린다. 기다린 끝이 빈 화면일 때 실패인지 자료가 없는 건지 알 수 있어야 한다.
+   *
+   * 화면 키를 분류별·나이대별과 따로 둔다 — 같은 키로 묶으면 통계 화면에 들어오며
+   * 이미 한 번 알렸으므로, 정작 기다리는 이 탭에서는 아무 말도 안 나온다.
+   * 탭 안에서 기간·사업을 만질 때는 다시 알리지 않는다(useLoadNotice).
+   */
+  useLoadNotice('statistics-graph', loadedOnce, '그래프 통계를 불러왔습니다.');
 
   const handleCheck = (id: string, checked: boolean) => {
     setCheckedIds((prev) => { const n = new Set(prev); if (checked) n.add(id); else n.delete(id); return n; });
