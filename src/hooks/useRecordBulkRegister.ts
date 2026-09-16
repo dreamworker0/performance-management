@@ -35,7 +35,15 @@ export interface Row {
   clientNumber: string;
   clientName: string;
   clientBirthDate: string;
-  isPaid: '' | 'paid' | 'free';
+  /**
+   * 유료/무료 — 화면에 보이는 글자 그대로 담는다('유료'·'무료'·'').
+   *
+   * 예전에는 'paid'|'free' 코드값이었고 칸도 드롭다운이라, 엑셀에서 그 열만 복사해
+   * 붙여넣을 수가 없었다(select는 붙여넣기가 닿지 않는다). 표기를 그대로 담아
+   * 목록 달린 입력칸으로 바꾼다 — 세부사업명 칸과 같은 방식이다.
+   * 못 알아본 값도 지우지 않고 남겨 두고, 제출할 때 그 행을 짚어 준다.
+   */
+  isPaid: string;
   // AGGREGATE
   freeMale: string;
   freeFemale: string;
@@ -83,12 +91,27 @@ function normalizeDate(raw: string): string {
   return v;
 }
 
-function normalizePaid(raw: string): '' | 'paid' | 'free' {
+// 엑셀에서 온 갖가지 표기를 화면 표기('유료'·'무료')로 맞춘다.
+// 못 알아본 값은 지우지 않고 그대로 돌려준다 — 사용자가 무엇을 적었는지 보여야
+// 고칠 수 있다. 조용히 비우면 유료 표시가 빠진 채로 저장된다.
+export function normalizePaidText(raw: string): string {
   const v = raw.trim().toLowerCase();
   if (!v) return '';
-  if (['유료', 'paid', 'true', 'o', 'y', 'yes', '1'].includes(v)) return 'paid';
-  if (['무료', 'free', 'false', 'x', 'n', 'no', '0'].includes(v)) return 'free';
-  return '';
+  if (['유료', 'paid', 'true', 'o', 'y', 'yes', '1'].includes(v)) return '유료';
+  if (['무료', 'free', 'false', 'x', 'n', 'no', '0'].includes(v)) return '무료';
+  return raw.trim();
+}
+
+/** 유료/무료로 알아들을 수 있는 값인지. */
+function toIsPaidKnown(raw: string): boolean {
+  const t = normalizePaidText(raw);
+  return t === '유료' || t === '무료';
+}
+
+/** 제출용 — 화면 표기를 boolean|null로. 못 알아본 값은 null(검증에서 먼저 걸린다). */
+function toIsPaid(raw: string): boolean | null {
+  const t = normalizePaidText(raw);
+  return t === '유료' ? true : t === '무료' ? false : null;
 }
 
 function toInt(raw: string): number {
@@ -177,6 +200,11 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
         errors.push(`${rowNo}행: 날짜 형식이 올바르지 않습니다.`);
         return;
       }
+      // 유료/무료는 자유 입력이라 오타가 들어올 수 있다. 빈 칸은 '미지정'으로 허용한다.
+      if (uploadType !== 'AGGREGATE' && r.isPaid.trim() && !toIsPaidKnown(r.isPaid)) {
+        errors.push(`${rowNo}행: 유료/무료는 "유료" 또는 "무료"로 적어주세요. (현재 "${r.isPaid.trim()}")`);
+        return;
+      }
       if (uploadType === 'INDIVIDUAL') {
         if (!r.clientNumber.trim() && !r.clientName.trim()) {
           errors.push(`${rowNo}행: 이용자번호 또는 이름 중 하나는 필요합니다.`);
@@ -213,7 +241,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
           clientNumber: r.clientNumber.trim() || undefined,
           clientName: r.clientName.trim() || undefined,
           clientBirthDate: normalizeDate(r.clientBirthDate) || undefined,
-          isPaid: r.isPaid === 'paid' ? true : r.isPaid === 'free' ? false : null,
+          isPaid: toIsPaid(r.isPaid),
           note: r.note.trim() || null,
         }));
         const res = await createBulkIndividual(payload, onProgress);
@@ -239,7 +267,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
           session: Math.max(1, toInt(r.session) || 1),
           partnerName: r.partnerName.trim(),
           headCount: toInt(r.headCount),
-          isPaid: r.isPaid === 'paid' ? true : r.isPaid === 'free' ? false : null,
+          isPaid: toIsPaid(r.isPaid),
           note: r.note.trim() || null,
         }));
         const res = await createBulkPartner(payload, onProgress);
@@ -301,7 +329,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
           const cell = rawCell.trim();
           let value: string = cell;
           if (targetCol === 'date' || targetCol === 'clientBirthDate') value = normalizeDate(cell);
-          else if (targetCol === 'isPaid') value = normalizePaid(cell);
+          else if (targetCol === 'isPaid') value = normalizePaidText(cell);
           extended[tRow] = { ...extended[tRow]!, [targetCol]: value };
         });
       });

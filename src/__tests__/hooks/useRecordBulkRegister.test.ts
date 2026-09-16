@@ -206,3 +206,71 @@ describe('useRecordBulkRegister', () => {
     });
   });
 });
+
+describe('useRecordBulkRegister — 유료/무료 붙여넣기', () => {
+  // 엑셀에서 Ctrl+V 하면 오는 것과 같은 모양의 이벤트.
+  function pasteEvent(text: string) {
+    return {
+      clipboardData: { getData: () => text },
+      preventDefault: vi.fn(),
+    } as unknown as React.ClipboardEvent<HTMLInputElement>;
+  }
+
+  it('유료/무료 열만 복사해 그 칸에 붙여넣을 수 있다', () => {
+    // 예전에는 드롭다운(select)이라 붙여넣기 자체가 닿지 않았다.
+    const { result } = setup();
+    act(() => { result.current.handlePaste(pasteEvent('무료\n유료\n무료'), 0, 'isPaid'); });
+
+    expect(result.current.rows.slice(0, 3).map((r) => r.isPaid)).toEqual(['무료', '유료', '무료']);
+  });
+
+  it('free·O 같은 표기도 유료/무료로 맞춘다', () => {
+    const { result } = setup();
+    act(() => { result.current.handlePaste(pasteEvent('free\nO'), 0, 'isPaid'); });
+
+    expect(result.current.rows.slice(0, 2).map((r) => r.isPaid)).toEqual(['무료', '유료']);
+  });
+
+  it('엑셀 한 줄을 첫 칸에 붙여넣으면 유료/무료까지 함께 채워진다', () => {
+    const { result } = setup();
+    const line = ['한글교실', '2026-03-01', '1', '', '홍길동', '', '무료', '메모'].join('\t');
+    act(() => { result.current.handlePaste(pasteEvent(line), 0, 'categoryName'); });
+
+    expect(result.current.rows[0]).toMatchObject({
+      categoryName: '한글교실', date: '2026-03-01', clientName: '홍길동', isPaid: '무료', note: '메모',
+    });
+  });
+
+  it('제출할 때 boolean으로 바꿔 보낸다', async () => {
+    mockIndividual.mockResolvedValue({ added: 2, skipped: [] });
+    const { result } = setup();
+    const line = (name: string, paid: string) =>
+      ['한글교실', '2026-03-01', '1', '', name, '', paid, ''].join('\t');
+    act(() => {
+      result.current.handlePaste(
+        pasteEvent(line('홍길동', '무료') + '\n' + line('김철수', '유료')),
+        0,
+        'categoryName',
+      );
+    });
+
+    await act(async () => { await result.current.handleSubmit(); });
+
+    const payload = mockIndividual.mock.calls[0]![0] as Array<Record<string, unknown>>;
+    expect(payload.map((r) => r.isPaid)).toEqual([false, true]);
+  });
+
+  it('못 알아본 값은 지우지 않고 그 행을 짚어준다', async () => {
+    // 조용히 빈 값으로 만들면 사용자는 뭐가 빠졌는지 모른 채 저장한다.
+    const { result } = setup();
+    act(() => { result.current.handlePaste(pasteEvent('유료아님\n'), 0, 'isPaid'); });
+    expect(result.current.rows[0]!.isPaid).toBe('유료아님');
+
+    fillFirstRow(result, { categoryName: '한글교실', date: '2026-03-01', clientName: '홍길동' });
+    await act(async () => { await result.current.handleSubmit(); });
+
+    expect(mockIndividual).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('1행'));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('유료'));
+  });
+});

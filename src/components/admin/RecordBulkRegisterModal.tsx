@@ -11,7 +11,7 @@
  */
 import Modal from '../common/Modal';
 import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
-import { useRecordBulkRegister, type Row, type UploadType } from '../../hooks/useRecordBulkRegister';
+import { useRecordBulkRegister, normalizePaidText, type UploadType } from '../../hooks/useRecordBulkRegister';
 import type { CategoryNode } from '../../types/category';
 
 interface Props {
@@ -205,15 +205,16 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                       />
                     </td>
                     <td className="px-1 py-1">
-                      <select value={row.isPaid}
-                        onChange={(e) => updateCell(row.id, 'isPaid', e.target.value as Row['isPaid'])}
+                      <input type="text"
+                        list="record-bulk-paid-options"
+                        value={row.isPaid}
+                        onChange={(e) => updateCell(row.id, 'isPaid', e.target.value)}
+                        onBlur={(e) => updateCell(row.id, 'isPaid', normalizePaidText(e.target.value))}
                         onPaste={(e) => handlePaste(e, idx, 'isPaid')}
+                        placeholder="유료/무료"
+                        aria-label="유료/무료"
                         className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                      >
-                        <option value="">—</option>
-                        <option value="paid">유료</option>
-                        <option value="free">무료</option>
-                      </select>
+                      />
                     </td>
                   </>)}
                   {uploadType === 'AGGREGATE' && (<>
@@ -244,15 +245,16 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                       />
                     </td>
                     <td className="px-1 py-1">
-                      <select value={row.isPaid}
-                        onChange={(e) => updateCell(row.id, 'isPaid', e.target.value as Row['isPaid'])}
+                      <input type="text"
+                        list="record-bulk-paid-options"
+                        value={row.isPaid}
+                        onChange={(e) => updateCell(row.id, 'isPaid', e.target.value)}
+                        onBlur={(e) => updateCell(row.id, 'isPaid', normalizePaidText(e.target.value))}
                         onPaste={(e) => handlePaste(e, idx, 'isPaid')}
+                        placeholder="유료/무료"
+                        aria-label="유료/무료"
                         className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                      >
-                        <option value="">—</option>
-                        <option value="paid">유료</option>
-                        <option value="free">무료</option>
-                      </select>
+                      />
                     </td>
                   </>)}
                   <td className="px-1 py-1">
@@ -283,6 +285,12 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
 
           <datalist id="record-bulk-leaf-options">
             {leaves.map((c) => <option key={c.id} value={c.name} />)}
+          </datalist>
+          {/* 드롭다운(select)은 붙여넣기가 닿지 않아 목록 달린 입력칸으로 둔다.
+              엑셀에서 유료여부 열만 복사해 그대로 붙여넣을 수 있어야 한다. */}
+          <datalist id="record-bulk-paid-options">
+            <option value="유료" />
+            <option value="무료" />
           </datalist>
 
           {/* 행 추가 */}
