@@ -23,6 +23,17 @@ vi.mock('../../hooks/useBackButton', () => ({ default: () => { } }));
 vi.mock('../../components/common/NotificationBell', () => ({ default: () => null }));
 vi.mock('../../components/admin/AdminNotice', () => ({ default: () => null }));
 
+/**
+ * 라우트 본문은 이 테스트의 관심이 아니다 — 사이드바만 본다.
+ *
+ * 비워 두지 않으면 이동이 실제 lazy 청크 로딩에 걸린다. startTransition 안의 이동은
+ * React가 새 모듈이 로드될 때까지 커밋을 미루므로, 느린 러너에서는 활성 표시가
+ * 시간 안에 바뀌지 않는다(CI 35075114944에서 그렇게 깨졌다).
+ */
+vi.mock('../../lib/lazyWithRetry', () => ({
+    lazyWithRetry: () => () => null,
+}));
+
 function renderLayout() {
     render(
         <MemoryRouter initialEntries={['/admin/records']}>
