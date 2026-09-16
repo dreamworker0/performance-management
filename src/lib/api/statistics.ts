@@ -237,7 +237,13 @@ export interface EmployeeActivity {
   id: string;
   name: string;
   role: string;
-  count: number;         // 기간 내 입력 건수 (0 = 미입력)
+  count: number;         // 기간(보고 있는 달) 내 입력 건수 (0 = 미입력)
+  /** 담당·강사로 배정된 세부사업 수. 0건의 뜻을 가르는 값이다. */
+  assignedCount: number;
+  /** 그중 이 기간에 실적이 하나도 없는 사업 수. */
+  uninputCount: number;
+  /** 마지막으로 실적을 넣은 시각(ISO). 기간 밖까지 본다. 한 번도 없으면 null. */
+  lastInputAt: string | null;
 }
 
 export interface ActivityMonitor {
