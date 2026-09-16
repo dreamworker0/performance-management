@@ -14,6 +14,9 @@ import {
   getMembersDemographics,
   getActivityMonitor,
 } from '../services/statisticsService.js';
+import { getCategoryRoster } from '../services/statisticsRosterService.js';
+import { parseCategoryIds } from '../services/statisticsHelpers.js';
+import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import { DateParam } from '../lib/dateParam.js';
 
 const router = Router();
@@ -198,6 +201,95 @@ router.get('/activity-monitor', requireDashboardOrStats, async (req: Request, re
       from,
       to
     );
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── 7) 사업별 참여자 명단 ───────────────────────────────────────
+// 분류별 실적은 "몇 명"까지만 알려준다. 보고·평가에는 누가 참여했는지가 필요해서
+// 실적 엑셀을 통째로 내려받아 손으로 추리고 있었다.
+const RosterQuery = z.object({
+  from: DateStr,
+  to: DateStr,
+  categoryId: z.string().optional(),
+  categoryIds: z.union([z.string(), z.array(z.string())]).optional(),
+});
+
+function rosterCategoryIds(q: z.infer<typeof RosterQuery>): string[] {
+  // parseCategoryIds는 없을 때 빈 배열을 준다(null이 아니다) — `||`로 잇지 않는다.
+  const many = parseCategoryIds(q.categoryIds);
+  if (many.length > 0) return many;
+  return q.categoryId ? [q.categoryId] : [];
+}
+
+router.get('/category-roster', requireStatsPage, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) {
+      res.status(403).json({ error: '기관에 소속되지 않은 사용자입니다.' });
+      return;
+    }
+    const q = RosterQuery.parse(req.query);
+    const result = await getCategoryRoster(
+      r.organizationId,
+      r.role,
+      r.uid,
+      r.teamId,
+      rosterCategoryIds(q),
+      new Date(q.from + 'T00:00:00Z'),
+      new Date(q.to + 'T00:00:00Z'),
+    );
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 화면 조회(GET)와 데이터는 같지만 **사유를 받고 감사 로그를 남긴다**.
+// 명단은 이용자 이름·이용자번호가 줄줄이 담긴 파일로 기관 밖에 나간다.
+// 사유를 서버에서 받는 이유: 화면에서만 물으면 요청을 직접 부르는 것으로 건너뛸 수 있다.
+const RosterExportSchema = RosterQuery.extend({
+  reason: z.string().trim().min(2, '내보내는 사유를 적어주세요.').max(200),
+});
+
+router.post('/category-roster/export', requireStatsPage, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) {
+      res.status(403).json({ error: '기관에 소속되지 않은 사용자입니다.' });
+      return;
+    }
+    const { reason, ...q } = RosterExportSchema.parse(req.body);
+    const ids = rosterCategoryIds(q);
+    const result = await getCategoryRoster(
+      r.organizationId,
+      r.role,
+      r.uid,
+      r.teamId,
+      ids,
+      new Date(q.from + 'T00:00:00Z'),
+      new Date(q.to + 'T00:00:00Z'),
+    );
+
+    // 본 작업(조회)이 끝난 뒤에 남긴다. 기록 실패는 내보내기를 막지 않는다.
+    // metadata 에 이름·이용자번호는 넣지 않는다 — 감사 로그가 두 번째 사본이 되면 안 된다.
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.CLIENT_PII_EXPORT,
+      actorUid: r.uid,
+      targetType: 'Client',
+      targetCount: result.rows.length,
+      metadata: {
+        reason,
+        scope: 'categoryRoster',
+        from: q.from,
+        to: q.to,
+        ...(ids.length > 0 ? { categoryIds: ids } : {}),
+      },
+    });
+
     res.json(result);
   } catch (err) {
     next(err);

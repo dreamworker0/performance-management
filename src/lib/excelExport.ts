@@ -1,6 +1,7 @@
 import type { PerformanceRecord } from '../types/performance';
 import { RECORD_TYPE_LABEL } from '../types/performance';
-import type { CategoryStatRow } from './api/statistics';
+import type { CategoryStatRow, CategoryRosterRow } from './api/statistics';
+import { GENDER_LABEL } from '../types/client';
 
 
 /**
@@ -478,4 +479,80 @@ export async function downloadAgeStatsExcel(
   }
 }
 
+/**
+ * 사업별 참여자 명단을 엑셀로 내려받는다.
+ *
+ * 집계표가 아니라 사람 목록이다 — 한 줄에 한 사람, 구청 보고서나 사업 평가에
+ * 그대로 붙일 수 있는 모양으로 낸다. 이름·이용자번호가 담기므로 이 함수를 부르는
+ * 화면은 먼저 사유를 받아 서버에 넘긴다(감사 로그에 남는다).
+ */
+export async function downloadCategoryRosterExcel(
+  rows: CategoryRosterRow[],
+  meta: { categoryLabel: string; from: string; to: string; unnamedRecords: number },
+  filename = '사업별_참여자명단',
+  { onError }: { onError?: (msg: string) => void } = {},
+): Promise<boolean> {
+  if (!rows || rows.length === 0) {
+    onError?.('내려받을 명단이 없습니다.');
+    return false;
+  }
 
+  try {
+    const XLSX = await import('xlsx');
+
+    const body = rows.map((r, i) => ({
+      번호: i + 1,
+      이름: r.name,
+      이용자번호: r.clientNumber || '',
+      성별: r.gender ? (GENDER_LABEL[r.gender as keyof typeof GENDER_LABEL] ?? '') : '',
+      생년월일: r.birthDate || '',
+      나이: r.age ?? '',
+      '참여 횟수': r.visits,
+      '첫 참여일': r.firstDate,
+      '마지막 참여일': r.lastDate,
+      '참여 사업': r.categoryNames.join(', '),
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(body, { origin: 'A4' });
+
+    // 머리글 — 어느 사업, 어느 기간의 명단인지가 파일 안에도 남아야 한다.
+    // 파일명만으로는 인쇄하거나 옮겨 붙이면 사라진다.
+    XLSX.utils.sheet_add_aoa(
+      ws,
+      [
+        [`${meta.categoryLabel} 참여자 명단`],
+        [
+          `기간 ${meta.from} ~ ${meta.to}`,
+          `실인원 ${rows.length}명`,
+          `연인원 ${rows.reduce((sum, r) => sum + r.visits, 0)}명`,
+          meta.unnamedRecords > 0
+            ? `※ 집계·단체·직원 실적 ${meta.unnamedRecords}건은 이름이 남지 않아 제외`
+            : '',
+        ].filter(Boolean),
+      ],
+      { origin: 'A1' },
+    );
+
+    ws['!cols'] = [
+      { wch: 6 },  // 번호
+      { wch: 14 }, // 이름
+      { wch: 14 }, // 이용자번호
+      { wch: 6 },  // 성별
+      { wch: 12 }, // 생년월일
+      { wch: 6 },  // 나이
+      { wch: 10 }, // 참여 횟수
+      { wch: 12 }, // 첫 참여일
+      { wch: 12 }, // 마지막 참여일
+      { wch: 40 }, // 참여 사업
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '참여자명단');
+    XLSX.writeFile(wb, `${filename}.xlsx`);
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '엑셀 생성 중 오류가 발생했습니다.';
+    onError?.(msg);
+    return false;
+  }
+}
