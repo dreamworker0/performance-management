@@ -9,6 +9,21 @@ vi.mock('react-hot-toast', () => ({
     default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 
+/**
+ * 이동은 navigate 호출로 확인한다.
+ *
+ * 처음에는 사이드바 활성 표시(sidebar-link-active)가 옮겨가는 것을 기다렸다. 그 표시는
+ * startTransition으로 예약된 이동이 React 스케줄러를 통과한 뒤에야 붙어서, 부하가 걸린
+ * CI 러너에서는 waitFor 기본 한도(1초)를 넘겼다(run 35075114944·35079820040에서 깨졌다).
+ * 이 테스트가 지켜야 하는 것은 "물어보고, 답에 따라 이동을 하거나 하지 않는다"이지
+ * 리액트가 언제 다시 그리는지가 아니다.
+ */
+const mockNavigate = vi.fn();
+vi.mock('react-router-dom', async () => {
+    const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
+    return { ...actual, useNavigate: () => mockNavigate };
+});
+
 vi.mock('../../hooks/useAuth', () => ({
     useAuth: () => ({
         user: { uid: 'u-1', email: 'a@b.c', displayName: '관리자' },
@@ -45,6 +60,7 @@ function renderLayout() {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mockNavigate.mockClear();
     useUnsavedStore.setState({ sources: new Map() });
 });
 
@@ -56,9 +72,7 @@ describe('AdminLayout — 입력 중 메뉴 이동', () => {
         fireEvent.click(screen.getByRole('link', { name: /통계/ }));
 
         // 묻지 않고 곧장 옮긴다.
-        await waitFor(() =>
-            expect(screen.getByRole('link', { name: /^통계$/ }).className).toContain('sidebar-link-active'),
-        );
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/admin/progress'));
         expect(screen.queryByText('입력하던 내용이 사라집니다')).not.toBeInTheDocument();
     });
 
@@ -71,6 +85,8 @@ describe('AdminLayout — 입력 중 메뉴 이동', () => {
         expect(await screen.findByText('입력하던 내용이 사라집니다')).toBeInTheDocument();
         expect(screen.getByText(/실적 일괄 등록/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: '계속 입력' })).toBeInTheDocument();
+        // 답하기 전에는 옮기지 않는다.
+        expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it('"계속 입력"을 고르면 그 화면에 그대로 머문다', async () => {
@@ -83,8 +99,8 @@ describe('AdminLayout — 입력 중 메뉴 이동', () => {
         await waitFor(() =>
             expect(screen.queryByText('입력하던 내용이 사라집니다')).not.toBeInTheDocument(),
         );
-        // 실적 입력 메뉴가 그대로 켜져 있다.
-        expect(screen.getByRole('link', { name: /실적 입력/ }).className).toContain('sidebar-link-active');
+        // 이동은 일어나지 않는다 — 적던 화면에 그대로 머문다.
+        expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it('"옮기기"를 고르면 그때 옮긴다', async () => {
@@ -94,8 +110,6 @@ describe('AdminLayout — 입력 중 메뉴 이동', () => {
         fireEvent.click(screen.getByRole('link', { name: /통계/ }));
         fireEvent.click(await screen.findByRole('button', { name: '옮기기' }));
 
-        await waitFor(() =>
-            expect(screen.getByRole('link', { name: /^통계$/ }).className).toContain('sidebar-link-active'),
-        );
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/admin/progress'));
     });
 });
