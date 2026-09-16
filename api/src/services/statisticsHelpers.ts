@@ -8,6 +8,19 @@ export function parseCategoryIds(raw: string | string[] | undefined): string[] {
   return raw.split(',').map((v) => v.trim()).filter(Boolean);
 }
 
+// 복수(categoryIds)와 단일(categoryId) 파라미터를 하나의 목록으로 합친다.
+// parseCategoryIds는 값이 없을 때 null이 아니라 **빈 배열**을 준다 — 빈 배열은 truthy라
+// `parseCategoryIds(many) || (one ? [one] : [])`로 이으면 오른쪽이 영영 평가되지 않는다.
+// 그러면 categoryId 하나만 넘긴 호출이 필터 없이 기관 전체 leaf를 집계한다.
+export function resolveCategoryIdsParam(
+  many: string | string[] | undefined,
+  one: string | undefined,
+): string[] {
+  const parsed = parseCategoryIds(many);
+  if (parsed.length > 0) return parsed;
+  return one ? [one] : [];
+}
+
 // 연령대 집계 시 행 순서를 고정하는 라벨 순서(ageBandLabel 출력과 일치).
 export const AGE_BAND_ORDER = ['0대', '10대', '20대', '30대', '40대', '50대', '60대', '70대', '80대', '90대 이상', '미상'];
 

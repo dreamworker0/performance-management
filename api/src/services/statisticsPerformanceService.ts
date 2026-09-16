@@ -11,7 +11,7 @@ import {
   type AgeLeafRowInput,
 } from './statisticsGrouping.js';
 import {
-  parseCategoryIds,
+  resolveCategoryIdsParam,
   ageBandLabel,
   loadAnalyzeFields,
   initExtraMaps,
@@ -96,7 +96,7 @@ export async function getStatisticsByCategory(
   const fiscalYear = from.getUTCFullYear();
   const scope = await scopeCategoriesForRole(organizationId, role, uid, fiscalYear, teamId);
 
-  const ids = parseCategoryIds(categoryIdsParam) || (categoryIdParam ? [categoryIdParam] : []);
+  const ids = resolveCategoryIdsParam(categoryIdsParam, categoryIdParam);
   const leaves = await resolveLeafCategories(organizationId, fiscalYear, ids, scope);
   if (leaves.length === 0) {
     return { rows: [] };
@@ -273,7 +273,7 @@ export async function getStatisticsByAge(
   const fiscalYear = from.getUTCFullYear();
   const scope = await scopeCategoriesForRole(organizationId, role, uid, fiscalYear, teamId);
 
-  const ids = parseCategoryIds(categoryIdsParam) || (categoryIdParam ? [categoryIdParam] : []);
+  const ids = resolveCategoryIdsParam(categoryIdsParam, categoryIdParam);
   const leaves = await resolveLeafCategories(organizationId, fiscalYear, ids, scope);
   if (leaves.length === 0) {
     return { rows: [] };
@@ -392,7 +392,7 @@ export async function getPerformanceOverview(
   const fiscalYear = from.getUTCFullYear();
   const scope = await scopeCategoriesForRole(organizationId, role, uid, fiscalYear, teamId);
 
-  const ids = parseCategoryIds(categoryIdsParam) || (categoryIdParam ? [categoryIdParam] : []);
+  const ids = resolveCategoryIdsParam(categoryIdsParam, categoryIdParam);
   const leaves = await resolveLeafCategories(organizationId, fiscalYear, ids, scope);
   if (leaves.length === 0) {
     return {

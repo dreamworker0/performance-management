@@ -15,7 +15,7 @@ import {
   getActivityMonitor,
 } from '../services/statisticsService.js';
 import { getCategoryRoster } from '../services/statisticsRosterService.js';
-import { parseCategoryIds } from '../services/statisticsHelpers.js';
+import { resolveCategoryIdsParam } from '../services/statisticsHelpers.js';
 import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import { DateParam } from '../lib/dateParam.js';
 
@@ -218,10 +218,7 @@ const RosterQuery = z.object({
 });
 
 function rosterCategoryIds(q: z.infer<typeof RosterQuery>): string[] {
-  // parseCategoryIds는 없을 때 빈 배열을 준다(null이 아니다) — `||`로 잇지 않는다.
-  const many = parseCategoryIds(q.categoryIds);
-  if (many.length > 0) return many;
-  return q.categoryId ? [q.categoryId] : [];
+  return resolveCategoryIdsParam(q.categoryIds, q.categoryId);
 }
 
 router.get('/category-roster', requireStatsPage, async (req: Request, res: Response, next: NextFunction) => {
