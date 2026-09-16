@@ -4,6 +4,10 @@ import { renderHook, waitFor } from '@testing-library/react';
 // ── Mocks ──
 import { currentFiscalYear } from '../../lib/fiscalYear';
 
+vi.mock('react-hot-toast', () => ({
+  default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+}));
+
 vi.mock('../../hooks/useConfirm', () => ({
   useConfirm: () => ({ confirm: vi.fn() }),
 }));
@@ -38,6 +42,8 @@ vi.mock('../../lib/api/performance', () => ({
   deletePerformanceRecord: vi.fn(),
 }));
 
+import toast from 'react-hot-toast';
+import { clearAllLoadNotices } from '../../hooks/useLoadNotice';
 import { useRecordEntry } from '../../components/admin/hooks/useRecordEntry';
 
 describe('useRecordEntry — 활성 회계연도', () => {
@@ -94,5 +100,56 @@ describe('useRecordEntry — 활성 회계연도', () => {
     await waitFor(() => expect(mockGetCategories).toHaveBeenCalled());
     expect(result.current.year).toBe(PAST_YEAR);
     expect(result.current.currentYear).toBe(CURRENT_YEAR);
+  });
+});
+
+// 못 불러왔을 때만 말하면, 목록이 비어 보일 때 실패인지 자료가 없는 건지 알 수 없다.
+// 다만 이 목록은 저장할 때마다·필터를 만질 때마다 다시 불러온다.
+describe('useRecordEntry — 불러왔다는 알림', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearAllLoadNotices();
+    mockYear = CURRENT_YEAR;
+    mockGetCategories.mockResolvedValue([]);
+    mockGetPerformanceRecords.mockResolvedValue([]);
+  });
+
+  it('처음 들어왔을 때 한 번 알린다', async () => {
+    renderHook(() => useRecordEntry());
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('실적 목록을 불러왔습니다.', expect.anything()),
+    );
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('저장 뒤 목록을 다시 불러와도 또 알리지 않는다', async () => {
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+
+    // 실적을 저장하면 화면이 이 함수로 목록을 다시 받는다.
+    await result.current.fetchRecords();
+
+    expect(mockGetPerformanceRecords).toHaveBeenCalledTimes(2);
+    // 저장 성공 알림과 겹쳐 두 개가 연달아 올라오면 둘 다 읽지 않게 된다.
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('못 불러오면 알리지 않는다', async () => {
+    mockGetPerformanceRecords.mockRejectedValue(new Error('boom'));
+    renderHook(() => useRecordEntry());
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('화면을 떠났다 다시 들어오면 한 번 더 알린다', async () => {
+    const first = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    renderHook(() => useRecordEntry());
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
   });
 });

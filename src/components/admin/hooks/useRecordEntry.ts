@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../../hooks/useConfirm';
 import { useFiscalYear } from '../../../hooks/useFiscalYear';
 import { useOfflineQueue } from '../../../hooks/useOfflineQueue';
+import { useLoadNotice, resetLoadNotice } from '../../../hooks/useLoadNotice';
 import { getCategories } from '../../../lib/api/categories';
 import {
   bulkDeletePerformanceRecords,
@@ -25,6 +26,8 @@ export function useRecordEntry() {
   const [records, setRecords] = useState<PerformanceRecord[]>([]);
   const [loadingCats, setLoadingCats] = useState(true);
   const [loadingRecs, setLoadingRecs] = useState(true);
+  // 첫 조회가 성공했는지. 저장·필터 변경으로 목록을 다시 불러올 때는 알리지 않는다.
+  const [loadedOnce, setLoadedOnce] = useState(false);
 
   const [{ from, to }, setRange] = useState(() => fiscalYearRangeStr(year));
   const [categoryFilter, setCategoryFilter] = useState<string>('');
@@ -59,7 +62,7 @@ export function useRecordEntry() {
       ...(categoryFilter ? { categoryId: categoryFilter } : {}),
       ...(typeFilter ? { recordType: typeFilter as RecordType } : {}),
     })
-      .then(setRecords)
+      .then((rows) => { setRecords(rows); setLoadedOnce(true); })
       .catch(() => toast.error('실적 목록을 불러오지 못했습니다.'))
       .finally(() => setLoadingRecs(false));
   }, [from, to, categoryFilter, typeFilter]);
@@ -67,6 +70,16 @@ export function useRecordEntry() {
   useEffect(() => {
     fetchRecords();
   }, [fetchRecords]);
+
+  /**
+   * 화면에 처음 들어왔을 때 한 번만 알린다.
+   *
+   * 이 목록은 실적을 저장할 때마다, 기간·유형 필터를 만질 때마다 다시 불러온다.
+   * 그때마다 알리면 저장 성공 알림과 겹쳐 두 개가 연달아 올라오고, 그러면 둘 다
+   * 읽지 않게 된다. 화면을 떠날 때 기록을 지워, 다시 들어오면 한 번은 알린다.
+   */
+  useLoadNotice('record-entry', loadedOnce, '실적 목록을 불러왔습니다.');
+  useEffect(() => () => resetLoadNotice('record-entry'), []);
 
   // 사업 드롭다운: 이름을 라벨로, 상위 경로를 보조 설명으로 둔다.
   // 동명 사업은 경로 없이는 구분이 안 되고, 경로가 있으면 팀 이름으로도 검색된다
