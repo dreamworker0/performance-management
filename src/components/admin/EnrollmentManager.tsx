@@ -13,6 +13,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useFiscalYear } from '../../hooks/useFiscalYear';
 import CategoryCascadePicker from './CategoryCascadePicker';
 import { MatrixPanel } from './EnrollmentMatrixPanel';
+import EnrollmentBulkAddModal from './EnrollmentBulkAddModal';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
 import {
   EnrollmentAddPanel,
@@ -135,6 +136,7 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
   // 명단 페칭 실패를 화면에 남긴다 — 토스트만으로는 "등록된 이용자 없음"과 구분되지 않는다.
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelMode>({ type: 'empty' });
+  const [bulkOpen, setBulkOpen] = useState(false);
   const { confirm } = useConfirm();
   const { userData } = useAuth();
   const canEditInstructors =
@@ -223,6 +225,14 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
 
   return (
     <div className="space-y-3">
+      <EnrollmentBulkAddModal
+        open={bulkOpen}
+        categoryId={categoryId}
+        categoryName={category?.name}
+        enrollments={enrollments}
+        onClose={() => setBulkOpen(false)}
+        onSaved={load}
+      />
       <AssignedInstructors
         category={category}
         members={members}
@@ -242,6 +252,14 @@ function EnrollmentPanel({ categoryId }: { categoryId: string }) {
               + 강사 추가
             </button>
           )}
+          {/* 새 학기 명단처럼 수십 명을 한 번에 올릴 때 — 한 명씩 검색해 체크하는
+              "+ 이용자 추가"와 나란히 둔다. */}
+          <button
+            onClick={() => setBulkOpen(true)}
+            className="px-3 py-1.5 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 border border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-300 text-sm font-medium rounded"
+          >
+            명단 일괄 등록
+          </button>
           <button
             onClick={() => setPanel({ type: 'add' })}
             className="px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
