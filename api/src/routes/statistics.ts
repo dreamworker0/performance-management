@@ -283,6 +283,9 @@ router.post('/category-roster/export', requireStatsPage, async (req: Request, re
         scope: 'categoryRoster',
         from: q.from,
         to: q.to,
+        // 무엇이 나갔는지는 남기고 값은 남기지 않는다 — 감사 로그가 두 번째 사본이
+        // 되면 안 된다. 연락처가 포함되는 경로임이 기록에 보여야 한다.
+        fields: ['name', 'clientNumber', 'gender', 'birthDate', 'phone', 'visits'],
         ...(ids.length > 0 ? { categoryIds: ids } : {}),
       },
     });
