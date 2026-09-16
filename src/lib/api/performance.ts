@@ -5,6 +5,8 @@ import type { PerformanceRecord, Enrollment, AttendanceMatrix, RecordType } from
 
 export interface ListRecordsParams {
   categoryId?: string;
+  /** 이 이용자의 실적만. 통계의 "이용자별 서비스 현황"에서 내보낼 때 쓴다. */
+  clientId?: string;
   recordType?: RecordType;
   from?: string;
   to?: string;
@@ -266,7 +268,10 @@ export interface BulkPartnerRow {
   categoryId: string;
   date: string;
   session?: number;
-  partnerName: string;
+  /** 화면에서 고른 단체. 이름과 달리 유형이 같은 동명 단체와도 헷갈리지 않는다. */
+  partnerId?: string;
+  /** 엑셀 경로 — 이름으로 찾는다. 같은 이름이 둘 이상이면 서버가 거절한다. */
+  partnerName?: string;
   headCount: number;
   isPaid?: boolean | null;
   note?: string | null;

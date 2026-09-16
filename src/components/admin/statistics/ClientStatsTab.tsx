@@ -8,9 +8,17 @@ import { useClientSearch } from '../../../hooks/useClientSearch';
 interface Props {
   startDate: string;
   endDate: string;
+  /**
+   * 고른 이용자를 위쪽 화면에 알린다.
+   *
+   * 머리글의 "실적 엑셀 내보내기"가 이 탭에서도 기간 전체를 통째로 내려받고 있었다.
+   * 한 사람을 보고 있는데 기관 전체가 나오는 것은 놀랄 일이고, 개인정보 측면에서도
+   * 필요 이상으로 많이 나간다.
+   */
+  onSelectedClientChange?: (client: { id: string; name: string } | null) => void;
 }
 
-export default function ClientStatsTab({ startDate, endDate }: Props) {
+export default function ClientStatsTab({ startDate, endDate, onSelectedClientChange }: Props) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [stats, setStats] = useState<ClientStatResult | null>(null);
@@ -20,6 +28,9 @@ export default function ClientStatsTab({ startDate, endDate }: Props) {
   const { results: matches, searching } = useClientSearch(query, {
     onError: (err) => toast.error(getApiErrorMessage(err, '이용자 검색 실패')),
   });
+
+  // 이 탭을 떠나면 선택을 지운다 — 다른 탭의 내보내기까지 한 사람으로 좁혀지면 안 된다.
+  useEffect(() => () => onSelectedClientChange?.(null), [onSelectedClientChange]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -53,7 +64,10 @@ export default function ClientStatsTab({ startDate, endDate }: Props) {
             <li key={c.id}>
               <button
                 type="button"
-                onClick={() => setSelectedId(c.id)}
+                onClick={() => {
+                  setSelectedId(c.id);
+                  onSelectedClientChange?.({ id: c.id, name: c.name });
+                }}
                 className={`w-full text-left px-2 py-1.5 rounded text-sm
                   ${selectedId === c.id
                     ? 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100'

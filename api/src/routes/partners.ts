@@ -64,7 +64,8 @@ router.post('/', requireAdmin, async (req: Request, res: Response, next: NextFun
     res.status(201).json(await createPartner(r.organizationId, data));
   } catch (err: unknown) {
     if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
-      res.status(409).json({ error: '같은 이름의 단체가 이미 있습니다.' });
+      // 이름은 유형별로만 유일하다 — 같은 이름이라도 유형이 다르면 등록된다.
+      res.status(409).json({ error: '같은 유형에 같은 이름의 단체가 이미 있습니다.' });
       return;
     }
     handle(err, res, next);
@@ -80,7 +81,8 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: Nex
     res.json(await updatePartner(r.organizationId, req.params.id as string, req.body));
   } catch (err: unknown) {
     if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
-      res.status(409).json({ error: '같은 이름의 단체가 이미 있습니다.' });
+      // 이름은 유형별로만 유일하다 — 같은 이름이라도 유형이 다르면 등록된다.
+      res.status(409).json({ error: '같은 유형에 같은 이름의 단체가 이미 있습니다.' });
       return;
     }
     handle(err, res, next);

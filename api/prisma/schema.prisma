@@ -182,10 +182,13 @@ model PartnerOrganization {
   partnerType        PartnerType         @relation(fields: [partnerTypeId], references: [id])
   performanceRecords PerformanceRecord[]
 
-  @@unique([organizationId, name])
+  // 이름은 유형별로만 유일하다. 같은 이름이 유형을 달리해 존재하는 경우가 실제로 있다
+  // (예: "미누플레르"가 상가이면서 후원처). 기관+이름으로 묶어 두면 둘째를 등록할 수 없었다.
+  @@unique([organizationId, partnerTypeId, name])
   // 복합 테넌트 FK(performance_records의 (organizationId, partnerId) → (organizationId, id)) 참조 대상.
   @@unique([organizationId, id])
   @@index([organizationId, isActive])
+  @@index([organizationId, name])
   @@map("partner_organizations")
 }
 

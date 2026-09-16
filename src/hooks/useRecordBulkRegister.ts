@@ -8,7 +8,7 @@
  * 유형(개별/인원·건수/단체)에 따라 필수 항목과 전송 엔드포인트가 달라지는데,
  * 그 분기가 전부 여기 한 곳에 있다.
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   BULK_ROW_CHUNK_SIZE,
@@ -21,6 +21,7 @@ import {
   type BulkPartnerRow,
 } from '../lib/api/performance';
 import type { CategoryNode } from '../types/category';
+import type { ClientListItem } from '../types/client';
 
 export type UploadType = 'INDIVIDUAL' | 'AGGREGATE' | 'PARTNER';
 
@@ -121,6 +122,15 @@ function toInt(raw: string): number {
   return Math.max(0, Math.floor(n));
 }
 
+// 엑셀 셀에서 Ctrl+V 시 다중 셀 자동 분배 — 컬럼 순서는 유형별로 다름.
+// 훅 밖에 두는 이유: 안에 두면 렌더마다 새 객체라 handlePaste를 useCallback으로 고정해도
+// 참조가 바뀌고, 그러면 행 memo가 무력해진다.
+const COLUMN_ORDER_BY_TYPE: Record<UploadType, Array<keyof Row>> = {
+  INDIVIDUAL: ['categoryName', 'date', 'session', 'clientNumber', 'clientName', 'clientBirthDate', 'isPaid', 'note'],
+  AGGREGATE: ['categoryName', 'date', 'session', 'freeMale', 'freeFemale', 'paidMale', 'paidFemale', 'note'],
+  PARTNER: ['categoryName', 'date', 'session', 'partnerName', 'headCount', 'isPaid', 'note'],
+};
+
 interface Params {
   categories: CategoryNode[];
   onClose: () => void;
@@ -152,17 +162,37 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
   // 행이 "유효"한지 — categoryName만 채워져 있으면 저장 후보
   const validCount = useMemo(() => rows.filter((r) => r.categoryName.trim() && r.date.trim()).length, [rows]);
 
-  function updateCell<K extends keyof Row>(rowId: string, key: K, value: Row[K]) {
+  // 아래 세 콜백은 행 memo(BulkRow)의 전제다 — 렌더마다 새 함수가 되면 모든 행이 다시 그려진다.
+  const updateCell = useCallback(<K extends keyof Row>(rowId: string, key: K, value: Row[K]) => {
     setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, [key]: value } : r)));
-  }
+  }, []);
 
-  function deleteRow(rowId: string) {
+  /**
+   * 자동완성에서 고른 이용자를 그 행에 채운다 — 이름·이용자번호·생년월일을 한 번에.
+   *
+   * 동명이인은 이름만으로는 서버가 누구인지 가리지 못해 저장이 통째로 막힌다.
+   * 고른 사람의 번호·생년월일을 같이 넣어 두면 그 행은 확실히 식별된다.
+   */
+  const fillClient = useCallback((rowId: string, client: ClientListItem) => {
+    setRows((prev) => prev.map((r) => (
+      r.id === rowId
+        ? {
+            ...r,
+            clientName: client.name,
+            clientNumber: client.clientNumber ?? '',
+            clientBirthDate: client.profile?.birthDate?.slice(0, 10) ?? '',
+          }
+        : r
+    )));
+  }, []);
+
+  const deleteRow = useCallback((rowId: string) => {
     setRows((prev) => (prev.length <= 1 ? [makeEmptyRow()] : prev.filter((r) => r.id !== rowId)));
-  }
+  }, []);
 
-  function addRows(count = 5) {
+  const addRows = useCallback((count = 5) => {
     setRows((prev) => [...prev, ...makeRows(count)]);
-  }
+  }, []);
 
   function switchType(t: UploadType) {
     if (saving || t === uploadType) return;
@@ -294,14 +324,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
     }
   }
 
-  // 엑셀 셀에서 Ctrl+V 시 다중 셀 자동 분배 — 컬럼 순서는 유형별로 다름
-  const COLUMN_ORDER_BY_TYPE: Record<UploadType, Array<keyof Row>> = {
-    INDIVIDUAL: ['categoryName', 'date', 'session', 'clientNumber', 'clientName', 'clientBirthDate', 'isPaid', 'note'],
-    AGGREGATE: ['categoryName', 'date', 'session', 'freeMale', 'freeFemale', 'paidMale', 'paidFemale', 'note'],
-    PARTNER: ['categoryName', 'date', 'session', 'partnerName', 'headCount', 'isPaid', 'note'],
-  };
-
-  function handlePaste(
+  const handlePaste = useCallback(function handlePaste(
     e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>,
     rowIndex: number,
     colKey: keyof Row,
@@ -335,7 +358,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
       });
       return extended;
     });
-  }
+  }, [uploadType]);
 
   return {
     uploadType,
@@ -347,6 +370,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
     leaves,
     validCount,
     updateCell,
+    fillClient,
     deleteRow,
     addRows,
     handlePaste,

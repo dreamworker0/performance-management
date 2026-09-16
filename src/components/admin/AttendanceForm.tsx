@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { createBulkRecords, getEnrollments } from '../../lib/api/performance';
 import type { Enrollment } from '../../types/performance';
+import { EditField } from './RecordEntryFormHelpers';
 
 export function AttendanceForm({
   categoryId,
@@ -22,6 +23,13 @@ export function AttendanceForm({
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
+  /**
+   * 이번에 등록할 건들의 유료/무료.
+   *
+   * 기본값 'enrollment'는 예전 동작 그대로 — 명단에 적어 둔 각자의 기본값을 따른다.
+   * 그 날만 무료로 연 수업처럼 다르게 넣어야 할 때 여기서 한 번에 덮어쓴다.
+   */
+  const [paidMode, setPaidMode] = useState<'enrollment' | 'true' | 'false'>('enrollment');
 
   useEffect(() => {
     setLoading(true);
@@ -55,7 +63,9 @@ export function AttendanceForm({
         session,
         entries: Array.from(checked).map((clientId) => ({
           clientId,
-          isPaid: enrollments.find((e) => e.clientId === clientId)?.defaultIsPaid ?? null,
+          isPaid: paidMode === 'enrollment'
+            ? enrollments.find((e) => e.clientId === clientId)?.defaultIsPaid ?? null
+            : paidMode === 'true',
         })),
       });
       toast.success(`${result.added}건 등록 (중복 ${result.requested - result.added}건 제외)`);
@@ -135,6 +145,18 @@ export function AttendanceForm({
           </label>
         ))}
       </div>
+      <EditField label="유료/무료">
+        <select
+          value={paidMode}
+          onChange={(ev) => setPaidMode(ev.target.value as 'enrollment' | 'true' | 'false')}
+          aria-label="유료/무료"
+          className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+        >
+          <option value="enrollment">명단 기준</option>
+          <option value="false">무료</option>
+          <option value="true">유료</option>
+        </select>
+      </EditField>
       <div className="flex items-center gap-2 pt-1 pb-1">
         <label className="flex items-center gap-1.5 cursor-pointer select-none">
           <input

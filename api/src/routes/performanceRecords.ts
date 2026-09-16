@@ -37,6 +37,7 @@ const RECORD_TYPES = ['INDIVIDUAL', 'ATTENDANCE', 'AGGREGATE', 'PARTNER', 'STAFF
 // categoryId·mode는 값이 틀려도 결과가 비거나 무시될 뿐이라 형식만 본다.
 const ListQuerySchema = z.object({
   categoryId: z.string().optional(),
+  clientId: z.string().optional(),
   mode: z.string().optional(),
   recordType: z.preprocess(blankToUndefined, z.enum(RECORD_TYPES).optional()),
   from: z.preprocess(blankToUndefined, DateStr.optional()),
@@ -143,10 +144,15 @@ const BulkPartnerRowSchema = z.object({
   categoryId: z.string(),
   date: DateStr,
   session: z.number().int().min(1).default(1),
-  partnerName: z.string().trim().min(1),
+  // 화면에서 고르면 id, 엑셀에서 오면 이름. 단체명은 유형별로만 유일해서 이름만으로는
+  // 못 가리는 경우가 있다(같은 이름, 다른 유형).
+  partnerId: z.string().trim().min(1).optional(),
+  partnerName: z.string().trim().min(1).optional(),
   headCount: z.number().int().min(1),
   isPaid: z.boolean().nullable().optional(),
   note: z.string().trim().max(500).nullable().optional(),
+}).refine((v) => !!v.partnerId || !!v.partnerName, {
+  message: '단체를 고르거나 단체명을 적어주세요.',
 });
 
 // 일괄 삭제: 화면에서 체크한 실적 id 묶음.

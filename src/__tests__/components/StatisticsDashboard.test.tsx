@@ -19,16 +19,28 @@ vi.mock('../../lib/api/categories', () => ({
   getCategoryYearPolicy: () => Promise.resolve(null),
 }));
 
+const mockGetPerformanceRecords = vi.fn();
 vi.mock('../../lib/api/performance', () => ({
-  getPerformanceRecords: () => Promise.resolve([]),
+  getPerformanceRecords: (...args: unknown[]) => mockGetPerformanceRecords(...args),
+}));
+
+const mockDownloadPerformanceExcel = vi.fn();
+vi.mock('../../lib/excelExport', () => ({
+  downloadPerformanceExcel: (...args: unknown[]) => mockDownloadPerformanceExcel(...args),
 }));
 
 // 탭 본문은 이 테스트의 관심사가 아니다 — 연도 배선만 본다
 vi.mock('../../components/admin/statistics/CategoryStatsTab', () => ({
   default: () => <div>사업 분류별 실적 본문</div>,
 }));
+// 이 탭의 관심사는 "고른 사람을 위로 알리는가" 하나다.
 vi.mock('../../components/admin/statistics/ClientStatsTab', () => ({
-  default: () => <div>이용자 본문</div>,
+  default: ({ onSelectedClientChange }: { onSelectedClientChange?: (c: { id: string; name: string } | null) => void }) => (
+    <div>
+      이용자 본문
+      <button onClick={() => onSelectedClientChange?.({ id: 'c-1', name: '오정희' })}>오정희 고르기</button>
+    </div>
+  ),
 }));
 vi.mock('../../components/admin/statistics/AgeStatsTab', () => ({
   default: () => <div>나이대 본문</div>,
@@ -76,5 +88,54 @@ describe('StatisticsDashboard — 활성 회계연도', () => {
     // 트리를 다시 받는 동안 화면 전체가 "불러오는 중"으로 갈아치워지면 안 된다
     // (날짜 입력이 사라져 연도를 이어서 고칠 수 없다)
     expect(screen.getByDisplayValue(`${CURRENT_YEAR - 2}-03-01`)).toBeInTheDocument();
+  });
+});
+
+// 한 사람을 보고 있는데 기관 전체가 내려받아졌다 — 놀랄 일이고, 개인정보도 필요 이상으로 나간다.
+describe('StatisticsDashboard — 실적 엑셀 내보내기 범위', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockActiveYear = CURRENT_YEAR;
+    mockGetCategories.mockResolvedValue([]);
+    mockGetPerformanceRecords.mockResolvedValue([]);
+    mockDownloadPerformanceExcel.mockResolvedValue(true);
+  });
+
+  async function openClientTab() {
+    render(<StatisticsDashboard />);
+    await screen.findByRole('button', { name: '실적 엑셀 내보내기' });
+    fireEvent.click(screen.getByRole('button', { name: '이용자별 서비스 현황' }));
+    await screen.findByText('이용자 본문');
+  }
+
+  it('아무도 고르지 않았으면 기간 전체를 내보낸다', async () => {
+    await openClientTab();
+    fireEvent.click(screen.getByRole('button', { name: '실적 엑셀 내보내기' }));
+
+    await waitFor(() => expect(mockGetPerformanceRecords).toHaveBeenCalled());
+    expect(mockGetPerformanceRecords.mock.calls[0]![0]).not.toHaveProperty('clientId');
+    expect(mockDownloadPerformanceExcel.mock.calls[0]![1]).toContain('전체');
+  });
+
+  it('이용자를 고르면 그 사람 실적만 내보낸다', async () => {
+    await openClientTab();
+    fireEvent.click(screen.getByRole('button', { name: '오정희 고르기' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: '오정희 실적 내보내기' }));
+
+    await waitFor(() => expect(mockGetPerformanceRecords).toHaveBeenCalled());
+    expect(mockGetPerformanceRecords.mock.calls[0]![0]).toMatchObject({ clientId: 'c-1' });
+    // 파일 이름도 그 사람 것이어야 한다 — 열어 보기 전에 무엇인지 알 수 있어야 한다.
+    expect(mockDownloadPerformanceExcel.mock.calls[0]![1]).toContain('오정희');
+  });
+
+  it('다른 탭으로 옮기면 다시 기간 전체가 된다', async () => {
+    await openClientTab();
+    fireEvent.click(screen.getByRole('button', { name: '오정희 고르기' }));
+    await screen.findByRole('button', { name: '오정희 실적 내보내기' });
+
+    fireEvent.click(screen.getByRole('button', { name: '나이대별 실적' }));
+
+    expect(screen.getByRole('button', { name: '실적 엑셀 내보내기' })).toBeInTheDocument();
   });
 });

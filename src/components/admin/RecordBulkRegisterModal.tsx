@@ -9,10 +9,14 @@
  * 행 1건당 한 실적이며, 세부사업명이 비어 있으면 저장 대상에서 자동 제외.
  * 표 상태·검증·제출은 useRecordBulkRegister가 맡는다 — 이 파일은 그리기만 한다.
  */
+import { memo, useCallback, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import Modal from '../common/Modal';
 import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
-import { useRecordBulkRegister, normalizePaidText, type UploadType } from '../../hooks/useRecordBulkRegister';
+import { useRecordBulkRegister, normalizePaidText, type Row, type UploadType } from '../../hooks/useRecordBulkRegister';
 import type { CategoryNode } from '../../types/category';
+import type { ClientListItem } from '../../types/client';
+import { useClientSearch } from '../../hooks/useClientSearch';
 
 interface Props {
   open: boolean;
@@ -27,6 +31,223 @@ const TYPE_TABS: Array<{ key: UploadType; label: string }> = [
   { key: 'PARTNER', label: '단체' },
 ];
 
+
+/**
+ * 표의 한 줄.
+ *
+ * memo로 감싼 이유: 1,600행을 붙여넣은 표에서 한 글자 칠 때마다 모든 행이 다시 그려졌다.
+ * updateCell은 건드린 행만 새 객체로 만들므로(나머지는 그대로), 콜백만 안정적이면
+ * 바뀐 행 하나만 다시 그린다. 그래서 훅의 updateCell·deleteRow·handlePaste가
+ * useCallback으로 고정돼 있어야 이 memo가 의미를 갖는다.
+ */
+const BulkRow = memo(function BulkRow({
+  row,
+  idx,
+  uploadType,
+  updateCell,
+  deleteRow,
+  handlePaste,
+  // 이름 자동완성 — 지금 입력 중인 행에만 내려온다. 나머지 행에는 undefined가
+  // 그대로 유지돼(참조가 변하지 않아) memo가 계속 건너뛴다.
+  suggestions,
+  suggestIndex,
+  onNameTerm,
+  onNameKeyDown,
+  onNameBlur,
+  onPickClient,
+}: {
+  row: Row;
+  idx: number;
+  uploadType: UploadType;
+  updateCell: ReturnType<typeof useRecordBulkRegister>['updateCell'];
+  deleteRow: ReturnType<typeof useRecordBulkRegister>['deleteRow'];
+  handlePaste: ReturnType<typeof useRecordBulkRegister>['handlePaste'];
+  suggestions?: ClientListItem[];
+  suggestIndex?: number;
+  onNameTerm: (rowId: string, term: string) => void;
+  onNameKeyDown: (e: KeyboardEvent<HTMLInputElement>, rowId: string) => void;
+  onNameBlur: () => void;
+  onPickClient: (rowId: string, client: ClientListItem) => void;
+}) {
+  const listId = `record-bulk-client-suggest-${row.id}`;
+  const open = !!suggestions && suggestions.length > 0;
+  return (
+      <tr className="border-b border-surface-100 dark:border-surface-800">
+        <td className="px-2 py-1.5 text-xs text-surface-500 dark:text-surface-400 tabular-nums">{idx + 1}</td>
+        <td className="px-1 py-1">
+          <input
+            type="text"
+            list="record-bulk-leaf-options"
+            value={row.categoryName}
+            onChange={(e) => updateCell(row.id, 'categoryName', e.target.value)}
+            onPaste={(e) => handlePaste(e, idx, 'categoryName')}
+            placeholder="세부사업명"
+            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+          />
+        </td>
+        <td className="px-1 py-1">
+          <input
+            type="date"
+            value={row.date}
+            onChange={(e) => updateCell(row.id, 'date', e.target.value)}
+            onPaste={(e) => handlePaste(e, idx, 'date')}
+            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+          />
+        </td>
+        <td className="px-1 py-1">
+          <input
+            type="number"
+            min={1}
+            value={row.session}
+            onChange={(e) => updateCell(row.id, 'session', e.target.value)}
+            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+          />
+        </td>
+        {uploadType === 'INDIVIDUAL' && (<>
+          <td className="px-1 py-1">
+            <input type="text" value={row.clientNumber}
+              onChange={(e) => updateCell(row.id, 'clientNumber', e.target.value)}
+              onPaste={(e) => handlePaste(e, idx, 'clientNumber')}
+              placeholder="번호"
+              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+            />
+          </td>
+          <td className="px-1 py-1 relative">
+            <input type="text" value={row.clientName}
+              onChange={(e) => {
+                updateCell(row.id, 'clientName', e.target.value);
+                onNameTerm(row.id, e.target.value);
+              }}
+              onFocus={(e) => onNameTerm(row.id, e.target.value)}
+              onKeyDown={(e) => onNameKeyDown(e, row.id)}
+              onBlur={onNameBlur}
+              onPaste={(e) => handlePaste(e, idx, 'clientName')}
+              placeholder="이름"
+              role="combobox"
+              aria-expanded={open}
+              aria-controls={listId}
+              aria-autocomplete="list"
+              autoComplete="off"
+              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+            />
+            {open && (
+              <ul
+                id={listId}
+                role="listbox"
+                className="absolute left-1 right-1 top-full z-30 mt-0.5 max-h-56 overflow-auto rounded border border-surface-200 dark:border-surface-600 bg-white dark:bg-surface-800 shadow-lg"
+              >
+                {suggestions!.map((c, i) => (
+                  <li
+                    key={c.id}
+                    role="option"
+                    aria-selected={i === suggestIndex}
+                    // mousedown에서 고른다 — click까지 기다리면 blur가 먼저 목록을 닫는다.
+                    onMouseDown={(e) => { e.preventDefault(); onPickClient(row.id, c); }}
+                    className={`px-2 py-1.5 text-xs cursor-pointer flex items-baseline gap-1.5 ${
+                      i === suggestIndex
+                        ? 'bg-primary-50 dark:bg-primary-900/30'
+                        : 'hover:bg-surface-50 dark:hover:bg-surface-700/50'
+                    }`}
+                  >
+                    <span className="text-surface-900 dark:text-surface-100">{c.name}</span>
+                    {c.profile?.birthDate && (
+                      <span className="text-surface-500 dark:text-surface-400">
+                        {c.profile.birthDate.slice(0, 10)}
+                      </span>
+                    )}
+                    {c.clientNumber && (
+                      <span className="ml-auto font-mono text-surface-400">{c.clientNumber}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </td>
+          <td className="px-1 py-1">
+            <input type="date" value={row.clientBirthDate}
+              onChange={(e) => updateCell(row.id, 'clientBirthDate', e.target.value)}
+              onPaste={(e) => handlePaste(e, idx, 'clientBirthDate')}
+              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+            />
+          </td>
+          <td className="px-1 py-1">
+            <input type="text"
+              list="record-bulk-paid-options"
+              value={row.isPaid}
+              onChange={(e) => updateCell(row.id, 'isPaid', e.target.value)}
+              onBlur={(e) => updateCell(row.id, 'isPaid', normalizePaidText(e.target.value))}
+              onPaste={(e) => handlePaste(e, idx, 'isPaid')}
+              placeholder="유료/무료"
+              aria-label="유료/무료"
+              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+            />
+          </td>
+        </>)}
+        {uploadType === 'AGGREGATE' && (<>
+          {(['freeMale', 'freeFemale', 'paidMale', 'paidFemale'] as const).map((k) => (
+            <td key={k} className="px-1 py-1">
+              <input type="number" min={0} value={row[k]}
+                onChange={(e) => updateCell(row.id, k, e.target.value)}
+                onPaste={(e) => handlePaste(e, idx, k)}
+                className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 text-right"
+              />
+            </td>
+          ))}
+        </>)}
+        {uploadType === 'PARTNER' && (<>
+          <td className="px-1 py-1">
+            <input type="text" value={row.partnerName}
+              onChange={(e) => updateCell(row.id, 'partnerName', e.target.value)}
+              onPaste={(e) => handlePaste(e, idx, 'partnerName')}
+              placeholder="단체명"
+              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+            />
+          </td>
+          <td className="px-1 py-1">
+            <input type="number" min={1} value={row.headCount}
+              onChange={(e) => updateCell(row.id, 'headCount', e.target.value)}
+              onPaste={(e) => handlePaste(e, idx, 'headCount')}
+              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 text-right"
+            />
+          </td>
+          <td className="px-1 py-1">
+            <input type="text"
+              list="record-bulk-paid-options"
+              value={row.isPaid}
+              onChange={(e) => updateCell(row.id, 'isPaid', e.target.value)}
+              onBlur={(e) => updateCell(row.id, 'isPaid', normalizePaidText(e.target.value))}
+              onPaste={(e) => handlePaste(e, idx, 'isPaid')}
+              placeholder="유료/무료"
+              aria-label="유료/무료"
+              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+            />
+          </td>
+        </>)}
+        <td className="px-1 py-1">
+          <input type="text" value={row.note}
+            onChange={(e) => updateCell(row.id, 'note', e.target.value)}
+            onPaste={(e) => handlePaste(e, idx, 'note')}
+            placeholder="메모"
+            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+          />
+        </td>
+        <td className="px-2 py-1.5 text-center">
+          <button
+            type="button"
+            onClick={() => deleteRow(row.id)}
+            className="p-1 text-surface-400 hover:text-red-500 dark:hover:text-red-400 rounded"
+            aria-label="행 삭제"
+            title="행 삭제"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3" />
+            </svg>
+          </button>
+        </td>
+      </tr>
+  );
+});
+
 export default function RecordBulkRegisterModal({ open, onClose, categories, onCompleted }: Props) {
   const {
     uploadType,
@@ -38,12 +259,71 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
     leaves,
     validCount,
     updateCell,
+    fillClient,
     deleteRow,
     addRows,
     handlePaste,
     handleSubmit,
     close,
   } = useRecordBulkRegister({ categories, onClose, onCompleted });
+
+  /**
+   * 이름 칸 자동완성.
+   *
+   * 동명이인이면 이름만으로는 서버가 누구인지 가리지 못해 저장이 통째로 막혔다
+   * ("이용자 \"김영자\"가 3명입니다"). 등록된 이용자를 띄워 고르게 하고, 고르면
+   * 이용자번호·생년월일까지 그 행에 채운다.
+   *
+   * 검색은 지금 입력 중인 한 칸에 대해서만 돈다(행마다 훅을 둘 수는 없다).
+   * 목록·선택 위치도 그 행에만 내려보내, 1,600행짜리 표에서도 다시 그려지는 건
+   * 그 행 하나다.
+   */
+  const [activeName, setActiveName] = useState<{ rowId: string; term: string } | null>(null);
+  const [suggestIndex, setSuggestIndex] = useState(-1);
+  const { results } = useClientSearch(activeName?.term ?? '', { limit: 8 });
+  // 방금 고른 이름으로 곧장 다시 검색해 목록이 다시 뜨는 것을 막는다.
+  const justPickedRef = useRef(false);
+
+  const onNameTerm = useCallback((rowId: string, term: string) => {
+    if (justPickedRef.current) { justPickedRef.current = false; return; }
+    setSuggestIndex(-1);
+    setActiveName(term.trim() ? { rowId, term } : null);
+  }, []);
+
+  // 목록을 띄운 채 다른 칸으로 가면 닫는다. 목록 항목은 mousedown에서 고르고
+  // 기본 동작을 막으므로, 그 클릭으로는 blur가 나지 않는다.
+  const onNameBlur = useCallback(() => {
+    setActiveName(null);
+    setSuggestIndex(-1);
+  }, []);
+
+  const onPickClient = useCallback((rowId: string, client: ClientListItem) => {
+    justPickedRef.current = true;
+    fillClient(rowId, client);
+    setActiveName(null);
+    setSuggestIndex(-1);
+  }, [fillClient]);
+
+  const onNameKeyDown = useCallback((e: KeyboardEvent<HTMLInputElement>, rowId: string) => {
+    if (activeName?.rowId !== rowId || results.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSuggestIndex((i) => (i + 1) % results.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSuggestIndex((i) => (i <= 0 ? results.length - 1 : i - 1));
+    } else if (e.key === 'Enter') {
+      // 아직 아무것도 고르지 않았으면 Enter를 가로채지 않는다 — 그냥 다음 칸으로 간다.
+      if (suggestIndex < 0) return;
+      e.preventDefault();
+      onPickClient(rowId, results[suggestIndex]!);
+    } else if (e.key === 'Escape') {
+      // 창만 닫는다. 모달까지 닫히면 적던 표가 통째로 날아간다.
+      e.stopPropagation();
+      setActiveName(null);
+      setSuggestIndex(-1);
+    }
+  }, [activeName, results, suggestIndex, onPickClient]);
 
   if (!open) return null;
 
@@ -105,9 +385,10 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
             </p>
             <p>1. 표의 첫 칸을 클릭한 뒤 <strong>Ctrl + V</strong>로 여러 행을 한 번에 채울 수 있습니다.</p>
             <p>2. <strong>세부사업명</strong>과 <strong>날짜</strong>가 채워진 행만 저장됩니다. 세부사업명은 사업 관리에 등록된 leaf 이름과 정확히 일치해야 합니다.</p>
-            {uploadType === 'INDIVIDUAL' && (
+            {uploadType === 'INDIVIDUAL' && (<>
               <p>3. 이용자번호가 있으면 그것만으로 식별합니다. 없으면 이름(+ 동명이인일 때 생년월일)로 매칭합니다.</p>
-            )}
+              <p>4. 이름 칸에 글자를 치면 등록된 이용자가 뜹니다. 고르면 이용자번호·생년월일이 함께 채워집니다.</p>
+            </>)}
             {uploadType === 'PARTNER' && (
               <p>3. 단체명은 단체 관리에 등록된 이름과 정확히 일치해야 합니다.</p>
             )}
@@ -149,136 +430,21 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
             </thead>
             <tbody>
               {rows.map((row, idx) => (
-                <tr key={row.id} className="border-b border-surface-100 dark:border-surface-800">
-                  <td className="px-2 py-1.5 text-xs text-surface-500 dark:text-surface-400 tabular-nums">{idx + 1}</td>
-                  <td className="px-1 py-1">
-                    <input
-                      type="text"
-                      list="record-bulk-leaf-options"
-                      value={row.categoryName}
-                      onChange={(e) => updateCell(row.id, 'categoryName', e.target.value)}
-                      onPaste={(e) => handlePaste(e, idx, 'categoryName')}
-                      placeholder="세부사업명"
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                    />
-                  </td>
-                  <td className="px-1 py-1">
-                    <input
-                      type="date"
-                      value={row.date}
-                      onChange={(e) => updateCell(row.id, 'date', e.target.value)}
-                      onPaste={(e) => handlePaste(e, idx, 'date')}
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                    />
-                  </td>
-                  <td className="px-1 py-1">
-                    <input
-                      type="number"
-                      min={1}
-                      value={row.session}
-                      onChange={(e) => updateCell(row.id, 'session', e.target.value)}
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                    />
-                  </td>
-                  {uploadType === 'INDIVIDUAL' && (<>
-                    <td className="px-1 py-1">
-                      <input type="text" value={row.clientNumber}
-                        onChange={(e) => updateCell(row.id, 'clientNumber', e.target.value)}
-                        onPaste={(e) => handlePaste(e, idx, 'clientNumber')}
-                        placeholder="번호"
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                      />
-                    </td>
-                    <td className="px-1 py-1">
-                      <input type="text" value={row.clientName}
-                        onChange={(e) => updateCell(row.id, 'clientName', e.target.value)}
-                        onPaste={(e) => handlePaste(e, idx, 'clientName')}
-                        placeholder="이름"
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                      />
-                    </td>
-                    <td className="px-1 py-1">
-                      <input type="date" value={row.clientBirthDate}
-                        onChange={(e) => updateCell(row.id, 'clientBirthDate', e.target.value)}
-                        onPaste={(e) => handlePaste(e, idx, 'clientBirthDate')}
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                      />
-                    </td>
-                    <td className="px-1 py-1">
-                      <input type="text"
-                        list="record-bulk-paid-options"
-                        value={row.isPaid}
-                        onChange={(e) => updateCell(row.id, 'isPaid', e.target.value)}
-                        onBlur={(e) => updateCell(row.id, 'isPaid', normalizePaidText(e.target.value))}
-                        onPaste={(e) => handlePaste(e, idx, 'isPaid')}
-                        placeholder="유료/무료"
-                        aria-label="유료/무료"
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                      />
-                    </td>
-                  </>)}
-                  {uploadType === 'AGGREGATE' && (<>
-                    {(['freeMale', 'freeFemale', 'paidMale', 'paidFemale'] as const).map((k) => (
-                      <td key={k} className="px-1 py-1">
-                        <input type="number" min={0} value={row[k]}
-                          onChange={(e) => updateCell(row.id, k, e.target.value)}
-                          onPaste={(e) => handlePaste(e, idx, k)}
-                          className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 text-right"
-                        />
-                      </td>
-                    ))}
-                  </>)}
-                  {uploadType === 'PARTNER' && (<>
-                    <td className="px-1 py-1">
-                      <input type="text" value={row.partnerName}
-                        onChange={(e) => updateCell(row.id, 'partnerName', e.target.value)}
-                        onPaste={(e) => handlePaste(e, idx, 'partnerName')}
-                        placeholder="단체명"
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                      />
-                    </td>
-                    <td className="px-1 py-1">
-                      <input type="number" min={1} value={row.headCount}
-                        onChange={(e) => updateCell(row.id, 'headCount', e.target.value)}
-                        onPaste={(e) => handlePaste(e, idx, 'headCount')}
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 text-right"
-                      />
-                    </td>
-                    <td className="px-1 py-1">
-                      <input type="text"
-                        list="record-bulk-paid-options"
-                        value={row.isPaid}
-                        onChange={(e) => updateCell(row.id, 'isPaid', e.target.value)}
-                        onBlur={(e) => updateCell(row.id, 'isPaid', normalizePaidText(e.target.value))}
-                        onPaste={(e) => handlePaste(e, idx, 'isPaid')}
-                        placeholder="유료/무료"
-                        aria-label="유료/무료"
-                        className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                      />
-                    </td>
-                  </>)}
-                  <td className="px-1 py-1">
-                    <input type="text" value={row.note}
-                      onChange={(e) => updateCell(row.id, 'note', e.target.value)}
-                      onPaste={(e) => handlePaste(e, idx, 'note')}
-                      placeholder="메모"
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
-                    />
-                  </td>
-                  <td className="px-2 py-1.5 text-center">
-                    <button
-                      type="button"
-                      onClick={() => deleteRow(row.id)}
-                      className="p-1 text-surface-400 hover:text-red-500 dark:hover:text-red-400 rounded"
-                      aria-label="행 삭제"
-                      title="행 삭제"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3" />
-                      </svg>
-                    </button>
-                  </td>
-                </tr>
+                <BulkRow
+                  key={row.id}
+                  row={row}
+                  idx={idx}
+                  uploadType={uploadType}
+                  updateCell={updateCell}
+                  deleteRow={deleteRow}
+                  handlePaste={handlePaste}
+                  suggestions={activeName?.rowId === row.id ? results : undefined}
+                  suggestIndex={activeName?.rowId === row.id ? suggestIndex : undefined}
+                  onNameTerm={onNameTerm}
+                  onNameKeyDown={onNameKeyDown}
+                  onNameBlur={onNameBlur}
+                  onPickClient={onPickClient}
+                />
               ))}
             </tbody>
           </table>
