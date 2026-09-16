@@ -56,6 +56,8 @@ export default function StatisticsDashboard() {
     resetLoadNotice('statistics');
     // 그래프 탭은 recharts를 내려받는 별도의 기다림이라 알림을 따로 센다.
     resetLoadNotice('statistics-graph');
+    // 회원 통계는 실적이 아니라 등록 이용자 분포 — 조회도 따로다.
+    resetLoadNotice('statistics-member');
   }, []);
 
   // 활성 회계연도는 기관 설정을 읽어온 뒤 확정된다(초기값은 올해). 확정 시점에 구간을 옮긴다.

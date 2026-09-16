@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import toast from 'react-hot-toast';
 import GraphStatsTab from '../../components/admin/statistics/GraphStatsTab';
 import { clearAllLoadNotices } from '../../hooks/useLoadNotice';
@@ -15,12 +15,17 @@ vi.mock('../../hooks/useAuth', () => ({
 }));
 
 const mockGetPerformanceOverview = vi.fn();
+const mockGetMemberStats = vi.fn();
 vi.mock('../../lib/api/statistics', () => ({
   getPerformanceOverview: (...a: unknown[]) => mockGetPerformanceOverview(...a),
-  getMemberStats: vi.fn().mockResolvedValue({
-    total: 0, gender: { male: 0, female: 0, unknown: 0 }, age: [], income: [], district: [], extra: [],
-  }),
+  getMemberStats: (...a: unknown[]) => mockGetMemberStats(...a),
 }));
+
+const MEMBERS = {
+  total: 3,
+  gender: { male: 1, female: 2, unknown: 0 },
+  age: [], income: [], district: [], extra: [],
+};
 
 const OVERVIEW: PerformanceOverview = {
   uniqueClients: 3,
@@ -52,6 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   clearAllLoadNotices();
   mockGetPerformanceOverview.mockResolvedValue(OVERVIEW);
+  mockGetMemberStats.mockResolvedValue(MEMBERS);
 });
 
 // 그래프는 recharts를 내려받은 뒤에 그려지기 시작해 다른 탭보다 눈에 띄게 기다린다.
@@ -108,5 +114,48 @@ describe('GraphStatsTab — 불러왔다는 알림', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+// 회원 통계는 실적이 아니라 등록 이용자 분포이고, 기관 전체를 훑는 별도의 조회다.
+describe('GraphStatsTab — 회원 통계 서브탭', () => {
+  async function openMemberTab() {
+    renderTab();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1)); // 실적 쪽 알림
+    fireEvent.click(screen.getByRole('button', { name: /회원 통계/ }));
+  }
+
+  it('서브탭을 열면 회원 통계를 불러오고 한 번 알린다', async () => {
+    await openMemberTab();
+
+    await waitFor(() => expect(mockGetMemberStats).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenLastCalledWith('회원 통계를 불러왔습니다.', expect.anything()),
+    );
+  });
+
+  it('실적 쪽 알림과 따로 센다 — 실적에서 이미 알렸어도 이 탭은 알린다', async () => {
+    await openMemberTab();
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
+  });
+
+  it('두 서브탭을 오가도 다시 알리지 않는다', async () => {
+    await openMemberTab();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole('button', { name: /실적 통계/ }));
+    fireEvent.click(screen.getByRole('button', { name: /회원 통계/ }));
+
+    await waitFor(() => expect(mockGetMemberStats).toHaveBeenCalledTimes(2));
+    expect(toast.success).toHaveBeenCalledTimes(2);
+  });
+
+  it('못 불러오면 알리지 않는다', async () => {
+    mockGetMemberStats.mockRejectedValue(new Error('boom'));
+    await openMemberTab();
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.success).toHaveBeenCalledTimes(1); // 실적 쪽 알림만
   });
 });

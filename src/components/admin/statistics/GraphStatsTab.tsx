@@ -536,16 +536,27 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
 function MemberGraphs() {
   const [data, setData] = useState<MemberStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadedOnce, setLoadedOnce] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     getMemberStats()
-      .then((res) => { if (!cancelled) setData(res); })
+      .then((res) => { if (!cancelled) { setData(res); setLoadedOnce(true); } })
       .catch(() => { if (!cancelled) toast.error('회원 통계를 불러오지 못했습니다.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);
+
+  /**
+   * 화면 키를 실적 쪽과 따로 둔다.
+   *
+   * 이 탭이 세는 것은 실적이 아니라 **등록 이용자 분포**이고, 기관 전체 이용자를
+   * 훑는 별도의 조회다(서버 상한 5만 명). 실적 쪽 키로 묶으면 통계 화면에 들어오며
+   * 이미 알렸으므로 여기서는 아무 말도 안 나온다.
+   * 두 서브탭을 오가도 다시 알리지 않는다 — 기록은 통계 화면을 떠날 때 지워진다.
+   */
+  useLoadNotice('statistics-member', loadedOnce, '회원 통계를 불러왔습니다.');
 
   const genderDonut = useMemo(() => {
     if (!data) return [];
