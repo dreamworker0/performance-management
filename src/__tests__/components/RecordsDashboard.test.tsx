@@ -202,7 +202,73 @@ describe('RecordsDashboard — 불러왔다는 알림', () => {
     mockGetPerformanceOverview.mockRejectedValue(new Error('권한이 없습니다.'));
     render(<RecordsDashboard />);
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('권한이 없습니다.'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(String(vi.mocked(toast.error).mock.calls[0]![0])).toContain('권한이 없습니다.');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+// 예전에는 세 조회를 Promise.all로 묶어, 하나가 실패하면 셋 다 버리고 화면이 통째로
+// 비었다. 안내도 한 문장이라 어느 쪽이 문제인지 알 수 없었다.
+describe('RecordsDashboard — 조회별 실패', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearAllLoadNotices();
+    mockGetPerformanceOverview.mockResolvedValue(OVERVIEW);
+    mockGetActivityMonitor.mockResolvedValue(MONITOR);
+  });
+
+  /** 이번 달 조회는 성공, 지난달 조회만 실패시킨다(호출 순서: 이번 달 → 지난달). */
+  function failPrevMonthOnly(reason = '기간이 너무 넓습니다.') {
+    mockGetPerformanceOverview
+      .mockResolvedValueOnce(OVERVIEW)
+      .mockRejectedValueOnce(new Error(reason));
+  }
+
+  it('지난달 비교만 실패하면 그 이름을 불러 알린다', async () => {
+    failPrevMonthOnly();
+    render(<RecordsDashboard />);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const msg = String(vi.mocked(toast.error).mock.calls[0]![0]);
+    expect(msg).toContain('지난달 비교');
+    expect(msg).toContain('기간이 너무 넓습니다.');
+    // 어느 쪽이 실패했는지 모르던 문구는 더 쓰지 않는다.
+    expect(msg).not.toBe('실적 현황을 불러오지 못했습니다.');
+  });
+
+  it('지난달만 실패해도 이번 달 화면은 그대로 그린다', async () => {
+    failPrevMonthOnly();
+    render(<RecordsDashboard />);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    // 예전에는 여기서 화면이 통째로 비었다. 이번 달 숫자는 남아 있어야 한다.
+    expect(screen.getByText('실인원 (순 이용자)')).toBeInTheDocument();
+    expect(screen.getByText('총 연인원')).toBeInTheDocument();
+    // 지난달을 못 불러왔으니 증감은 그리지 않는다 — 0으로 두면 "급증"으로 보인다.
+    expect(screen.queryByText(/전월 대비/)).not.toBeInTheDocument();
+    expect(screen.queryByText('전월과 동일')).not.toBeInTheDocument();
+  });
+
+  it('여러 조회가 실패하면 토스트를 여러 개 띄우지 않고 이름을 모아 적는다', async () => {
+    mockGetPerformanceOverview.mockRejectedValue(new Error('서버가 응답하지 않습니다.'));
+    mockGetActivityMonitor.mockRejectedValue(new Error('서버가 응답하지 않습니다.'));
+    render(<RecordsDashboard />);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    const msg = String(vi.mocked(toast.error).mock.calls[0]![0]);
+    expect(msg).toContain('이번 달 실적');
+    expect(msg).toContain('지난달 비교');
+    expect(msg).toContain('운영 현황');
+  });
+
+  it('일부라도 실패하면 "불러왔습니다"라고 하지 않는다', async () => {
+    failPrevMonthOnly();
+    render(<RecordsDashboard />);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    // 실패를 알리면서 성공을 알리면 둘 다 못 믿게 된다.
     expect(toast.success).not.toHaveBeenCalled();
   });
 });
