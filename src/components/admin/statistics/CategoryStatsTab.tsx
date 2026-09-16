@@ -32,6 +32,10 @@ export default function CategoryStatsTab({ tree, startDate, endDate, expanded, o
       selectionKey: checkedIdsKey,
       fetcher: getCategoryStats,
       errorMessage: '통계를 불러오지 못했습니다.',
+      // 못 불러왔을 때만 말하면, 화면이 비어 보일 때 실패인지 자료가 없는 건지 알 수 없다.
+      // 화면에 처음 들어왔을 때 한 번만 알린다(탭을 옮겨도 다시 알리지 않는다).
+      noticeKey: 'statistics',
+      loadedMessage: '실적 통계를 불러왔습니다.',
     });
 
   // 엑셀 집계표 다운로드 — 상태·에러 처리는 useStatsTab이 맡는다.
