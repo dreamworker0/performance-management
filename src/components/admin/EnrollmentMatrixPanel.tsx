@@ -4,7 +4,7 @@ import { getAttendanceMatrix } from '../../lib/api/performance';
 import type { AttendanceMatrix } from '../../types/performance';
 import { fetchPublicHolidays } from '../../lib/holidayApi';
 
-export function MatrixPanel({ categoryId }: { categoryId: string }) {
+export function MatrixPanel({ categoryId, categoryName }: { categoryId: string; categoryName?: string }) {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -58,7 +58,12 @@ export function MatrixPanel({ categoryId }: { categoryId: string }) {
     <div className="space-y-3">
       {/* 인쇄 전용 CSS 스타일 주입 */}
       <style dangerouslySetInnerHTML={{ __html: `
+        /* 한 달은 최대 31일 + 이름 + 합계라 세로로는 들어가지 않는다.
+           눕히고 표를 지면 폭에 맞춰 줄인다 — 오른쪽이 잘려 나오던 것을 막는다. */
+        @page { size: A4 landscape; margin: 8mm; }
         @media print {
+          /* 인쇄물 머리 — 어느 프로그램의 출석부인지 종이에서 알 수 있어야 한다. */
+          .print-title { display: block !important; }
           /* 사이드바, 헤더, 탭 메뉴, 필터 영역 등 인쇄 시 완전히 숨김 */
           aside,
           nav,
@@ -90,17 +95,23 @@ export function MatrixPanel({ categoryId }: { categoryId: string }) {
           }
           table {
             width: 100% !important;
+            table-layout: fixed !important;
             border-collapse: collapse !important;
             color: black !important;
-            font-size: 10px !important;
+            font-size: 8px !important;
           }
           th, td {
             border: 1px solid #111 !important;
             color: black !important;
             background: transparent !important;
-            padding: 4px 2px !important;
+            padding: 2px 0 !important;
             text-align: center !important;
+            word-break: keep-all !important;
+            overflow: hidden !important;
           }
+          /* 이름·합계 칸만 폭을 따로 준다(나머지 날짜 칸은 균등 분배). */
+          th:first-child, td:first-child { width: 64px !important; }
+          th:last-child, td:last-child { width: 32px !important; }
           th.sticky, td.sticky {
             position: static !important; /* 인쇄 시 sticky 무력화 */
             background: transparent !important;
@@ -127,6 +138,12 @@ export function MatrixPanel({ categoryId }: { categoryId: string }) {
           }
         }
       `}} />
+
+      {/* 인쇄에만 나오는 머리글 — 화면에는 이미 선택기가 보이므로 감춘다. */}
+      <div className="print-title hidden text-black">
+        <h2 className="text-base font-bold">{categoryName || '출석부'}</h2>
+        <p className="text-xs">{year}년 {month}월 출석부</p>
+      </div>
 
       <div className="flex items-center justify-between no-print mb-2">
         <div className="flex items-center gap-2">

@@ -20,17 +20,21 @@ export function useCategorySelection({ tree, levelLabels, userId }: Params) {
   const maxLevel = Math.max(1, levelLabels.length);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [onlyMine, setOnlyMine] = useState(false);
-  // 집계 깊이(1..maxLevel). 기본은 가장 깊은 단계(=leaf별).
+  // 집계 깊이(0..maxLevel). 기본은 가장 깊은 단계(=leaf별).
+  // 0은 "기관별" — 사업을 나누지 않고 기관 전체를 한 줄로 본다(나이대별 화면에서 쓴다).
   const [groupDepth, setGroupDepth] = useState<number>(maxLevel);
 
-  // 정책 단계 수가 바뀌면(연도 변경 등) 깊이를 [1, maxLevel]로 보정.
+  // 정책 단계 수가 바뀌면(연도 변경 등) 깊이를 [0, maxLevel]로 보정.
   useEffect(() => {
-    setGroupDepth((d) => Math.min(Math.max(1, d), maxLevel));
+    setGroupDepth((d) => Math.min(Math.max(0, d), maxLevel));
   }, [maxLevel]);
 
   const isLeafLevel = groupDepth >= maxLevel;
   const headerCols = useMemo(
-    () => Array.from({ length: groupDepth }, (_, i) => levelLabels[i] ?? `${i + 1}단계`),
+    // 기관별(0)은 나눌 단계가 없다 — 열 하나로 "기관 전체"를 적는다.
+    () => (groupDepth <= 0
+      ? ['기관']
+      : Array.from({ length: groupDepth }, (_, i) => levelLabels[i] ?? `${i + 1}단계`)),
     [levelLabels, groupDepth],
   );
 

@@ -12,11 +12,16 @@
  * path 를 앞에서 depth 개 단계로 잘라 그룹 키를 만든다.
  *
  * @param path  리프 사업의 경로. 슬래시로 구분된다 (예: `총무팀/단해가족상담치료센터/놀이치료`).
- * @param depth 묶을 단계 수 (1 = 대분류, 2 = 중분류, …).
+ * @param depth 묶을 단계 수 (0 = 기관 전체 한 줄, 1 = 대분류, 2 = 중분류, …).
  * @param isLeafLevel 가장 깊은 단계를 보는 중이면 묶지 않고 경로 자체를 키로 쓴다.
  */
+/** depth 0 의 그룹 키 — 사업을 나누지 않고 기관 전체를 한 줄로 본다. */
+export const ORG_WIDE_GROUP_KEY = '기관 전체';
+
 export function categoryGroupKey(path: string, depth: number, isLeafLevel: boolean): string {
     if (isLeafLevel) return path;
+    // 사업을 나누지 않는 기준. 나이대별 화면에서 "기관별"(= 전체 나이 통계)로 쓴다.
+    if (depth <= 0) return ORG_WIDE_GROUP_KEY;
     const parts = path.split('/').filter(Boolean);
     if (parts.length === 0) return '기타';
     return parts.slice(0, depth).join(' > ') || '기타';

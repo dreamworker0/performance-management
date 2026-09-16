@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import { getApiErrorMessage } from '../../../lib/api/errorMessage';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { CategoryTreeView } from './shared/CategoryTreeView';
 import { collectLeaves, collectAllLeaves } from './shared/categoryTreeUtils';
@@ -155,9 +156,19 @@ function GenderBarList({ items }: { items: Array<GenderBand & { label: string }>
       <div className="space-y-2.5">
         {rows.map((it) => (
           <div key={it.label}>
-            <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center justify-between mb-1 gap-2">
               <span className="text-sm text-surface-600 dark:text-surface-300">{it.label}</span>
-              <span className="text-sm font-semibold text-surface-800 dark:text-surface-100 tabular-nums">{it.total.toLocaleString()}</span>
+              <span className="flex items-baseline gap-2 tabular-nums">
+                {/* 성별 수는 막대에 마우스를 올려야 보였다 — 종이로 옮겨 적거나 보고서에
+                    넣을 때 숫자가 바로 보여야 한다. */}
+                {GENDER_SEGS.map((sg) => (it[sg.key] ? (
+                  <span key={sg.key} className="text-xs text-surface-500 dark:text-surface-400">
+                    <span className="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle" style={{ backgroundColor: sg.color }} />
+                    {sg.label} {it[sg.key].toLocaleString()}
+                  </span>
+                ) : null))}
+                <span className="text-sm font-semibold text-surface-800 dark:text-surface-100">{it.total.toLocaleString()}</span>
+              </span>
             </div>
             <div className="h-5 bg-surface-100 dark:bg-surface-700 rounded-full overflow-hidden">
               <div className="h-full flex rounded-full overflow-hidden transition-all duration-500" style={{ width: `${(it.total / max) * 100}%` }}>
@@ -307,7 +318,11 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
     const ids = checkedIds.size > 0 ? [...checkedIds] : undefined;
     getPerformanceOverview({ from: startDate, to: endDate, categoryIds: ids })
       .then((res) => { if (!cancelled) setData(res); })
-      .catch(() => { if (!cancelled) toast.error('실적 통계를 불러오지 못했습니다.'); })
+      // 무엇 때문에 실패했는지 서버가 말해 준 것을 그대로 띄운다.
+      // 예전에는 한 문장으로 뭉개서, 가끔 뜬다는 제보가 와도 원인을 좁힐 수 없었다.
+      .catch((err) => {
+        if (!cancelled) toast.error(getApiErrorMessage(err, '실적 통계를 불러오지 못했습니다.'));
+      })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
