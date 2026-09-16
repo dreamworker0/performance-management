@@ -199,27 +199,29 @@ describe('CategoryRosterTab — 내보내기', () => {
   });
 });
 
-// 명단은 띄워 놓고 다른 일을 하는 화면이고, 전화번호는 곁을 지나가는 사람도 읽는다.
+// 명단을 보며 바로 전화하는 쓰임이라 화면에도 늘 보인다(2026-09-16 현장 요청).
+// 처음에는 체크박스로 켜게 했는데 켜는 손이 매번 든다고 해서 상시 노출로 바꿨다.
 describe('CategoryRosterTab — 연락처', () => {
-  it('기본으로는 화면에 보이지 않는다', async () => {
+  it('화면에 바로 보인다 — 켜는 손이 들지 않는다', async () => {
+    renderTab();
+    pickCategory('한글교실');
+
+    expect(await screen.findByText('010-1234-5678')).toBeInTheDocument();
+    expect(screen.queryByLabelText('연락처 보기')).not.toBeInTheDocument();
+  });
+
+  it('연락처가 없는 사람은 빈 칸 표시로 둔다', async () => {
+    mockGetRoster.mockResolvedValue(result([row({ phone: null })]));
     renderTab();
     pickCategory('한글교실');
     await screen.findByText('강태희');
 
-    expect(screen.queryByText('010-1234-5678')).not.toBeInTheDocument();
+    // 없는 것과 가려진 것이 같아 보이면 안 된다 — 열은 그대로 있고 값만 '-'다.
+    const cells = screen.getAllByRole('row')[1]!.querySelectorAll('td');
+    expect(Array.from(cells).some((td) => td.textContent === '-')).toBe(true);
   });
 
-  it('"연락처 보기"를 켜면 보인다', async () => {
-    renderTab();
-    pickCategory('한글교실');
-    await screen.findByText('강태희');
-
-    fireEvent.click(screen.getByLabelText('연락처 보기'));
-
-    expect(screen.getByText('010-1234-5678')).toBeInTheDocument();
-  });
-
-  it('엑셀에는 화면 토글과 무관하게 담긴다 — 사유를 적고 감사 기록이 남는 경로다', async () => {
+  it('엑셀에도 담긴다 — 사유를 적고 감사 기록이 남는 경로다', async () => {
     renderTab();
     pickCategory('한글교실');
     await screen.findByText('강태희');
