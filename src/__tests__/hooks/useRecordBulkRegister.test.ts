@@ -12,6 +12,7 @@ const mockIndividual = vi.fn();
 const mockAggregate = vi.fn();
 const mockPartner = vi.fn();
 vi.mock('../../lib/api/performance', () => ({
+  BULK_ROW_CHUNK_SIZE: 400,
   createBulkIndividual: (...a: unknown[]) => mockIndividual(...a),
   createBulkAggregate: (...a: unknown[]) => mockAggregate(...a),
   createBulkPartner: (...a: unknown[]) => mockPartner(...a),
@@ -99,6 +100,22 @@ describe('useRecordBulkRegister', () => {
     expect(mockIndividual).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('이용자번호 또는 이름'));
+  });
+
+  it('오류 안내는 표의 행 번호(No)로 가리킨다 — 앞에 빈 행이 있어도', async () => {
+    // 예전에는 저장 대상만 센 순번이라, 3행에 적은 값이 "1행"으로 안내돼
+    // 사용자가 엉뚱한 줄을 들여다봤다.
+    const { result } = setup();
+    const thirdRowId = result.current.rows[2]!.id;
+    act(() => {
+      result.current.updateCell(thirdRowId, 'categoryName', '한글교실');
+      result.current.updateCell(thirdRowId, 'date', '2026-03-01');
+    });
+
+    await act(async () => { await result.current.handleSubmit(); });
+
+    expect(mockIndividual).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('3행:'));
   });
 
   it('없는 세부사업명을 쓰면 저장하지 않는다', async () => {

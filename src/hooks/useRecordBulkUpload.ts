@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import toast from 'react-hot-toast';
 import {
+  BULK_ROW_CHUNK_SIZE,
   createBulkAggregate,
   createBulkIndividual,
   createBulkPartner,
@@ -32,6 +33,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   const [fileName, setFileName] = useState('');
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savedProgress, setSavedProgress] = useState<{ done: number; total: number } | null>(null);
   // 중복으로 빠진 행 — 있으면 모달을 닫지 않고 무엇이 빠졌는지 보여준다.
   const [skipResult, setSkipResult] = useState<
     { added: number; requested: number; skipped: BulkSkippedRow[] } | null
@@ -83,12 +85,16 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
       const ws = wb.Sheets[wb.SheetNames[0] ?? ''];
       if (!ws) throw new Error('시트를 찾을 수 없습니다.');
       const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '', raw: false });
+      // 날짜는 표시 서식에 흔들리지 않게 raw로도 한 번 더 받는다.
+      // cellDates: true와 함께 쓰면 Date 객체 또는 Excel serial이 들어온다(readDateCell이 처리).
+      // 표시 문자열만 쓰면 엑셀 기본 날짜 서식이 "1/2/26"으로 찍혀 2026-01-02가 2001-02-26이 됐다.
+      const jsonRaw = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '', raw: true });
 
       const parsed: ParsedRow[] = [];
       json.forEach((row, idx) => {
         const rawName = String(row['세부사업명'] ?? '').trim();
         if (!rawName) return; // 완전 빈 행은 건너뜀
-        parsed.push(parseRow(uploadType, idx + 2, row, nameToCategoryId));
+        parsed.push(parseRow(uploadType, idx + 2, row, nameToCategoryId, jsonRaw[idx]));
       });
 
       if (parsed.length === 0) {
@@ -121,6 +127,11 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   async function submit() {
     if (rows.length === 0 || errorCount > 0) return;
     setSaving(true);
+    // 1,600행이면 400행씩 네 번 나눠 보낸다 — 그동안 멈춘 것처럼 보이지 않게 진행률을 둔다.
+    setSavedProgress(rows.length > BULK_ROW_CHUNK_SIZE ? { done: 0, total: rows.length } : null);
+    const onProgress = (done: number, total: number) => {
+      if (total > BULK_ROW_CHUNK_SIZE) setSavedProgress({ done, total });
+    };
     setSkipResult(null);
     try {
       let added = 0;
@@ -136,7 +147,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
           paidFemaleCount: r.paidFemale ?? 0,
           note: r.note || null,
         }));
-        const res = await createBulkAggregate(payload);
+        const res = await createBulkAggregate(payload, onProgress);
         added = res.added;
       } else if (uploadType === 'INDIVIDUAL') {
         const payload: BulkIndividualRow[] = rows.map((r) => ({
@@ -149,7 +160,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
           isPaid: r.isPaid ?? null,
           note: r.note || null,
         }));
-        const res = await createBulkIndividual(payload);
+        const res = await createBulkIndividual(payload, onProgress);
         added = res.added;
         skipped = res.skipped ?? [];
       } else {
@@ -162,7 +173,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
           isPaid: r.isPaid ?? null,
           note: r.note || null,
         }));
-        const res = await createBulkPartner(payload);
+        const res = await createBulkPartner(payload, onProgress);
         added = res.added;
         skipped = res.skipped ?? [];
       }
@@ -183,6 +194,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
       toast.error(msg);
     } finally {
       setSaving(false);
+      setSavedProgress(null);
     }
   }
 
@@ -192,6 +204,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
     fileName,
     parsing,
     saving,
+    savedProgress,
     skipResult,
     leaves,
     errorCount,

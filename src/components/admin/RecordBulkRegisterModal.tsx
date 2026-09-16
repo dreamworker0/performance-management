@@ -33,6 +33,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
     switchType,
     rows,
     saving,
+    savedProgress,
     skipResult,
     leaves,
     validCount,
@@ -323,7 +324,11 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
-              {saving ? '저장 중…' : `일괄 저장${validCount > 0 ? ` (${validCount}건)` : ''}`}
+              {saving
+                ? savedProgress
+                  ? `저장 중… ${savedProgress.done.toLocaleString('ko-KR')}/${savedProgress.total.toLocaleString('ko-KR')}`
+                  : '저장 중…'
+                : `일괄 저장${validCount > 0 ? ` (${validCount}건)` : ''}`}
             </button>
           </div>
         </div>

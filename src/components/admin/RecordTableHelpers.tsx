@@ -85,6 +85,18 @@ export function DeleteButton({ onDelete }: { onDelete: () => void }) {
 }
 
 // ── 전체/개별/출석 탭 행 ─────────────────────────────────────────
+// 유료/무료 칸의 글자.
+//
+// 비어 있는 이유가 유형마다 다르다. 직원(STAFF) 실적에는 이용료 개념이 아예 없어서 비어 있고,
+// 개별·출석·단체는 입력한 사람이 고르지 않아서 비어 있다. 둘 다 '-'로 찍으면
+// 앞의 것이 "빠뜨린 칸"처럼 보인다.
+// (인원·건수는 이 칸을 아예 쓰지 않는다 — 무료/유료 인원수를 이름 칸에 적는다.)
+function paidCellLabel(record: PerformanceRecord): string {
+  if (record.isPaid === true) return '유료';
+  if (record.isPaid === false) return '무료';
+  return record.recordType === 'STAFF' ? '해당 없음' : '-';
+}
+
 export function RecordRow({
   record,
   onDelete,
@@ -126,8 +138,7 @@ export function RecordRow({
     ? computeAge(record.client.profile.birthDate)
     : null;
 
-  const isPaidLabel =
-    record.isPaid === true ? '유료' : record.isPaid === false ? '무료' : '-';
+  const isPaidLabel = paidCellLabel(record);
   const isPaidClass =
     record.isPaid === true
       ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
@@ -262,8 +273,7 @@ export function PartnerRow({
   checked?: boolean;
   onToggleSelect?: () => void;
 }) {
-  const isPaidLabel =
-    record.isPaid === true ? '유료' : record.isPaid === false ? '무료' : '-';
+  const isPaidLabel = paidCellLabel(record);
   const isPaidClass =
     record.isPaid === true
       ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'

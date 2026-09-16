@@ -9,9 +9,22 @@ export interface BulkContext {
   role: Role;
   uid: string;
   teamId?: string | null;
+  /**
+   * 이 요청 앞에 이미 보낸 행 수.
+   *
+   * 큰 파일은 프론트가 400행씩 잘라 보내므로, 청크 안의 번호(1..400)를 그대로 쓰면
+   * "3번째 행"이 엑셀 1,203행을 가리키는 일이 생긴다. 오류·중복 안내의 행 번호를
+   * 전체 기준으로 맞추는 데만 쓴다.
+   */
+  rowOffset?: number;
 }
 
 type RowError = { index: number; message: string };
+
+// 청크 오프셋을 더한 사용자용 행 번호(1-based).
+function rowNoOf(ctx: BulkContext, i: number): number {
+  return (ctx.rowOffset ?? 0) + i + 1;
+}
 
 /**
  * 중복이라 등록하지 않은 행.
@@ -141,6 +154,7 @@ async function findDuplicateRows<T extends { categoryId: string; date: string; s
   subjectField: 'clientId' | 'partnerId',
   recordTypes: Array<'INDIVIDUAL' | 'ATTENDANCE' | 'PARTNER'>,
   labelOf: (row: T, index: number) => string,
+  rowOffset = 0,
 ): Promise<{ skipped: BulkSkippedRow[]; skippedIndexes: Set<number> }> {
   const keyOf = (subjectId: string, row: T) =>
     `${subjectId}|${row.categoryId}|${row.date}|${row.session}`;
@@ -173,12 +187,12 @@ async function findDuplicateRows<T extends { categoryId: string; date: string; s
     if (!subjectId) return;
     const key = keyOf(subjectId, row);
     if (existingKeys.has(key)) {
-      skipped.push({ index: i, rowNo: i + 1, label: labelOf(row, i), reason: '이미 등록된 실적입니다.' });
+      skipped.push({ index: rowOffset + i, rowNo: rowOffset + i + 1, label: labelOf(row, i), reason: '이미 등록된 실적입니다.' });
       skippedIndexes.add(i);
       return;
     }
     if (seenInFile.has(key)) {
-      skipped.push({ index: i, rowNo: i + 1, label: labelOf(row, i), reason: '같은 파일 안에서 겹치는 행입니다.' });
+      skipped.push({ index: rowOffset + i, rowNo: rowOffset + i + 1, label: labelOf(row, i), reason: '같은 파일 안에서 겹치는 행입니다.' });
       skippedIndexes.add(i);
       return;
     }
@@ -198,11 +212,11 @@ export async function bulkCreateAggregate(ctx: BulkContext, rows: AggregateRow[]
 
   const errors: RowError[] = [];
   rows.forEach((row, i) => {
-    const err = categoryRowError(categoryMap.get(row.categoryId), ctx, row.date, i + 1);
+    const err = categoryRowError(categoryMap.get(row.categoryId), ctx, row.date, rowNoOf(ctx, i));
     if (err) { errors.push({ index: i, message: err }); return; }
     const sum = row.freeMaleCount + row.freeFemaleCount + row.paidMaleCount + row.paidFemaleCount;
     if (sum === 0 && !row.note?.trim()) {
-      errors.push({ index: i, message: `${i + 1}행: 인원(4칸 중 하나) 또는 메모는 최소 하나 입력해야 합니다.` });
+      errors.push({ index: i, message: `${rowNoOf(ctx, i)}행: 인원(4칸 중 하나) 또는 메모는 최소 하나 입력해야 합니다.` });
       return;
     }
   });
@@ -274,7 +288,7 @@ export async function bulkCreateIndividual(ctx: BulkContext, rows: IndividualRow
   const resolvedClientIds: string[] = [];
 
   rows.forEach((row, i) => {
-    const rowNo = i + 1;
+    const rowNo = rowNoOf(ctx, i);
     const catErr = categoryRowError(categoryMap.get(row.categoryId), ctx, row.date, rowNo);
     if (catErr) { errors.push({ index: i, message: catErr }); resolvedClientIds.push(''); return; }
 
@@ -329,6 +343,7 @@ export async function bulkCreateIndividual(ctx: BulkContext, rows: IndividualRow
       const categoryName = categoryMap.get(row.categoryId)?.name ?? '사업';
       return `${name} · ${categoryName} · ${row.date} ${row.session}회차`;
     },
+    ctx.rowOffset ?? 0,
   );
 
   const records = rows
@@ -374,7 +389,7 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
   const resolvedPartnerIds: string[] = [];
 
   rows.forEach((row, i) => {
-    const rowNo = i + 1;
+    const rowNo = rowNoOf(ctx, i);
     const catErr = categoryRowError(categoryMap.get(row.categoryId), ctx, row.date, rowNo);
     if (catErr) { errors.push({ index: i, message: catErr }); resolvedPartnerIds.push(''); return; }
     const partner = partnerByName.get(row.partnerName);
@@ -398,6 +413,7 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
       const categoryName = categoryMap.get(row.categoryId)?.name ?? '사업';
       return `${row.partnerName} · ${categoryName} · ${row.date} ${row.session}회차`;
     },
+    ctx.rowOffset ?? 0,
   );
 
   const records = rows

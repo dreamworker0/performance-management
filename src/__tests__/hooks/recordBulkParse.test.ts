@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalizeDate,
+  readDateCell,
   toInt,
   normalizePaid,
   parseRow,
@@ -42,6 +43,28 @@ describe('normalizeDate', () => {
   it('알 수 없는 형식은 원본 유지(검증은 parseRow가 담당)', () => {
     // 일(day)이 없어 날짜로 성립하지 않으면 원본을 돌려주고 parseRow가 거부한다.
     expect(normalizeDate('2026년 7월')).toBe('2026년 7월');
+  });
+});
+
+describe('readDateCell — 엑셀 날짜 셀', () => {
+  it('Date 객체(raw)가 표시 문자열보다 우선', () => {
+    // 엑셀 기본 날짜 서식(코드 14)은 raw:false에서 "1/2/26"으로 찍힌다 →
+    // 문자열만 보면 2001-02-26으로 뒤집혀 읽힌다. raw 값이 정답이다.
+    expect(readDateCell('1/2/26', new Date(2026, 0, 2))).toBe('2026-01-02');
+  });
+  it('Excel serial(raw)도 우선', () => {
+    // 46024 = 2026-01-02
+    expect(readDateCell('1/2/26', 46024)).toBe('2026-01-02');
+  });
+  it('raw가 없으면 표시 문자열로 해석', () => {
+    expect(readDateCell('2026-01-02', undefined)).toBe('2026-01-02');
+    expect(readDateCell('2026.1.2')).toBe('2026-01-02');
+  });
+  it('raw가 문자열이면(날짜 셀이 아님) 표시 문자열 경로', () => {
+    expect(readDateCell('2026-01-02', '2026-01-02')).toBe('2026-01-02');
+  });
+  it('공란은 빈 문자열', () => {
+    expect(readDateCell('', '')).toBe('');
   });
 });
 
@@ -113,6 +136,25 @@ describe('parseRow — INDIVIDUAL', () => {
     expect(row.clientName).toBe('홍길동');
     expect(row.clientBirthDate).toBe('1950-03-15');
     expect(row.isPaid).toBe(true);
+  });
+});
+
+describe('parseRow — 엑셀 날짜 셀(raw 행 동반)', () => {
+  it('raw 행의 Date를 써서 m/d/yy 표시 문자열의 오독을 막는다', () => {
+    const row = parseRow(
+      'INDIVIDUAL',
+      2,
+      { 세부사업명: '한글교실', 날짜: '1/2/26', 이름: '홍길동', 생년월일: '3/15/50' },
+      CAT,
+      { 세부사업명: '한글교실', 날짜: new Date(2026, 0, 2), 이름: '홍길동', 생년월일: new Date(1950, 2, 15) },
+    );
+    expect(row.error).toBeNull();
+    expect(row.date).toBe('2026-01-02');
+    expect(row.clientBirthDate).toBe('1950-03-15');
+  });
+  it('raw 행이 없으면 기존처럼 표시 문자열로 해석', () => {
+    const row = parseRow('INDIVIDUAL', 2, { 세부사업명: '한글교실', 날짜: '2026-01-02', 이름: '홍길동' }, CAT);
+    expect(row.date).toBe('2026-01-02');
   });
 });
 

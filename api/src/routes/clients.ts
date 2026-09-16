@@ -4,6 +4,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { requireAdmin, requireRole, requirePagePermission, requireAnyPagePermission } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { recordAudit, AuditAction } from '../services/auditLogService.js';
+import { parseBulkRows } from '../lib/bulkRows.js';
 import {
   previewBulkClients,
   bulkUpsertClients,
@@ -104,38 +105,8 @@ const BulkCloseSchema = BulkIdsSchema.extend({
 
 const BulkPreviewRowSchema = BulkRowSchema.omit({ action: true, existingClientId: true });
 
-// 일괄 요청 봉투 — 행 내용은 아래 parseBulkRows가 행 단위로 검증한다.
-const BulkRowsEnvelopeSchema = z.object({
-  rows: z.array(z.unknown()).min(1).max(500),
-});
-
-// 행 하나가 어긋나면 요청 전체가 막히므로(= 엑셀 전체가 등록되지 않는다),
-// 스키마 전체 parse 대신 행 단위로 검증해 "2번째 행 note: ..." 형태로 사유를 돌려준다.
-function parseBulkRows<S extends z.ZodType<unknown>>(schema: S, body: unknown): z.infer<S>[] {
-  const { rows } = BulkRowsEnvelopeSchema.parse(body);
-  const parsed: z.infer<S>[] = [];
-  const reasons: string[] = [];
-
-  rows.forEach((raw, i) => {
-    const result = schema.safeParse(raw);
-    if (result.success) {
-      parsed.push(result.data as z.infer<S>);
-      return;
-    }
-    const issue = result.error.issues[0];
-    const field = issue?.path.join('.') || '값';
-    reasons.push(`${i + 1}번째 행 ${field}: ${issue?.message ?? '형식이 올바르지 않습니다.'}`);
-  });
-
-  if (reasons.length > 0) {
-    const rest = reasons.length > 3 ? ` 외 ${reasons.length - 3}건` : '';
-    throw Object.assign(
-      new Error(`입력값이 올바르지 않습니다. ${reasons.slice(0, 3).join(' / ')}${rest}`),
-      { status: 400 },
-    );
-  }
-  return parsed;
-}
+// 일괄 요청 한 번에 받는 행 수 상한 — 프론트(BULK_CHUNK_SIZE)는 이 값 이하로 잘라 보낸다.
+const BULK_ROWS_MAX = 500;
 
 const CheckDuplicateSchema = z.object({
   name: z.string().trim().min(1).max(50),
@@ -255,7 +226,7 @@ router.post('/bulk/preview', requireAdmin, async (req: Request, res: Response, n
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const rows = parseBulkRows(BulkPreviewRowSchema, req.body);
+    const rows = parseBulkRows(BulkPreviewRowSchema, req.body, { max: BULK_ROWS_MAX });
     const result = await previewBulkClients(r.organizationId, rows);
     res.json(result);
   } catch (err) { next(err); }
@@ -266,7 +237,7 @@ router.post('/bulk', requireAdmin, async (req: Request, res: Response, next: Nex
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const rows = parseBulkRows(BulkRowSchema, req.body);
+    const rows = parseBulkRows(BulkRowSchema, req.body, { max: BULK_ROWS_MAX });
     const result = await bulkUpsertClients(r.organizationId, rows);
 
     // 이용자 개인정보가 한 번에 대량으로 들어오는 경로 — 누가 몇 건을 넣었는지 남긴다.
