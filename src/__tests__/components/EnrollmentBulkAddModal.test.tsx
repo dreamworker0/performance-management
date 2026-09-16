@@ -1,0 +1,134 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import EnrollmentBulkAddModal from '../../components/admin/EnrollmentBulkAddModal';
+import type { ClientListItem } from '../../types/client';
+import type { Enrollment } from '../../types/performance';
+
+vi.mock('react-hot-toast', () => ({
+  default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+}));
+
+const mockGetClients = vi.fn();
+vi.mock('../../lib/api/clients', () => ({
+  getClients: (...a: unknown[]) => mockGetClients(...a),
+}));
+
+const mockAddEnrollments = vi.fn();
+vi.mock('../../lib/api/performance', () => ({
+  addEnrollments: (...a: unknown[]) => mockAddEnrollments(...a),
+}));
+
+function client(id: string, name: string, clientNumber: string, birthDate: string | null): ClientListItem {
+  return {
+    id, clientNumber, name, status: 'active', closedAt: null, createdAt: '',
+    profile: { gender: null, birthDate, phone: null },
+  } as ClientListItem;
+}
+
+const CLIENTS = [
+  client('c-1', '권보기', 'TEST-0001', '1986-06-15'),
+  client('c-2', '권보기', 'TEST-0002', '1990-07-11'),
+  client('c-3', '김보기', 'TEST-0003', '2001-08-02'),
+];
+
+const ENROLLED: Enrollment[] = [
+  { id: 'e-1', categoryId: 'cat-1', clientId: 'c-3', defaultIsPaid: null, note: null, createdAt: '', client: { id: 'c-3', clientNumber: 'TEST-0003', name: '김보기' } } as Enrollment,
+];
+
+function renderModal(enrollments: Enrollment[] = []) {
+  const onSaved = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <EnrollmentBulkAddModal
+      open
+      categoryId="cat-1"
+      categoryName="(봉사자)기초교육"
+      enrollments={enrollments}
+      onClose={onClose}
+      onSaved={onSaved}
+    />,
+  );
+  return { onSaved, onClose };
+}
+
+async function paste(text: string) {
+  const box = await screen.findByLabelText('명단 붙여넣기');
+  await waitFor(() => expect(box).toBeEnabled());
+  fireEvent.change(box, { target: { value: text } });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockGetClients.mockResolvedValue(CLIENTS);
+  mockAddEnrollments.mockResolvedValue({ added: 1, requested: 1 });
+});
+
+// 한 명씩 검색해 체크하던 것을, 엑셀에 이미 있는 명단을 붙여넣어 끝내게 한다.
+describe('EnrollmentBulkAddModal', () => {
+  it('붙여넣은 이름을 이용자와 맞춰 미리 보여준다', async () => {
+    renderModal();
+    await paste('김보기');
+
+    // "등록 대상"은 안내 문구·요약·상태 칸에 함께 나오므로 행 내용으로 확인한다.
+    expect(await screen.findByText('김보기 (TEST-0003)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
+  });
+
+  it('동명이인은 등록 대상에서 빼고 이유를 적는다', async () => {
+    renderModal();
+    await paste('권보기');
+
+    expect(await screen.findByText(/동명이인 — 이용자번호나 생년월일 필요 \(2명\)/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
+  });
+
+  it('이용자번호를 같이 적으면 동명이인도 등록된다', async () => {
+    renderModal();
+    await paste('권보기\tTEST-0002');
+
+    expect(await screen.findByText('권보기 (TEST-0002)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1명 등록' }));
+
+    await waitFor(() => expect(mockAddEnrollments).toHaveBeenCalledWith({
+      categoryId: 'cat-1',
+      clientIds: ['c-2'],
+    }));
+  });
+
+  it('이미 명단에 있는 사람은 다시 올리지 않는다', async () => {
+    renderModal(ENROLLED);
+    await paste('김보기');
+
+    expect(await screen.findByText('이미 명단에 있음')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
+  });
+
+  it('명부에 없는 이름은 그 줄을 짚어 준다', async () => {
+    renderModal();
+    await paste('김보기\n홍길동');
+
+    expect(await screen.findByText('이용자를 찾을 수 없음')).toBeInTheDocument();
+    // 나머지 정상 줄은 그대로 올릴 수 있다.
+    expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
+  });
+
+  it('등록하면 명단을 다시 불러오고 창을 닫는다', async () => {
+    const { onSaved, onClose } = renderModal();
+    await paste('김보기');
+
+    fireEvent.click(screen.getByRole('button', { name: '1명 등록' }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('이용자 명부는 한 번만 받아 로컬에서 맞춘다', async () => {
+    renderModal();
+    await paste('김보기\n권보기\n홍길동');
+
+    await screen.findByText('김보기 (TEST-0003)');
+    // 이름마다 검색 요청을 보내면 수십 건이 줄줄이 나간다.
+    expect(mockGetClients).toHaveBeenCalledTimes(1);
+    expect(mockGetClients).toHaveBeenCalledWith({ status: 'active' });
+  });
+});
