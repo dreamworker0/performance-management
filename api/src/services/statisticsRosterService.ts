@@ -22,6 +22,11 @@ export interface CategoryRosterRow {
   name: string;
   gender: string | null;
   birthDate: string | null;
+  /**
+   * 연락처. 저장은 암호문이고 읽을 때 Prisma 확장이 풀어 준다(.agent/rules/pii-encryption.md).
+   * 명단으로 참여자에게 연락하는 쓰임 때문에 넣었다 — 나가는 경로에 사유·감사 기록이 붙는다.
+   */
+  phone: string | null;
   /** 기간 마지막 날 기준 나이. 나이대별 실적과 같은 기준(refDate = to)이다. */
   age: number | null;
   /** 참여 건수 — 이 사람이 연인원에 보탠 수. */
@@ -103,7 +108,7 @@ export async function getCategoryRoster(
             id: true,
             clientNumber: true,
             name: true,
-            profile: { select: { gender: true, birthDate: true } },
+            profile: { select: { gender: true, birthDate: true, phone: true } },
           },
         },
       },
@@ -137,6 +142,7 @@ export async function getCategoryRoster(
       name: c.name,
       gender: c.profile?.gender ?? null,
       birthDate: c.profile?.birthDate ? c.profile.birthDate.toISOString().slice(0, 10) : null,
+      phone: c.profile?.phone ?? null,
       age: ageAt(c.profile?.birthDate ?? null, refDate),
       visits: 1,
       firstDate: day,

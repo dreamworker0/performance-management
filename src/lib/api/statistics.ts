@@ -111,6 +111,8 @@ export interface CategoryRosterRow {
   name: string;
   gender: string | null;
   birthDate: string | null;
+  /** 연락처. 화면에서는 기본으로 가려 두고, 엑셀에는 담긴다. */
+  phone: string | null;
   /** 기간 마지막 날 기준 나이. */
   age: number | null;
   /** 참여 건수 — 이 사람이 연인원에 보탠 수. */

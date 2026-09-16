@@ -39,7 +39,7 @@ const TREE = [node('branch', '평생교육', false, [LEAF_A, LEAF_B])];
 function row(over: Partial<CategoryRosterRow> = {}): CategoryRosterRow {
   return {
     clientId: 'c1', clientNumber: 'NUM-0001', name: '강태희',
-    gender: 'female', birthDate: '1960-05-10', age: 66,
+    gender: 'female', birthDate: '1960-05-10', age: 66, phone: '010-1234-5678',
     visits: 3, firstDate: '2026-03-02', lastDate: '2026-04-06',
     categoryNames: ['한글교실'],
     ...over,
@@ -196,5 +196,41 @@ describe('CategoryRosterTab — 내보내기', () => {
       from: '2026-01-01',
       to: '2026-12-31',
     });
+  });
+});
+
+// 명단은 띄워 놓고 다른 일을 하는 화면이고, 전화번호는 곁을 지나가는 사람도 읽는다.
+describe('CategoryRosterTab — 연락처', () => {
+  it('기본으로는 화면에 보이지 않는다', async () => {
+    renderTab();
+    pickCategory('한글교실');
+    await screen.findByText('강태희');
+
+    expect(screen.queryByText('010-1234-5678')).not.toBeInTheDocument();
+  });
+
+  it('"연락처 보기"를 켜면 보인다', async () => {
+    renderTab();
+    pickCategory('한글교실');
+    await screen.findByText('강태희');
+
+    fireEvent.click(screen.getByLabelText('연락처 보기'));
+
+    expect(screen.getByText('010-1234-5678')).toBeInTheDocument();
+  });
+
+  it('엑셀에는 화면 토글과 무관하게 담긴다 — 사유를 적고 감사 기록이 남는 경로다', async () => {
+    renderTab();
+    pickCategory('한글교실');
+    await screen.findByText('강태희');
+    fireEvent.click(screen.getByRole('button', { name: '명단 엑셀 내보내기' }));
+    fireEvent.change(await screen.findByLabelText('내보내기 사유'), {
+      target: { value: '프로그램 안내 전화' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '내보내기' }));
+
+    await waitFor(() => expect(mockDownload).toHaveBeenCalled());
+    const rows = mockDownload.mock.calls[0]![0] as Array<{ phone: string | null }>;
+    expect(rows[0]!.phone).toBe('010-1234-5678');
   });
 });

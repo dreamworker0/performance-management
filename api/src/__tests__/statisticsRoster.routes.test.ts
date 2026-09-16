@@ -57,7 +57,12 @@ function rec(clientId: string, name: string, date: string, over: Record<string, 
       id: clientId,
       clientNumber: `NUM-${clientId}`,
       name,
-      profile: { gender: 'female', birthDate: new Date('1960-05-10T00:00:00Z') },
+      profile: {
+        gender: 'female',
+        birthDate: new Date('1960-05-10T00:00:00Z'),
+        // 저장은 암호문이고 읽을 때 Prisma 확장이 풀어 준다(테스트는 평문 그대로).
+        phone: '010-1234-5678',
+      },
     },
     ...over,
   };
@@ -111,6 +116,19 @@ describe('GET /api/statistics/category-roster', () => {
     // 실인원 1 · 연인원 3 — 이 둘이 명단 화면의 머리글이다.
     expect(res.body.uniqueClients).toBe(1);
     expect(res.body.totalVisits).toBe(3);
+  });
+
+  it('연락처를 함께 준다 — 명단으로 참여자에게 연락하는 쓰임', async () => {
+    givenLeaf();
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      rec('c1', '강태희', '2026-03-02'),
+    ] as never);
+
+    const res = await request(adminApp).get(
+      '/api/statistics/category-roster?from=2026-01-01&to=2026-12-31&categoryId=leaf1',
+    );
+
+    expect(res.body.rows[0]).toMatchObject({ phone: '010-1234-5678' });
   });
 
   it('이름 가나다순으로 돌려준다 — 명단이니까', async () => {
@@ -229,6 +247,8 @@ describe('POST /api/statistics/category-roster/export', () => {
       scope: 'categoryRoster',
       categoryIds: ['leaf1'],
     });
+    // 무엇이 나갔는지는 남긴다 — 연락처가 포함되는 경로임이 기록에 보여야 한다.
+    expect(entry.data.metadata.fields).toContain('phone');
   });
 
   it('감사 로그 metadata 에 이름·이용자번호를 담지 않는다', async () => {
@@ -245,5 +265,6 @@ describe('POST /api/statistics/category-roster/export', () => {
     const dump = JSON.stringify(vi.mocked(prisma.auditLog.create).mock.calls[0]);
     expect(dump).not.toContain('강태희');
     expect(dump).not.toContain('NUM-c1');
+    expect(dump).not.toContain('010-1234-5678');
   });
 });

@@ -507,6 +507,7 @@ export async function downloadCategoryRosterExcel(
       성별: r.gender ? (GENDER_LABEL[r.gender as keyof typeof GENDER_LABEL] ?? '') : '',
       생년월일: r.birthDate || '',
       나이: r.age ?? '',
+      연락처: r.phone || '',
       '참여 횟수': r.visits,
       '첫 참여일': r.firstDate,
       '마지막 참여일': r.lastDate,
@@ -540,6 +541,7 @@ export async function downloadCategoryRosterExcel(
       { wch: 6 },  // 성별
       { wch: 12 }, // 생년월일
       { wch: 6 },  // 나이
+      { wch: 15 }, // 연락처
       { wch: 10 }, // 참여 횟수
       { wch: 12 }, // 첫 참여일
       { wch: 12 }, // 마지막 참여일

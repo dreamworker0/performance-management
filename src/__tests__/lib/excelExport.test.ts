@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { PerformanceRecord } from '../../types/performance';
 
 // xlsx 동적 import(`await import('xlsx')`) 모킹 — 파일시스템 접근 없이 넘겨받는 인자만 캡처한다.
-const { jsonToSheet, aoaToSheet, bookNew, bookAppendSheet, writeFile } = vi.hoisted(() => ({
+const { jsonToSheet, aoaToSheet, sheetAddAoa, bookNew, bookAppendSheet, writeFile } = vi.hoisted(() => ({
   jsonToSheet: vi.fn(() => ({}) as Record<string, unknown>),
   aoaToSheet: vi.fn(() => ({}) as Record<string, unknown>),
+  // 참여자 명단은 표를 먼저 만들고 그 위에 머리글을 얹는다(sheet_add_aoa).
+  sheetAddAoa: vi.fn(),
   bookNew: vi.fn(() => ({}) as Record<string, unknown>),
   bookAppendSheet: vi.fn(),
   writeFile: vi.fn(),
@@ -14,6 +16,7 @@ vi.mock('xlsx', () => {
   const utils = {
     json_to_sheet: jsonToSheet,
     aoa_to_sheet: aoaToSheet,
+    sheet_add_aoa: sheetAddAoa,
     book_new: bookNew,
     book_append_sheet: bookAppendSheet,
   };
@@ -30,9 +33,11 @@ import {
   downloadPerformanceExcel,
   downloadCategoryStatsExcel,
   downloadAgeStatsExcel,
+  downloadCategoryRosterExcel,
   type TableEntry,
   type AgeTableEntry,
 } from '../../lib/excelExport';
+import type { CategoryRosterRow } from '../../lib/api/statistics';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -493,5 +498,85 @@ describe('downloadAgeStatsExcel', () => {
 
     expect(result).toBe(false);
     expect(onError).toHaveBeenCalledWith('sheet fail');
+  });
+});
+
+// 사업별 참여자 명단 — 집계표가 아니라 사람 목록이다. 보고서에 그대로 붙일 수 있어야 한다.
+describe('downloadCategoryRosterExcel', () => {
+  function rosterRow(over: Partial<CategoryRosterRow> = {}): CategoryRosterRow {
+    return {
+      clientId: 'c1',
+      clientNumber: 'NUM-0001',
+      name: '강태희',
+      gender: 'female',
+      birthDate: '1960-05-10',
+      age: 66,
+      phone: '010-1234-5678',
+      visits: 3,
+      firstDate: '2026-03-02',
+      lastDate: '2026-04-06',
+      categoryNames: ['한글교실'],
+      ...over,
+    };
+  }
+
+  const META = {
+    categoryLabel: '한글교실',
+    from: '2026-01-01',
+    to: '2026-12-31',
+    unnamedRecords: 0,
+  };
+
+  it('한 줄에 한 사람씩, 연락처까지 담는다', async () => {
+    const ok = await downloadCategoryRosterExcel([rosterRow()], META);
+
+    expect(ok).toBe(true);
+    const rows = (jsonToSheet.mock.calls[0] as unknown as unknown[])[0] as Record<string, unknown>[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      번호: 1,
+      이름: '강태희',
+      이용자번호: 'NUM-0001',
+      성별: '여',
+      생년월일: '1960-05-10',
+      나이: 66,
+      연락처: '010-1234-5678',
+      '참여 횟수': 3,
+      '첫 참여일': '2026-03-02',
+      '마지막 참여일': '2026-04-06',
+    });
+  });
+
+  it('연락처가 없는 사람은 빈 칸으로 둔다', async () => {
+    await downloadCategoryRosterExcel([rosterRow({ phone: null })], META);
+
+    const rows = (jsonToSheet.mock.calls[0] as unknown as unknown[])[0] as Record<string, unknown>[];
+    expect(rows[0]!.연락처).toBe('');
+  });
+
+  it('파일 안에도 사업명·기간·인원을 적는다 — 파일명은 인쇄하면 사라진다', async () => {
+    await downloadCategoryRosterExcel([rosterRow(), rosterRow({ clientId: 'c2', visits: 1 })], META);
+
+    const head = (sheetAddAoa.mock.calls[0] as unknown as unknown[])[1] as string[][];
+    expect(head[0]![0]).toBe('한글교실 참여자 명단');
+    expect(head[1]!.join(' ')).toContain('2026-01-01 ~ 2026-12-31');
+    expect(head[1]!.join(' ')).toContain('실인원 2명');
+    expect(head[1]!.join(' ')).toContain('연인원 4명');
+  });
+
+  it('이름이 남지 않는 실적이 있으면 파일에도 그 수를 적는다', async () => {
+    await downloadCategoryRosterExcel([rosterRow()], { ...META, unnamedRecords: 12 });
+
+    const head = (sheetAddAoa.mock.calls[0] as unknown as unknown[])[1] as string[][];
+    expect(head[1]!.join(' ')).toContain('12건');
+  });
+
+  it('명단이 비어 있으면 파일을 만들지 않고 이유를 알린다', async () => {
+    const onError = vi.fn();
+    const ok = await downloadCategoryRosterExcel([], META, '파일', { onError });
+
+    expect(ok).toBe(false);
+    expect(onError).toHaveBeenCalledWith('내려받을 명단이 없습니다.');
+    expect(writeFile).not.toHaveBeenCalled();
   });
 });
