@@ -3,7 +3,7 @@
  *
  * 일괄 등록으로 넣은 50건의 회차를 잘못 골랐을 때 하나씩 눌러 고쳐야 했다(2026-09-11 현장 제보).
  * 체크한 항목만 payload에 담기는지가 이 화면의 핵심 계약이다 —
- * 빈 칸을 "안 바꿈"으로 쓰면 메모를 비우는 것과 구별되지 않는다.
+ * 빈 칸을 "안 바꿈"으로 쓰면 활동을 비우는 것과 구별되지 않는다.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -92,10 +92,10 @@ describe('RecordBulkEditModal', () => {
     expect(onSubmit).toHaveBeenCalledWith({ date: '2026-09-11', session: 3 });
   });
 
-  it('메모를 체크하고 비워 두면 null로 보낸다(메모 지우기)', () => {
+  it('활동을 체크하고 비워 두면 null로 보낸다(활동 지우기)', () => {
     const { onSubmit } = renderModal();
 
-    check('메모');
+    check('활동');
     fireEvent.click(screen.getByRole('button', { name: '2건 수정' }));
 
     expect(onSubmit).toHaveBeenCalledWith({ note: null });

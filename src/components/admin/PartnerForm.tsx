@@ -6,7 +6,7 @@
  * 방식으로 **여러 단체를 체크해 한 번에 등록**한다.
  *
  * 인원수는 단체마다 다르므로 체크한 줄에서 바로 고친다(기본 1명).
- * 유료/무료·활동 내용은 이 등록 묶음에 공통으로 붙는다.
+ * 유료/무료·활동은 이 등록 묶음에 공통으로 붙는다.
  */
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -186,7 +186,7 @@ export function PartnerForm({
             <option value="true">유료</option>
           </select>
         </EditField>
-        <EditField label="활동 내용" colSpan>
+        <EditField label="활동" colSpan>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}

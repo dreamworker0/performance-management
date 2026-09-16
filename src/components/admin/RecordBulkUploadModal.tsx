@@ -29,19 +29,19 @@ const TYPE_META: Record<UploadType, { label: string; sub: string; headers: strin
   INDIVIDUAL: {
     label: '개별',
     sub: '이용자 1명씩 등록. 이용자번호 또는 이름으로 식별합니다.',
-    headers: ['세부사업명', '날짜', '회차', '이용자번호', '이름', '생년월일', '유료여부', '메모'],
+    headers: ['세부사업명', '날짜', '회차', '이용자번호', '이름', '생년월일', '유료여부', '활동'],
     sample: (sampleLeafName, today) => [sampleLeafName, today, 1, '', '홍길동', '1950-03-15', '무료', '예시 메모 (필수 아님)'],
   },
   AGGREGATE: {
     label: '인원·건수',
     sub: '후원·홍보·캠페인 등 대상자 식별이 없는 집계형 실적.',
-    headers: ['세부사업명', '날짜', '회차', '무료남', '무료여', '유료남', '유료여', '메모'],
+    headers: ['세부사업명', '날짜', '회차', '무료남', '무료여', '유료남', '유료여', '활동'],
     sample: (sampleLeafName, today) => [sampleLeafName, today, 1, 5, 3, 0, 0, '예시 메모 (필수 아님)'],
   },
   PARTNER: {
     label: '단체',
     sub: '단체 협력 실적. 단체는 단체 관리에 미리 등록되어 있어야 합니다.',
-    headers: ['세부사업명', '날짜', '회차', '단체명', '참여인원', '유료여부', '메모'],
+    headers: ['세부사업명', '날짜', '회차', '단체명', '참여인원', '유료여부', '활동'],
     sample: (sampleLeafName, today) => [sampleLeafName, today, 1, '나눔의집', 10, '무료', '예시 메모 (필수 아님)'],
   },
 };
@@ -314,7 +314,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
                         <th className="px-2 py-1.5 font-medium text-right">인원</th>
                         <th className="px-2 py-1.5 font-medium">유료</th>
                       </>)}
-                      <th className="px-2 py-1.5 font-medium">메모</th>
+                      <th className="px-2 py-1.5 font-medium">활동</th>
                       <th className="px-2 py-1.5 font-medium">상태</th>
                     </tr>
                   </thead>

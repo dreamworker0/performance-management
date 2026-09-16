@@ -86,7 +86,8 @@ export function parseRow(
   const rawName = String(r['세부사업명'] ?? '').trim();
   const date = readDateCell(r['날짜'], rRaw?.['날짜']);
   const session = Math.max(1, toInt(r['회차'], 1));
-  const note = String(r['메모'] ?? '').trim();
+  // 머리글은 '활동'으로 바뀌었지만, 예전에 내려받아 쓰던 파일의 '메모'도 계속 받는다.
+  const note = String(r['활동'] ?? r['메모'] ?? '').trim();
   const categoryId = nameToCategoryId.get(rawName) ?? null;
 
   const base: ParsedRow = {

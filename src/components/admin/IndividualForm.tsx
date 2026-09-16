@@ -368,7 +368,7 @@ export function IndividualForm({
           <option value="true">유료</option>
         </select>
       </EditField>
-      <EditField label="메모" colSpan>
+      <EditField label="활동" colSpan>
         <textarea
           value={note}
           onChange={(e) => {

@@ -248,7 +248,7 @@ export default function BulkAggregateEntryPage() {
                 <th className="px-2 py-1.5 text-right font-medium w-16">유료남</th>
                 <th className="px-2 py-1.5 text-right font-medium w-16">유료여</th>
                 <th className="px-2 py-1.5 text-right font-medium w-14">합계</th>
-                <th className="px-2 py-1.5 text-left font-medium min-w-[180px]">메모</th>
+                <th className="px-2 py-1.5 text-left font-medium min-w-[180px]">활동</th>
                 <th className="px-2 py-1.5 text-center font-medium w-10"></th>
               </tr>
             </thead>

@@ -436,10 +436,10 @@ export default function RecordDetailPanel({
         )}
 
         {(editing || record.note) && (
-          <Section title="메모">
+          <Section title="활동">
             {editing ? (
               <textarea
-                aria-label="메모"
+                aria-label="활동"
                 value={form.note}
                 onChange={(e) => setField('note', e.target.value)}
                 rows={3}
