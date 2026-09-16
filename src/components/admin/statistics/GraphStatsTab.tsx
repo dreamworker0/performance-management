@@ -543,7 +543,10 @@ function MemberGraphs() {
     setLoading(true);
     getMemberStats()
       .then((res) => { if (!cancelled) { setData(res); setLoadedOnce(true); } })
-      .catch(() => { if (!cancelled) toast.error('회원 통계를 불러오지 못했습니다.'); })
+      // 무엇 때문에 실패했는지 서버가 말해 준 것을 그대로 띄운다(실적 쪽과 같은 방식).
+      .catch((err) => {
+        if (!cancelled) toast.error(getApiErrorMessage(err, '회원 통계를 불러오지 못했습니다.'));
+      })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);

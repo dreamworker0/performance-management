@@ -50,6 +50,7 @@ vi.mock('react-hot-toast', () => ({
   default: { success: vi.fn(), error: vi.fn(), promise: vi.fn() },
 }));
 
+import toast from 'react-hot-toast';
 import StatisticsDashboard from '../../components/admin/StatisticsDashboard';
 
 describe('StatisticsDashboard — 활성 회계연도', () => {
@@ -65,6 +66,14 @@ describe('StatisticsDashboard — 활성 회계연도', () => {
 
     expect(await screen.findByDisplayValue(`${CURRENT_YEAR - 1}-01-01`)).toBeInTheDocument();
     expect(screen.getByDisplayValue(`${CURRENT_YEAR - 1}-12-31`)).toBeInTheDocument();
+  });
+
+  it('트리를 못 불러오면 서버가 준 사유를 그대로 띄운다', async () => {
+    mockGetCategories.mockRejectedValue(new Error('회계연도 정책이 없습니다.'));
+    render(<StatisticsDashboard />);
+
+    // 한 문장으로 뭉개면 "가끔 못 불러온다"는 제보를 좁힐 단서가 사라진다.
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('회계연도 정책이 없습니다.'));
   });
 
   it('사업 트리를 조회 구간의 회계연도로 불러온다', async () => {

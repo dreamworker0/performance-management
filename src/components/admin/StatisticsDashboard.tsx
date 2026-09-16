@@ -11,6 +11,7 @@ import AgeStatsTab from './statistics/AgeStatsTab';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { useFiscalYear } from '../../hooks/useFiscalYear';
 import { resetLoadNotice } from '../../hooks/useLoadNotice';
+import { getApiErrorMessage } from '../../lib/api/errorMessage';
 import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
 
 // 그래프 탭만 recharts(≈374KB)를 끌어온다. 그래프 탭을 열 때만 로드되도록 지연 import.
@@ -82,8 +83,9 @@ export default function StatisticsDashboard() {
         const rows = await getCategories(fiscalYear);
         if (cancelled) return;
         setTree(buildCategoryTree(rows));
-      } catch {
-        if (!cancelled) toast.error('사업 트리를 불러오지 못했습니다.');
+      } catch (err) {
+        // 한 문장으로 뭉개지 않는다 — "가끔 못 불러온다"는 제보를 좁힐 단서가 사유뿐이다.
+        if (!cancelled) toast.error(getApiErrorMessage(err, '사업 트리를 불러오지 못했습니다.'));
       } finally {
         if (!cancelled) setLoading(false);
       }
