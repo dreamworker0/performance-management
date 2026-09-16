@@ -697,6 +697,72 @@ describe('POST /api/performance-records/bulk-individual', () => {
   });
 });
 
+// 행 단위 검증 — "입력값이 올바르지 않습니다."만 돌려주면 1,600행 중 어디가 문제인지 알 수 없다.
+describe('일괄 등록 — 어느 행 어느 칸이 틀렸는지 알려준다', () => {
+  it('틀린 행 번호와 필드명을 메시지에 담는다', async () => {
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-individual')
+      .send({
+        rows: [
+          { categoryId: leafCategory.id, date: '2026-01-01', clientName: '홍길동' },
+          { categoryId: leafCategory.id, date: '날짜아님', clientName: '김철수' },
+        ],
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('2번째 행');
+    expect(res.body.error).toContain('date');
+    expect(bulkCreateIndividual).not.toHaveBeenCalled();
+  });
+
+  it('rowOffset을 받으면 전체 기준 행 번호로 센다', async () => {
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-individual')
+      .send({
+        rowOffset: 800,
+        rows: [{ categoryId: leafCategory.id, date: '날짜아님', clientName: '홍길동' }],
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('801번째 행');
+  });
+
+  it('rowOffset은 서비스에도 전달된다 — 중복 안내의 행 번호가 전체 기준이 되어야 한다', async () => {
+    vi.mocked(bulkCreateIndividual).mockResolvedValueOnce({ ok: true, added: 1, requested: 1, errors: [] });
+
+    await request(adminApp)
+      .post('/api/performance-records/bulk-individual')
+      .send({
+        rowOffset: 400,
+        rows: [{ categoryId: leafCategory.id, date: '2026-01-01', clientName: '홍길동' }],
+      });
+
+    expect(vi.mocked(bulkCreateIndividual).mock.calls[0]![0].rowOffset).toBe(400);
+  });
+
+  it('이용자번호·이름이 모두 없으면 그 행을 짚어 준다', async () => {
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-individual')
+      .send({ rows: [{ categoryId: leafCategory.id, date: '2026-01-01' }] });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('1번째 행');
+    expect(res.body.error).toContain('이용자번호 또는 이름');
+  });
+
+  it('상한(500행)을 넘으면 행 오류가 아니라 봉투 검증에서 막힌다', async () => {
+    const rows = Array.from({ length: 501 }, () => ({
+      categoryId: leafCategory.id, date: '2026-01-01', clientName: '홍길동',
+    }));
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-individual')
+      .send({ rows });
+
+    expect(res.status).toBe(400);
+    expect(bulkCreateIndividual).not.toHaveBeenCalled();
+  });
+});
+
 // POST /bulk-partner
 describe('POST /api/performance-records/bulk-partner', () => {
   it('성공 시 201', async () => {

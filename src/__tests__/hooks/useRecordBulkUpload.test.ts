@@ -19,6 +19,7 @@ vi.mock('xlsx', () => ({
 }));
 
 vi.mock('../../lib/api/performance', () => ({
+  BULK_ROW_CHUNK_SIZE: 400,
   createBulkIndividual: vi.fn(),
   createBulkAggregate: vi.fn(),
   createBulkPartner: vi.fn(),
@@ -72,6 +73,20 @@ describe('useRecordBulkUpload', () => {
     expect(result.current.errorCount).toBe(1);
     expect(result.current.validCount).toBe(1);
     expect(result.current.fileName).toBe('x.xlsx');
+  });
+
+  it('handleFile: 엑셀 날짜 셀은 표시 문자열이 아니라 raw 값으로 읽는다', async () => {
+    // 엑셀 기본 날짜 서식은 raw:false에서 "1/2/26"으로 찍힌다 → 그대로 믿으면 2001-02-26.
+    vi.mocked(XLSX.utils.sheet_to_json).mockImplementation(
+      (_ws: unknown, opts?: { raw?: boolean }) =>
+        (opts?.raw
+          ? [{ 세부사업명: '한글교실', 날짜: new Date(2026, 0, 2), 이름: '홍길동' }]
+          : [{ 세부사업명: '한글교실', 날짜: '1/2/26', 이름: '홍길동' }]) as never,
+    );
+    const { result } = renderHook(() => useRecordBulkUpload({ categories, onClose: vi.fn() }));
+    await act(async () => { await result.current.handleFile(fileEvent()); });
+    expect(result.current.rows[0]?.date).toBe('2026-01-02');
+    expect(result.current.errorCount).toBe(0);
   });
 
   it('submit: 유형별 올바른 API 호출 + onCompleted/onClose', async () => {

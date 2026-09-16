@@ -11,6 +11,7 @@
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
+  BULK_ROW_CHUNK_SIZE,
   createBulkAggregate,
   createBulkIndividual,
   createBulkPartner,
@@ -107,6 +108,8 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
   const [uploadType, setUploadType] = useState<UploadType>('INDIVIDUAL');
   const [rows, setRows] = useState<Row[]>(() => makeRows(DEFAULT_ROW_COUNT));
   const [saving, setSaving] = useState(false);
+  // 저장 진행률 — 1,600행이면 400행씩 네 번 나눠 보내므로 그동안 화면이 멈춘 것처럼 보인다.
+  const [savedProgress, setSavedProgress] = useState<{ done: number; total: number } | null>(null);
   // 중복으로 빠진 행이 있으면 모달을 닫지 않고 여기에 보여준다.
   const [skipResult, setSkipResult] = useState<
     { added: number; requested: number; skipped: BulkSkippedRow[] } | null
@@ -152,7 +155,11 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
   }
 
   async function handleSubmit() {
-    const candidates = rows.filter((r) => r.categoryName.trim() && r.date.trim());
+    // rowNo는 화면 표의 No — 중간에 빈 행이 있어도 사용자가 찾아갈 수 있는 번호여야 한다.
+    const entries = rows
+      .map((row, i) => ({ row, rowNo: i + 1 }))
+      .filter(({ row }) => row.categoryName.trim() && row.date.trim());
+    const candidates = entries.map((e) => e.row);
     if (candidates.length === 0) {
       toast.error('세부사업명과 날짜는 모든 행에 필요합니다.');
       return;
@@ -160,8 +167,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
 
     // 사전 검증 (categoryName 매칭, 유형별 필수)
     const errors: string[] = [];
-    candidates.forEach((r, i) => {
-      const rowNo = i + 1;
+    entries.forEach(({ row: r, rowNo }) => {
       if (!nameToCategoryId.has(r.categoryName.trim())) {
         errors.push(`${rowNo}행: 세부사업명 "${r.categoryName}"을 찾을 수 없습니다.`);
         return;
@@ -191,6 +197,10 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
     }
 
     setSaving(true);
+    setSavedProgress(candidates.length > BULK_ROW_CHUNK_SIZE ? { done: 0, total: candidates.length } : null);
+    const onProgress = (done: number, total: number) => {
+      if (total > BULK_ROW_CHUNK_SIZE) setSavedProgress({ done, total });
+    };
     setSkipResult(null);
     try {
       let added = 0;
@@ -206,7 +216,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
           isPaid: r.isPaid === 'paid' ? true : r.isPaid === 'free' ? false : null,
           note: r.note.trim() || null,
         }));
-        const res = await createBulkIndividual(payload);
+        const res = await createBulkIndividual(payload, onProgress);
         added = res.added;
         skipped = res.skipped ?? [];
       } else if (uploadType === 'AGGREGATE') {
@@ -220,7 +230,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
           paidFemaleCount: toInt(r.paidFemale),
           note: r.note.trim() || null,
         }));
-        const res = await createBulkAggregate(payload);
+        const res = await createBulkAggregate(payload, onProgress);
         added = res.added;
       } else {
         const payload: BulkPartnerRow[] = candidates.map((r) => ({
@@ -232,7 +242,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
           isPaid: r.isPaid === 'paid' ? true : r.isPaid === 'free' ? false : null,
           note: r.note.trim() || null,
         }));
-        const res = await createBulkPartner(payload);
+        const res = await createBulkPartner(payload, onProgress);
         added = res.added;
         skipped = res.skipped ?? [];
       }
@@ -252,6 +262,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
       toast.error(msg);
     } finally {
       setSaving(false);
+      setSavedProgress(null);
     }
   }
 
@@ -303,6 +314,7 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
     switchType,
     rows,
     saving,
+    savedProgress,
     skipResult,
     leaves,
     validCount,

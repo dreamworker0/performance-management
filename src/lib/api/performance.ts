@@ -177,11 +177,68 @@ export interface BulkAggregateResult {
   skipped?: BulkSkippedRow[];
 }
 
-export function createBulkAggregate(rows: BulkAggregateRow[]): Promise<BulkAggregateResult> {
-  return apiFetch('/performance-records/bulk-aggregate', {
-    method: 'POST',
-    body: JSON.stringify({ rows }),
-  });
+
+// ── 일괄 등록 공통: 청크 전송 ────────────────────────────────────
+// 서버는 한 요청에 500행까지만 받는다(performanceRecords.ts BULK_ROWS_MAX).
+// 예전에는 1,600행을 한 번에 보내다 배열 상한에서 막혔고, 화면에는 원인을 알 수 없는
+// "입력값이 올바르지 않습니다."만 떴다. 이용자 일괄 등록과 같은 방식으로 잘라 보낸다.
+export const BULK_ROW_CHUNK_SIZE = 400;
+
+// 저장 진행률 콜백 — (보낸 행 수, 전체 행 수).
+// 이용자 쪽(clients.ts)이 같은 이름을 내보내고 있어 여기서는 내부 타입으로만 둔다.
+type BulkProgress = (done: number, total: number) => void;
+
+function chunkRows<T>(rows: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
+  return out;
+}
+
+// 청크를 순차 전송하고 결과를 합산한다.
+// rowOffset을 함께 보내 서버가 오류·중복 안내의 행 번호를 전체 기준으로 세게 한다.
+async function postBulkChunks<T>(
+  path: string,
+  rows: T[],
+  onProgress?: BulkProgress,
+): Promise<BulkAggregateResult> {
+  const chunks = chunkRows(rows, BULK_ROW_CHUNK_SIZE);
+  const skipped: BulkSkippedRow[] = [];
+  let added = 0;
+  let requested = 0;
+  let done = 0;
+
+  for (const chunk of chunks) {
+    try {
+      const res: BulkAggregateResult = await apiFetch(path, {
+        method: 'POST',
+        body: JSON.stringify({ rows: chunk, rowOffset: done }),
+      });
+      added += res.added ?? 0;
+      requested += res.requested ?? chunk.length;
+      if (res.skipped?.length) skipped.push(...res.skipped);
+    } catch (err) {
+      // 앞 청크는 이미 저장된 상태다. 몇 건이 들어갔는지 말해주지 않으면
+      // 사용자는 전부 다시 올리게 되고, 그만큼 중복으로 걸린다.
+      const msg = err instanceof Error ? err.message : '일괄 등록에 실패했습니다.';
+      throw new Error(
+        added > 0
+          ? `${msg} (앞의 ${added.toLocaleString('ko-KR')}건은 저장됐습니다. 남은 행만 다시 올려주세요.)`
+          : msg,
+        { cause: err },
+      );
+    }
+    done += chunk.length;
+    onProgress?.(done, rows.length);
+  }
+
+  return { added, requested, skipped };
+}
+
+export function createBulkAggregate(
+  rows: BulkAggregateRow[],
+  onProgress?: BulkProgress,
+): Promise<BulkAggregateResult> {
+  return postBulkChunks('/performance-records/bulk-aggregate', rows, onProgress);
 }
 
 // ── 대량 개별(INDIVIDUAL) 일괄 등록 ──────────────────────────────
@@ -197,11 +254,11 @@ export interface BulkIndividualRow {
   note?: string | null;
 }
 
-export function createBulkIndividual(rows: BulkIndividualRow[]): Promise<BulkAggregateResult> {
-  return apiFetch('/performance-records/bulk-individual', {
-    method: 'POST',
-    body: JSON.stringify({ rows }),
-  });
+export function createBulkIndividual(
+  rows: BulkIndividualRow[],
+  onProgress?: BulkProgress,
+): Promise<BulkAggregateResult> {
+  return postBulkChunks('/performance-records/bulk-individual', rows, onProgress);
 }
 
 // ── 대량 단체(PARTNER) 일괄 등록 ─────────────────────────────────
@@ -215,11 +272,11 @@ export interface BulkPartnerRow {
   note?: string | null;
 }
 
-export function createBulkPartner(rows: BulkPartnerRow[]): Promise<BulkAggregateResult> {
-  return apiFetch('/performance-records/bulk-partner', {
-    method: 'POST',
-    body: JSON.stringify({ rows }),
-  });
+export function createBulkPartner(
+  rows: BulkPartnerRow[],
+  onProgress?: BulkProgress,
+): Promise<BulkAggregateResult> {
+  return postBulkChunks('/performance-records/bulk-partner', rows, onProgress);
 }
 
 export interface BulkDeleteRecordsResult {

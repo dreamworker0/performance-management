@@ -5,6 +5,7 @@ import { requirePagePermission, type AuthenticatedRequest } from '../middleware/
 import { isHttpError } from '../lib/httpError.js';
 import { DateParam, blankToUndefined } from '../lib/dateParam.js';
 import { recordAudit, AuditAction } from '../services/auditLogService.js';
+import { parseBulkRows, readRowOffset } from '../lib/bulkRows.js';
 import {
   getPerformanceRecordsList,
   createPerformanceRecordSingle,
@@ -107,54 +108,45 @@ type PartnerData = z.infer<typeof PartnerSchema>;
 type StaffData = z.infer<typeof StaffSchema>;
 type PerformancePayload = IndividualData | AggregateData | PartnerData | StaffData;
 
+// 한 요청에 받는 행 수 상한. 프론트(BULK_ROW_CHUNK_SIZE)는 이 값 이하로 잘라 보낸다.
+const BULK_ROWS_MAX = 500;
+
 // 대량 집계(AGGREGATE) 일괄 등록: 행마다 사업·날짜·4칸이 다르다.
-const BulkAggregateSchema = z.object({
-  rows: z.array(
-    z.object({
-      categoryId: z.string(),
-      date: DateStr,
-      session: z.number().int().min(1).default(1),
-      freeMaleCount: z.number().int().min(0).default(0),
-      freeFemaleCount: z.number().int().min(0).default(0),
-      paidMaleCount: z.number().int().min(0).default(0),
-      paidFemaleCount: z.number().int().min(0).default(0),
-      extraValues: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
-      note: z.string().trim().max(500).nullable().optional(),
-    })
-  ).min(1).max(500),
+const BulkAggregateRowSchema = z.object({
+  categoryId: z.string(),
+  date: DateStr,
+  session: z.number().int().min(1).default(1),
+  freeMaleCount: z.number().int().min(0).default(0),
+  freeFemaleCount: z.number().int().min(0).default(0),
+  paidMaleCount: z.number().int().min(0).default(0),
+  paidFemaleCount: z.number().int().min(0).default(0),
+  extraValues: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+  note: z.string().trim().max(500).nullable().optional(),
 });
 
 // 개별(INDIVIDUAL) 일괄 등록: 행마다 사업·날짜·이용자가 다르다.
-const BulkIndividualSchema = z.object({
-  rows: z.array(
-    z.object({
-      categoryId: z.string(),
-      date: DateStr,
-      session: z.number().int().min(1).default(1),
-      clientNumber: z.string().trim().optional(),
-      clientName: z.string().trim().optional(),
-      clientBirthDate: z.string().trim().optional(),
-      isPaid: z.boolean().nullable().optional(),
-      note: z.string().trim().max(500).nullable().optional(),
-    }).refine((v) => !!v.clientNumber || !!v.clientName, {
-      message: '이용자번호 또는 이름 중 하나는 필요합니다.',
-    }),
-  ).min(1).max(500),
+const BulkIndividualRowSchema = z.object({
+  categoryId: z.string(),
+  date: DateStr,
+  session: z.number().int().min(1).default(1),
+  clientNumber: z.string().trim().optional(),
+  clientName: z.string().trim().optional(),
+  clientBirthDate: z.string().trim().optional(),
+  isPaid: z.boolean().nullable().optional(),
+  note: z.string().trim().max(500).nullable().optional(),
+}).refine((v) => !!v.clientNumber || !!v.clientName, {
+  message: '이용자번호 또는 이름 중 하나는 필요합니다.',
 });
 
 // 단체(PARTNER) 일괄 등록: 행마다 사업·날짜·단체명·인원수가 다르다.
-const BulkPartnerSchema = z.object({
-  rows: z.array(
-    z.object({
-      categoryId: z.string(),
-      date: DateStr,
-      session: z.number().int().min(1).default(1),
-      partnerName: z.string().trim().min(1),
-      headCount: z.number().int().min(1),
-      isPaid: z.boolean().nullable().optional(),
-      note: z.string().trim().max(500).nullable().optional(),
-    }),
-  ).min(1).max(500),
+const BulkPartnerRowSchema = z.object({
+  categoryId: z.string(),
+  date: DateStr,
+  session: z.number().int().min(1).default(1),
+  partnerName: z.string().trim().min(1),
+  headCount: z.number().int().min(1),
+  isPaid: z.boolean().nullable().optional(),
+  note: z.string().trim().max(500).nullable().optional(),
 });
 
 // 일괄 삭제: 화면에서 체크한 실적 id 묶음.
@@ -267,9 +259,12 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const data = BulkAggregateSchema.parse(req.body);
-    const ctx: BulkContext = { organizationId: r.organizationId, role: r.role, uid: r.uid, teamId: r.teamId };
-    const result = await bulkCreateAggregate(ctx, data.rows);
+    const rows = parseBulkRows(BulkAggregateRowSchema, req.body, { max: BULK_ROWS_MAX });
+    const ctx: BulkContext = {
+      organizationId: r.organizationId, role: r.role, uid: r.uid, teamId: r.teamId,
+      rowOffset: readRowOffset(req.body),
+    };
+    const result = await bulkCreateAggregate(ctx, rows);
     if (!result.ok) {
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
@@ -287,9 +282,12 @@ router.post('/bulk-individual', async (req: Request, res: Response, next: NextFu
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const data = BulkIndividualSchema.parse(req.body);
-    const ctx: BulkContext = { organizationId: r.organizationId, role: r.role, uid: r.uid, teamId: r.teamId };
-    const result = await bulkCreateIndividual(ctx, data.rows);
+    const rows = parseBulkRows(BulkIndividualRowSchema, req.body, { max: BULK_ROWS_MAX });
+    const ctx: BulkContext = {
+      organizationId: r.organizationId, role: r.role, uid: r.uid, teamId: r.teamId,
+      rowOffset: readRowOffset(req.body),
+    };
+    const result = await bulkCreateIndividual(ctx, rows);
     if (!result.ok) {
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
@@ -307,9 +305,12 @@ router.post('/bulk-partner', async (req: Request, res: Response, next: NextFunct
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    const data = BulkPartnerSchema.parse(req.body);
-    const ctx: BulkContext = { organizationId: r.organizationId, role: r.role, uid: r.uid, teamId: r.teamId };
-    const result = await bulkCreatePartner(ctx, data.rows);
+    const rows = parseBulkRows(BulkPartnerRowSchema, req.body, { max: BULK_ROWS_MAX });
+    const ctx: BulkContext = {
+      organizationId: r.organizationId, role: r.role, uid: r.uid, teamId: r.teamId,
+      rowOffset: readRowOffset(req.body),
+    };
+    const result = await bulkCreatePartner(ctx, rows);
     if (!result.ok) {
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
