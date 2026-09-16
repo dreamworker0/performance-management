@@ -103,6 +103,62 @@ export function getAgeStats(p: { from: string; to: string; categoryId?: string; 
   return apiFetch(`/statistics/by-age?${q.toString()}`);
 }
 
+// ── 사업별 참여자 명단 ──────────────────────────────────────────
+// 분류별 실적은 "몇 명"까지만 알려준다. 보고·평가에 쓰려면 누가 왔는지가 필요하다.
+export interface CategoryRosterRow {
+  clientId: string;
+  clientNumber: string | null;
+  name: string;
+  gender: string | null;
+  birthDate: string | null;
+  /** 기간 마지막 날 기준 나이. */
+  age: number | null;
+  /** 참여 건수 — 이 사람이 연인원에 보탠 수. */
+  visits: number;
+  firstDate: string;
+  lastDate: string;
+  categoryNames: string[];
+}
+
+export interface CategoryRosterResult {
+  rows: CategoryRosterRow[];
+  uniqueClients: number;
+  totalVisits: number;
+  /** 이름이 남지 않아 명단에 못 들어간 실적(집계·단체·직원) 건수. */
+  unnamedRecords: number;
+}
+
+export function getCategoryRoster(p: {
+  from: string;
+  to: string;
+  categoryIds?: string[];
+}): Promise<CategoryRosterResult> {
+  const q = new URLSearchParams({ from: p.from, to: p.to });
+  if (p.categoryIds && p.categoryIds.length > 0) q.set('categoryIds', p.categoryIds.join(','));
+  return apiFetch(`/statistics/category-roster?${q.toString()}`);
+}
+
+/**
+ * 내려받기용 — 조회와 데이터는 같지만 **사유를 보내야** 서버가 준다.
+ * 이름·이용자번호가 담긴 파일이 기관 밖으로 나가는 경로라 감사 로그에 사유가 남는다.
+ */
+export function exportCategoryRoster(p: {
+  from: string;
+  to: string;
+  categoryIds?: string[];
+  reason: string;
+}): Promise<CategoryRosterResult> {
+  return apiFetch('/statistics/category-roster/export', {
+    method: 'POST',
+    body: JSON.stringify({
+      from: p.from,
+      to: p.to,
+      reason: p.reason,
+      ...(p.categoryIds && p.categoryIds.length > 0 ? { categoryIds: p.categoryIds.join(',') } : {}),
+    }),
+  });
+}
+
 // 성별×유료무료 분해 (개별 연인원)
 export interface PerformanceBreakdown {
   paidMale: number;
