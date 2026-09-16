@@ -52,3 +52,33 @@ describe('RecordBulkRegisterModal 접근성', () => {
     expect(dialog).toHaveAccessibleName(/실적 일괄 등록/);
   });
 });
+
+// 드롭다운(select)에는 붙여넣기가 닿지 않는다 — 엑셀에서 유료여부 열만 복사해
+// 그 칸에 그대로 넣을 수 있어야 한다.
+describe('RecordBulkRegisterModal 유료/무료 칸', () => {
+  function paidCells() {
+    return screen.getAllByLabelText('유료/무료') as HTMLInputElement[];
+  }
+
+  it('드롭다운이 아니라 입력칸이다', () => {
+    renderModal();
+    expect(paidCells()[0]!.tagName).toBe('INPUT');
+    expect(paidCells()[0]!.getAttribute('list')).toBe('record-bulk-paid-options');
+  });
+
+  it('그 칸에 붙여넣으면 아래 행까지 채워진다', () => {
+    renderModal();
+    fireEvent.paste(paidCells()[0]!, { clipboardData: { getData: () => '무료\n유료\n무료' } });
+
+    expect(paidCells().slice(0, 3).map((el) => el.value)).toEqual(['무료', '유료', '무료']);
+  });
+
+  it('칸을 벗어나면 O·free 같은 표기를 유료/무료로 맞춘다', () => {
+    renderModal();
+    const cell = paidCells()[0]!;
+    fireEvent.change(cell, { target: { value: 'free' } });
+    fireEvent.blur(cell);
+
+    expect(paidCells()[0]!.value).toBe('무료');
+  });
+});
