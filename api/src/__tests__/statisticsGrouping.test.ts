@@ -153,3 +153,22 @@ describe('실인원은 합이 아니라 합집합이다 (현장 제보 재현)',
     expect(g.target.uniquePeople).toBe(5);
   });
 });
+
+// 나이대별 화면의 "기관별" — 사업을 나누지 않고 기관 전체를 한 줄로 본다.
+describe('depth 0 — 기관 전체를 한 줄로 접는다', () => {
+  it('서로 다른 사업이라도 한 행으로 모이고, 실인원은 합집합이다', () => {
+    const rows = buildCategoryGroupRows(
+      [
+        leaf('/함께걷기과/무료급식/배달급식', [{ id: 'p1', gender: 'female' }, { id: 'p2', gender: 'male' }]),
+        leaf('/곁에있기과/동네안녕/상가인사', [{ id: 'p1', gender: 'female' }, { id: 'p3', gender: 'male' }]),
+      ],
+      0,
+    );
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.name).toBe('기관 전체');
+    // p1 이 두 사업에 겹친다 — 합이면 4, 합집합이면 3.
+    expect(rows[0]!.uniqueClientTotal).toBe(3);
+    expect(rows[0]!.totalAll).toBe(4);
+  });
+});

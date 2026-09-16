@@ -42,7 +42,7 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
       const { downloadAgeStatsExcel } = await import('../../../lib/excelExport');
       const showGroups = isLeafLevel && checkedIds.size > 1;
       const entries = buildAgeGroupedEntries(processedRows, showGroups, groupDepth, isLeafLevel);
-      const levelLabel = `${levelLabels[groupDepth - 1] ?? `${groupDepth}단계`}별`;
+      const levelLabel = groupDepth <= 0 ? '기관별' : `${levelLabels[groupDepth - 1] ?? `${groupDepth}단계`}별`;
 
       return downloadAgeStatsExcel(
         entries,
@@ -176,6 +176,10 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
               📊 집계 기준:
             </span>
             <div className="flex bg-gray-200/60 dark:bg-gray-950 p-0.5 rounded-xl border border-gray-300/40 dark:border-gray-850">
+              {/* 사업을 나누지 않은 기관 전체 나이 통계. */}
+              <GroupLevelButton active={groupDepth === 0} onClick={() => setGroupDepth(0)}>
+                기관별
+              </GroupLevelButton>
               {levelLabels.map((label, i) => (
                 <GroupLevelButton
                   key={i}

@@ -303,6 +303,7 @@ export function buildAgeGroupsByDepth(
     maxDepth: number,
 ): Record<number, AgeStatRow[]> {
     const out: Record<number, AgeStatRow[]> = {};
-    for (let d = 1; d <= maxDepth; d++) out[d] = buildAgeGroupRows(leafRows, d);
+    // 0 = 기관 전체 한 줄(화면의 "기관별"). 단계를 고르지 않은 전체 나이 통계다.
+    for (let d = 0; d <= maxDepth; d++) out[d] = buildAgeGroupRows(leafRows, d);
     return out;
 }

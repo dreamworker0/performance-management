@@ -91,7 +91,7 @@ export default function EnrollmentManager() {
             명단 등록
           </button>
           <button onClick={() => setTab('matrix')} className={`px-3 py-1.5 text-xs font-medium rounded ${tab === 'matrix' ? 'bg-white dark:bg-surface-700 text-surface-900 dark:text-surface-100 shadow-sm' : 'text-surface-600 dark:text-surface-400'}`}>
-            매트릭스 출력
+            출석부 출력
           </button>
         </div>
       </div>
@@ -112,7 +112,13 @@ export default function EnrollmentManager() {
       )}
 
       {categoryId && tab === 'enrollment' && <EnrollmentPanel key={`enr-${categoryId}`} categoryId={categoryId} />}
-      {categoryId && tab === 'matrix' && <MatrixPanel key={`mtx-${categoryId}`} categoryId={categoryId} />}
+      {categoryId && tab === 'matrix' && (
+        <MatrixPanel
+          key={`mtx-${categoryId}`}
+          categoryId={categoryId}
+          categoryName={categories.find((c) => c.id === categoryId)?.name ?? ''}
+        />
+      )}
     </div>
   );
 }
