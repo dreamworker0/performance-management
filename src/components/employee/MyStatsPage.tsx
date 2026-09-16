@@ -22,6 +22,23 @@ function getMonthKey(dateStr: string) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** 1일로 맞춘 Date → 'YYYY-MM' */
+function ymKey(d: Date) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function addMonths(d: Date, delta: number) {
+    return new Date(d.getFullYear(), d.getMonth() + delta, 1);
+}
+
+function endOfMonth(d: Date) {
+    return new Date(d.getFullYear(), d.getMonth() + 1, 0);
+}
+
+function toDateStr(d: Date) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function formatMonthLabel(key: string) {
     const [y, m] = key.split('-');
     return `${y}년 ${parseInt(m)}월`;
@@ -48,52 +65,66 @@ export default function MyStatsPage() {
     const [records, setRecords] = useState<PerformanceRecord[]>([]);
     const [loading, setLoading] = useState(true);
 
+    /**
+     * 보고 있는 달(1일로 맞춘 Date).
+     *
+     * 예전에는 이번 달만 볼 수 있었다 — 지난달 실적을 확인하려면 방법이 없었다.
+     * 화살표로 앞뒤 달을 오간다. 앞으로는 이번 달을 넘지 않는다(미래는 볼 것이 없다).
+     */
+    const [monthAnchor, setMonthAnchor] = useState(() => {
+        const d = new Date();
+        return new Date(d.getFullYear(), d.getMonth(), 1);
+    });
+
+    const viewMonthKey = ymKey(monthAnchor);
+    const prevMonthKey = ymKey(addMonths(monthAnchor, -1));
+    const isCurrentMonth = viewMonthKey === ymKey(new Date());
+
+    // 조회는 화면에 쓰는 6개월(추이) + 비교용 지난달까지만 가져온다.
+    // 전 기간을 끌어오면 상한(1,000건)에 걸려 옛 달이 조용히 비어 보인다.
+    const rangeFrom = toDateStr(addMonths(monthAnchor, -5));
+    const rangeTo = toDateStr(endOfMonth(monthAnchor));
+
     useEffect(() => {
         if (!user?.uid) { setLoading(false); return; }
+        let cancelled = false;
         (async () => {
             try {
                 setLoading(true);
-                const data = await getPerformanceRecords();
-                setRecords(data.filter(r => r.createdById === user.uid));
+                const data = await getPerformanceRecords({ from: rangeFrom, to: rangeTo });
+                if (!cancelled) setRecords(data.filter(r => r.createdById === user.uid));
             } catch {
-                toast.error('통계 데이터를 불러오지 못했습니다.');
+                if (!cancelled) toast.error('통계 데이터를 불러오지 못했습니다.');
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         })();
-    }, [user?.uid]);
+        return () => { cancelled = true; };
+    }, [user?.uid, rangeFrom, rangeTo]);
 
-    /* ── 이번 달 / 지난 달 ── */
-    const now = useMemo(() => new Date(), []);
-    const thisMonthKey = useMemo(() => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, [now]);
-    const lastMonthDate = useMemo(() => new Date(now.getFullYear(), now.getMonth() - 1, 1), [now]);
-    const lastMonthKey = useMemo(() => `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}`, [lastMonthDate]);
+    const viewMonthRecords = useMemo(() => records.filter(r => getMonthKey(r.date) === viewMonthKey), [records, viewMonthKey]);
+    const prevMonthRecords = useMemo(() => records.filter(r => getMonthKey(r.date) === prevMonthKey), [records, prevMonthKey]);
 
-    const thisMonthRecords = useMemo(() => records.filter(r => getMonthKey(r.date) === thisMonthKey), [records, thisMonthKey]);
-    const lastMonthRecords = useMemo(() => records.filter(r => getMonthKey(r.date) === lastMonthKey), [records, lastMonthKey]);
-
-    /* ── 이번 달 요약 ── */
+    /* ── 보고 있는 달 요약(지난달 대비 증감 포함) ── */
     const summary = useMemo(() => {
-        const count = thisMonthRecords.length;
-        const participants = thisMonthRecords.reduce((s, r) => s + getRecordParticipants(r), 0);
-        const sessions = thisMonthRecords.reduce((s, r) => s + (r.session ?? 0), 0);
+        const count = viewMonthRecords.length;
+        const participants = viewMonthRecords.reduce((s, r) => s + getRecordParticipants(r), 0);
+        const sessions = viewMonthRecords.reduce((s, r) => s + (r.session ?? 0), 0);
         const avgSession = count > 0 ? (sessions / count).toFixed(1) : '0';
 
-        const prevCount = lastMonthRecords.length;
-        const prevParticipants = lastMonthRecords.reduce((s, r) => s + getRecordParticipants(r), 0);
+        const prevCount = prevMonthRecords.length;
+        const prevParticipants = prevMonthRecords.reduce((s, r) => s + getRecordParticipants(r), 0);
         const countChange = prevCount > 0 ? Math.round(((count - prevCount) / prevCount) * 100) : (count > 0 ? 100 : 0);
         const participantsChange = prevParticipants > 0 ? Math.round(((participants - prevParticipants) / prevParticipants) * 100) : (participants > 0 ? 100 : 0);
 
         return { count, participants, avgSession, countChange, participantsChange };
-    }, [thisMonthRecords, lastMonthRecords]);
+    }, [viewMonthRecords, prevMonthRecords]);
 
-    /* ── 월별 추이 (최근 6개월) ── */
+    /* ── 월별 추이 — 보고 있는 달로 끝나는 6개월 ── */
     const monthlyTrend = useMemo(() => {
         const months: Record<string, number> = {};
         for (let i = 5; i >= 0; i--) {
-            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-            months[key] = 0;
+            months[ymKey(addMonths(monthAnchor, -i))] = 0;
         }
         records.forEach(r => {
             const k = getMonthKey(r.date);
@@ -102,25 +133,25 @@ export default function MyStatsPage() {
         const entries = Object.entries(months);
         const maxVal = Math.max(...entries.map(([, v]) => v), 1);
         return { entries, maxVal };
-    }, [records, now]);
+    }, [records, monthAnchor]);
 
     /* ── 사업별 분포 ── */
     const categoryDist = useMemo(() => {
         const map: Record<string, number> = {};
-        records.forEach(r => {
+        viewMonthRecords.forEach(r => {
             const name = r.category?.name || '기타 사업';
             map[name] = (map[name] || 0) + 1;
         });
         const sorted = Object.entries(map).sort((a, b) => b[1] - a[1]);
-        const total = records.length || 1;
+        const total = viewMonthRecords.length || 1;
         return { sorted, total };
-    }, [records]);
+    }, [viewMonthRecords]);
 
     /* ── 실적 유형별 분포 ── */
     const typeDist = useMemo(() => {
         const map: Record<string, number> = {};
-        records.forEach(r => { map[r.recordType] = (map[r.recordType] || 0) + 1; });
-        const total = records.length || 1;
+        viewMonthRecords.forEach(r => { map[r.recordType] = (map[r.recordType] || 0) + 1; });
+        const total = viewMonthRecords.length || 1;
         const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
 
         // CSS conic-gradient용 세그먼트 계산 — 직전 세그먼트의 end를 이어받아 누적
@@ -131,12 +162,12 @@ export default function MyStatsPage() {
             segments.push({ type, count, pct, start, end: start + pct });
         }
         return { entries, total, segments };
-    }, [records]);
+    }, [viewMonthRecords]);
 
     /* ── 최근 활동 ── */
     const recentRecords = useMemo(() =>
-        [...records].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
-        [records]
+        [...viewMonthRecords].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
+        [viewMonthRecords]
     );
 
     if (loading) {
@@ -153,14 +184,51 @@ export default function MyStatsPage() {
         );
     }
 
-    if (records.length === 0) {
+    // 달을 옮겨 가며 보므로, 비어 있을 때도 이동 수단은 남겨 둔다.
+    const monthNav = (
+        <div className="flex items-center justify-between">
+            <h1 className="text-lg font-bold text-surface-900 dark:text-surface-100">내 통계</h1>
+            <div className="flex items-center gap-1">
+                <button
+                    type="button"
+                    onClick={() => setMonthAnchor(m => addMonths(m, -1))}
+                    aria-label="이전 달"
+                    className="w-8 h-8 rounded-lg border border-surface-200 dark:border-surface-700 text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800"
+                >
+                    ‹
+                </button>
+                <span className="text-sm font-semibold text-surface-900 dark:text-surface-100 tabular-nums min-w-[92px] text-center">
+                    {formatMonthLabel(viewMonthKey)}
+                </span>
+                <button
+                    type="button"
+                    onClick={() => setMonthAnchor(m => addMonths(m, 1))}
+                    disabled={isCurrentMonth}
+                    aria-label="다음 달"
+                    className="w-8 h-8 rounded-lg border border-surface-200 dark:border-surface-700 text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800 disabled:opacity-30"
+                >
+                    ›
+                </button>
+            </div>
+        </div>
+    );
+
+    if (viewMonthRecords.length === 0) {
         return (
-            <div className="max-w-lg mx-auto animate-fade-in">
-                <h1 className="text-lg font-bold text-surface-900 dark:text-surface-100 mb-4">내 통계</h1>
+            <div className="max-w-lg mx-auto animate-fade-in space-y-4">
+                {monthNav}
                 <div className="glass-card p-12 text-center">
                     <div className="text-4xl mb-3">📊</div>
-                    <p className="text-surface-400 font-medium">통계를 보려면 먼저 실적을 입력해주세요</p>
-                    <p className="text-xs text-surface-300 dark:text-surface-500 mt-1">실적 등록 탭에서 기록을 추가하면 여기에 통계가 표시됩니다</p>
+                    <p className="text-surface-400 font-medium">
+                        {records.length === 0
+                            ? '통계를 보려면 먼저 실적을 입력해주세요'
+                            : `${formatMonthLabel(viewMonthKey)}에 입력한 실적이 없습니다`}
+                    </p>
+                    <p className="text-xs text-surface-300 dark:text-surface-500 mt-1">
+                        {records.length === 0
+                            ? '실적 등록 탭에서 기록을 추가하면 여기에 통계가 표시됩니다'
+                            : '화살표로 다른 달을 볼 수 있습니다'}
+                    </p>
                 </div>
             </div>
         );
@@ -168,12 +236,12 @@ export default function MyStatsPage() {
 
     return (
         <div className="max-w-lg mx-auto animate-fade-in space-y-5">
-            <h1 className="text-lg font-bold text-surface-900 dark:text-surface-100">내 통계</h1>
+            {monthNav}
 
-            {/* ─── 이번 달 요약 카드 ─── */}
+            {/* ─── 보고 있는 달 요약 카드 ─── */}
             <section>
                 <h2 className="text-xs font-semibold text-surface-500 dark:text-surface-400 mb-2">
-                    {formatMonthLabel(thisMonthKey)} 요약
+                    {formatMonthLabel(viewMonthKey)} 요약
                 </h2>
                 <div className="grid grid-cols-3 gap-2">
                     <SummaryCard value={summary.count} unit="건" label="실적 입력" change={summary.countChange} />
@@ -188,7 +256,7 @@ export default function MyStatsPage() {
                 <div className="space-y-2.5">
                     {monthlyTrend.entries.map(([month, count]) => {
                         const widthPct = (count / monthlyTrend.maxVal) * 100;
-                        const isCurrent = month === thisMonthKey;
+                        const isCurrent = month === viewMonthKey;
                         return (
                             <div key={month} className="flex items-center gap-2">
                                 <span className={`text-xs w-10 text-right shrink-0 ${isCurrent ? 'font-bold text-primary-600 dark:text-primary-400' : 'text-surface-500 dark:text-surface-400'}`}>
@@ -211,7 +279,7 @@ export default function MyStatsPage() {
 
             {/* ─── 실적 유형별 비율 (도넛) ─── */}
             <section className="glass-card p-4">
-                <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-3">🏷 실적 유형별 비율</h2>
+                <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-3">🏷 실적 유형별 비율 <span className="text-xs font-normal text-surface-400">· {formatShortMonth(viewMonthKey)}</span></h2>
                 <div className="flex items-center gap-5">
                     {/* CSS 도넛 차트 */}
                     <div className="relative w-28 h-28 shrink-0">
@@ -255,7 +323,7 @@ export default function MyStatsPage() {
 
             {/* ─── 사업별 실적 분포 ─── */}
             <section className="glass-card p-4">
-                <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-3">📁 사업별 실적 분포</h2>
+                <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-3">📁 사업별 실적 분포 <span className="text-xs font-normal text-surface-400">· {formatShortMonth(viewMonthKey)}</span></h2>
                 <div className="space-y-3">
                     {categoryDist.sorted.slice(0, 8).map(([name, count]) => {
                         const pct = Math.round((count / categoryDist.total) * 100);
@@ -282,7 +350,7 @@ export default function MyStatsPage() {
 
             {/* ─── 최근 활동 ─── */}
             <section className="glass-card p-4">
-                <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-3">📅 최근 활동</h2>
+                <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-3">📅 최근 활동 <span className="text-xs font-normal text-surface-400">· {formatShortMonth(viewMonthKey)}</span></h2>
                 <div className="space-y-2">
                     {recentRecords.map(rec => (
                         <div key={rec.id} className="flex items-center gap-3 py-2 border-b border-surface-100 dark:border-surface-800 last:border-0">
