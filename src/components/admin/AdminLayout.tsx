@@ -10,7 +10,7 @@ import AdminNotice from './AdminNotice';
 import { useTheme } from '../../hooks/useTheme';
 import useBackButton from '../../hooks/useBackButton';
 import useAdminBadges from '../../hooks/useAdminBadges';
-import { confirmLeaveUnsaved } from '../../hooks/useUnsavedGuard';
+import { confirmLeaveUnsaved, useUnsavedBackGuard } from '../../hooks/useUnsavedGuard';
 import type { AdminPageKey } from '../../types/user';
 import {
     DashboardIcon, UsersGroupIcon, UserCircleIcon, BuildingIcon,
@@ -87,6 +87,8 @@ export default function AdminLayout() {
     const location = useLocation();
     const { isDark, toggleTheme } = useTheme();
     useBackButton();
+    // 뒤로가기로 입력 중인 화면을 떠나려 할 때 묻는다. 레이아웃에서 한 번만 부른다.
+    useUnsavedBackGuard();
 
     const { employeeCount } = useAdminBadges(); // 사이드바 배지 카운트
 

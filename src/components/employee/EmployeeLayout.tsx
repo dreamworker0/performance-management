@@ -8,7 +8,7 @@ import NotificationBell from '../common/NotificationBell';
 import AdminNotice from '../admin/AdminNotice';
 import IOSInstallPrompt from '../common/IOSInstallPrompt';
 import useBackButton from '../../hooks/useBackButton';
-import { confirmLeaveUnsaved } from '../../hooks/useUnsavedGuard';
+import { confirmLeaveUnsaved, useUnsavedBackGuard } from '../../hooks/useUnsavedGuard';
 import ErrorBoundary from '../common/ErrorBoundary';
 import { ADMIN_PAGE_KEYS } from '../../types/user';
 import {
@@ -59,6 +59,8 @@ export default function EmployeeLayout() {
 
     const [orgName, setOrgName] = useState('');
     useBackButton();
+    // 안드로이드 뒤로가기로 입력 중인 화면을 떠나려 할 때 묻는다. 한 번만 부른다.
+    useUnsavedBackGuard();
 
     useEffect(() => {
         if (!userData?.organizationId) return;
