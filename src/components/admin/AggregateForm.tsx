@@ -5,6 +5,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { createPerformanceRecord } from '../../lib/api/performance';
 import { EditField } from './RecordEntryFormHelpers';
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 
 export function AggregateForm({
   categoryId,
@@ -24,6 +25,12 @@ export function AggregateForm({
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
+
+  // 센 숫자나 적은 활동이 있으면 메뉴 이동 전에 묻는다.
+  useUnsavedGuard(
+    freeMale > 0 || freeFemale > 0 || paidMale > 0 || paidFemale > 0 || note.trim() !== '',
+    '실적 입력',
+  );
 
   const total = freeMale + freeFemale + paidMale + paidFemale;
 

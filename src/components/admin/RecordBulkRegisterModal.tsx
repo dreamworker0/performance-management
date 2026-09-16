@@ -13,7 +13,8 @@ import { memo, useCallback, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import Modal from '../common/Modal';
 import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
-import { useRecordBulkRegister, normalizePaidText, type Row, type UploadType } from '../../hooks/useRecordBulkRegister';
+import { useRecordBulkRegister, normalizePaidText, rowHasInput, type Row, type UploadType } from '../../hooks/useRecordBulkRegister';
+import { useUnsavedGuard, confirmDiscardInput } from '../../hooks/useUnsavedGuard';
 import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { useClientSearch } from '../../hooks/useClientSearch';
@@ -268,6 +269,20 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
   } = useRecordBulkRegister({ categories, onClose, onCompleted });
 
   /**
+   * 표에 쳐 놓은 것이 있으면 메뉴 이동·창 닫기 전에 한 번 묻는다.
+   *
+   * 이 표는 1,600행을 붙여넣는 곳이다. 바깥을 한 번 잘못 클릭하면 그게 통째로
+   * 사라졌다 — 메뉴를 누른 것과 같은 손실이라 같은 방식으로 막는다.
+   * 등록 뒤 중복 안내가 떠 있는 동안(skipResult)은 이미 저장된 내용이므로 세지 않는다.
+   */
+  const hasInput = !skipResult && rows.some(rowHasInput);
+  useUnsavedGuard(open && hasInput, '실적 일괄 등록');
+  const requestClose = () => {
+    if (!hasInput) { close(); return; }
+    void confirmDiscardInput('실적 일괄 등록').then((ok) => { if (ok) close(); });
+  };
+
+  /**
    * 이름 칸 자동완성.
    *
    * 동명이인이면 이름만으로는 서버가 누구인지 가리지 못해 저장이 통째로 막혔다
@@ -330,7 +345,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
   return (
     <Modal
       open={open}
-      onClose={close}
+      onClose={requestClose}
       disableClose={saving}
       size="7xl"
       className="border border-surface-200 dark:border-surface-700"
@@ -483,7 +498,7 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={close}
+              onClick={requestClose}
               disabled={saving}
               className="px-4 py-2 text-sm font-medium rounded border border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-800 disabled:opacity-50"
             >

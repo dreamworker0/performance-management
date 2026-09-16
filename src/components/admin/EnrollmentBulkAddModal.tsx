@@ -17,6 +17,7 @@ import { getClients } from '../../lib/api/clients';
 import { addEnrollments } from '../../lib/api/performance';
 import { getApiErrorMessage } from '../../lib/api/errorMessage';
 import { useAsyncData } from '../../hooks/useAsyncData';
+import { useUnsavedGuard, confirmDiscardInput } from '../../hooks/useUnsavedGuard';
 import { matchEnrollmentLines, STATUS_LABEL } from '../../hooks/utils/enrollmentBulkParse';
 import type { Enrollment } from '../../types/performance';
 
@@ -59,10 +60,21 @@ export default function EnrollmentBulkAddModal({
   const problemRows = rows.filter((r) => r.status === 'notFound' || r.status === 'ambiguous');
   const enrolledRows = rows.filter((r) => r.status === 'enrolled');
 
+  // 붙여넣은 명단이 배경 클릭·메뉴 이동으로 조용히 사라지지 않게 한다.
+  const hasInput = text.trim().length > 0;
+  useUnsavedGuard(open && hasInput, '명단 일괄 등록');
+
   function close() {
     if (saving) return;
-    setText('');
-    onClose();
+    if (!hasInput) {
+      onClose();
+      return;
+    }
+    void confirmDiscardInput('명단 일괄 등록').then((ok) => {
+      if (!ok) return;
+      setText('');
+      onClose();
+    });
   }
 
   async function submit() {

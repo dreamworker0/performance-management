@@ -77,6 +77,23 @@ function makeEmptyRow(): Row {
   };
 }
 
+/**
+ * 그 행에 사람이 손으로 넣은 것이 한 칸이라도 있는지.
+ *
+ * session은 기본값 '1'로 시작하므로 세지 않는다 — 빈 표를 열어 둔 것만으로
+ * "입력 중"이 되면 헛경고가 난다.
+ */
+export function rowHasInput(r: Row): boolean {
+  return Boolean(
+    r.categoryName.trim() || r.date.trim()
+    || r.clientNumber.trim() || r.clientName.trim() || r.clientBirthDate.trim()
+    || r.isPaid.trim()
+    || r.freeMale.trim() || r.freeFemale.trim() || r.paidMale.trim() || r.paidFemale.trim()
+    || r.partnerName.trim() || r.headCount.trim()
+    || r.note.trim(),
+  );
+}
+
 function makeRows(count: number): Row[] {
   return Array.from({ length: count }, () => makeEmptyRow());
 }

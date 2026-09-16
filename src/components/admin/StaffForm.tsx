@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getUsers } from '../../lib/api/users';
 import { createBulkRecords } from '../../lib/api/performance';
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 
 export function StaffForm({
   categoryId,
@@ -21,6 +22,9 @@ export function StaffForm({
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
+
+  // 체크한 직원이 있으면 메뉴 이동 전에 묻는다.
+  useUnsavedGuard(checked.size > 0, '직원 실적 입력');
 
   useEffect(() => {
     getUsers()

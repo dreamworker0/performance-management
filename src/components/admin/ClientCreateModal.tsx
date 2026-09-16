@@ -16,6 +16,7 @@ import { lookupAdminDistrict } from '../../lib/api/addressLookup';
 import { useConfirm } from '../../hooks/useConfirm';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import Modal from '../common/Modal';
+import { useUnsavedGuard, confirmDiscardInput } from '../../hooks/useUnsavedGuard';
 import Field from '../common/Field';
 
 interface ClientCreateModalProps {
@@ -174,7 +175,20 @@ export default function ClientCreateModal({
     }
   }
 
-  const handleClose = () => { resetForm(); onClose(); };
+  // 이용자 등록은 칸이 많다 — 다 적어 놓고 배경을 한 번 클릭해 사라지면 처음부터다.
+  const hasInput = Boolean(
+    newName.trim() || newClientNumber.trim() || Object.values(newProfile).some((v) => v != null && v !== ''),
+  );
+  useUnsavedGuard(open && hasInput, '이용자 등록');
+
+  const handleClose = () => {
+    if (!hasInput) { resetForm(); onClose(); return; }
+    void confirmDiscardInput('이용자 등록').then((ok) => {
+      if (!ok) return;
+      resetForm();
+      onClose();
+    });
+  };
 
   return (
     <Modal
