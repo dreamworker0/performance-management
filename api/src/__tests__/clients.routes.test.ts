@@ -665,3 +665,33 @@ describe('clients routes', () => {
     });
   });
 });
+
+// 2026-09-18: 중복 정리 화면이 늘 "이름·생년월일이 같은 이용자가 없습니다"를 띄웠다.
+// 원인은 탐지 규칙이 아니라 **라우트 순서**였다 — `GET /:id`가 먼저 정의돼 있어
+// `/clients/duplicates` 요청이 id="duplicates"인 이용자 조회로 들어가 404가 났다.
+// 화면 우상단에 뜬 "이용자를 찾을 수 없습니다"가 그 404였다.
+describe('GET /duplicates — 리터럴 경로가 /:id 에 먹히지 않는다', () => {
+  it('중복 묶음을 200으로 돌려준다', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValue([] as never);
+
+    const res = await request(adminApp).get('/api/clients/duplicates');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty('groups');
+  });
+
+  it('이용자 단건 조회(findUnique)로 새어 들어가지 않는다', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValue([] as never);
+
+    await request(adminApp).get('/api/clients/duplicates');
+
+    // /:id 핸들러가 잡았다면 findUnique(또는 findFirst)로 'duplicates'를 찾았을 것이다.
+    expect(vi.mocked(prisma.client.findUnique)).not.toHaveBeenCalled();
+  });
+
+  it('관리자만 볼 수 있다 — 기관 전체 이용자번호·연락처가 함께 나간다', async () => {
+    const res = await request(instructorApp).get('/api/clients/duplicates');
+
+    expect(res.status).toBe(403);
+  });
+});

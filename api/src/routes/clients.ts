@@ -203,6 +203,23 @@ router.get('/export', requirePagePermission('clients', 'read'), async (req: Requ
   } catch (err) { next(err); }
 });
 
+// ── 중복 이용자 정리 ─────────────────────────────────────────────
+// 이름+생년월일이 같은 묶음을 찾아 준다. 읽기 전용이다.
+// 관리자만 — 기관 전체 이용자를 훑고 이용자번호·연락처가 함께 나간다.
+//
+// **`/:id`보다 먼저 정의해야 한다.** 아래에 두면 `/clients/duplicates` 요청이
+// id="duplicates"인 이용자 조회로 들어가 404가 된다(2026-09-18에 실제로 그랬다 —
+// 중복 정리 화면이 늘 "같은 이용자가 없습니다"를 띄운 원인이고, 그 사이 requireAdmin
+// 게이트도 함께 우회됐다).
+router.get('/duplicates', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    res.json({ groups: await findDuplicateGroups(r.organizationId) });
+  } catch (err) { next(err); }
+});
+
 // ── 이용자 상세 (프로필 포함) ────────────────────────
 router.get('/:id', requireAnyPagePermission(['clients', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -308,18 +325,6 @@ router.post('/check-duplicate', requireAnyPagePermission(['clients', 'read'], ['
     );
     // duplicate(단수)는 기존 호출부 호환용으로 남긴다.
     res.json({ duplicates, duplicate: duplicates[0] ?? null });
-  } catch (err) { next(err); }
-});
-
-// ── 중복 이용자 정리 ─────────────────────────────────────────────
-// 이름+생년월일이 같은 묶음을 찾아 준다. 읽기 전용이다.
-// 관리자만 — 기관 전체 이용자를 훑고 이용자번호·연락처가 함께 나간다.
-router.get('/duplicates', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const r = req as AuthenticatedRequest;
-    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
-
-    res.json({ groups: await findDuplicateGroups(r.organizationId) });
   } catch (err) { next(err); }
 });
 
