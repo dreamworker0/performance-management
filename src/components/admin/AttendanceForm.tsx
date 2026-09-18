@@ -8,6 +8,11 @@ import type { Enrollment } from '../../types/performance';
 import { EditField } from './RecordEntryFormHelpers';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 
+/** 명단에 적을 생년월일. 서버가 주는 ISO 문자열에서 날짜 부분만 쓴다. */
+function birthDateOf(e: Enrollment): string {
+  return e.client.profile?.birthDate?.slice(0, 10) ?? '';
+}
+
 export function AttendanceForm({
   categoryId,
   date,
@@ -131,10 +136,17 @@ export function AttendanceForm({
               checked={checked.has(e.clientId)}
               onChange={() => toggle(e.clientId)}
             />
-            <span className="text-sm text-surface-900 dark:text-surface-100 flex-1 truncate">
-              {e.client.name}
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm text-surface-900 dark:text-surface-100 truncate">
+                {e.client.name}
+              </span>
+              {/* 한 사업 안에 동명이인이 있으면 이름만으로는 누구를 체크하는지 알 수 없다.
+                  이용자 코드로 대조하려면 이용자 관리 화면을 따로 열어야 했다 —
+                  생년월일을 함께 적어 그 왕복을 없앤다. */}
+              <span className="block text-xs text-surface-500 font-mono truncate">
+                {[birthDateOf(e), e.client.clientNumber].filter(Boolean).join(' · ')}
+              </span>
             </span>
-            <span className="text-xs text-surface-500 font-mono">{e.client.clientNumber}</span>
             {e.defaultIsPaid !== null && (
               <span
                 className={`text-xs px-1.5 py-0.5 rounded ${
