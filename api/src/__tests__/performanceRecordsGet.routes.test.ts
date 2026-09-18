@@ -5,7 +5,7 @@ import request from 'supertest';
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findMany: vi.fn() },
-    performanceRecord: { findMany: vi.fn() },
+    performanceRecord: { findMany: vi.fn(), groupBy: vi.fn() },
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
@@ -53,6 +53,8 @@ beforeEach(() => {
   vi.mocked(prisma.category.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([] as never);
+  vi.mocked(prisma.performanceRecord.groupBy).mockReset();
+  vi.mocked(prisma.performanceRecord.groupBy).mockResolvedValue([] as never);
 });
 
 describe('GET /api/performance-records — 조회', () => {
@@ -226,5 +228,79 @@ describe('GET /api/performance-records — 조회', () => {
       const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg;
       expect(arg.orderBy).toEqual([{ date: 'desc' }, { session: 'asc' }]);
     });
+  });
+});
+
+// 목록은 1000건에서 잘린다. 검색까지 잘린 배열 안에서만 하면, 같은 사람 실적 2건 중
+// 1건만 나오는 일이 실제로 있었다(9월 한 달이 1000건을 넘었다) — 검색은 DB가 한다.
+describe('GET /api/performance-records — 검색', () => {
+  type SearchArg = { where: { OR?: Array<Record<string, unknown>> } };
+
+  it('검색어를 주면 이름·사업명·메모를 DB에서 찾는다', async () => {
+    await request(adminApp).get('/api/performance-records').query({ search: '박창우' });
+
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as SearchArg;
+    expect(arg.where.OR).toBeDefined();
+    const json = JSON.stringify(arg.where.OR);
+    expect(json).toContain('박창우');
+    expect(json).toContain('client');
+    expect(json).toContain('partner');
+    expect(json).toContain('participant');
+    expect(json).toContain('category');
+    expect(json).toContain('note');
+  });
+
+  it('검색어가 없으면 OR 조건을 붙이지 않는다', async () => {
+    await request(adminApp).get('/api/performance-records').query({ search: '' });
+
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as SearchArg;
+    expect(arg.where.OR).toBeUndefined();
+  });
+
+  it('검색해도 organizationId 격리는 그대로다', async () => {
+    await request(adminApp).get('/api/performance-records').query({ search: '박창우' });
+
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as {
+      where: { organizationId?: string };
+    };
+    expect(arg.where.organizationId).toBe('org1');
+  });
+});
+
+// 탭 뱃지가 "전체 1000 / 개별 250"처럼 어긋나 보이던 자리다 — 받아 온 배열을 세면
+// 상한에 걸린 수가 그대로 뱃지가 된다. 세는 일은 DB가 한다.
+describe('GET /api/performance-records/counts — 유형별 건수', () => {
+  it('유형별로 집계해 돌려준다', async () => {
+    vi.mocked(prisma.performanceRecord.groupBy).mockResolvedValue([
+      { recordType: 'INDIVIDUAL', _count: { _all: 250 } },
+      { recordType: 'ATTENDANCE', _count: { _all: 965 } },
+    ] as never);
+
+    const res = await request(adminApp).get('/api/performance-records/counts');
+
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(1215);
+    expect(res.body.byType.INDIVIDUAL).toBe(250);
+    expect(res.body.byType.ATTENDANCE).toBe(965);
+    expect(res.body.byType.PARTNER).toBe(0);
+  });
+
+  it('organizationId 없으면 403', async () => {
+    const app = makeApp({ role: 'admin', uid: 'x', organizationId: null });
+    const res = await request(app).get('/api/performance-records/counts');
+    expect(res.status).toBe(403);
+  });
+
+  it('기간·사업·검색어를 목록과 같은 조건으로 센다', async () => {
+    await request(adminApp)
+      .get('/api/performance-records/counts')
+      .query({ from: '2026-09-01', to: '2026-09-30', search: '박창우' });
+
+    const arg = vi.mocked(prisma.performanceRecord.groupBy).mock.calls[0]?.[0] as {
+      where: { organizationId?: string; date?: unknown; OR?: unknown };
+    };
+    expect(arg.where.organizationId).toBe('org1');
+    expect(arg.where.date).toBeDefined();
+    expect(arg.where.OR).toBeDefined();
   });
 });

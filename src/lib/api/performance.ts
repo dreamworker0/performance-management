@@ -28,11 +28,35 @@ export function exportPerformanceRecords(
   });
 }
 
-export function getPerformanceRecords(params: ListRecordsParams = {}): Promise<PerformanceRecord[]> {
+/**
+ * 목록 조회 조건. `search`는 **서버가** 이름·사업명·메모에서 찾는다.
+ *
+ * 목록은 1000건에서 잘리므로, 받아 온 배열 안에서 화면이 검색하면 그 상한 밖에 있는
+ * 실적은 아예 걸리지 않는다 — 9월 한 달이 1000건을 넘자 같은 사람 실적 2건 중 1건만
+ * 나오는 일이 실제로 있었다.
+ */
+export type ListRecordsQuery = ListRecordsParams & { search?: string };
+
+export function getPerformanceRecords(params: ListRecordsQuery = {}): Promise<PerformanceRecord[]> {
   const q = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); });
   const qs = q.toString();
   return apiFetch(`/performance-records${qs ? `?${qs}` : ''}`, { schema: PerformanceRecordsResponseSchema });
+}
+
+/** 유형별 건수. 목록과 같은 조건으로 세지만 1000건 상한이 없다 — 유형 탭 뱃지가 쓴다. */
+export interface RecordCounts {
+  total: number;
+  byType: Record<RecordType, number>;
+}
+
+export function getPerformanceRecordCounts(
+  params: Omit<ListRecordsQuery, 'recordType'> = {},
+): Promise<RecordCounts> {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); });
+  const qs = q.toString();
+  return apiFetch(`/performance-records/counts${qs ? `?${qs}` : ''}`);
 }
 
 import { useOfflineQueueStore } from '../../store/useOfflineQueueStore';

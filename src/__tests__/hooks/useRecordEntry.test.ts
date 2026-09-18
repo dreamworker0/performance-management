@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 // ── Mocks ──
 import { currentFiscalYear } from '../../lib/fiscalYear';
@@ -37,10 +37,17 @@ vi.mock('../../lib/api/categories', () => ({
 }));
 
 const mockGetPerformanceRecords = vi.fn();
+const mockGetPerformanceRecordCounts = vi.fn();
 vi.mock('../../lib/api/performance', () => ({
   getPerformanceRecords: (...args: unknown[]) => mockGetPerformanceRecords(...args),
+  getPerformanceRecordCounts: (...args: unknown[]) => mockGetPerformanceRecordCounts(...args),
   deletePerformanceRecord: vi.fn(),
 }));
+
+const EMPTY_COUNTS = {
+  total: 0,
+  byType: { INDIVIDUAL: 0, ATTENDANCE: 0, AGGREGATE: 0, PARTNER: 0, STAFF: 0 },
+};
 
 import toast from 'react-hot-toast';
 import { clearAllLoadNotices } from '../../hooks/useLoadNotice';
@@ -52,6 +59,7 @@ describe('useRecordEntry — 활성 회계연도', () => {
     mockYear = CURRENT_YEAR;
     mockGetCategories.mockResolvedValue([]);
     mockGetPerformanceRecords.mockResolvedValue([]);
+    mockGetPerformanceRecordCounts.mockResolvedValue(EMPTY_COUNTS);
   });
 
   it('사업 목록을 활성 회계연도로 조회한다', async () => {
@@ -112,6 +120,7 @@ describe('useRecordEntry — 불러왔다는 알림', () => {
     mockYear = CURRENT_YEAR;
     mockGetCategories.mockResolvedValue([]);
     mockGetPerformanceRecords.mockResolvedValue([]);
+    mockGetPerformanceRecordCounts.mockResolvedValue(EMPTY_COUNTS);
   });
 
   it('처음 들어왔을 때 한 번 알린다', async () => {
@@ -151,5 +160,84 @@ describe('useRecordEntry — 불러왔다는 알림', () => {
     renderHook(() => useRecordEntry());
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
+  });
+});
+
+// 목록은 서버에서 1000건에 잘린다. 검색과 건수 세기를 화면이 맡고 있어서,
+// 9월 한 달이 1000건을 넘자 "전체 탭에서는 1건, 개별 탭에서는 2건"이 됐다.
+describe('useRecordEntry — 검색과 건수', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearAllLoadNotices();
+    mockYear = CURRENT_YEAR;
+    mockGetCategories.mockResolvedValue([]);
+    mockGetPerformanceRecords.mockResolvedValue([]);
+    mockGetPerformanceRecordCounts.mockResolvedValue(EMPTY_COUNTS);
+  });
+
+  it('검색어를 서버 조회 조건에 실어 보낸다', async () => {
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(mockGetPerformanceRecords).toHaveBeenCalled());
+
+    act(() => result.current.setSearch('박창우'));
+
+    await waitFor(() =>
+      expect(mockGetPerformanceRecords).toHaveBeenCalledWith(
+        expect.objectContaining({ search: '박창우' }),
+      ),
+    );
+  });
+
+  it('건수도 같은 조건으로 서버에 묻는다 — 유형만 빼고', async () => {
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(mockGetPerformanceRecordCounts).toHaveBeenCalled());
+
+    act(() => result.current.setSearch('박창우'));
+
+    await waitFor(() =>
+      expect(mockGetPerformanceRecordCounts).toHaveBeenCalledWith(
+        expect.objectContaining({ search: '박창우' }),
+      ),
+    );
+    const last = mockGetPerformanceRecordCounts.mock.calls.at(-1)![0];
+    expect(last).not.toHaveProperty('recordType');
+  });
+
+  it('서버가 센 유형별 건수를 그대로 내보낸다', async () => {
+    mockGetPerformanceRecordCounts.mockResolvedValue({
+      total: 1215,
+      byType: { INDIVIDUAL: 250, ATTENDANCE: 965, AGGREGATE: 0, PARTNER: 0, STAFF: 0 },
+    });
+    const { result } = renderHook(() => useRecordEntry());
+
+    await waitFor(() => expect(result.current.counts?.total).toBe(1215));
+    expect(result.current.counts?.byType.INDIVIDUAL).toBe(250);
+  });
+
+  it('상한만큼 받아 오면 잘린 것으로 본다', async () => {
+    mockGetPerformanceRecords.mockResolvedValue(
+      Array.from({ length: 1000 }, (_, i) => ({ id: `r${i}`, recordType: 'ATTENDANCE' })),
+    );
+    const { result } = renderHook(() => useRecordEntry());
+
+    await waitFor(() => expect(result.current.truncated).toBe(true));
+    expect(result.current.listLimit).toBe(1000);
+  });
+
+  it('상한에 못 미치면 잘리지 않은 것으로 본다', async () => {
+    mockGetPerformanceRecords.mockResolvedValue([{ id: 'r1', recordType: 'INDIVIDUAL' }]);
+    const { result } = renderHook(() => useRecordEntry());
+
+    await waitFor(() => expect(result.current.filtered).toHaveLength(1));
+    expect(result.current.truncated).toBe(false);
+  });
+
+  it('건수 조회가 실패해도 목록은 보여준다', async () => {
+    mockGetPerformanceRecords.mockResolvedValue([{ id: 'r1', recordType: 'INDIVIDUAL' }]);
+    mockGetPerformanceRecordCounts.mockRejectedValue(new Error('boom'));
+    const { result } = renderHook(() => useRecordEntry());
+
+    await waitFor(() => expect(result.current.filtered).toHaveLength(1));
+    expect(result.current.counts).toBeNull();
   });
 });
