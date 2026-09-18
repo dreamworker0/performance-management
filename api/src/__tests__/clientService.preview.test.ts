@@ -74,3 +74,77 @@ describe('previewBulkClients — 고유번호(clientId) 우선 매칭', () => {
     expect(res.rows[0]!.dbMatch).toBeUndefined();
   });
 });
+
+// 중복 정리·신규 등록 경고와 같은 판정을 쓴다. 엑셀에서 들어온 이름에는 조합형(NFD)
+// 한글이나 사이 공백·제로폭 문자가 섞이고, 그대로 비교하면 같은 사람이 새 이용자로
+// 들어간다 — 중복이 쌓이는 입구가 여기다.
+describe('previewBulkClients — 눈에 같은 이름을 같게 본다', () => {
+  it('엑셀 이름이 조합형(NFD)이어도 기존 이용자로 잡는다', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([
+      {
+        id: 'cli-9',
+        clientNumber: 'A009',
+        name: '한영숙'.normalize('NFC'),
+        status: 'active',
+        profile: { birthDate: new Date('1960-02-15'), phone: '010-1111-2222' },
+      },
+    ] as never);
+
+    const res = await previewBulkClients('org1', [
+      { name: '한영숙'.normalize('NFD'), birthDate: '1960-02-15', phone: '010-1111-2222' },
+    ]);
+
+    expect(res.rows[0]!.dbMatch?.kind).toBe('exact');
+    expect(res.rows[0]!.dbMatch?.clientId).toBe('cli-9');
+  });
+
+  it('이름 사이 공백만 다르면 연락처가 달라도 이름·생년월일로 잡는다', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([
+      {
+        id: 'cli-9',
+        clientNumber: 'A009',
+        name: '한 영숙',
+        status: 'active',
+        profile: { birthDate: new Date('1960-02-15'), phone: '010-1111-2222' },
+      },
+    ] as never);
+
+    const res = await previewBulkClients('org1', [
+      { name: '한영숙', birthDate: '1960-02-15', phone: '010-3333-4444' },
+    ]);
+
+    expect(res.rows[0]!.dbMatch?.kind).toBe('similar');
+    expect(res.rows[0]!.dbMatch?.clientId).toBe('cli-9');
+  });
+
+  it('엑셀 안에서도 표기만 다른 같은 사람은 한 묶음으로 본다', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await previewBulkClients('org1', [
+      { name: '한영숙', birthDate: '1960-02-15', phone: '010-1111-2222' },
+      { name: '한영숙'.normalize('NFD'), birthDate: '1960-02-15', phone: '010-1111-2222' },
+    ]);
+
+    const [a, b] = res.rows;
+    expect(a!.intraDuplicateGroupId).toBeDefined();
+    expect(b!.intraDuplicateGroupId).toBe(a!.intraDuplicateGroupId);
+  });
+
+  it('이름이 정말 다르면 묶지 않는다', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([
+      {
+        id: 'cli-9',
+        clientNumber: 'A009',
+        name: '한영철',
+        status: 'active',
+        profile: { birthDate: new Date('1960-02-15'), phone: '010-1111-2222' },
+      },
+    ] as never);
+
+    const res = await previewBulkClients('org1', [
+      { name: '한영숙', birthDate: '1960-02-15', phone: '010-1111-2222' },
+    ]);
+
+    expect(res.rows[0]!.dbMatch).toBeUndefined();
+  });
+});

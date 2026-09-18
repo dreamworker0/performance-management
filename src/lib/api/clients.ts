@@ -240,8 +240,20 @@ function normalizePhone(phone: string | null | undefined): string | null {
   return digits || null;
 }
 
+/**
+ * 이름 비교용 키 — 화면에 같게 보이는 이름은 같은 키가 되게 한다.
+ * 서버 `api/src/lib/clientMatch.ts`의 `nameKey`와 **같은 규칙이어야 한다**.
+ *
+ * 한글은 조합형(NFD)과 완성형(NFC)이 눈으로 구분되지 않고, 엑셀에서 들어온 이름에는
+ * 사이 공백이나 제로폭 문자가 섞인다. 그대로 비교하면 같은 사람이 두 행으로 남아
+ * 새 이용자로 들어간다.
+ */
+function nameKey(name: string): string {
+  return name.normalize('NFC').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+}
+
 function exactMatchKey(name: string, birthDate: string | null, phone: string | null | undefined): string {
-  return `${name.trim()}|${birthDate ?? ''}|${normalizePhone(phone) ?? ''}`;
+  return `${nameKey(name)}|${birthDate ?? ''}|${normalizePhone(phone) ?? ''}`;
 }
 
 // 이름 외 매칭 근거(생년월일 또는 전화)가 하나라도 있어야 중복 후보로 본다(동명이인 오판 방지).

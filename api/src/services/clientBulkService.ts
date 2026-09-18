@@ -4,6 +4,7 @@ import {
   birthDateToISO,
   parseBirthDate,
   exactMatchKey,
+  nameKey,
   hasMatchableContent,
   normalizePhone,
 } from '../lib/clientMatch.js';
@@ -107,11 +108,11 @@ export async function previewBulkClients(
     const normPh = normalizePhone(ph);
     exactByKey.set(exactMatchKey(c.name, bd, ph), c);
     if (bd) {
-      const k = `${c.name.trim()}|${bd}`;
+      const k = `${nameKey(c.name)}|${bd}`;
       (nameAndBirth.get(k) ?? nameAndBirth.set(k, []).get(k)!).push(c);
     }
     if (normPh) {
-      const k = `${c.name.trim()}|${normPh}`;
+      const k = `${nameKey(c.name)}|${normPh}`;
       (nameAndPhone.get(k) ?? nameAndPhone.set(k, []).get(k)!).push(c);
     }
   }
@@ -173,7 +174,7 @@ export async function previewBulkClients(
     }
     // 완전 일치 후보가 없으면 약한 매칭 시도
     if (!dbMatch && bd) {
-      const cands = nameAndBirth.get(`${row.name.trim()}|${bd}`);
+      const cands = nameAndBirth.get(`${nameKey(row.name)}|${bd}`);
       if (cands && cands.length > 0) {
         dbMatch = toDbMatch(cands[0]!, 'similar', '이름·생년월일 일치 (연락처 다름)');
       }
@@ -181,7 +182,7 @@ export async function previewBulkClients(
     if (!dbMatch) {
       const normPh = normalizePhone(ph);
       if (normPh) {
-        const cands = nameAndPhone.get(`${row.name.trim()}|${normPh}`);
+        const cands = nameAndPhone.get(`${nameKey(row.name)}|${normPh}`);
         if (cands && cands.length > 0) {
           dbMatch = toDbMatch(cands[0]!, 'similar', '이름·연락처 일치 (생년월일 다름)');
         }

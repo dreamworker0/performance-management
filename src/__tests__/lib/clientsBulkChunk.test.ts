@@ -132,6 +132,23 @@ describe('previewBulkClients — 자동 분할 + 병합', () => {
     expect(result.newCount).toBe(898);
   });
 
+  // 엑셀 내부 중복 판정은 서버(api/src/lib/clientMatch.ts)와 같은 규칙이어야 한다.
+  // 한글 조합형(NFD)·사이 공백은 눈으로 구분되지 않는데, 그대로 비교하면 같은 사람이
+  // 두 행으로 남아 새 이용자로 들어간다.
+  it('표기만 다른 같은 이름도 한 그룹으로 묶는다', async () => {
+    mockPreviewServer();
+    const rows = makeRows(900, (i) => {
+      if (i === 0) return { name: '한영숙'.normalize('NFC'), birthDate: '1960-02-15', phone: '010-1111-2222' };
+      if (i === 500) return { name: '한 영숙'.normalize('NFD'), birthDate: '1960-02-15', phone: '010-1111-2222' };
+      return {};
+    });
+
+    const result = await previewBulkClients(rows);
+
+    expect(result.intraGroups).toHaveLength(1);
+    expect(result.intraGroups[0]!.rowIndexes.sort((a, b) => a - b)).toEqual([0, 500]);
+  });
+
   it('onProgress를 누적값으로 호출한다', async () => {
     mockPreviewServer();
     const progress: Array<[number, number]> = [];

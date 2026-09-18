@@ -16,7 +16,7 @@ export function exactMatchKey(
   birthDate: string | null,
   phone: string | null | undefined,
 ): string {
-  return `${name.trim()}|${birthDate ?? ''}|${normalizePhone(phone) ?? ''}`;
+  return `${nameKey(name)}|${birthDate ?? ''}|${normalizePhone(phone) ?? ''}`;
 }
 
 // 이름 외에 매칭 근거(생년월일 또는 전화) 가 하나라도 있는지.
