@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { generateClientNumber } from '../lib/clientNumber.js';
-import { birthDateToISO, normalizePhone, parseBirthDate } from '../lib/clientMatch.js';
+import { birthDateToISO, nameKey, normalizePhone, parseBirthDate } from '../lib/clientMatch.js';
 import { isClientInTeamScope, teamScopedClientIds } from './clientScope.js';
 import { ageBandToBirthDateRange, AGE_FILTER_NONE, type AgeBand, type ClientAgeFilter } from '../lib/ageBand.js';
 import type { Role } from '../middleware/auth.js';
@@ -245,10 +245,15 @@ export async function checkClientDuplicate(
 ): Promise<ClientDuplicateMatch[]> {
   if (!birthDate) return [];
 
+  // 이름은 DB 조건에 넣지 않는다. `name = '한영숙'`은 같은 이름이 조합형(NFD)으로
+  // 저장돼 있거나 사이 공백·제로폭 문자가 섞여 있으면 놓친다 — 중복 정리 화면이
+  // 눈앞의 중복을 못 찾던 것과 같은 이유다(2026-09-18). 생년월일로 좁힌 뒤
+  // 이름은 중복 정리와 **같은 규칙**(nameKey)으로 맞춘다.
+  //
+  // 같은 생년월일을 가진 이용자는 기관 규모에서 많아야 십수 명이라 한 번에 읽어도 된다.
   const candidates = await prisma.client.findMany({
     where: {
       organizationId,
-      name: name.trim(),
       profile: { birthDate: parseBirthDate(birthDate) },
     },
     select: {
@@ -261,9 +266,12 @@ export async function checkClientDuplicate(
     orderBy: { createdAt: 'asc' },
   });
 
+  const targetName = nameKey(name);
   const normalizedTarget = normalizePhone(phone);
 
-  return candidates.map((c) => ({
+  return candidates
+    .filter((c) => nameKey(c.name) === targetName)
+    .map((c) => ({
     id: c.id,
     clientNumber: c.clientNumber,
     name: c.name,

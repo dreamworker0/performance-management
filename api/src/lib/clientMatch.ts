@@ -28,6 +28,23 @@ export function hasMatchableContent(
   return birthDate !== null || normalizePhone(phone) !== null;
 }
 
+/**
+ * 이름 비교용 키 — 화면에 같게 보이는 이름은 같은 키가 되게 한다.
+ *
+ * 2026-09-18 현장 제보: 이름도 생년월일도 같아 보이는 두 사람이 이용자 목록에 나란히
+ * 있는데 중복 정리 화면은 "같은 이용자가 없습니다"라고 했다. 한글은 조합형(NFD)과
+ * 완성형(NFC)이 눈으로 구분되지 않고, 엑셀에서 들어온 이름에는 사이 공백이나 제로폭
+ * 문자가 섞인다. 어느 쪽이든 사람은 같은 이름으로 읽는다.
+ *
+ * 중복을 **찾는 쪽**(중복 정리)과 **막는 쪽**(신규 등록 경고)이 같은 판정을 써야 한다 —
+ * 한쪽만 고치면 이미 쌓인 것은 정리되는데 새로 쌓이는 입구는 열린 채로 남는다.
+ *
+ * 화면에 적는 이름은 이 키가 아니라 저장된 원본 그대로 쓴다.
+ */
+export function nameKey(name: string): string {
+  return name.normalize('NFC').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+}
+
 // Prisma의 Date 타입을 YYYY-MM-DD 문자열로 변환.
 export function birthDateToISO(d: Date | null | undefined): string | null {
   if (!d) return null;
