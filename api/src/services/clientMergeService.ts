@@ -65,6 +65,19 @@ function dateKey(d: Date): string {
 }
 
 /**
+ * 묶음 키에 쓸 이름 — 화면에 같게 보이는 이름은 같은 키가 되게 한다.
+ *
+ * 2026-09-18 현장 제보: 이름도 생년월일도 같아 보이는 두 사람이 목록에 나란히 있는데
+ * 이 화면은 "같은 이용자가 없습니다"라고 했다. 한글은 조합형(NFD)과 완성형(NFC)이
+ * 눈으로 구분되지 않고, 엑셀에서 들어온 이름에는 사이 공백이나 제로폭 문자가 섞인다.
+ * 어느 쪽이든 사람은 같은 이름으로 읽으므로 키에서는 그 차이를 지운다.
+ * (화면에 적는 이름은 손대지 않은 원본 그대로 둔다.)
+ */
+function nameKey(name: string): string {
+    return name.normalize('NFC').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+}
+
+/**
  * 병합하면 무엇이 어떻게 되는지 계산한다. **아무것도 바꾸지 않는다.**
  * 미리보기와 실행이 이 함수를 함께 쓴다.
  */
@@ -328,7 +341,7 @@ export async function findDuplicateGroups(organizationId: string): Promise<Dupli
     for (const c of clients) {
         const birthDate = c.profile?.birthDate ? dateKey(c.profile.birthDate) : null;
         if (!birthDate) continue;
-        const key = `${c.name.trim()}#${birthDate}`;
+        const key = `${nameKey(c.name)}#${birthDate}`;
         let g = groups.get(key);
         if (!g) {
             g = { name: c.name, birthDate, clients: [] };
