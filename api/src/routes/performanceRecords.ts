@@ -8,6 +8,7 @@ import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import { parseBulkRows, readRowOffset } from '../lib/bulkRows.js';
 import {
   getPerformanceRecordsList,
+  getPerformanceRecordCounts,
   createPerformanceRecordSingle,
   createBulkAttendance,
   updatePerformanceRecord,
@@ -44,6 +45,8 @@ const ListQuerySchema = z.object({
   to: z.preprocess(blankToUndefined, DateStr.optional()),
   limit: z.preprocess(blankToUndefined, z.string().regex(/^\d+$/, '숫자여야 합니다.').optional()),
   offset: z.preprocess(blankToUndefined, z.string().regex(/^\d+$/, '숫자여야 합니다.').optional()),
+  // 목록이 1000건에서 잘리므로 검색은 화면이 아니라 DB가 한다.
+  search: z.preprocess(blankToUndefined, z.string().trim().max(100).optional()),
 });
 
 const IndividualSchema = z.object({
@@ -190,6 +193,26 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       query
     );
     res.json(records);
+  } catch (err) { next(err); }
+});
+
+// ── 유형별 건수 ─────────────────────────────────────────────────
+// 목록과 같은 조건으로 세지만 1000건 상한이 없다. 화면의 유형 탭 뱃지가 쓴다.
+const CountsQuerySchema = z.object({
+  categoryId: z.string().optional(),
+  clientId: z.string().optional(),
+  from: z.preprocess(blankToUndefined, DateStr.optional()),
+  to: z.preprocess(blankToUndefined, DateStr.optional()),
+  search: z.preprocess(blankToUndefined, z.string().trim().max(100).optional()),
+});
+
+router.get('/counts', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const query = CountsQuerySchema.parse(req.query);
+    res.json(await getPerformanceRecordCounts(r.organizationId, r.role, r.uid, r.teamId, query));
   } catch (err) { next(err); }
 });
 

@@ -52,6 +52,28 @@ function buildScopedCategoryFilter(scope: Record<string, unknown>, categoryId?: 
   return { AND: filters };
 }
 
+/**
+ * 목록 검색어를 DB 조건으로 바꾼다.
+ *
+ * 목록은 1000건에서 잘린다. 화면이 받아 온 배열 안에서만 검색하면 그 상한 밖에 있는
+ * 실적은 아예 찾을 수 없다 — 같은 사람 실적 2건 중 1건만 나오는 일이 실제로 있었다.
+ * 이름(이용자·단체·직원)·사업명·메모를 DB에서 찾는다.
+ */
+function buildSearchFilter(search?: string): Record<string, unknown> {
+  const q = search?.trim();
+  if (!q) return {};
+  const like = { contains: q, mode: 'insensitive' as const };
+  return {
+    OR: [
+      { client: { name: like } },
+      { partner: { name: like } },
+      { participant: { name: like } },
+      { category: { name: like } },
+      { note: like },
+    ],
+  };
+}
+
 export async function assertValidCategory(
   organizationId: string,
   role: Role,
@@ -89,9 +111,9 @@ export async function getPerformanceRecordsList(
   role: Role,
   uid: string,
   teamId: string | null,
-  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string }
+  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string; search?: string }
 ) {
-  const { categoryId, clientId, recordType, from, to, mode, limit, offset } = query;
+  const { categoryId, clientId, recordType, from, to, mode, limit, offset, search } = query;
 
   const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
   const scopedCategoryFilter = buildScopedCategoryFilter(scope, categoryId);
@@ -107,6 +129,7 @@ export async function getPerformanceRecordsList(
       // 한 이용자만 보는 화면(통계의 이용자별 서비스 현황)이 그 사람 것만 내보낼 때 쓴다.
       ...(clientId && { clientId }),
       ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
+      ...buildSearchFilter(search),
     },
     orderBy: [{ date: 'desc' }, { session: 'asc' }],
     take: takeVal,
@@ -162,6 +185,49 @@ export async function getPerformanceRecordsList(
   }
 
   return await prisma.performanceRecord.findMany(queryOptions as never);
+}
+
+const RECORD_TYPE_KEYS = ['INDIVIDUAL', 'ATTENDANCE', 'AGGREGATE', 'PARTNER', 'STAFF'] as const;
+
+/**
+ * 유형별 건수. 목록과 **같은 조건**으로 세되 상한을 두지 않는다.
+ *
+ * 화면의 유형 탭 뱃지가 받아 온 배열을 세고 있었다. 목록이 1000건에서 잘리므로
+ * '전체'에서는 1000이 찍히고, 유형 탭을 누르면 그 유형만 다시 받아 와 같은 뱃지가
+ * 250으로 바뀌었다 — 어느 쪽도 실제 건수가 아니었다.
+ */
+export async function getPerformanceRecordCounts(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  query: { categoryId?: string; clientId?: string; from?: string; to?: string; search?: string },
+) {
+  const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
+  const scopedCategoryFilter = buildScopedCategoryFilter(scope, query.categoryId);
+
+  const where = {
+    organizationId,
+    ...scopedCategoryFilter,
+    ...(query.clientId && { clientId: query.clientId }),
+    ...(query.from && query.to && { date: { gte: new Date(query.from), lte: new Date(query.to) } }),
+    ...buildSearchFilter(query.search),
+  };
+
+  const rows = (await prisma.performanceRecord.groupBy({
+    by: ['recordType'],
+    where: where as never,
+    _count: { _all: true },
+  })) as unknown as Array<{ recordType: string; _count: { _all: number } }>;
+
+  const byType: Record<string, number> = Object.fromEntries(RECORD_TYPE_KEYS.map((k) => [k, 0]));
+  let total = 0;
+  for (const row of rows) {
+    const n = row._count._all;
+    byType[row.recordType] = n;
+    total += n;
+  }
+  return { total, byType };
 }
 
 export interface PerformanceRecordInput {

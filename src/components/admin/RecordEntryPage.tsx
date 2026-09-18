@@ -36,7 +36,6 @@ export default function RecordEntryPage() {
     year,
     currentYear,
     categories,
-    records,
     loadingCats,
     loadingRecs,
     from,
@@ -50,6 +49,9 @@ export default function RecordEntryPage() {
     setSearch,
     categoryOptions,
     filtered,
+    counts,
+    truncated,
+    listLimit,
     isOnline,
     queue,
     syncing,
@@ -161,7 +163,7 @@ export default function RecordEntryPage() {
             </span>
           )}
           <span className="text-xs px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
-            {filtered.length}건
+            {(typeFilter ? counts?.byType[typeFilter] : counts?.total) ?? filtered.length}건
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -253,9 +255,8 @@ export default function RecordEntryPage() {
       {/* 유형 탭 */}
       <div className="flex items-center gap-0 border-b border-surface-200 dark:border-surface-700 overflow-x-auto">
         {TABS.map(({ type, label }) => {
-          const count = type
-            ? records.filter((r) => r.recordType === type).length
-            : records.length;
+          // 받아 온 배열을 세면 1000건 상한이 그대로 뱃지가 된다 — 세는 일은 서버가 한다.
+          const count = type ? counts?.byType[type] ?? 0 : counts?.total ?? 0;
           const isActive = typeFilter === type;
           return (
             <button
@@ -283,6 +284,17 @@ export default function RecordEntryPage() {
           );
         })}
       </div>
+
+      {/* 목록이 상한에서 잘렸을 때. 화면에 없는 실적이 있다는 것을 말하지 않으면
+          "입력한 실적이 사라졌다"로 되돌아온다. */}
+      {truncated && (
+        <div className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 text-sm text-amber-800 dark:text-amber-300">
+          날짜가 가장 최근인 {listLimit.toLocaleString()}건만 표에 올렸습니다
+          {counts?.total ? ` (조건에 맞는 실적 ${counts.total.toLocaleString()}건 중)` : ''}. 기간을
+          좁히거나 사업·검색어로 범위를 줄이면 나머지도 볼 수 있습니다. 검색은 표에 올라온 것만이
+          아니라 조건에 맞는 실적 전체에서 찾습니다.
+        </div>
+      )}
 
       {/* 선택 액션 바 — 체크된 실적이 있을 때만 나타난다 */}
       {selectedIds.length > 0 && (
@@ -430,9 +442,9 @@ export default function RecordEntryPage() {
                     return (
                       <tr>
                         <td colSpan={colSpan} className="px-3 py-8 text-center text-sm text-surface-500">
-                          {records.length === 0
-                            ? '조건에 맞는 실적이 없습니다. 우상단 [+ 실적 입력]으로 추가하세요.'
-                            : '검색 결과가 없습니다.'}
+                          {search.trim()
+                            ? '검색 결과가 없습니다.'
+                            : '조건에 맞는 실적이 없습니다. 우상단 [+ 실적 입력]으로 추가하세요.'}
                         </td>
                       </tr>
                     );

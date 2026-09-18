@@ -10,11 +10,16 @@ import {
   bulkUpdatePerformanceRecords,
   deletePerformanceRecord,
   getPerformanceRecords,
+  getPerformanceRecordCounts,
   type BulkUpdatePatch,
+  type RecordCounts,
 } from '../../../lib/api/performance';
 import type { CategoryNode } from '../../../types/category';
 import type { RecordType, PerformanceRecord } from '../../../types/performance';
 import { fiscalYearRangeStr } from '../../../lib/dateUtils';
+
+/** 서버가 한 번에 돌려주는 목록의 상한. api/src/services/performanceRecordService.ts와 같은 값. */
+const LIST_LIMIT = 1000;
 
 export function useRecordEntry() {
   const { confirm } = useConfirm();
@@ -33,6 +38,11 @@ export function useRecordEntry() {
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<RecordType | ''>('');
   const [search, setSearch] = useState('');
+  // 검색은 DB가 한다 — 화면이 받아 온 배열 안에서 찾으면 1000건 상한 밖은 걸리지 않는다.
+  // 한 글자마다 조회하지 않도록 잠깐 기다렸다가 보낸다.
+  const [appliedSearch, setAppliedSearch] = useState('');
+  // 유형 탭 뱃지에 쓰는 건수. 목록과 같은 조건이되 상한이 없다.
+  const [counts, setCounts] = useState<RecordCounts | null>(null);
   // 체크박스로 고른 실적 id. 화면에서 사라진 행(필터 변경·삭제 후)은 아래 effect가 정리한다.
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -54,18 +64,31 @@ export function useRecordEntry() {
     setRange((prev) => (prev.from === next.from && prev.to === next.to ? prev : next));
   }, [year]);
 
+  useEffect(() => {
+    const t = setTimeout(() => setAppliedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const fetchRecords = useCallback(() => {
     setLoadingRecs(true);
-    return getPerformanceRecords({
+    const scope = {
       from,
       to,
       ...(categoryFilter ? { categoryId: categoryFilter } : {}),
-      ...(typeFilter ? { recordType: typeFilter as RecordType } : {}),
-    })
-      .then((rows) => { setRecords(rows); setLoadedOnce(true); })
+      ...(appliedSearch ? { search: appliedSearch } : {}),
+    };
+    return Promise.all([
+      getPerformanceRecords({
+        ...scope,
+        ...(typeFilter ? { recordType: typeFilter as RecordType } : {}),
+      }),
+      // 건수는 곁들이는 정보다 — 못 받아도 목록은 보여준다.
+      getPerformanceRecordCounts(scope).catch(() => null),
+    ])
+      .then(([rows, c]) => { setRecords(rows); setCounts(c); setLoadedOnce(true); })
       .catch(() => toast.error('실적 목록을 불러오지 못했습니다.'))
       .finally(() => setLoadingRecs(false));
-  }, [from, to, categoryFilter, typeFilter]);
+  }, [from, to, categoryFilter, typeFilter, appliedSearch]);
 
   useEffect(() => {
     fetchRecords();
@@ -92,21 +115,12 @@ export function useRecordEntry() {
     [categories],
   );
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return records;
-    return records.filter((r) => {
-      const name =
-        r.client?.name ?? r.partner?.name ?? r.participant?.name ?? '';
-      const cat = r.category?.name ?? '';
-      const note = r.note ?? '';
-      return (
-        name.toLowerCase().includes(q) ||
-        cat.toLowerCase().includes(q) ||
-        note.toLowerCase().includes(q)
-      );
-    });
-  }, [records, search]);
+  // 걸러내는 일은 서버가 끝내고 온다. 화면이 한 번 더 거르면, 서버가 찾아 준 것을
+  // 같은 규칙으로 다시 지우게 될 뿐이다.
+  const filtered = records;
+
+  /** 목록이 상한에서 잘렸는가 — 잘렸다면 화면이 전체를 보여주고 있지 않다고 알려야 한다. */
+  const truncated = records.length >= LIST_LIMIT;
 
   // 목록에 없는 id가 선택에 남아 있으면 "3건 선택"인데 화면에는 1건만 체크돼 보인다.
   // 필터·검색·삭제로 목록이 바뀔 때마다 보이는 행만 남긴다.
@@ -240,6 +254,9 @@ export function useRecordEntry() {
     setSearch,
     categoryOptions,
     filtered,
+    counts,
+    truncated,
+    listLimit: LIST_LIMIT,
     isOnline,
     queue,
     syncing,
