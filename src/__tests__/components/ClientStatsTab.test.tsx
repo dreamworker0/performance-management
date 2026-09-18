@@ -92,3 +92,43 @@ describe('ClientStatsTab — 날짜별 참여 프로그램', () => {
     );
   });
 });
+
+// 한 사람이 여러 사업에 참여하면 세부분류 이름만으로는 어느 사업의 것인지 알 수 없다.
+// (실제로 같은 "밑반찬배달"이 두 상위 아래에 있는 기관이 있다.)
+const TREE_STATS: ClientStatResult = {
+  ...STATS,
+  byCategory: [
+    { categoryId: 'c1', name: '업사이클링', path: '/장안동팀/어르신 업사이클링 실버그린/업사이클링', sessions: 3 },
+    { categoryId: 'c2', name: '밑반찬배달', path: '/장안동팀/재가지원/밑반찬배달', sessions: 3 },
+    { categoryId: 'c3', name: '난방서비스(난방비 지원)', path: '/사례관리/위기가구지원/난방서비스(난방비 지원)', sessions: 1 },
+  ],
+} as ClientStatResult;
+
+describe('ClientStatsTab — 프로그램별 참여 횟수', () => {
+  beforeEach(() => {
+    mockGetClientStats.mockResolvedValue(TREE_STATS);
+  });
+
+  it('세부분류만이 아니라 상위 분류까지 단계별로 보여준다', async () => {
+    await selectClient();
+
+    expect(screen.getByText('장안동팀')).toBeInTheDocument();
+    expect(screen.getByText('어르신 업사이클링 실버그린')).toBeInTheDocument();
+    expect(screen.getByText('업사이클링')).toBeInTheDocument();
+  });
+
+  it('상위 분류의 횟수는 그 아래 전부를 더한 값이다', async () => {
+    await selectClient();
+
+    const row = screen.getByText('장안동팀').closest('tr')!;
+    expect(row.textContent).toContain('6');
+  });
+
+  it('각 줄이 몇 단계인지 기관이 정한 이름으로 알려준다', async () => {
+    await selectClient();
+
+    expect(screen.getByText('장안동팀').closest('tr')!.textContent).toContain('대분류');
+    expect(screen.getByText('재가지원').closest('tr')!.textContent).toContain('중분류');
+    expect(screen.getByText('밑반찬배달').closest('tr')!.textContent).toContain('소분류');
+  });
+});

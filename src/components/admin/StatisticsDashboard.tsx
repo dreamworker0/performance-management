@@ -256,6 +256,7 @@ export default function StatisticsDashboard() {
           startDate={startDate}
           endDate={endDate}
           onSelectedClientChange={setSelectedClient}
+          levelLabels={levelLabels}
         />
       )}
       {activeTab === 'age' && (

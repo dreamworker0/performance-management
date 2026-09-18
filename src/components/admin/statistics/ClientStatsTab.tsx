@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getClientStats, type ClientStatResult } from '../../../lib/api/statistics';
 import { computeAge, GENDER_LABEL } from '../../../types/client';
+import { DEFAULT_LEVEL_LABELS } from '../../../types/category';
 import { getApiErrorMessage } from '../../../lib/api/errorMessage';
 import { useClientSearch } from '../../../hooks/useClientSearch';
 
@@ -16,9 +17,16 @@ interface Props {
    * 필요 이상으로 많이 나간다.
    */
   onSelectedClientChange?: (client: { id: string; name: string } | null) => void;
+  /** 기관이 회계연도별로 정한 분류 단계 이름. 참여 횟수표의 각 줄이 몇 단계인지 적는 데 쓴다. */
+  levelLabels?: string[];
 }
 
-export default function ClientStatsTab({ startDate, endDate, onSelectedClientChange }: Props) {
+export default function ClientStatsTab({
+  startDate,
+  endDate,
+  onSelectedClientChange,
+  levelLabels,
+}: Props) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [stats, setStats] = useState<ClientStatResult | null>(null);
@@ -47,6 +55,10 @@ export default function ClientStatsTab({ startDate, endDate, onSelectedClientCha
   }, [selectedId, startDate, endDate]);
 
   const age = useMemo(() => computeAge(stats?.client.profile?.birthDate ?? null), [stats]);
+
+  // 세부분류만 늘어놓던 표를 분류 단계대로 펼친다.
+  const breakdown = useMemo(() => buildCategoryBreakdown(stats?.byCategory ?? []), [stats]);
+  const labels = levelLabels?.length ? levelLabels : [...DEFAULT_LEVEL_LABELS];
 
   return (
     <div className="flex flex-1 overflow-hidden">
@@ -149,14 +161,22 @@ export default function ClientStatsTab({ startDate, endDate, onSelectedClientCha
                 <table className="w-full text-sm border-collapse">
                   <thead>
                     <tr className="border-b border-gray-200 dark:border-gray-700 text-left">
-                      <th className="py-2 px-3 font-semibold">사업세부분류</th>
+                      <th className="py-2 px-3 font-semibold">사업 분류</th>
                       <th className="py-2 px-3 font-semibold text-right">횟수</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {stats.byCategory.map((row) => (
-                      <tr key={row.categoryId} className="border-b border-gray-100 dark:border-gray-800">
-                        <td className="py-1.5 px-3 text-gray-900 dark:text-gray-100">{row.name}</td>
+                    {breakdown.map((row) => (
+                      <tr key={row.key} className="border-b border-gray-100 dark:border-gray-800">
+                        <td className="py-1.5 px-3 text-gray-900 dark:text-gray-100">
+                          {/* 들여쓰기는 td 여백이 아니라 안쪽 span에 준다 — 인쇄 CSS가 셀 여백을 덮어쓴다. */}
+                          <span style={{ marginLeft: `${row.depth * 14}px` }}>
+                            <span className="text-[11px] text-surface-500 dark:text-surface-400 mr-1.5">
+                              {labels[row.depth] ?? `${row.depth + 1}단계`}
+                            </span>
+                            <span className={row.depth === 0 ? 'font-semibold' : ''}>{row.label}</span>
+                          </span>
+                        </td>
                         <td className="py-1.5 px-3 text-right tabular-nums">{row.sessions}</td>
                       </tr>
                     ))}
@@ -198,6 +218,57 @@ export default function ClientStatsTab({ startDate, endDate, onSelectedClientCha
       </main>
     </div>
   );
+}
+
+/** 참여 횟수표의 한 줄. depth 0이 맨 위 분류다. */
+interface BreakdownRow {
+  key: string;
+  depth: number;
+  label: string;
+  sessions: number;
+}
+
+/**
+ * 프로그램별 참여 횟수를 분류 단계대로 펼친다.
+ *
+ * 세부분류 이름만 늘어놓으면 그 프로그램이 어느 사업에 속한 것인지 알 수 없고,
+ * 같은 이름의 세부분류가 다른 상위 아래에 또 있으면 한 줄인지 두 줄인지도 헷갈린다.
+ * 위 단계부터 차례로 적고, 상위 줄에는 그 아래 전부를 더한 수를 적는다.
+ */
+function buildCategoryBreakdown(
+  rows: Array<{ path: string; name: string; sessions: number }>,
+): BreakdownRow[] {
+  // 경로 접두사 → 그 아래 합계.
+  const totals = new Map<string, number>();
+  for (const r of rows) {
+    const parts = r.path.split('/').filter(Boolean);
+    // path가 비어 있는 데이터는 이름 한 줄로만 센다.
+    const segments = parts.length > 0 ? parts : [r.name];
+    for (let i = 0; i < segments.length; i++) {
+      const key = segments.slice(0, i + 1).join('/');
+      totals.set(key, (totals.get(key) ?? 0) + r.sessions);
+    }
+  }
+
+  const out: BreakdownRow[] = [];
+  // 같은 단계에서는 횟수가 많은 것부터, 같으면 이름 순.
+  const walk = (prefix: string, depth: number) => {
+    const children: Array<[string, number]> = [];
+    for (const [key, sessions] of totals) {
+      if (prefix ? !key.startsWith(`${prefix}/`) : false) continue;
+      const rest = prefix ? key.slice(prefix.length + 1) : key;
+      if (!rest || rest.includes('/')) continue;
+      children.push([key, sessions]);
+    }
+    children
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'))
+      .forEach(([key, sessions]) => {
+        out.push({ key, depth, label: key.split('/').pop() ?? key, sessions });
+        walk(key, depth + 1);
+      });
+  };
+  walk('', 0);
+  return out;
 }
 
 function Info({ label, value, className }: { label: string; value: string; className?: string }) {
