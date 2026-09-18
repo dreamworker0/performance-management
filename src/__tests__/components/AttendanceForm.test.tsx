@@ -15,10 +15,34 @@ vi.mock('../../lib/api/performance', () => ({
 }));
 
 // 명단에 적힌 기본값이 서로 다른 세 명 — 덮어쓰기 전후를 구분해 볼 수 있다.
+// 앞의 둘은 이름이 같은 동명이인이다(생년월일만 다르다).
 const ENROLLMENTS = [
-  { id: 'e1', clientId: 'c1', defaultIsPaid: true, client: { name: '권보기', clientNumber: 'TEST-0001' } },
-  { id: 'e2', clientId: 'c2', defaultIsPaid: false, client: { name: '김보기', clientNumber: 'TEST-0003' } },
-  { id: 'e3', clientId: 'c3', defaultIsPaid: null, client: { name: '나보기', clientNumber: 'TEST-0004' } },
+  {
+    id: 'e1',
+    clientId: 'c1',
+    defaultIsPaid: true,
+    client: {
+      name: '한보기',
+      clientNumber: 'TEST-0001',
+      profile: { gender: 'female', birthDate: '1960-02-15T00:00:00.000Z', phone: null },
+    },
+  },
+  {
+    id: 'e2',
+    clientId: 'c2',
+    defaultIsPaid: false,
+    client: {
+      name: '한보기',
+      clientNumber: 'TEST-0003',
+      profile: { gender: 'female', birthDate: '1971-04-09T00:00:00.000Z', phone: null },
+    },
+  },
+  {
+    id: 'e3',
+    clientId: 'c3',
+    defaultIsPaid: null,
+    client: { name: '나보기', clientNumber: 'TEST-0004', profile: null },
+  },
 ];
 
 function renderForm() {
@@ -28,7 +52,7 @@ function renderForm() {
 }
 
 async function checkAll() {
-  await screen.findByText('권보기');
+  await screen.findAllByText('한보기');
   fireEvent.click(screen.getByRole('button', { name: '전체 선택' }));
 }
 
@@ -75,11 +99,36 @@ describe('AttendanceForm — 유료/무료 선택', () => {
 
   it('개별 입력과 같은 세 가지를 고를 수 있다', async () => {
     renderForm();
-    await screen.findByText('권보기');
+    await screen.findAllByText('한보기');
 
     const options = Array.from(
       screen.getByLabelText('유료/무료').querySelectorAll('option'),
     ).map((o) => o.textContent);
     expect(options).toEqual(['명단 기준', '무료', '유료']);
+  });
+});
+
+describe('AttendanceForm — 명단에서 사람 가리기', () => {
+  it('이름 아래에 생년월일을 적는다 — 동명이인을 이용자 코드로 대조하지 않아도 된다', async () => {
+    renderForm();
+    await screen.findAllByText('한보기');
+
+    expect(screen.getByText(/1960-02-15/)).toBeInTheDocument();
+    expect(screen.getByText(/1971-04-09/)).toBeInTheDocument();
+  });
+
+  it('이용자 코드도 그대로 남긴다', async () => {
+    renderForm();
+    await screen.findAllByText('한보기');
+
+    expect(screen.getByText(/TEST-0001/)).toBeInTheDocument();
+    expect(screen.getByText(/TEST-0003/)).toBeInTheDocument();
+  });
+
+  it('생년월일이 없는 사람은 이용자 코드만 적는다', async () => {
+    renderForm();
+    await screen.findByText('나보기');
+
+    expect(screen.getByText('TEST-0004')).toBeInTheDocument();
   });
 });
