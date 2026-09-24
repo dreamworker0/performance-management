@@ -124,6 +124,14 @@ jobs:
               });
             }
 
+      # 위 "Firebase 자격증명 설정" 이 만든 키 파일을 지운다. 이 파일은 $GITHUB_ENV 로
+      # 여러 스텝이 공유하므로 스텝 안 trap 으로는 못 지우고, 잡 끝에 always() 로 둔다.
+      # 호스티드 러너는 VM 째 폐기되지만 셀프호스티드(CI_RUNNER/DEPLOY_RUNNER)는 /tmp 에
+      # 운영 서비스 계정 키가 잡마다 하나씩 쌓인다(2026-09-24 발견).
+      - name: Firebase 자격증명 정리
+        if: always()
+        run: rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}"
+
   # ── PR이 닫히면 그 미리보기 채널을 지운다 ─────────────────────────
   # 채널은 7일 뒤 만료되지만 만료만으로는 부족하다. Firebase Hosting은 사이트당 채널
   # 50개가 상한인데, 2026-09-16에 머지된 PR들의 채널이 그대로 쌓여 50개를 채웠고
@@ -162,3 +170,11 @@ jobs:
             echo "::error::hosting:channel:delete 실패 (exit $code)"
             exit "$code"
           fi
+
+      # 위 "Firebase 자격증명 설정" 이 만든 키 파일을 지운다. 이 파일은 $GITHUB_ENV 로
+      # 여러 스텝이 공유하므로 스텝 안 trap 으로는 못 지우고, 잡 끝에 always() 로 둔다.
+      # 호스티드 러너는 VM 째 폐기되지만 셀프호스티드(CI_RUNNER/DEPLOY_RUNNER)는 /tmp 에
+      # 운영 서비스 계정 키가 잡마다 하나씩 쌓인다(2026-09-24 발견).
+      - name: Firebase 자격증명 정리
+        if: always()
+        run: rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}"
