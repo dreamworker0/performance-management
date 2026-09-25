@@ -530,9 +530,22 @@ export async function updateUserProfile(params: {
     },
   });
 
-  // Firebase Custom Claims 동기화 (역할이 변경되었을 때만)
-  if (role) {
-    await auth.setCustomUserClaims(targetId, { role, orgId: actorOrganizationId });
+  // Firebase Custom Claims 동기화.
+  // Firestore·Storage 규칙은 PG가 아니라 클레임(orgId·role)만 보므로, 차단 상태면 클레임을 비우고
+  // 세션을 회수해야 퇴사자가 규칙 기반 자원에 계속 접근하지 못한다. 이미 차단된 대상에 같은 요청을
+  // 다시 보내도 회수를 되풀이해 실패 뒤 재시도가 가능하다.
+  const isBlocked = (s: string | null | undefined) => s === 'disabled' || s === 'resigned';
+  try {
+    if (isBlocked(status)) {
+      await auth.setCustomUserClaims(targetId, {});
+      await auth.revokeRefreshTokens(targetId);
+    } else if (role || (status !== undefined && isBlocked(target.status))) {
+      await auth.setCustomUserClaims(targetId, { role: updated.role, orgId: target.organizationId });
+    }
+  } catch (claimErr) {
+    // PG는 이미 반영됐으므로 API 접근은 authenticate가 막는다. 클레임·세션만 어긋난 상태.
+    rootLogger.error({ err: claimErr, userId: targetId, status }, '직원 상태 변경 후 클레임 동기화 실패');
+    throw httpError(500, '변경은 반영되었으나 로그인 권한 정리에 실패했습니다. 다시 시도해주세요.');
   }
 
   return updated;
