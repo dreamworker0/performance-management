@@ -238,6 +238,53 @@ DATABASE_URL=... PII_ENCRYPTION_KEY=<신키> PII_ENCRYPTION_KEY_OLD=<구키> \
 - 4단계에서 건너뛴 행이 있으면 구키를 제거하지 말 것 — 그 행은 이후 복호화 불가가 된다.
 - 구키는 배치 완주 확인 후에만 폐기한다. 두 키 모두 분실하면 암호문 복구가 불가능하다.
 
+### 5.1-2 GitHub Actions 인증 — JSON 키 → WIF(키 없음) 이중 모드
+
+배포·미리보기·백업 워크플로(`deploy.yml`·`deploy-api.yml`·`preview.yml`·`pg-backup.yml`)는 **저장소 변수 `GCP_WIF_PROVIDER` 유무로 인증 방식을 고른다**(2026-09-25~).
+
+| 상태 | 쓰는 자격증명 |
+|---|---|
+| `GCP_WIF_PROVIDER` 없음 (기본) | 기존 JSON 키 시크릿 — `GCP_SA_KEY`(api-deployer), `FIREBASE_SERVICE_ACCOUNT`(firebase-adminsdk) |
+| `GCP_WIF_PROVIDER` 있음 | Workload Identity Federation — GitHub OIDC 토큰으로 서비스 계정을 가장. 오래 사는 키가 없다 |
+
+**전환 절차** (IAM 을 바꾸는 작업이라 관리자가 직접 실행한다)
+
+```bash
+PROJECT_ID=performance-management-e52ed
+PROJECT_NUMBER=909413375963
+REPO=dreamworker0/performance-management
+
+# 1) 풀과 GitHub OIDC 공급자 — 이 저장소의 토큰만 받는다
+gcloud iam workload-identity-pools create github \
+  --project="$PROJECT_ID" --location=global --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc github-actions \
+  --project="$PROJECT_ID" --location=global --workload-identity-pool=github \
+  --display-name="GitHub Actions OIDC" \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository=='${REPO}'"
+
+# 2) 두 서비스 계정을 이 저장소가 가장할 수 있게 한다
+for SA in "api-deployer@${PROJECT_ID}.iam.gserviceaccount.com" \
+          "firebase-adminsdk-fbsvc@${PROJECT_ID}.iam.gserviceaccount.com"; do
+  gcloud iam service-accounts add-iam-policy-binding "$SA" --project="$PROJECT_ID" \
+    --role=roles/iam.workloadIdentityUser \
+    --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/${REPO}"
+done
+
+# 3) 서비스 계정 변수 먼저, 전환 스위치(GCP_WIF_PROVIDER)는 마지막에
+gh variable set GCP_DEPLOY_SA   --repo "$REPO" --body "api-deployer@${PROJECT_ID}.iam.gserviceaccount.com"
+gh variable set GCP_FIREBASE_SA --repo "$REPO" --body "firebase-adminsdk-fbsvc@${PROJECT_ID}.iam.gserviceaccount.com"
+gh variable set GCP_WIF_PROVIDER --repo "$REPO" \
+  --body "projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/providers/github-actions"
+```
+
+**확인**: `gh workflow run pg-backup.yml` 한 번(가장 가벼운 GCS 업로드), 다음 master 배포에서 Deploy·Deploy API 가 초록인지, PR 하나에서 미리보기 채널이 뜨는지 본다.
+
+**되돌리기**: `gh variable delete GCP_WIF_PROVIDER --repo "$REPO"` — 다음 런부터 JSON 키로 돌아간다(워크플로 수정 불필요).
+
+**키 폐기** (WIF 로 1~2주 문제없이 돈 뒤): `GCP_SA_KEY`·`FIREBASE_SERVICE_ACCOUNT` 시크릿을 지우고, 두 서비스 계정의 사용자 관리 키를 `gcloud iam service-accounts keys delete` 로 폐기한다. 키를 지우기 전까지는 되돌리기가 가능하다.
+
 ### 5.2 Firebase 보안 규칙
 
 ```bash
