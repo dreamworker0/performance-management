@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * .claude/hooks/ 3종(블록시크릿·배포게이트·fetch 감지)의 계약 테스트.
+ * .claude/hooks/ 4종(블록시크릿·배포게이트·fetch 감지·라우터 Prisma import 감지)의 계약 테스트.
  *
  * 세 훅 모두 정규식 기반이라 조용히 무력화되기 쉽다 — 따옴표 스트리핑이 깨지면
  * 배포 게이트가 커밋 메시지에 오탐하고, NOT_A_SECRET 목록이 깨지면 placeholder를
@@ -334,5 +334,52 @@ describe('fetch-in-components — 컴포넌트 내 fetch() 직접 호출 감지'
     writeFileSync(file, "fetch('/x');");
     const out = runHook('fetch-in-components.mjs', { tool_input: { file_path: file } });
     expect(out).toBeNull();
+  });
+});
+
+describe('router-prisma — 라우터의 Prisma 직접 import 감지', () => {
+  /** api/src/routes/ 경로 구조를 가진 임시 파일을 만든다. */
+  function routeFile(name: string, content: string): string {
+    const dir = makeTempDir();
+    const routesDir = join(dir, 'api', 'src', 'routes');
+    mkdirSync(routesDir, { recursive: true });
+    const file = join(routesDir, name);
+    writeFileSync(file, content);
+    return file;
+  }
+
+  it('새 라우터가 lib/prisma를 import하면 경고한다', () => {
+    const file = routeFile('newDomain.ts', "import { prisma } from '../lib/prisma.js';\n");
+    const out = runHook('router-prisma.mjs', { tool_input: { file_path: file } });
+    expect(out?.systemMessage).toContain('라우터에서 Prisma 직접 import');
+    expect(out?.hookSpecificOutput?.additionalContext).toContain('services/');
+  });
+
+  it('서비스를 import하는 라우터는 경고하지 않는다', () => {
+    const file = routeFile('newDomain.ts', "import { listItems } from '../services/newDomainService.js';\n");
+    expect(runHook('router-prisma.mjs', { tool_input: { file_path: file } })).toBeNull();
+  });
+
+  it('동결 목록의 기존 위반 파일은 경고하지 않는다(늘리지만 않으면 된다)', () => {
+    const file = routeFile('exports.ts', "import { prisma } from '../lib/prisma.js';\n");
+    expect(runHook('router-prisma.mjs', { tool_input: { file_path: file } })).toBeNull();
+  });
+
+  it('routes/ 밖(서비스)은 검사하지 않는다', () => {
+    const dir = makeTempDir();
+    const svcDir = join(dir, 'api', 'src', 'services');
+    mkdirSync(svcDir, { recursive: true });
+    const file = join(svcDir, 'fooService.ts');
+    writeFileSync(file, "import { prisma } from '../lib/prisma.js';\n");
+    expect(runHook('router-prisma.mjs', { tool_input: { file_path: file } })).toBeNull();
+  });
+
+  it.each(['Write', 'Edit', 'NotebookEdit'])('settings.json 에서 %s 도구를 덮는다', (tool) => {
+    const settings = JSON.parse(readFileSync(resolve(root, '.claude/settings.json'), 'utf8')) as {
+      hooks: Record<string, Array<{ matcher: string; hooks: Array<{ command?: string }> }>>;
+    };
+    const entry = (settings.hooks.PostToolUse ?? []).find((h) => h.hooks.some((x) => x.command?.includes('router-prisma')));
+    expect(entry, 'PostToolUse 에 router-prisma 훅이 등록돼 있지 않다').toBeDefined();
+    expect(new RegExp(entry!.matcher).test(tool)).toBe(true);
   });
 });
