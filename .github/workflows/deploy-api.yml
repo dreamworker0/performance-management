@@ -246,7 +246,19 @@ jobs:
       # api/src/lib/sentry.ts가 이 값을 Sentry release로 넘기므로 릴리스 추적도 같이 붙는다.
       # --set-env-vars가 아니라 --update-env-vars여야 한다: 전자는 기존 평문 env
       # (FIREBASE_PROJECT_ID·CORS_ORIGINS)를 통째로 지운다. 시크릿 참조는 어느 쪽도 건드리지 않는다.
+      # 자동 롤백의 목적지 — 배포 전에 지금 트래픽 100%를 받는 리비전을 적어 둔다.
+      # 비어 있으면(첫 배포·트래픽 분할 중) 롤백하지 않고 사람이 판단한다.
+      - name: 직전 리비전 기록 (롤백 대상)
+        id: prev
+        shell: bash
+        run: |
+          set -euo pipefail
+          prev="$(gcloud run services describe performance-management-api             --region asia-northeast3             --project performance-management-e52ed             --format=json             | jq -r '[.status.traffic[] | select((.percent // 0) == 100) | .revisionName] | .[0] // empty')"
+          echo "revision=${prev}" >> "$GITHUB_OUTPUT"
+          echo "직전 리비전: ${prev:-(없음 — 자동 롤백 안 함)}"
+
       - name: Deploy to Cloud Run
+        id: deploy
         env:
           IMAGE: asia-northeast3-docker.pkg.dev/performance-management-e52ed/cloud-run-source-deploy/performance-management-api
         run: |
@@ -258,6 +270,7 @@ jobs:
             --quiet
 
       - name: Verify readiness and latest revision traffic
+        id: verify
         shell: bash
         run: |
           set -euo pipefail
@@ -297,6 +310,29 @@ jobs:
             --region asia-northeast3 \
             --project performance-management-e52ed \
             --format='table(status.traffic.revisionName,status.traffic.percent,status.traffic.tag)'
+
+      # ── 자동 롤백 (2026-09-25) ────────────────────────────────────
+      # 새 리비전이 컨테이너 기동까지는 통과해 트래픽을 받았는데 readiness(DB·Auth)가
+      # 실패하는 경우가 있다. 예전에는 잡만 실패하고 새 리비전이 계속 트래픽을 받아
+      # ROLLBACK.md 의 update-traffic 을 사람이 쳐야 했다. 이제 직전 리비전으로 즉시 되돌린다.
+      # 잡은 실패로 남긴다 — 롤백은 복구이지 배포 성공이 아니므로 알림(실패 메일)이 가야 한다.
+      # 마이그레이션은 이 잡이 건드리지 않으므로(migrate-api 가 따로) 스키마까지 되돌릴 일은 없다.
+      - name: 검증 실패 시 직전 리비전으로 되돌림
+        if: ${{ failure() && steps.deploy.outcome != 'skipped' && steps.prev.outputs.revision != '' }}
+        shell: bash
+        env:
+          PREV_REVISION: ${{ steps.prev.outputs.revision }}
+        run: |
+          set -euo pipefail
+          echo "::error::배포 검증 실패 — 트래픽을 직전 리비전 ${PREV_REVISION} 으로 되돌린다"
+          gcloud run services update-traffic performance-management-api             --to-revisions="${PREV_REVISION}=100"             --region asia-northeast3             --project performance-management-e52ed             --quiet
+
+          service_url="$(gcloud run services describe performance-management-api             --region asia-northeast3             --project performance-management-e52ed             --format='value(status.url)')"
+          # 되돌린 리비전도 정상인지 확인한다. 여기까지 실패하면 사람이 봐야 한다(ROLLBACK.md).
+          curl --fail --show-error --silent             --retry 6 --retry-all-errors --retry-delay 5             "${service_url}/health/ready"             | jq -e '.status == "ready"'
+
+          gcloud run services describe performance-management-api             --region asia-northeast3             --project performance-management-e52ed             --format='table(status.traffic.revisionName,status.traffic.percent,status.traffic.tag)'
+          echo "::error::직전 리비전 ${PREV_REVISION} 으로 롤백했다. 실패한 배포 원인을 확인한 뒤 다시 배포한다."
 
   # 마이그레이션은 자동화하지 않는다 — 항상 수동 트리거로만 실행한다.
   migrate-api:
