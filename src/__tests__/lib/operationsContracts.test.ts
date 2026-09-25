@@ -313,13 +313,6 @@ describe('CI 시크릿 게이트 계약 — dependabot PR', () => {
     expect(unitDefinition).not.toContain('if:');
   });
 
-  it('브라우저 검증은 CI가 아니라 nightly에 있다', () => {
-    // 2026-09-05 — E2E·Lighthouse를 매 커밋에서 빼고 야간 1회로 옮겼다.
-    // 하루 Actions 512분 중 그 잡 하나가 135분이었다.
-    expect(extractJob(ci, 'browser', 'audit'), 'E2E 잡이 CI로 돌아왔습니다.').toBe('');
-    expect(ci).not.toContain('playwright test');
-  });
-
   it('preview 워크플로도 시크릿 단계를 전부 건너뛴다', () => {
     // 배포·코멘트 단계에는 이미 가드가 있었고, .env·Build만 빠져 있었다.
     for (const step of ['Create .env file', 'Build', 'Firebase 자격증명 설정', 'Deploy to Preview Channel']) {
@@ -370,25 +363,62 @@ describe('미리보기 채널 정리 계약', () => {
   });
 });
 
-// E2E·Lighthouse를 매 커밋에서 야간 1회로 옮긴 대가는 "회귀를 최대 하루 늦게 발견한다"이다.
-// 그 대가가 성립하려면 야간 검증이 **실제로 돌고, 실패하면 누군가 알아야** 한다.
-// 둘 중 하나라도 빠지면 검증을 없앤 것과 같아진다 — 그래서 계약으로 고정한다.
-describe('야간 브라우저 검증 계약', () => {
-  const nightly = read('.github/workflows/nightly.yml');
+// 브라우저 검증(E2E·로그인 E2E·Lighthouse)은 매 커밋 CI 의 browser 잡에서 돈다.
+// 2026-09-05 에 비용 때문에 nightly 로 뺐다가, CI 가 셀프호스티드로 옮겨(09-14) 비용 이유가 사라져
+// 2026-09-25 되돌렸다. 되돌리면서 셀프호스티드 전제(포트 충돌·sudo 없음)와, 두 번 겪은
+// "skip·NaN 인데 초록" 함정을 계약으로 고정한다.
+describe('브라우저 검증(CI browser 잡) 계약', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const browserJob = extractJob(ci, 'browser', 'audit');
 
-  it('매일 예약 실행되고 수동으로도 돌릴 수 있다', () => {
-    expect(nightly).toMatch(/schedule:\s*\r?\n\s*- cron: "0 \d+ \* \* \*"/);
-    expect(nightly).toContain('workflow_dispatch:');
+  it('nightly 는 없고 browser 잡이 CI 에 있다', () => {
+    expect(exists('.github/workflows/nightly.yml'), 'nightly.yml 이 되살아났습니다(browser 잡과 중복).').toBe(false);
+    expect(browserJob, 'CI 에 browser 잡이 없습니다.').not.toBe('');
+    expect(browserJob).toContain('playwright test');
   });
 
-  it('E2E를 돌린다', () => {
-    expect(nightly).toContain('playwright test');
+  it('프론트·API 변경에서만 돌고, 시크릿 없는 dependabot 은 건너뛴다', () => {
+    expect(browserJob).toContain("needs.changes.outputs.run-frontend == 'true'");
+    expect(browserJob).toContain("needs.changes.outputs.run-api == 'true'");
+    expect(browserJob).toContain(DEPENDABOT_GUARD);
+    // 빌드는 스스로 한다 — .env 없이 prebuild 가 fail-closed 로 죽는다
+    expectTermsInOrder(browserJob, ['Create .env file', 'npm run build', 'playwright test']);
+  });
+
+  it('셀프호스티드 전제: 포트를 러너별로 나누고, 띄운 프로세스는 자기 그룹만 끈다', () => {
+    expect(browserJob).toContain('RUNNER_NAME');
+    for (const v of ['E2E_AUTH_PORT', 'E2E_API_PORT', 'E2E_PREVIEW_PORT', 'LH_PORT']) {
+      expect(browserJob, `${v} 포트 배정이 없습니다.`).toContain(v);
+    }
+    // 이름으로 찾아 죽이면 같은 PC 의 다른 러너가 띄운 에뮬레이터까지 죽는다
+    expect(browserJob).not.toContain('pkill');
+    expect(browserJob).toContain('kill -- "-$(cat');
+    // Playwright 프리뷰 포트가 러너별 값을 따른다
+    expect(read('playwright.config.js')).toContain('process.env.E2E_PREVIEW_PORT');
+  });
+
+  it('sudo 없는 러너에서 Chromium 라이브러리가 빠지면 안내와 함께 바로 실패한다', () => {
+    expect(browserJob).toContain('브라우저 실행 환경 점검');
+    expect(browserJob).toContain('sudo npx playwright install-deps chromium');
+  });
+
+  // 인증 시나리오는 E2E_API_BASE 가 없으면 통째로 skip 되고 skip 은 실패가 아니다.
+  // nightly 시절 그 값이 없어 한 번도 돌지 않았다.
+  it('로그인 뒤 E2E 를 실제로 돌리고, skip 되면 실패시킨다', () => {
+    expect(browserJob).toContain('E2E_API_BASE=');
+    expect(browserJob).toContain('emulators:start --only auth');
+    expect(browserJob).toContain('npx prisma migrate deploy');
+    expect(browserJob).toContain('npm run db:seed');
+    expect(browserJob).toContain('scripts/check-authenticated-e2e.ts');
+    expect(exists('scripts/check-authenticated-e2e.ts')).toBe(true);
+    // 운영 자격증명을 쓰지 않는다 — 일회성 서비스 컨테이너와 런마다 만드는 임시 키만
+    expect(browserJob).not.toContain('secrets.DATABASE_URL');
+    expect(browserJob).toContain('image: postgres:16');
   });
 
   // Lighthouse는 2026-09-12에 걷어냈다. 정적 프리뷰(staticDistDir)를 재느라 앱이 부팅되지
   // 않아 accessibility·best-practices가 NaN으로 나왔고, 전 항목이 warn이라 그 상태로도
   // run은 계속 success였다 — "검사가 있다고 믿지만 그 경로를 안 보는" 상태다.
-  // 2026-09-25에 되살리면서 같은 상태로 돌아가지 않도록 조건을 계약으로 고정한다.
   // (접근성은 e2e/accessibility-advanced.spec.ts의 axe도, 번들은 check-bundle-size.ts도 계속 본다)
   describe('Lighthouse는 실제 앱을 잴 때만 둔다', () => {
     const rcPath = 'lighthouserc.json';
@@ -399,6 +429,8 @@ describe('야간 브라우저 검증 계약', () => {
       expect(rc, 'staticDistDir 로 재면 앱이 부팅되지 않아 점수가 NaN이 된다(2026-09-12).').not.toContain('staticDistDir');
       expect(rc).toContain('startServerCommand');
       expect(rc).toContain('vite preview');
+      // CI 가 러너별 포트로 덮어쓸 때도 vite preview 다
+      expect(browserJob).toContain('--collect.startServerCommand="npx vite preview');
     });
 
     it('하드 게이트(error)가 하나 이상 있다 — 전부 warn이면 실패해도 run이 success다', () => {
@@ -407,22 +439,11 @@ describe('야간 브라우저 검증 계약', () => {
       expect(levels).toContain('error');
     });
 
-    it('nightly가 Lighthouse를 돌리고, 점수가 비면 실패시키는 검증 단계를 거친다', () => {
-      expect(nightly).toContain('lhci');
-      expect(nightly).toContain('scripts/check-lighthouse-report.ts');
+    it('browser 잡이 Lighthouse 를 돌리고, 점수가 비면 실패시키는 검증 단계를 거친다', () => {
+      expect(browserJob).toContain('lhci');
+      expect(browserJob).toContain('scripts/check-lighthouse-report.ts');
       expect(exists('scripts/check-lighthouse-report.ts')).toBe(true);
     });
-  });
-
-  it('물려받을 아티팩트가 없으므로 스스로 빌드한다', () => {
-    // CI의 frontend 잡이 넘겨 주던 dist가 없다. .env 없이 prebuild가 fail-closed로 죽는다.
-    expectTermsInOrder(nightly, ['Create .env file', 'npm run build', 'playwright test']);
-  });
-
-  it('실패하면 알린다', () => {
-    // 시크릿이 없으면 Discord는 건너뛰지만, GitHub의 예약 워크플로 실패 메일은 항상 간다.
-    expect(nightly).toContain('if: failure()');
-    expect(nightly).toContain('DISCORD_WEBHOOK_URL');
   });
 });
 
@@ -435,7 +456,7 @@ describe('변경 영역 게이트 계약', () => {
     ['frontend', 'api', 'run-frontend'],
     ['api', 'functions', 'run-api'],
     ['functions', 'rules', 'run-functions'],
-    ['rules', 'audit', 'run-rules'],
+    ['rules', 'browser', 'run-rules'],
   ] as const;
 
   it('소스 테스트 잡 넷은 각자 자기 영역 게이트를 가진다', () => {

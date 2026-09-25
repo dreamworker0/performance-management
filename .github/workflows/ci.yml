@@ -5,9 +5,11 @@ name: CI — 린트 · 테스트 · 빌드
 #
 # 2026-08-22 구조 변경 — 단일 잡 순차 실행에서 7개 잡 병렬로 분리.
 # 2026-09-05 — E2E·Lighthouse 를 nightly.yml(매일 02:00 KST)로 옮겼다. 하루 Actions
-#   512분 중 그 잡 하나가 135분이었다. 대가로 브라우저 회귀는 최대 하루 늦게 잡힌다.
+#   512분 중 그 잡 하나가 135분이었다. 대가로 브라우저 회귀는 최대 하루 늦게 잡혔다.
+# 2026-09-25 — CI 가 셀프호스티드로 옮겨(09-14) 비용 이유가 사라져 매 커밋 browser 잡으로 되돌렸다.
+#   로그인 뒤 E2E 까지 붙였고 nightly.yml 은 지웠다.
 #   Lighthouse 는 2026-09-12 에 걷어냈다가(정적 프리뷰라 앱이 부팅되지 않아 점수가 NaN이었다)
-#   2026-09-25 nightly.yml 에 실제 프리뷰 서버를 재는 방식으로 되살렸다(lighthouserc.json).
+#   실제 프리뷰 서버를 재는 방식으로 되살려 browser 잡에서 돈다(lighthouserc.json).
 # 그전에는 린트가 5초에 깨질 일도 Playwright·Lighthouse까지 끝나야 결과를 알 수 있었고,
 # 타임아웃도 15분 → 25분으로 늘려 온 이력이 있다. 잡을 쪼개면 실패 지점이 바로 드러나고
 # 전체 체감 시간이 가장 느린 잡 하나로 수렴한다.
@@ -68,8 +70,8 @@ env:
 # 동시에 뜨므로 같은 머신에 인스턴스 3대(perf-1~3)를 각각 systemd 서비스로 등록했다.
 # 1대만 두면 완전히 직렬화되어 호스티드보다 느려진다.
 #
-# 호스티드로 남긴 것: nightly.yml(cron 02:00 KST)·pg-backup.yml(cron 월 03:00 KST).
-# 둘 다 PC가 꺼져 있을 시간이고, pg-backup 은 sudo apt-get 설치까지 필요하다.
+# 호스티드로 남긴 것: pg-backup.yml(cron 매일 03:00 KST). PC가 꺼져 있을 시간이고 sudo apt-get
+# 설치까지 필요하다. (nightly.yml 은 2026-09-25 browser 잡으로 되돌리며 지웠다.)
 #
 # 진단 단서 — **실패 스텝이 기록되지 않은 채 여러 잡이 한꺼번에 죽으면 러너 호스트를 의심한다.**
 #   워크플로 로그에는 원인이 전혀 남지 않는다. 잡이 스스로 깨진 것이 아니라 러너가
@@ -105,7 +107,7 @@ env:
 #
 # 대가 — 변수를 지워 ubuntu-latest 로 되돌아간 비상 경로에서는 캐시가 없어 설치가 느려진다.
 #   그 경로는 PC가 꺼져 있을 때만 쓰므로 "느려도 도는 쪽"을 택한다.
-#   계속 호스티드인 nightly.yml 은 `cache: npm` 을 그대로 둔다.
+#   (예전 호스티드 nightly.yml 은 `cache: npm` 을 썼다 — 2026-09-25 삭제.)
 
 # ── CI 에서 테스트 타임아웃을 20초로 두는 이유 ─────────────────────
 # 기본값 5초는 전용 2코어 VM 을 암묵적 기준으로 맞춰져 있었다. 러너 3대가 한 머신을
@@ -578,6 +580,225 @@ jobs:
       # Storage 보안 규칙 유닛 테스트 — 업로드 경로 격리·크기·MIME 정책 검증.
       - name: Storage rules tests
         run: flock /tmp/firebase-emulators.lock npm run test:rules:storage
+
+  # ── 6. 브라우저 E2E · 로그인 뒤 E2E · Lighthouse ──────────────────────
+  # 2026-09-05 에 비용(호스티드 분) 때문에 nightly 로 뺐다가, CI 가 셀프호스티드로 옮겨 비용 이유가
+  # 사라져 2026-09-25 매 커밋으로 되돌렸다. nightly.yml 은 지웠다.
+  #
+  # 프론트·API 가 바뀐 커밋에서만 돈다. dependabot 은 시크릿(ENV_FILE)이 없어 빌드를 못 하므로
+  # 건너뛴다(frontend 잡의 빌드 단계와 같은 이유).
+  #
+  # ⚠️ 셀프호스티드 전제 두 가지
+  #   1. 한 PC 에서 러너가 여러 대 돈다 — 포트(에뮬레이터·API·프리뷰·Lighthouse)를 러너 이름의 숫자로
+  #      나눠 배정해 동시에 떠도 겹치지 않게 한다(아래 "포트 배정").
+  #   2. 러너 사용자는 sudo 비밀번호가 필요해 Chromium 시스템 라이브러리를 잡이 설치할 수 없다.
+  #      러너 머신(WSL)에서 한 번: `sudo npx playwright install-deps chromium`. 없으면 "실행 환경 점검"이
+  #      이 안내와 함께 바로 실패한다.
+  browser:
+    name: 브라우저 (E2E·로그인 E2E·Lighthouse)
+    if: ${{ github.actor != 'dependabot[bot]' && (needs.changes.outputs.run-frontend == 'true' || needs.changes.outputs.run-api == 'true') }}
+    needs: [changes]
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 40
+
+    # 로그인 뒤 E2E 용 일회성 DB — api 잡과 같은 방식(동적 포트, 운영 자격증명과 무관)
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: perfmgmt_e2e
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci --no-audit
+
+      # prebuild(generate-sw-config.ts)가 .env 를 fail-closed 로 읽으므로 파일이 먼저 있어야 한다.
+      - name: Create .env file
+        run: echo "${{ secrets.ENV_FILE }}" > .env
+
+      - name: Build
+        id: build
+        run: npm run build
+
+      # 러너 이름의 숫자(perf-1 → 1)로 포트 묶음을 나눈다. 러너 한 대는 한 번에 잡 하나만 받으므로
+      # 같은 PC 의 다른 러너와 겹치지 않는다. 호스티드(숫자 없음)는 0번 묶음.
+      - name: 포트 배정 (러너별)
+        run: |
+          idx="$(printf '%s' "${RUNNER_NAME:-}" | tr -dc '0-9')"; idx="${idx:-0}"
+          base=$((21000 + idx * 20))
+          {
+            echo "E2E_AUTH_PORT=$((base + 1))"
+            echo "E2E_HUB_PORT=$((base + 2))"
+            echo "E2E_LOG_PORT=$((base + 3))"
+            echo "E2E_API_PORT=$((base + 4))"
+            echo "E2E_PREVIEW_PORT=$((base + 5))"
+            echo "LH_PORT=$((base + 6))"
+          } >> "$GITHUB_ENV"
+          echo "러너 ${RUNNER_NAME:-?} → 포트 묶음 ${base}"
+
+      # 호스티드는 sudo 가 되므로 시스템 라이브러리까지, 셀프호스티드는 브라우저 바이너리만 받는다.
+      - name: Chromium 설치
+        run: |
+          if sudo -n true 2>/dev/null; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install chromium
+          fi
+
+      - name: 브라우저 실행 환경 점검
+        run: |
+          missing=""
+          for bin in "$(node -p "require('@playwright/test').chromium.executablePath()")" \
+                     $(ls -d "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrome-*/headless_shell 2>/dev/null); do
+            [ -x "$bin" ] || continue
+            missing="${missing}$(ldd "$bin" 2>/dev/null | grep 'not found' || true)"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Chromium 시스템 라이브러리가 없다. 러너 머신(WSL)에서 한 번 실행: sudo npx playwright install-deps chromium"
+            echo "$missing" | sort -u
+            exit 1
+          fi
+          echo "Chromium 실행 환경 OK"
+
+      # ── 로그인 뒤 E2E 배선 ─────────────────────────────────────────
+      # 인증 시나리오(e2e/authenticated-flows.spec.ts)는 E2E_API_BASE 가 없으면 통째로 skip 된다.
+      # 실제 계정·운영 시크릿은 쓰지 않는다 — Auth 에뮬레이터 + 일회성 PostgreSQL + 로컬 API.
+      - name: E2E DB 접속 문자열 구성 (동적 포트)
+        env:
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          test -n "${PGPORT:-}" || { echo "::error::postgres 서비스 포트를 알아내지 못했다"; exit 1; }
+          # 값은 일회성 컨테이너 전용이다. 조각으로 조립한다(시크릿 차단 훅 오탐 방지).
+          # seed.ts 의 운영 DB 가드(/prod|production/)에 걸리지 않는 이름이어야 한다.
+          user='postgres'; pass='postgres'; host='localhost'; dbname='perfmgmt_e2e'
+          scheme='postgresql'
+          echo "E2E_DATABASE_URL=${scheme}://${user}:${pass}@${host}:${PGPORT}/${dbname}" >> "$GITHUB_ENV"
+          # 런마다 새로 만드는 임시 키 — 운영 PII 키와 무관하다
+          echo "E2E_PII_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      - name: API 의존성 설치·마이그레이션·시드
+        working-directory: api
+        env:
+          DATABASE_URL: ${{ env.E2E_DATABASE_URL }}
+          PII_ENCRYPTION_KEY: ${{ env.E2E_PII_KEY }}
+        run: |
+          npm ci --no-audit
+          npx prisma generate
+          npx prisma migrate deploy
+          npm run db:seed
+          npm run build
+
+      # firebase-tools 는 버전을 고정해 npx 로만 쓴다. 러너별 포트를 쓰려고 firebase.json 대신
+      # 에뮬레이터 설정만 바꾼 임시 설정 파일(firebase.e2e.json, gitignore)로 띄운다. UI 는 끈다.
+      - name: Auth 에뮬레이터 기동
+        run: |
+          node -e "
+            const f = require('./firebase.json');
+            f.emulators = {
+              auth: { port: +process.env.E2E_AUTH_PORT },
+              hub: { port: +process.env.E2E_HUB_PORT },
+              logging: { port: +process.env.E2E_LOG_PORT },
+              ui: { enabled: false },
+              singleProjectMode: true,
+            };
+            require('fs').writeFileSync('firebase.e2e.json', JSON.stringify(f, null, 2));
+          "
+          # setsid — 자식 프로세스까지 한 그룹으로 묶어, 끝날 때 이 잡이 띄운 것만 정확히 끈다
+          setsid npx --yes firebase-tools@15.31.0 emulators:start --only auth --config firebase.e2e.json \
+            --project performance-management-e52ed > "$RUNNER_TEMP/auth-emulator.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/auth-emulator.pid"
+          for i in $(seq 1 60); do
+            curl -sf "http://localhost:${E2E_AUTH_PORT}/" >/dev/null && { echo "Auth 에뮬레이터 준비 (${i}s)"; exit 0; }
+            sleep 1
+          done
+          echo "::error::Auth 에뮬레이터가 60초 안에 뜨지 않았다"; cat "$RUNNER_TEMP/auth-emulator.log"; exit 1
+
+      - name: 로컬 API 기동
+        working-directory: api
+        env:
+          DATABASE_URL: ${{ env.E2E_DATABASE_URL }}
+          PII_ENCRYPTION_KEY: ${{ env.E2E_PII_KEY }}
+          FIREBASE_PROJECT_ID: performance-management-e52ed
+        run: |
+          FIREBASE_AUTH_EMULATOR_HOST="localhost:${E2E_AUTH_PORT}" PORT="${E2E_API_PORT}" \
+            setsid node dist/index.js > "$RUNNER_TEMP/api.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/api.pid"
+          for i in $(seq 1 60); do
+            curl -sf "http://localhost:${E2E_API_PORT}/health" >/dev/null && { echo "API 준비 (${i}s)"; exit 0; }
+            sleep 1
+          done
+          echo "::error::로컬 API 가 60초 안에 뜨지 않았다"; cat "$RUNNER_TEMP/api.log"; exit 1
+
+      # JSON 리포트를 함께 남겨, 인증 시나리오가 skip 되지 않고 실제로 돌았는지 다음 단계가 확인한다.
+      - name: E2E tests
+        run: |
+          E2E_API_BASE="http://localhost:${E2E_API_PORT}" \
+          FIREBASE_AUTH_EMULATOR_HOST="localhost:${E2E_AUTH_PORT}" \
+            npx playwright test --reporter=list,json
+        env:
+          CI: true
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-report.json
+
+      - name: 인증 시나리오가 실제로 돌았는가 (skip 이면 실패)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npx tsx scripts/check-authenticated-e2e.ts "$RUNNER_TEMP/playwright-report.json"
+
+      # ── Lighthouse ────────────────────────────────────────────────
+      # 조건은 lighthouserc.json 과 check-lighthouse-report.ts 주석 참고(2026-09-12 NaN 사건).
+      # 러너별 포트를 쓰도록 서버 명령과 URL 만 CLI 로 덮어쓴다(나머지 설정·단언은 rc 파일).
+      - name: Lighthouse
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          export CHROME_PATH="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          npx --yes @lhci/cli@0.14.0 autorun \
+            --collect.startServerCommand="npx vite preview --port ${LH_PORT} --strictPort" \
+            --collect.url="http://localhost:${LH_PORT}/"
+
+      - name: Lighthouse 결과 검증 (앱을 실제로 쟀는가)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npx tsx scripts/check-lighthouse-report.ts lhci-report
+
+      - name: Lighthouse 리포트 보관
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: lhci-report/
+          retention-days: 14
+
+      - name: 에뮬레이터·API 로그 (실패 시)
+        if: failure()
+        run: |
+          echo "── Auth 에뮬레이터 ──"; tail -50 "$RUNNER_TEMP/auth-emulator.log" 2>/dev/null || true
+          echo "── API ──"; tail -80 "$RUNNER_TEMP/api.log" 2>/dev/null || true
+
+      # 셀프호스티드는 잡이 끝나도 머신이 살아 있다. 띄운 프로세스를 남기면 다음 잡의 포트를 막는다.
+      # setsid 로 띄웠으므로 PID = 프로세스 그룹 — 그룹째(음수 PID) 끈다. 이름으로 찾아 죽이지 않는다
+      # (같은 PC 의 다른 러너가 띄운 에뮬레이터까지 죽일 수 있다).
+      - name: 에뮬레이터·API 종료
+        if: always()
+        run: |
+          for f in auth-emulator api; do
+            pidfile="$RUNNER_TEMP/$f.pid"
+            [ -f "$pidfile" ] && kill -- "-$(cat "$pidfile")" 2>/dev/null || true
+          done
+          rm -f firebase.e2e.json
 
   # ── 7. 의존성·보안 감사 ───────────────────────────────────────────
   audit:

@@ -70,7 +70,18 @@ npm run test:e2e
 
 ## CI
 
-`ci.yml`의 `browser` 잡은 `public` 프로젝트만 돌린다. 인증 시나리오를 켜려면 잡 안에
-Auth 에뮬레이터 + PostgreSQL 서비스 컨테이너 + 로컬 API 기동이 함께 필요하다.
-`api` 잡이 이미 `postgres:16`을 띄우고 있으므로(2026-09-03) 배선 자체는 어렵지 않지만,
-브라우저 잡의 실행 시간이 크게 늘어난다 — 별도 판단이 필요하다.
+**매 커밋 CI(`ci.yml`의 `browser` 잡)에서 인증 시나리오와 Lighthouse까지 돈다(2026-09-25~).** 프론트·API가 바뀐 커밋에서만 돌고, 시크릿이 없는 dependabot PR은 건너뛴다. 예전 `nightly.yml`은 지웠다(CI가 셀프호스티드로 옮겨 비용 이유가 사라졌다).
+
+같은 잡 안에서 위 로컬 절차를 재현한다.
+
+- `postgres:16` 서비스 컨테이너(일회성) → `prisma migrate deploy` → `db:seed`
+- Auth 에뮬레이터(`firebase-tools@15.31.0 emulators:start --only auth`) — 러너별 포트를 쓰려고 에뮬레이터 설정만 바꾼 임시 `firebase.e2e.json`으로 띄운다
+- 로컬 API(`node dist/index.js`, `FIREBASE_AUTH_EMULATOR_HOST`)
+- `E2E_API_BASE`로 `npx playwright test`
+- **`scripts/check-authenticated-e2e.ts`가 JSON 리포트를 보고 인증 시나리오가 skip 됐으면 실패시킨다.** skip은 Playwright 기준으로 실패가 아니라서, 배선이 한 군데만 끊겨도 초록으로 보이기 때문이다.
+
+셀프호스티드 전제:
+- **포트**: 한 PC에서 러너가 여러 대 돈다. 러너 이름의 숫자(`perf-1` → 1)로 포트 묶음(에뮬레이터·API·프리뷰·Lighthouse)을 나눈다. 로컬 기본값은 그대로다(`E2E_PREVIEW_PORT` 미설정 시 5178).
+- **Chromium 시스템 라이브러리**: 러너 사용자는 sudo 비밀번호가 필요해 잡이 설치하지 못한다. 러너 머신(WSL)에서 한 번 `sudo npx playwright install-deps chromium`. 빠져 있으면 "브라우저 실행 환경 점검" 단계가 이 안내와 함께 실패한다.
+
+실제 계정·운영 시크릿은 쓰지 않는다(에뮬레이터 + 임시 PII 키).
