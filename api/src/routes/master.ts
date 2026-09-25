@@ -1,9 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import { prisma } from '../lib/prisma.js';
 import { requireAdmin } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
+import {
+  listMasterItems,
+  createMasterItem,
+  findOwnedMasterItem,
+  updateMasterItem,
+  deleteMasterItem,
+  type MasterModel,
+} from '../services/masterService.js';
 
 const router = Router();
 
@@ -11,13 +18,7 @@ const NameSchema = z.object({ name: z.string().trim().min(1).max(50) });
 const NameWithOrderSchema = NameSchema.extend({ order: z.number().int().min(0).default(0) });
 
 // 4종 마스터를 같은 패턴으로 처리하기 위한 헬퍼.
-// IncomeBracket만 order 필드를 추가로 가진다.
-type MasterModel = 'adminDistrict' | 'incomeBracket' | 'partnerType' | 'team';
-
-
-// 4종 마스터 테이블이 같은 CRUD 패턴을 가져 model 변수로 동적 dispatch한다.
-// Prisma Client는 정적 키 인덱싱만 지원하므로 이 함수 안에서만 any를 허용한다.
-/* eslint-disable @typescript-eslint/no-explicit-any */
+// IncomeBracket만 order 필드를 추가로 가진다. 모델별 동적 dispatch는 services/masterService.ts 에 있다.
 function makeCrudRoutes(model: MasterModel, hasOrder = false) {
   const sub = Router();
   const schema = hasOrder ? NameWithOrderSchema : NameSchema;
@@ -28,10 +29,7 @@ function makeCrudRoutes(model: MasterModel, hasOrder = false) {
       const r = req as AuthenticatedRequest;
       if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-      const rows = await (prisma[model] as any).findMany({
-        where: { organizationId: r.organizationId },
-        orderBy: hasOrder ? [{ order: 'asc' }, { name: 'asc' }] : { name: 'asc' },
-      });
+      const rows = await listMasterItems(r.organizationId, model, hasOrder);
       res.json(rows);
     } catch (err) { next(err); }
   });
@@ -43,9 +41,7 @@ function makeCrudRoutes(model: MasterModel, hasOrder = false) {
       if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
       const data = schema.parse(req.body);
-      const created = await (prisma[model] as any).create({
-        data: { ...data, organizationId: r.organizationId },
-      });
+      const created = await createMasterItem(r.organizationId, model, data);
       res.status(201).json(created);
     } catch (err: unknown) {
       // unique 위반 (이름 중복)
@@ -62,17 +58,14 @@ function makeCrudRoutes(model: MasterModel, hasOrder = false) {
       const r = req as AuthenticatedRequest;
       if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-      const existing = await (prisma[model] as any).findUnique({ where: { id: req.params.id } });
-      if (!existing || existing.organizationId !== r.organizationId) {
+      const existing = await findOwnedMasterItem(r.organizationId, model, req.params.id as string);
+      if (!existing) {
         res.status(404).json({ error: '항목을 찾을 수 없습니다.' });
         return;
       }
 
       const data = schema.partial().parse(req.body);
-      const updated = await (prisma[model] as any).update({
-        where: { id: req.params.id },
-        data,
-      });
+      const updated = await updateMasterItem(model, req.params.id as string, data);
       res.json(updated);
     } catch (err: unknown) {
       if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
@@ -88,12 +81,12 @@ function makeCrudRoutes(model: MasterModel, hasOrder = false) {
       const r = req as AuthenticatedRequest;
       if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-      const existing = await (prisma[model] as any).findUnique({ where: { id: req.params.id } });
-      if (!existing || existing.organizationId !== r.organizationId) {
+      const existing = await findOwnedMasterItem(r.organizationId, model, req.params.id as string);
+      if (!existing) {
         res.status(404).json({ error: '항목을 찾을 수 없습니다.' });
         return;
       }
-      await (prisma[model] as any).delete({ where: { id: req.params.id } });
+      await deleteMasterItem(model, req.params.id as string);
       res.status(204).end();
     } catch (err: unknown) {
       // FK 위반 — 사용 중인 마스터는 삭제 불가
@@ -114,4 +107,3 @@ router.use('/partner-types', makeCrudRoutes('partnerType'));
 router.use('/teams', makeCrudRoutes('team'));
 
 export default router;
-/* eslint-enable @typescript-eslint/no-explicit-any */

@@ -1,8 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.js';
 import { requireAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
+import {
+  importCategoryRows,
+  listTeamsForImport,
+  createTeamForImport,
+  type CategoryImportRow,
+} from '../services/importService.js';
 
 const router = Router();
 
@@ -74,11 +79,7 @@ router.post('/categories', requireAdmin, async (req: Request, res: Response, nex
     const dataRows = rows.slice(1);
 
     const errors: Array<{ row: number; reason: string }> = [];
-    const validRows: Array<{
-      row: number;
-      path: string[];
-      isPaid: boolean | null;
-    }> = [];
+    const validRows: CategoryImportRow[] = [];
 
     for (let i = 0; i < dataRows.length; i++) {
       const row = dataRows[i]!;
@@ -130,55 +131,7 @@ router.post('/categories', requireAdmin, async (req: Request, res: Response, nex
     }
 
     // 실제 등록 프로세스 (트랜잭션)
-    let createdCount = 0;
-    await prisma.$transaction(async (tx) => {
-      for (const item of validRows) {
-        let parentId: string | null = null;
-        let currentPath = '';
-
-        for (let level = 1; level <= item.path.length; level++) {
-          const name = item.path[level - 1]!;
-          currentPath += `/${name}`;
-
-          const isLeaf = level === item.path.length;
-
-          // 이미 해당 path의 카테고리가 있는지 검사
-          let category = await tx.category.findFirst({
-            where: {
-              organizationId: r.organizationId!,
-              path: currentPath,
-              fiscalYear: year,
-            },
-          });
-
-          if (!category) {
-            category = await tx.category.create({
-              data: {
-                organizationId: r.organizationId!,
-                parentId,
-                level,
-                path: currentPath,
-                name,
-                isLeaf,
-                fiscalYear: year,
-                isPaid: isLeaf ? item.isPaid : null,
-              },
-            });
-            createdCount++;
-          } else if (isLeaf) {
-            // 이미 존재하는데 리프 노드인 경우 옵션 갱신
-            await tx.category.update({
-              where: { id: category.id },
-              data: {
-                isPaid: item.isPaid,
-              },
-            });
-          }
-
-          parentId = category.id;
-        }
-      }
-    });
+    const createdCount = await importCategoryRows(r.organizationId, year, validRows);
 
     res.json({
       success: true,
@@ -215,9 +168,7 @@ router.post('/users', requireAdmin, async (req: Request, res: Response, next: Ne
     }> = [];
 
     // 부서(Team) 사전 매칭용 로드
-    const teams = await prisma.team.findMany({
-      where: { organizationId: r.organizationId },
-    });
+    const teams = await listTeamsForImport(r.organizationId);
     const teamByName = new Map(teams.map((t) => [t.name.trim(), t.id]));
 
     for (let i = 0; i < dataRows.length; i++) {
@@ -276,12 +227,7 @@ router.post('/users', requireAdmin, async (req: Request, res: Response, next: Ne
         let tid = teamByName.get(item.teamName);
         if (!tid) {
           // 존재하지 않는 팀은 실시간 생성
-          const newTeam = await prisma.team.create({
-            data: {
-              organizationId: r.organizationId,
-              name: item.teamName,
-            },
-          });
+          const newTeam = await createTeamForImport(r.organizationId, item.teamName);
           tid = newTeam.id;
           teamByName.set(item.teamName, tid);
         }
