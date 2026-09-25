@@ -616,3 +616,31 @@ describe('공휴일 동기화 일정 계약', () => {
     }
   });
 });
+
+// 2026-09-25 — JSON 키 → WIF 이중 모드. 변수 GCP_WIF_PROVIDER 로 고르고, 지우면 즉시 키로 돌아간다.
+// 한쪽 경로만 남거나(키 경로가 사라지면 되돌리기 불가) 둘 다 동시에 돌면(인증 충돌) 안 된다.
+describe('GitHub Actions 인증 이중 모드 계약', () => {
+  const files = ['deploy.yml', 'deploy-api.yml', 'preview.yml', 'pg-backup.yml'] as const;
+
+  it.each(files)('%s 는 OIDC 토큰 권한(id-token: write)을 가진다', (f) => {
+    expect(read(`.github/workflows/${f}`)).toMatch(/^permissions:\r?\n(?: {2}.+\r?\n)* {2}id-token: write/m);
+  });
+
+  it.each(['deploy-api.yml', 'pg-backup.yml'] as const)('%s 는 한 단계에서 WIF·JSON 키 중 한쪽만 채운다', (f) => {
+    const w = read(`.github/workflows/${f}`);
+    expect(w).toContain('workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}');
+    expect(w).toMatch(/credentials_json: \$\{\{ !vars\.GCP_WIF_PROVIDER && secrets\.\w+ \|\| '' \}\}/);
+    // 조건 없이 키를 넘기던 예전 형태가 남아 있으면 안 된다
+    expect(w).not.toMatch(/credentials_json: \$\{\{ secrets\.\w+ \}\}/);
+  });
+
+  it.each(['deploy.yml', 'preview.yml'] as const)('%s 는 WIF 단계와 JSON 단계가 서로 반대 조건이다', (f) => {
+    const w = read(`.github/workflows/${f}`);
+    const wif = (w.match(/- name: GCP 인증 \(WIF\)\r?\n\s+if: [^\r\n]*vars\.GCP_WIF_PROVIDER != ''/g) ?? []).length;
+    const json = (w.match(/- name: Firebase 자격증명 설정\r?\n\s+if: [^\r\n]*vars\.GCP_WIF_PROVIDER == ''/g) ?? []).length;
+    const jsonAll = (w.match(/- name: Firebase 자격증명 설정/g) ?? []).length;
+    expect(wif).toBeGreaterThan(0);
+    expect(json).toBe(wif);
+    expect(jsonAll, '조건 없는 JSON 자격증명 단계가 남아 있다').toBe(json);
+  });
+});
