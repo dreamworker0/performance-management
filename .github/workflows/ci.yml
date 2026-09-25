@@ -664,8 +664,9 @@ jobs:
       - name: 브라우저 실행 환경 점검
         run: |
           missing=""
+          # 헤드리스 셸 실행 파일 이름은 chrome-headless-shell 이다(chromium-1243 기준 실측)
           for bin in "$(node -p "require('@playwright/test').chromium.executablePath()")" \
-                     $(ls -d "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrome-*/headless_shell 2>/dev/null); do
+                     $(ls -d "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell 2>/dev/null); do
             [ -x "$bin" ] || continue
             missing="${missing}$(ldd "$bin" 2>/dev/null | grep 'not found' || true)"
           done
