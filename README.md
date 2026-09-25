@@ -96,7 +96,7 @@
 
 ### 사전 요구사항
 
-- **Node.js 22 LTS 필수** (Node 24는 Rollup 빌드 실패) — `fnm use 22`
+- **Node.js 22 LTS 권장** (Functions·Cloud Run 런타임과 일치) — `fnm use 22`. 예전 Node 24의 Rollup 빌드 실패는 Vite 8 전환으로 해소됐다
 - Firebase CLI (`npm i -g firebase-tools`)
 - gcloud CLI (Cloud Run 배포용)
 - 로컬 Postgres 또는 Neon PostgreSQL 접근 (API 개발 시)

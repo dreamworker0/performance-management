@@ -15,11 +15,11 @@ npm install
 
 ## 2. 필수 `.env` 파일 확인 및 복사
 > [!NOTE]
-> `.env.local` 파일이 존재하지 않는 경우 `.env.example` 템플릿으로부터 복사합니다.
+> `.env.local` 파일이 존재하지 않는 경우 `.env.local.example` 템플릿으로부터 복사합니다. (루트에 `.env.example`은 없다 — `api/`에만 있다.)
 > **주의**: 로컬에서 프로덕션 빌드나 이메일 발송 기능을 테스트하려면 `SENTRY_AUTH_TOKEN`, `EMAILJS_PRIVATE_KEY` 등의 민감한 Secret이 `.env.local`에 반드시 채워져 있어야 합니다.
 ```bash
 // turbo
-if (-not (Test-Path ".env.local")) { Copy-Item ".env.example" ".env.local" ; Write-Host ".env.local 파일이 생성되었습니다. 필요한 키를 입력해 주세요." } else { Write-Host ".env.local 파일이 이미 존재합니다." }
+if (-not (Test-Path ".env.local")) { Copy-Item ".env.local.example" ".env.local" ; Write-Host ".env.local 파일이 생성되었습니다. 필요한 키를 입력해 주세요." } else { Write-Host ".env.local 파일이 이미 존재합니다." }
 ```
 
 ## 2.5. Node.js 환경 고정 (Node 22 LTS)
