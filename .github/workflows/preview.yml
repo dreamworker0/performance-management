@@ -12,6 +12,7 @@ permissions:
   contents: read
   checks: write
   pull-requests: write
+  id-token: write
 
 # ── 어느 러너에서 도는가 ───────────────────────────────────────────
 # 이 PC의 WSL 셀프호스티드 러너에서 돈다(2026-09-14~). 배경과 전체 배치,
@@ -49,8 +50,20 @@ jobs:
         run: npm run build
 
       # Firebase 자격증명 — firebase-tools 직접 호출용
+      # 자격증명: 저장소 변수 GCP_WIF_PROVIDER 가 있으면 WIF(키 없음), 없으면 JSON 키(이전 방식).
+      # 변수를 지우면 즉시 JSON 키로 돌아간다(2026-09-25 이중 모드 — OPERATIONS.md 'GitHub Actions 인증').
+      - name: GCP 인증 (WIF)
+        if: github.actor != 'dependabot[bot]' && vars.GCP_WIF_PROVIDER != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_FIREBASE_SA }}
+          # firebase-tools 가 GOOGLE_APPLICATION_CREDENTIALS 로 읽는다
+          create_credentials_file: true
+          export_environment_variables: true
+
       - name: Firebase 자격증명 설정
-        if: github.actor != 'dependabot[bot]'
+        if: github.actor != 'dependabot[bot]' && vars.GCP_WIF_PROVIDER == ''
         run: |
           cred="$(mktemp)"
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$cred"
@@ -146,7 +159,20 @@ jobs:
       # firebase.json이 있어야 hosting 명령이 대상 사이트를 찾는다.
       - uses: actions/checkout@v7
 
+      # 자격증명: 저장소 변수 GCP_WIF_PROVIDER 가 있으면 WIF(키 없음), 없으면 JSON 키(이전 방식).
+      # 변수를 지우면 즉시 JSON 키로 돌아간다(2026-09-25 이중 모드 — OPERATIONS.md 'GitHub Actions 인증').
+      - name: GCP 인증 (WIF)
+        if: vars.GCP_WIF_PROVIDER != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_FIREBASE_SA }}
+          # firebase-tools 가 GOOGLE_APPLICATION_CREDENTIALS 로 읽는다
+          create_credentials_file: true
+          export_environment_variables: true
+
       - name: Firebase 자격증명 설정
+        if: vars.GCP_WIF_PROVIDER == ''
         run: |
           cred="$(mktemp)"
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$cred"

@@ -12,6 +12,7 @@ on:
 # 최소 권한 — live 배포는 저장소 쓰기 권한이 불필요.
 permissions:
   contents: read
+  id-token: write
 
 # 연속 push 시 배포 런이 겹치지 않도록 직렬화. 진행 중 배포는 취소하지 않는다
 # (배포 중단이 부분 배포 상태를 남기는 것을 방지).
@@ -221,7 +222,20 @@ jobs:
         run: npm run audit
 
       # Firebase 자격증명을 임시 파일로 만들어 이후 배포 스텝에서 공유.
+      # 자격증명: 저장소 변수 GCP_WIF_PROVIDER 가 있으면 WIF(키 없음), 없으면 JSON 키(이전 방식).
+      # 변수를 지우면 즉시 JSON 키로 돌아간다(2026-09-25 이중 모드 — OPERATIONS.md 'GitHub Actions 인증').
+      - name: GCP 인증 (WIF)
+        if: vars.GCP_WIF_PROVIDER != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_FIREBASE_SA }}
+          # firebase-tools 가 GOOGLE_APPLICATION_CREDENTIALS 로 읽는다
+          create_credentials_file: true
+          export_environment_variables: true
+
       - name: Firebase 자격증명 설정
+        if: vars.GCP_WIF_PROVIDER == ''
         run: |
           cred="$(mktemp)"
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$cred"
