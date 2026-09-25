@@ -123,3 +123,7 @@ users.json
 
 # E2E 인증 픽스처가 발급한 ID 토큰 — 커밋 금지
 e2e/.auth/
+
+# Lighthouse CI 산출물 (nightly.yml)
+lhci-report/
+.lighthouseci/

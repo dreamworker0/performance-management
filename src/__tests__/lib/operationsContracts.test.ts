@@ -367,15 +367,30 @@ describe('야간 브라우저 검증 계약', () => {
   // Lighthouse는 2026-09-12에 걷어냈다. 정적 프리뷰(staticDistDir)를 재느라 앱이 부팅되지
   // 않아 accessibility·best-practices가 NaN으로 나왔고, 전 항목이 warn이라 그 상태로도
   // run은 계속 success였다 — "검사가 있다고 믿지만 그 경로를 안 보는" 상태다.
-  // 되살아나면 같은 상태로 돌아가므로 계약으로 막는다.
-  // 접근성은 e2e/accessibility-advanced.spec.ts의 axe(하드 게이트)가, 성능은
-  // scripts/check-bundle-size.ts(매 커밋)가 대신 본다.
-  it('신호가 없던 Lighthouse는 되살리지 않는다', () => {
-    expect(nightly, 'Lighthouse가 nightly로 돌아왔습니다.').not.toContain('lhci');
-    expect(
-      exists('.lighthouserc.json'),
-      '.lighthouserc.json이 다시 생겼습니다. 되살리려면 실제 프리뷰 서버를 재는 설정이어야 합니다.',
-    ).toBe(false);
+  // 2026-09-25에 되살리면서 같은 상태로 돌아가지 않도록 조건을 계약으로 고정한다.
+  // (접근성은 e2e/accessibility-advanced.spec.ts의 axe도, 번들은 check-bundle-size.ts도 계속 본다)
+  describe('Lighthouse는 실제 앱을 잴 때만 둔다', () => {
+    const rcPath = 'lighthouserc.json';
+
+    it('정적 프리뷰가 아니라 vite preview 서버를 잰다', () => {
+      expect(exists('.lighthouserc.json'), '예전 설정 파일(.lighthouserc.json)이 되살아났습니다.').toBe(false);
+      const rc = read(rcPath);
+      expect(rc, 'staticDistDir 로 재면 앱이 부팅되지 않아 점수가 NaN이 된다(2026-09-12).').not.toContain('staticDistDir');
+      expect(rc).toContain('startServerCommand');
+      expect(rc).toContain('vite preview');
+    });
+
+    it('하드 게이트(error)가 하나 이상 있다 — 전부 warn이면 실패해도 run이 success다', () => {
+      const rc = JSON.parse(read(rcPath)) as { ci: { assert: { assertions: Record<string, [string, unknown]> } } };
+      const levels = Object.values(rc.ci.assert.assertions).map(([level]) => level);
+      expect(levels).toContain('error');
+    });
+
+    it('nightly가 Lighthouse를 돌리고, 점수가 비면 실패시키는 검증 단계를 거친다', () => {
+      expect(nightly).toContain('lhci');
+      expect(nightly).toContain('scripts/check-lighthouse-report.ts');
+      expect(exists('scripts/check-lighthouse-report.ts')).toBe(true);
+    });
   });
 
   it('물려받을 아티팩트가 없으므로 스스로 빌드한다', () => {
