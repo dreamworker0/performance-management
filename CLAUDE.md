@@ -2,6 +2,10 @@
 
 사회복지관 실적관리 프로그램(`performance-management`) — 사회복지관·비영리단체용 실적 관리 PWA. 작업할 때 알아야 할 핵심만 정리한다.
 
+> **에이전트 행동 헌법(Don'ts D7~D21·자동 교정 루프·충돌 해소 원칙)은 아래 import로 함께 로드된다.** Claude Code는 `CLAUDE.md`만 자동으로 읽으므로, 이 줄이 없으면 헌법이 한 번도 읽히지 않는다. 도메인 규칙이 양쪽에 겹치면 헌법이 우선한다.
+
+@.agent/agents.md
+
 ## 스택 & 환경
 
 **프론트엔드**
@@ -129,7 +133,7 @@
 | 이메일 알림 | [.agent/skills/add-email-notification/SKILL.md](.agent/skills/add-email-notification/SKILL.md) |
 | PWA / 모바일 가이드 | [.agent/rules/pwa-mobile-first.md](.agent/rules/pwa-mobile-first.md) |
 | 다크모드 점검 | [.agent/skills/dark-mode-audit/SKILL.md](.agent/skills/dark-mode-audit/SKILL.md) |
-| 좌측 목록 + 우측 상세 패널 디자인 | [.agent/skills/detail-panel-pattern/SKILL.md](.agent/skills/detail-panel-pattern/SKILL.md) (Claude Code·Antigravity 자동 발동) |
+| 좌측 목록 + 우측 상세 패널 디자인 | [.agent/skills/detail-panel-pattern/SKILL.md](.agent/skills/detail-panel-pattern/SKILL.md) (Claude Code는 `.claude/skills/` 포인터로 자동 발동) |
 | 한국어 문구 다듬기 | [.agent/skills/humanize-korean/SKILL.md](.agent/skills/humanize-korean/SKILL.md) |
 | 테스트 작성 | [.agent/skills/write-test/SKILL.md](.agent/skills/write-test/SKILL.md) |
 | 개인정보(연락처·주소) 필드 작업 | [.agent/rules/pii-encryption.md](.agent/rules/pii-encryption.md) — raw 쿼리·DB 검색 제약 필독 |
@@ -140,7 +144,7 @@
 자동 발동되는 스킬:
 - **`pre-deploy-check`** — 배포 전 점검 루틴 (Claude Code 전용, `.claude/skills/`)
 - **`sentry-noise-filter`** — Sentry 노이즈 에러 필터 추가 (Claude Code 전용, `.claude/skills/`)
-- **`detail-panel-pattern`** — 좌측 목록 + 우측 상세 패널 디자인 통일 (`.agent/skills/` 단일 사본 유지)
+- **`detail-panel-pattern`**·**`write-test`**·**`add-api-route`** — 원본은 `.agent/skills/`, Claude Code에는 `.claude/skills/`의 포인터로 노출. **`.agent/skills/`에만 두면 Claude Code는 발동하지 않는다** — 자동 발동이 필요한 스킬은 포인터를 추가한다
 
 ## 테스트 정책
 

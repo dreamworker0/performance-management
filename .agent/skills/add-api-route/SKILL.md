@@ -13,99 +13,115 @@ description: Cloud Run API(api/src/routes/)에 새 라우트를 추가하는 절
 api/src/
 ├── routes/
 │   ├── index.ts            ← 모든 라우터 등록 진입점 (필수 추가)
-│   ├── clients.ts
-│   ├── categories.ts
-│   ├── enrollments.ts
-│   ├── performanceRecords.ts
-│   └── 신규파일.ts         ← 여기에 작성
+│   ├── enrollments.ts      ← 기준 예시 (게이트·파싱·호출·응답만)
+│   └── 신규파일.ts         ← 여기에 작성 — Prisma import 금지
+├── services/
+│   ├── enrollmentService.ts ← 기준 예시 (Prisma 접근은 전부 여기)
+│   └── 신규Service.ts      ← organizationId를 첫 인자로 받는다
 ├── lib/
-│   ├── prisma.ts           ← Prisma 싱글톤 — 라우트에서 import
+│   ├── prisma.ts           ← Prisma 싱글톤 — **서비스에서만** import
 │   ├── httpError.ts        ← isHttpError 가드 — throw {status, message} 처리
 │   └── sentry.ts           ← captureApiError — errorHandler가 자동 호출
 ├── middleware/
-│   ├── auth.ts             ← AuthenticatedRequest, Role, requireAdmin, requireSuperAdmin, scopeCategoriesForRole, canEditRecord
-│   └── errorHandler.ts     ← ZodError → 400, 5xx → Sentry 자동
+│   ├── auth.ts             ← AuthenticatedRequest, Role, requireAdmin, requireSuperAdmin, requirePagePermission, scopeCategoriesForRole, canEditRecord
+│   └── errorHandler.ts     ← ZodError → 400, Prisma P2002/P2025/P2003 → 409/404/400, 5xx → Sentry 자동
 └── __tests__/              ← 라우트 통합 테스트 (write-test 스킬 참조)
 ```
 
-## 2. 표준 라우터 구조
+> **라우터는 게이트·파싱·호출·응답만 한다**(CLAUDE.md 디렉토리 컨벤션). `routes/*.ts`에서 `lib/prisma`를 import하면 `.claude/hooks/router-prisma.mjs`가 경고한다. 기존 위반 8곳은 그 훅의 동결 목록에 있다 — 늘리지 않는다.
+
+## 2. 표준 구조 — 라우터 + 서비스
 
 ```ts
+// api/src/routes/myDomain.ts
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import { prisma } from '../lib/prisma.js';       // ⚠️ ESM이라 .js 확장자 필수
-import { isHttpError } from '../lib/httpError.js';
+import { isHttpError } from '../lib/httpError.js';      // ⚠️ ESM이라 .js 확장자 필수
 import type { AuthenticatedRequest } from '../middleware/auth.js';
-import { requireAdmin, scopeCategoriesForRole } from '../middleware/auth.js';
+import { requirePagePermission } from '../middleware/auth.js';
+import { listItems, createItem } from '../services/myDomainService.js';
 
 const router = Router();
 
-// ── 1. Zod 스키마 (입력 검증) ────────────────────────────────────
 const CreateSchema = z.object({
   name: z.string().trim().min(1).max(50),
-  // ...
 });
 
-// ── 2. 라우트별 헬퍼 (조직 격리·권한 검증 등) ────────────────────
-async function assertResourceAccess(r: AuthenticatedRequest, id: string) {
-  const resource = await prisma.someEntity.findUnique({ where: { id } });
-  if (!resource || resource.organizationId !== r.organizationId) {
-    throw { status: 404, message: '리소스를 찾을 수 없습니다.' };
-  }
-  // ... role별 추가 검증
+/** 4xx는 서비스가 던지고 여기서 같은 형태로 되돌린다. */
+function handle(err: unknown, res: Response, next: NextFunction): void {
+  if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
+  next(err);  // Prisma·Zod 등은 errorHandler로 위임 → Sentry
 }
 
-// ── 3. 라우트 ───────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
-    if (!r.organizationId) {
-      res.status(403).json({ error: '기관 정보가 없습니다.' });
-      return;
-    }
-    // ...
-  } catch (err) { next(err); }
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    res.json(await listItems(r.organizationId, r));
+  } catch (err) { handle(err, res, next); }
+});
+
+router.post('/', requirePagePermission('myDomain', 'write'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    res.status(201).json(await createItem(r.organizationId, r, CreateSchema.parse(req.body)));
+  } catch (err) { handle(err, res, next); }
 });
 
 export default router;
+```
+
+```ts
+// api/src/services/myDomainService.ts
+import { prisma } from '../lib/prisma.js';
+import type { AuthenticatedRequest } from '../middleware/auth.js';
+
+export async function listItems(organizationId: string, _r: AuthenticatedRequest) {
+  return prisma.someEntity.findMany({ where: { organizationId }, take: 500 });
+}
+
+export async function updateItem(organizationId: string, id: string, data: { name: string }) {
+  // 단건도 findFirst + organizationId — 쿼리 수준에서 타 기관을 차단한다
+  const existing = await prisma.someEntity.findFirst({ where: { id, organizationId } });
+  if (!existing) throw { status: 404, message: '리소스를 찾을 수 없습니다.' };
+  return prisma.someEntity.update({ where: { id }, data });
+}
 ```
 
 ## 3. 절대 규칙 (보안 회귀 방지)
 
 ### 3.1 모든 쿼리에 `organizationId` 포함
 
-> ⚠️ 누락 시 타 기관 데이터가 노출된다. CLAUDE.md "절대 규칙 1번"으로 강제됨.
+> ⚠️ 누락 시 타 기관 데이터가 노출된다. CLAUDE.md "절대 규칙 1번", `api/src/__tests__/orgIsolation.test.ts`가 정적으로 강제.
 
 ```ts
 // ❌ 잘못된 예
 const clients = await prisma.client.findMany();
 
-// ✅ 올바른 예
-const clients = await prisma.client.findMany({
-  where: { organizationId: r.organizationId },
-});
-```
-
-수정·삭제도 항상 **본인 기관 소유인지 먼저 확인**한 뒤 진행:
-
-```ts
+// ❌ 피할 예 — findUnique 뒤 메모리 비교. 비교 한 줄이 빠지면 곧바로 교차 기관 노출이고,
+//    정적 검사(SCOPED_OPS)가 findUnique를 보지 않아 잡히지 않는다
 const existing = await prisma.client.findUnique({ where: { id } });
-if (!existing || existing.organizationId !== r.organizationId) {
-  res.status(404).json({ error: '이용자를 찾을 수 없습니다.' });
-  return;
-}
+if (!existing || existing.organizationId !== organizationId) throw { status: 404, message: '...' };
+
+// ✅ 올바른 예 — 쿼리 조건에 organizationId
+const existing = await prisma.client.findFirst({ where: { id, organizationId } });
+if (!existing) throw { status: 404, message: '이용자를 찾을 수 없습니다.' };
 ```
+
+목록 조회에는 `take` 상한을 둔다(무제한 `findMany` 금지).
 
 ### 3.2 instructor 역할은 스코프로 좁힌다
 
 카테고리(사업) 기반 데이터는 [scopeCategoriesForRole](../../../api/src/middleware/auth.ts) 호출:
 
 ```ts
-const scope = await scopeCategoriesForRole(r.organizationId, r.role, r.uid);
+const scope = await scopeCategoriesForRole(organizationId, r.role, r.uid);
+// 서비스 안에서
 const records = await prisma.performanceRecord.findMany({
   where: {
-    organizationId: r.organizationId,
+    organizationId,
     ...(scope.id ? { categoryId: scope.id } : {}),
   },
 });
@@ -114,15 +130,15 @@ const records = await prisma.performanceRecord.findMany({
 ### 3.3 실적 수정·삭제는 `canEditRecord`로 게이트
 
 ```ts
+// 서비스 안에서
 if (!canEditRecord(existing, r)) {
-  res.status(403).json({ error: '본인이 작성한 실적만 수정할 수 있습니다.' });
-  return;
+  throw { status: 403, message: '본인이 작성한 실적만 수정할 수 있습니다.' };
 }
 ```
 
 ### 3.4 throw `{status, message}` 패턴 + isHttpError로 처리
 
-라우터 내부 헬퍼는 객체로 throw, 라우트 핸들러에서 `isHttpError`로 좁힌다:
+서비스는 객체로 throw, 라우트 핸들러(§2의 `handle`)에서 `isHttpError`로 좁힌다:
 
 ```ts
 } catch (err) {
@@ -164,10 +180,10 @@ router.use('/my-new-domain', authenticate, myNewDomain);
 데이터 모델 변경이 필요하면 순서를 지킨다:
 
 1. [api/prisma/schema.prisma](../../../api/prisma/schema.prisma) 수정
-2. `npm run api:db:migrate:dev -- --name 변경설명` (개발 DB 반영)
-3. 마이그레이션 SQL이 `api/prisma/migrations/`에 생긴 것 확인
-4. 라우트 작성 → 테스트
-5. 배포 시 운영 DB는 `prisma migrate deploy` (Cloud Run 빌드 단계에서)
+2. `npm run api:db:migrate -- --name 변경설명` (개발 DB 반영)
+3. 생성된 `api/prisma/migrations/*/migration.sql`에 **멱등 가드를 손으로 붙인다** — `IF NOT EXISTS`/`IF EXISTS`, `CREATE TYPE`·`ADD CONSTRAINT`는 `DO $$` 블록(CLAUDE.md 절대 규칙 8번, `scripts/check-migration-ddl.ts`가 CI에서 강제)
+4. 서비스 → 라우트 작성 → 테스트
+5. 운영 DB 반영은 `.github/workflows/deploy-api.yml`의 `migrate_only`로 따로 돌린다(CLAUDE.md 절대 규칙 2번 — additive는 migrate → deploy, 파괴적 변경은 deploy → 확인 → migrate)
 
 ## 6. 테스트 작성 (필수)
 
@@ -197,7 +213,8 @@ export function getMyEntities(): Promise<MyEntity[]> {
 
 ## 8. 체크리스트
 
-- [ ] `api/src/routes/<도메인>.ts` 작성
+- [ ] `api/src/services/<도메인>Service.ts` 작성 (Prisma는 여기서만, `organizationId` 첫 인자)
+- [ ] `api/src/routes/<도메인>.ts` 작성 (Prisma import 없음)
 - [ ] Zod 스키마로 입력 검증
 - [ ] 모든 쿼리에 `organizationId` 포함
 - [ ] instructor 스코프(`scopeCategoriesForRole`) 적용 — 카테고리 기반이면
@@ -210,6 +227,6 @@ export function getMyEntities(): Promise<MyEntity[]> {
 
 ## 참고
 
-- 기존 라우터 예시: [performanceRecords.ts](../../../api/src/routes/performanceRecords.ts), [clients.ts](../../../api/src/routes/clients.ts), [enrollments.ts](../../../api/src/routes/enrollments.ts)
+- 기준 예시: [routes/enrollments.ts](../../../api/src/routes/enrollments.ts) + [services/enrollmentService.ts](../../../api/src/services/enrollmentService.ts)
 - 권한 미들웨어: [auth.ts](../../../api/src/middleware/auth.ts)
 - 테스트 패턴: [write-test 스킬](../write-test/SKILL.md)
