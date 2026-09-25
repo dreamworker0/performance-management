@@ -74,6 +74,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/router-prisma.mjs",
+            "timeout": 5
+          }
+        ]
       }
     ]
   }

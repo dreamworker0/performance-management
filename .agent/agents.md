@@ -14,6 +14,7 @@
 | Claude Code 작업 맥락 | `CLAUDE.md`의 "자주 하는 작업" 표에 `.agent/skills/` 링크 추가 |
 | 강제 가드 (차단·경고) | `.claude/hooks/*.mjs` + `.claude/settings.json` — Antigravity 쪽은 같은 내용을 `rules/`의 GUARD 문서로 미러 |
 | Claude Code 전용 자동발동 | `.claude/skills/` (현재 pre-deploy-check, sentry-noise-filter, cso, plan-design-review — Claude Code 전용·도구 종속적인 것만) |
+| Claude Code 자동발동 노출 | `.claude/skills/<이름>/SKILL.md` — `.agent/skills/` 원본을 가리키는 포인터(frontmatter + "원본을 읽어라" 두 줄, 사본 금지). 현재 detail-panel-pattern, write-test, add-api-route. `.agent/skills/`만으로는 Claude Code가 발동하지 않는다 |
 
 양쪽에 같은 내용의 사본을 만들지 않는다. 사본이 불가피하면 한쪽에 "원본은 X" 표기를 남긴다.
 
@@ -52,13 +53,14 @@
 ### 1.3 Claude Code hook 미러링 가드 (Antigravity 자율 점검)
 
 > Antigravity는 `.claude/hooks/`의 프로세스 훅 보호를 받지 못한다.  
-> 아래 세 가드 규칙을 **코드 생성·수정 직후** 반드시 자율 점검한다.
+> 아래 네 가드 규칙을 **코드 생성·수정 직후** 반드시 자율 점검한다.
 
 | 가드 | 설명 | 규칙 파일 |
 |---|---|---|
 | **GUARD-1** 시크릿 평문 탐지 | `DATABASE_URL`, `GEMINI_API_KEY`, PEM 블록 등 평문 하드코딩 감지 → 즉시 중단 후 보고 | [secret-guard.md](rules/secret-guard.md) |
 | **GUARD-2** 배포 전 검증 강제 | `firebase deploy` / `gcloud run deploy` 전 type-check → lint → test → build 순서 통과 확인 | [deploy-guard.md](rules/deploy-guard.md) |
 | **GUARD-3** fetch() 직접 호출 감지 | `src/components/` 내 `fetch()` / `axios()` 직접 호출 탐지 → ESLint 자동 차단 + 에이전트 점검 | [fetch-guard.md](rules/fetch-guard.md) |
+| **GUARD-4** 라우터 Prisma import 감지 | `api/src/routes/*.ts`에서 `lib/prisma` import 금지 — 쿼리는 `services/`로. 기존 위반은 `.claude/hooks/router-prisma-frozen.json`에 동결, CI(`api/src/__tests__/routerLayering.test.ts`)가 강제 | [add-api-route](skills/add-api-route/SKILL.md) |
 
 ### 1.4 충돌 해소 원칙
 
