@@ -6,12 +6,15 @@ const isCI = !!process.env.CI;
 // 없으면 setup·authenticated 프로젝트가 통째로 skip되고, 기존 비인증 55건은 그대로 돈다.
 const hasAuthEnv = !!process.env.E2E_API_BASE;
 
+// 셀프호스티드 CI 는 한 PC 에서 러너가 여러 대 돈다 — 러너별로 배정한 포트를 쓴다(ci.yml browser 잡).
+const PREVIEW_PORT = Number(process.env.E2E_PREVIEW_PORT ?? 5178);
+
 export default defineConfig({
     testDir: './e2e',
     timeout: 30000,
     retries: isCI ? 2 : 1,
     use: {
-        baseURL: 'http://localhost:5178',
+        baseURL: `http://localhost:${PREVIEW_PORT}`,
         headless: true,
         screenshot: 'only-on-failure',
     },
@@ -34,8 +37,8 @@ export default defineConfig({
         },
     ],
     webServer: {
-        command: 'npx vite preview --port 5178',
-        port: 5178,
+        command: `npx vite preview --port ${PREVIEW_PORT} --strictPort`,
+        port: PREVIEW_PORT,
         reuseExistingServer: false,
     },
 });

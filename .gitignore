@@ -127,3 +127,6 @@ e2e/.auth/
 # Lighthouse CI 산출물 (nightly.yml)
 lhci-report/
 .lighthouseci/
+
+# ci.yml browser 잡이 러너별 포트로 만드는 임시 에뮬레이터 설정
+firebase.e2e.json
