@@ -19,8 +19,9 @@ export async function updatePagePermissions(
   permissions: Record<string, string> | null,
 ) {
   // 대상 사용자 조회
-  const target = await prisma.user.findUnique({
-    where: { id },
+  // organizationId 가 null(무소속 행위자)이면 IS NULL 로 걸린다 — 아래 비교와 같은 의미.
+  const target = await prisma.user.findFirst({
+    where: { id, organizationId },
     select: { id: true, role: true, organizationId: true },
   });
   if (!target || target.organizationId !== organizationId) {

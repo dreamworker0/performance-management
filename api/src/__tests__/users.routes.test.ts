@@ -5,7 +5,7 @@ import request from 'supertest';
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     user: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
-    team: { findUnique: vi.fn() },
+    team: { findFirst: vi.fn() },
     organization: { findUnique: vi.fn(), upsert: vi.fn() },
   },
 }));
@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.mocked(prisma.user.findUnique).mockReset();
   vi.mocked(prisma.user.create).mockReset();
   vi.mocked(prisma.user.update).mockReset();
-  vi.mocked(prisma.team.findUnique).mockReset();
+  vi.mocked(prisma.team.findFirst).mockReset();
   vi.mocked(prisma.organization.findUnique).mockReset();
   vi.mocked(prisma.organization.upsert).mockReset();
   userGet.mockReset();
@@ -83,7 +83,7 @@ describe('POST /api/users — 가입 등록 (Firestore 가입 문서가 정본)'
       role: 'admin', organizationId: 'fsOrg1', teamId: 't1', name: '사전등록 이름',
     }));
     vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'fsOrg1' } as never);
-    vi.mocked(prisma.team.findUnique).mockResolvedValueOnce({ id: 't1', organizationId: 'fsOrg1' } as never);
+    vi.mocked(prisma.team.findFirst).mockResolvedValueOnce({ id: 't1', organizationId: 'fsOrg1' } as never);
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
     vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
 
@@ -101,7 +101,7 @@ describe('POST /api/users — 가입 등록 (Firestore 가입 문서가 정본)'
   it('가입 문서의 teamId가 다른 기관 소속이면 무시한다(FK·기관 경계 보호)', async () => {
     userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'fsOrg1', teamId: 'txx' }));
     vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'fsOrg1' } as never);
-    vi.mocked(prisma.team.findUnique).mockResolvedValueOnce({ id: 'txx', organizationId: 'otherOrg' } as never);
+    vi.mocked(prisma.team.findFirst).mockResolvedValueOnce({ id: 'txx', organizationId: 'otherOrg' } as never);
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
     vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
 
@@ -110,6 +110,10 @@ describe('POST /api/users — 가입 등록 (Firestore 가입 문서가 정본)'
     expect(res.status).toBe(201);
     const created = vi.mocked(prisma.user.create).mock.calls[0][0].data as Record<string, unknown>;
     expect(created.teamId).toBeNull();
+    // 메모리 비교에만 기대지 않고 쿼리 조건으로도 기관을 묶는다
+    expect(vi.mocked(prisma.team.findFirst)).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'txx', organizationId: 'fsOrg1' } }),
+    );
   });
 
   it('PG에 기관이 없으면 Firestore에서 같은 id로 동기화한 뒤 사용자를 생성한다(FK 위반 방지)', async () => {
