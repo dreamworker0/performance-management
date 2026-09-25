@@ -159,7 +159,7 @@ gcloud storage cp backup_*.dump gs://performance-management-e52ed.firebasestorag
 ```
 
 **주기 백업 (자동화 — `.github/workflows/pg-backup.yml`)**
-- 매주 월요일 03:00 KST에 GitHub Actions가 자동으로 덤프를 떠 GCS `backups/pg/`에 올린다 (체크섬 포함, 최근 12개 보존).
+- 매일 03:00 KST에 GitHub Actions가 자동으로 덤프를 떠 GCS `backups/pg/`에 올린다 (체크섬 포함, 최근 90개 ≈ 3개월 보존). 2026-09-25 주 1회에서 매일로 바꿨다.
 - 필요 시크릿: `DATABASE_URL`(GitHub 저장소 시크릿), `FIREBASE_SERVICE_ACCOUNT`(배포와 공유). 실패 시 `DISCORD_WEBHOOK_URL` 설정돼 있으면 Discord 알림.
 - 수동 실행: Actions → "PG Backup" → Run workflow.
 - 점검: `gcloud storage ls gs://performance-management-e52ed.firebasestorage.app/backups/pg/ | tail -5` 로 최근 덤프 존재 확인

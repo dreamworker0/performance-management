@@ -1,13 +1,15 @@
-name: PG Backup — Neon 주간 자동 덤프
+name: PG Backup — Neon 매일 자동 덤프
 
-# 매주 월요일 03:00 KST (= 일요일 18:00 UTC) Neon PostgreSQL을 pg_dump로 덤프해
+# 매일 03:00 KST (= 전날 18:00 UTC) Neon PostgreSQL을 pg_dump로 덤프해
 # Firestore 백업과 같은 GCS 버킷(backups/pg/)에 보관한다.
+# 2026-09-25 주 1회 → 매일로 바꿨다. 주 1회면 Neon PITR 창(Free 플랜 6시간)을 넘긴 사고에서
+# 최대 7일치를 잃는다. 덤프 1개가 약 2.5MB라 매일 90개를 보관해도 비용은 무시할 만하다.
 # 필요 시크릿:
 #   DATABASE_URL          — Neon 연결 문자열 (Secret Manager 원본과 동일 값)
 #   FIREBASE_SERVICE_ACCOUNT — GCS 업로드용 서비스 계정 JSON (배포 워크플로와 공유)
 on:
   schedule:
-    - cron: "0 18 * * 0"
+    - cron: "0 18 * * *"
   workflow_dispatch:
 
 permissions:
@@ -60,18 +62,20 @@ jobs:
           gcloud storage cp "$DUMP_FILE" "${DUMP_FILE}.sha256" "$BUCKET/"
           echo "업로드 완료: $BUCKET/$DUMP_FILE"
 
-      # 보존 정책: 최근 12개(약 3개월)만 유지, 초과분 삭제
+      # 보존 정책: 최근 90개(매일 → 약 3개월)만 유지, 초과분 삭제
       - name: 오래된 백업 정리
+        env:
+          KEEP: 90
         run: |
           dumps=$(gcloud storage ls "$BUCKET/backup_*.dump" | sort)
           count=$(echo "$dumps" | wc -l)
-          if [ "$count" -gt 12 ]; then
-            echo "$dumps" | head -n $((count - 12)) | while read -r old; do
+          if [ "$count" -gt "$KEEP" ]; then
+            echo "$dumps" | head -n $((count - KEEP)) | while read -r old; do
               echo "삭제: $old"
               gcloud storage rm "$old" "${old}.sha256" || true
             done
           else
-            echo "보존 개수 이내 ($count/12) — 정리 생략"
+            echo "보존 개수 이내 ($count/$KEEP) — 정리 생략"
           fi
 
       # 실패 시 Discord 알림 (시크릿 미설정이면 건너뜀)
