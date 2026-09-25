@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
+import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAnyPagePermission, scopeCategoriesForRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
@@ -23,10 +24,15 @@ const ExportQuerySchema = z.object({
   categoryId: z.string().min(1).optional(),
 });
 
+// 엑셀은 =·+·-·@·탭·CR로 시작하는 셀을 수식으로 실행한다. 비고·이름은 사용자가 적는 값이라
+// 앞에 작은따옴표를 붙여 텍스트로 만든다(OWASP CSV Injection). 빈 값 자리표시 '-'는 수식이 아니다.
+const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+
 // CSV 특수 기호 이스케이프 헬퍼
 function escapeCSV(val: unknown): string {
   if (val === null || val === undefined) return '';
   let str = String(val);
+  if (str !== '-' && FORMULA_PREFIX.test(str)) str = `'${str}`;
   if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     str = '"' + str.replace(/"/g, '""') + '"';
   }
@@ -138,6 +144,23 @@ router.get('/performance.csv', async (req: Request, res: Response, next: NextFun
 
       csvRows.push(row.map(escapeCSV).join(','));
     }
+
+    // 본 작업(조회)이 끝난 뒤에 남긴다. 기록 실패는 내보내기를 막지 않는다.
+    // 이용자 실명·이용자번호가 나가는 경로다 — metadata 에는 범위만 남기고 값은 남기지 않는다.
+    await recordAudit({
+      organizationId: r.organizationId,
+      action: AuditAction.PERFORMANCE_EXPORT,
+      actorUid: r.uid,
+      targetType: 'PerformanceRecord',
+      targetCount: records.length,
+      metadata: {
+        format: 'csv',
+        from,
+        to,
+        scope: categoryId ? 'category' : 'all',
+        ...(categoryId ? { categoryId } : {}),
+      },
+    });
 
     // Excel 한글 깨짐 방지 UTF-8 BOM 추가 (\ufeff)
     const csvContent = '\ufeff' + csvRows.join('\n');

@@ -8,6 +8,7 @@ vi.mock('../lib/prisma.js', () => ({
     performanceRecord: { findMany: vi.fn(), count: vi.fn() },
     category: { findFirst: vi.fn(), findMany: vi.fn() },
     user: { findUnique: vi.fn() },
+    auditLog: { create: vi.fn() },
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
@@ -47,6 +48,7 @@ beforeEach(() => {
   vi.mocked(prisma.category.findFirst).mockReset();
   vi.mocked(prisma.category.findMany).mockReset().mockResolvedValue([] as never);
   vi.mocked(prisma.user.findUnique).mockReset().mockResolvedValue({ teamId: null } as never);
+  vi.mocked(prisma.auditLog.create).mockReset().mockResolvedValue({ id: 'a1' } as never);
 });
 
 describe('GET /api/exports/performance.csv — 입력 검증', () => {
@@ -174,5 +176,99 @@ describe('GET /api/exports/performance.csv — 역할 스코프(기관 내 권�
       where: { categoryId?: unknown };
     };
     expect(arg.where.categoryId).toBeUndefined();
+  });
+});
+
+/** CSV 한 행을 만드는 최소 실적 모양. */
+function rec(overrides: Record<string, unknown> = {}) {
+  return {
+    date: new Date('2026-03-02T00:00:00Z'),
+    session: 1,
+    recordType: 'INDIVIDUAL',
+    isPaid: false,
+    note: '',
+    headCount: null,
+    category: { path: '/a/b', name: '사업' },
+    client: { name: '홍길동', clientNumber: 'C-001' },
+    participant: null,
+    partner: null,
+    createdBy: { name: '작성자' },
+    ...overrides,
+  };
+}
+
+describe('GET /api/exports/performance.csv — CSV 수식 주입 방어', () => {
+  // 엑셀은 =·+·-·@로 시작하는 셀을 수식으로 실행한다. 비고(note)는 직원이 자유롭게
+  // 적는 칸이라 =HYPERLINK(...) 같은 값이 그대로 나가면 받은 사람의 PC에서 실행된다.
+  it.each([
+    ['=HYPERLINK("http://evil","클릭")'],
+    ['+1+1'],
+    ['-2+3'],
+    ['@SUM(A1)'],
+    ['\t=1'],
+  ])('비고가 %s로 시작하면 앞에 작은따옴표를 붙여 텍스트로 만든다', async (note) => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([rec({ note })] as never);
+
+    const res = await request(adminApp).get('/api/exports/performance.csv').query(RANGE);
+
+    expect(res.status).toBe(200);
+    const row = res.text.trim().split('\n')[1]!;
+    // 쉼표·따옴표가 든 값은 CSV 따옴표로 감싸지므로 앞 네 글자만 본다
+    expect(row).toContain(`'${note.slice(0, 4)}`);
+  });
+
+  it('이용자 이름처럼 다른 칸도 같은 규칙을 적용한다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce(
+      [rec({ client: { name: '=cmd', clientNumber: 'C-1' } })] as never,
+    );
+    const res = await request(adminApp).get('/api/exports/performance.csv').query(RANGE);
+    expect(res.text).toContain("'=cmd(C-1)");
+  });
+
+  it('빈 값 자리표시(-)와 평범한 값은 건드리지 않는다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce(
+      [rec({ recordType: 'STAFF', participant: null, note: '보통 메모' })] as never,
+    );
+    const res = await request(adminApp).get('/api/exports/performance.csv').query(RANGE);
+    const row = res.text.trim().split('\n')[1]!;
+    expect(row).toContain(',-,-,');
+    expect(row.endsWith(',보통 메모')).toBe(true);
+    expect(row).not.toContain("'");
+  });
+});
+
+describe('GET /api/exports/performance.csv — 감사 로그', () => {
+  // 이용자 실명·이용자번호가 나가는 경로다. 같은 데이터를 내보내는 POST
+  // /performance-records/export 는 이미 PERFORMANCE_EXPORT 를 남긴다.
+  it('내보내기에 성공하면 PERFORMANCE_EXPORT 를 남기고 metadata 에 PII 를 넣지 않는다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([rec(), rec()] as never);
+
+    const res = await request(adminApp).get('/api/exports/performance.csv').query(RANGE);
+
+    expect(res.status).toBe(200);
+    const audit = vi.mocked(prisma.auditLog.create).mock.calls[0]![0] as { data: Record<string, unknown> };
+    expect(audit.data).toMatchObject({
+      action: 'PERFORMANCE_EXPORT',
+      organizationId: 'org1',
+      actorUid: 'admin-uid',
+      targetCount: 2,
+    });
+    expect(audit.data.metadata).toMatchObject({ format: 'csv', from: RANGE.from, to: RANGE.to, scope: 'all' });
+    expect(JSON.stringify(audit.data.metadata)).not.toContain('홍길동');
+  });
+
+  it('입력이 잘못돼 내보내지 않았으면 남기지 않는다', async () => {
+    await request(adminApp).get('/api/exports/performance.csv');
+    expect(vi.mocked(prisma.auditLog.create)).not.toHaveBeenCalled();
+  });
+
+  it('감사 기록이 실패해도 내보내기는 된다', async () => {
+    vi.mocked(prisma.auditLog.create).mockRejectedValueOnce(new Error('DB 연결 끊김'));
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await request(adminApp).get('/api/exports/performance.csv').query(RANGE);
+
+    expect(res.status).toBe(200);
+    spy.mockRestore();
   });
 });
