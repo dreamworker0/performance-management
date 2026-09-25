@@ -313,20 +313,21 @@ export async function getStatisticsByAge(
   };
   await assertStatsScope(recordWhere);
 
-  const records = await prisma.performanceRecord.findMany({
-    where: recordWhere,
-    select: {
-      categoryId: true,
-      clientId: true,
-      isPaid: true,
-      client: {
-        select: {
-          id: true,
-          profile: { select: { gender: true, birthDate: true } },
-        },
-      },
-    },
-  });
+  // groupBy 로 (사업 × 이용자 × 유무료) 조합만 받는다 — 사업 분류별과 같은 방식(2026-09-25).
+  // 성별·생년은 이용자 쪽에서 따로 읽는다. 관계 필터(some) 안은 soft delete 확장이 닿지 않아
+  // deletedAt 을 직접 건다.
+  const [personRows, clientProfiles] = await Promise.all([
+    prisma.performanceRecord.groupBy({
+      by: ['categoryId', 'clientId', 'isPaid'],
+      where: { ...recordWhere, organizationId },
+      _count: { _all: true },
+    }),
+    prisma.client.findMany({
+      where: { organizationId, performanceRecords: { some: { ...recordWhere, deletedAt: null } } },
+      select: { id: true, profile: { select: { gender: true, birthDate: true } } },
+    }),
+  ]);
+  const profileOf = new Map(clientProfiles.map((c) => [c.id, c.profile]));
 
   type Row = {
     uniquePaidMale: Set<string>;
@@ -354,10 +355,12 @@ export async function getStatisticsByAge(
   const buckets = new Map<string, Row>();
 
   const refDate = to;
-  for (const rec of records) {
+  for (const rec of personRows) {
     if (!rec.clientId) continue;
-    const gender = rec.client?.profile?.gender ?? null;
-    const band = ageBandLabel(rec.client?.profile?.birthDate ?? null, refDate);
+    const n = rec._count._all;
+    const profile = profileOf.get(rec.clientId) ?? null;
+    const gender = profile?.gender ?? null;
+    const band = ageBandLabel(profile?.birthDate ?? null, refDate);
     const key = `${rec.categoryId}#${band}`;
     if (!buckets.has(key)) {
       buckets.set(key, emptyRow());
@@ -365,10 +368,10 @@ export async function getStatisticsByAge(
     const row = buckets.get(key)!;
     row.allClients.add(rec.clientId);
     const paid = rec.isPaid === true;
-    if (paid && gender === 'male') { row.uniquePaidMale.add(rec.clientId); row.totalPaidMale += 1; }
-    else if (paid && gender === 'female') { row.uniquePaidFemale.add(rec.clientId); row.totalPaidFemale += 1; }
-    else if (!paid && gender === 'male') { row.uniqueFreeMale.add(rec.clientId); row.totalFreeMale += 1; }
-    else if (!paid && gender === 'female') { row.uniqueFreeFemale.add(rec.clientId); row.totalFreeFemale += 1; }
+    if (paid && gender === 'male') { row.uniquePaidMale.add(rec.clientId); row.totalPaidMale += n; }
+    else if (paid && gender === 'female') { row.uniquePaidFemale.add(rec.clientId); row.totalPaidFemale += n; }
+    else if (!paid && gender === 'male') { row.uniqueFreeMale.add(rec.clientId); row.totalFreeMale += n; }
+    else if (!paid && gender === 'female') { row.uniqueFreeFemale.add(rec.clientId); row.totalFreeFemale += n; }
   }
 
   // 사업 분류별과 같은 이유로 실인원을 수로 바꾸지 않고 집합 그대로 넘긴다.
@@ -442,34 +445,46 @@ export async function getPerformanceOverview(
   };
   await assertStatsScope(recordWhere);
 
-  const records = await prisma.performanceRecord.findMany({
-    where: recordWhere,
-    select: {
-      categoryId: true,
-      recordType: true,
-      clientId: true,
-      partnerId: true,
-      headCount: true,
-      isPaid: true,
-      freeMaleCount: true,
-      freeFemaleCount: true,
-      paidMaleCount: true,
-      paidFemaleCount: true,
-      client: {
-        select: {
-          id: true,
-          profile: {
-            select: {
-              gender: true,
-              birthDate: true,
-              incomeBracket: { select: { name: true } },
-              extraValues: analyzeFields.length > 0,
-            },
+  // groupBy 로 묶어서 받는다 — 사업 분류별과 같은 방식(2026-09-25). 착지 대시보드가
+  // 이번 달·지난달로 두 번 부르는 경로라 호출 빈도가 가장 높다.
+  // 분포(성별·나이·소득·추가필드)는 전부 연인원(행) 가중이므로 조합별 행 수(n)로 곱한다.
+  const PERSON_TYPES: RecordType[] = ['INDIVIDUAL', 'ATTENDANCE'];
+  const [personRows, clientProfiles, aggregateRows, partnerRows] = await Promise.all([
+    prisma.performanceRecord.groupBy({
+      by: ['categoryId', 'clientId', 'isPaid'],
+      where: { ...recordWhere, organizationId, recordType: { in: PERSON_TYPES } },
+      _count: { _all: true },
+    }),
+    // ⚠️ 관계 필터(some) 안은 soft delete 확장이 닿지 않으므로 deletedAt 을 직접 건다.
+    prisma.client.findMany({
+      where: {
+        organizationId,
+        performanceRecords: { some: { ...recordWhere, recordType: { in: PERSON_TYPES }, deletedAt: null } },
+      },
+      select: {
+        id: true,
+        profile: {
+          select: {
+            gender: true,
+            birthDate: true,
+            incomeBracket: { select: { name: true } },
+            extraValues: analyzeFields.length > 0,
           },
         },
       },
-    },
-  });
+    }),
+    prisma.performanceRecord.groupBy({
+      by: ['categoryId'],
+      where: { ...recordWhere, organizationId, recordType: 'AGGREGATE' },
+      _sum: { paidMaleCount: true, paidFemaleCount: true, freeMaleCount: true, freeFemaleCount: true },
+    }),
+    prisma.performanceRecord.groupBy({
+      by: ['categoryId', 'partnerId'],
+      where: { ...recordWhere, organizationId, recordType: 'PARTNER' },
+      _sum: { headCount: true },
+    }),
+  ]);
+  const profileOf = new Map(clientProfiles.map((c) => [c.id, c.profile]));
 
   const refDate = to;
 
@@ -490,66 +505,64 @@ export async function getPerformanceOverview(
     catMap.set(id, { name: m.name, path: m.path, total: 0, unique: new Set() });
   });
 
-  for (const rec of records) {
+  for (const rec of personRows) {
     const cat = catMap.get(rec.categoryId);
     if (!cat) continue;
+    const n = rec._count._all;
+    individualTotal += n;
+    cat.total += n;
+    if (rec.clientId) {
+      uniqueClients.add(rec.clientId);
+      cat.unique.add(rec.clientId);
+    }
+    const profile = rec.clientId ? profileOf.get(rec.clientId) ?? null : null;
+    const gender = profile?.gender ?? null;
+    const paid = rec.isPaid === true;
+    const gKey: keyof GBucket = gender === 'male' ? 'male' : gender === 'female' ? 'female' : 'unknown';
 
-    switch (rec.recordType) {
-      case 'INDIVIDUAL':
-      case 'ATTENDANCE': {
-        individualTotal += 1;
-        cat.total += 1;
-        if (rec.clientId) {
-          uniqueClients.add(rec.clientId);
-          cat.unique.add(rec.clientId);
-        }
-        const gender = rec.client?.profile?.gender ?? null;
-        const paid = rec.isPaid === true;
-        const gKey: keyof GBucket = gender === 'male' ? 'male' : gender === 'female' ? 'female' : 'unknown';
+    if (paid && gender === 'male') breakdown.paidMale += n;
+    else if (paid && gender === 'female') breakdown.paidFemale += n;
+    else if (paid) breakdown.paidUnknown += n;
+    else if (gender === 'male') breakdown.freeMale += n;
+    else if (gender === 'female') breakdown.freeFemale += n;
+    else breakdown.freeUnknown += n;
 
-        if (paid && gender === 'male') breakdown.paidMale += 1;
-        else if (paid && gender === 'female') breakdown.paidFemale += 1;
-        else if (paid) breakdown.paidUnknown += 1;
-        else if (gender === 'male') breakdown.freeMale += 1;
-        else if (gender === 'female') breakdown.freeFemale += 1;
-        else breakdown.freeUnknown += 1;
+    const band = ageBandLabel(profile?.birthDate ?? null, refDate);
+    const ageB = ageMap.get(band) ?? { male: 0, female: 0, unknown: 0 };
+    ageB[gKey] += n;
+    ageMap.set(band, ageB);
 
-        const band = ageBandLabel(rec.client?.profile?.birthDate ?? null, refDate);
-        const ageB = ageMap.get(band) ?? { male: 0, female: 0, unknown: 0 };
-        ageB[gKey] += 1;
-        ageMap.set(band, ageB);
+    const incomeName = profile?.incomeBracket?.name ?? '미지정';
+    const incB = incomeMap.get(incomeName) ?? { male: 0, female: 0, unknown: 0 };
+    incB[gKey] += n;
+    incomeMap.set(incomeName, incB);
 
-        const incomeName = rec.client?.profile?.incomeBracket?.name ?? '미지정';
-        const incB = incomeMap.get(incomeName) ?? { male: 0, female: 0, unknown: 0 };
-        incB[gKey] += 1;
-        incomeMap.set(incomeName, incB);
-
-        if (analyzeFields.length > 0) {
-          accumulateExtra(analyzeFields, extraMaps, rec.client?.profile?.extraValues, gKey);
-        }
-        break;
-      }
-      case 'AGGREGATE': {
-        const sum = (rec.paidMaleCount ?? 0) + (rec.paidFemaleCount ?? 0) + (rec.freeMaleCount ?? 0) + (rec.freeFemaleCount ?? 0);
-        aggregateTotal += sum;
-        cat.total += sum;
-        break;
-      }
-      case 'PARTNER': {
-        const head = rec.headCount ?? 0;
-        aggregateTotal += head;
-        cat.total += head;
-        // 단체는 참여자 개인을 식별하지 않지만, 단체 자체가 하나의 참여 주체다.
-        // 그래서 실인원 1로 센다(같은 단체가 여러 번 와도 1). 사업 분류별 통계 탭은
-        // 진작 이 규칙이었는데(statisticsGrouping의 uniqueTotal) 현황판만 0으로 셌다.
-        // 이용자 id와 섞이지 않도록 접두사를 붙인다.
-        if (rec.partnerId) {
-          const key = `partner:${rec.partnerId}`;
-          uniqueClients.add(key);
-          cat.unique.add(key);
-        }
-        break;
-      }
+    if (analyzeFields.length > 0) {
+      accumulateExtra(analyzeFields, extraMaps, profile?.extraValues, gKey, n);
+    }
+  }
+  for (const rec of aggregateRows) {
+    const cat = catMap.get(rec.categoryId);
+    if (!cat) continue;
+    const sum = (rec._sum.paidMaleCount ?? 0) + (rec._sum.paidFemaleCount ?? 0)
+      + (rec._sum.freeMaleCount ?? 0) + (rec._sum.freeFemaleCount ?? 0);
+    aggregateTotal += sum;
+    cat.total += sum;
+  }
+  for (const rec of partnerRows) {
+    const cat = catMap.get(rec.categoryId);
+    if (!cat) continue;
+    const head = rec._sum.headCount ?? 0;
+    aggregateTotal += head;
+    cat.total += head;
+    // 단체는 참여자 개인을 식별하지 않지만, 단체 자체가 하나의 참여 주체다.
+    // 그래서 실인원 1로 센다(같은 단체가 여러 번 와도 1). 사업 분류별 통계 탭은
+    // 진작 이 규칙이었는데(statisticsGrouping의 uniqueTotal) 현황판만 0으로 셌다.
+    // 이용자 id와 섞이지 않도록 접두사를 붙인다.
+    if (rec.partnerId) {
+      const key = `partner:${rec.partnerId}`;
+      uniqueClients.add(key);
+      cat.unique.add(key);
     }
   }
 
@@ -563,7 +576,8 @@ export async function getPerformanceOverview(
   const income = Array.from(incomeMap.entries())
     .map(([name, b]) => ({ name, male: b.male, female: b.female, unknown: b.unknown, total: b.male + b.female + b.unknown }))
     .filter((b) => b.total > 0)
-    .sort((a, b) => b.total - a.total);
+    // 동률은 이름순으로 고정한다 — 예전에는 DB 가 준 행 순서에 따라 동률끼리 순서가 흔들렸다.
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   const byCategory = Array.from(catMap.values())
     .map((c) => ({ name: c.name, path: c.path, total: c.total, unique: c.unique.size }))
