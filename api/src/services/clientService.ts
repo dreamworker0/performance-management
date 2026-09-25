@@ -128,14 +128,53 @@ export async function getClientsList(
 
     return { clients, total, page, limit };
   } else {
+    // 페이지 없는 경로는 옛 PWA 캐시를 위한 방어선이다 — 화면은 모두 페이지(검색·목록)나
+    // roster-lite(명단 맞춤)로 옮겼다. 예전에는 최대 1만 건을 가져와 연락처를 전부 복호화했다.
     const clients = await prisma.client.findMany({
       where,
       select,
       orderBy,
-      take: 10000,
+      take: search ? UNPAGED_SEARCH_MAX : UNPAGED_LIST_MAX,
     });
     return clients;
   }
+}
+
+/** 페이지 없이 부를 때의 상한. 자동완성은 20건이면 되므로 검색은 더 좁힌다. */
+export const UNPAGED_LIST_MAX = 1000;
+export const UNPAGED_SEARCH_MAX = 50;
+
+/** 명단 맞춤용 목록 상한. 넘으면 truncated 로 알린다. */
+export const ROSTER_LITE_MAX = 5000;
+
+/**
+ * 명단 일괄 등록(붙여넣은 이름·번호 맞추기)용 가벼운 목록.
+ * 맞추는 데 필요한 칸(이름·이용자번호·생년월일)만 담는다 — 연락처·주소를 select 하지 않으므로
+ * 복호화도 일어나지 않는다. 담당 범위(teamScopedClientIds)는 공용 목록과 같게 적용한다.
+ */
+export async function getClientsRosterLite(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  status?: 'active' | 'closed',
+) {
+  const scopedClientIds = await teamScopedClientIds(organizationId, role, uid, teamId);
+  const where = {
+    organizationId,
+    ...(scopedClientIds !== null ? { id: { in: scopedClientIds } } : {}),
+    ...(status ? { status } : {}),
+  };
+  const [clients, total] = await Promise.all([
+    prisma.client.findMany({
+      where,
+      select: { id: true, name: true, clientNumber: true, profile: { select: { birthDate: true } } },
+      orderBy: { name: 'asc' },
+      take: ROSTER_LITE_MAX,
+    }),
+    prisma.client.count({ where }),
+  ]);
+  return { clients, total, truncated: total > ROSTER_LITE_MAX };
 }
 
 export async function exportClients(

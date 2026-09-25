@@ -82,7 +82,7 @@ describe('IndividualForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
-    mockGetClients.mockResolvedValue([CLIENT_A]);
+    mockGetClients.mockResolvedValue({ clients: [CLIENT_A], total: 1, page: 1, limit: 20 });
     mockCreatePerformanceRecord.mockResolvedValue({ id: 'rec-1' });
     mockConfirm.mockResolvedValue(true);
   });
@@ -111,7 +111,7 @@ describe('IndividualForm', () => {
     });
 
     expect(mockGetClients).toHaveBeenCalledWith(
-      { search: '홍길동', status: 'active' },
+      { search: '홍길동', status: 'active', page: 1, limit: 20 },
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(screen.getByText('홍길동')).toBeInTheDocument();
@@ -259,7 +259,7 @@ describe('IndividualForm — 같은 이용자 두 번 선택', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
-    mockGetClients.mockResolvedValue([CLIENT_A]);
+    mockGetClients.mockResolvedValue({ clients: [CLIENT_A], total: 1, page: 1, limit: 20 });
     mockCreatePerformanceRecord.mockResolvedValue({ id: 'rec-1' });
     mockConfirm.mockResolvedValue(true);
   });

@@ -52,6 +52,29 @@ export function getClients(params: ListClientsParams = {}, opts: { signal?: Abor
   return apiFetch(`/clients${qs ? `?${qs}` : ''}`, { schema: ClientsListResponseSchema, signal: opts.signal });
 }
 
+/** 명단 맞춤용 가벼운 이용자 — 연락처·주소가 없다(서버가 select 하지 않아 복호화도 없다). */
+export interface ClientRosterLiteItem {
+  id: string;
+  name: string;
+  clientNumber: string;
+  profile: { birthDate: string | null } | null;
+}
+
+export interface ClientRosterLiteResult {
+  clients: ClientRosterLiteItem[];
+  total: number;
+  /** 서버 상한(5,000명)에서 잘렸는가 — true 면 "찾을 수 없음"을 믿을 수 없다. */
+  truncated: boolean;
+}
+
+/** 명단 일괄 등록: 붙여넣은 이름·번호를 로컬에서 맞추려고 활성 이용자 전체를 한 번 받는다. */
+export function getClientsRosterLite(params: { status?: 'active' | 'closed' } = {}): Promise<ClientRosterLiteResult> {
+  const q = new URLSearchParams();
+  if (params.status) q.set('status', params.status);
+  const qs = q.toString();
+  return apiFetch(`/clients/roster-lite${qs ? `?${qs}` : ''}`);
+}
+
 export function getClient(id: string): Promise<ClientDetail> {
   return apiFetch(`/clients/${id}`);
 }
