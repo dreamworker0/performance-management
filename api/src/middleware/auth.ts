@@ -3,6 +3,7 @@ import { auth } from '../lib/firebaseAdmin.js';
 import { prisma } from '../lib/prisma.js';
 import { resolveRolePermissions } from '../lib/pagePermissions.js';
 import { maskEmail } from '../lib/mask.js';
+import { getCachedAuthUser, setCachedAuthUser, type CachedAuthUser } from '../lib/authUserCache.js';
 import { getLogger } from './requestContext.js';
 import type { AdminPageKey, AdminPagePermissions, RolePermissionTemplates } from '../lib/pagePermissions.js';
 
@@ -45,8 +46,8 @@ export async function verifyToken(
   const token = authHeader.slice(7);
   try {
     // checkRevoked=false(기본값): 추가 RTT 비용 없이 JWT 서명만 검증한다.
-    // 슈퍼관리자 강등 시 revokeRefreshTokens를 호출하지만, API는 매 요청 PG role을
-    // 읽어 즉시 차단되므로 여기서 revoke 대조는 불필요하다. 사용자 삭제(auth.deleteUser)
+    // 슈퍼관리자 강등 시 revokeRefreshTokens를 호출하지만, API는 PG role을 읽어
+    // 차단하므로(authenticate — 30초 캐시, 최대 30초 지연) 여기서 revoke 대조는 불필요하다. 사용자 삭제(auth.deleteUser)
     // 처리는 클라이언트의 30초 토큰 갱신 체크가 감지한다.
     const decoded = await auth.verifyIdToken(token);
     const r = req as TokenVerifiedRequest;
@@ -76,16 +77,22 @@ export async function authenticate(
   const token = authHeader.slice(7);
   try {
     // checkRevoked=false(기본값): JWT 서명만 검증. 역할은 아래에서 PG(정본)로 읽으므로
-    // 강등 즉시 차단된다. 사용자 삭제 감지는 클라이언트 30초 체크 담당.
+    // 강등·퇴사가 반영된다 — 쓰기가 일어난 인스턴스는 즉시, 나머지 인스턴스는 캐시 TTL(30초) 안에.
+    // 사용자 삭제 감지는 클라이언트 30초 체크 담당.
     const decoded = await auth.verifyIdToken(token);
-    const user = await prisma.user.findUnique({
-      where: { id: decoded.uid },
-      select: {
-        id: true, role: true, organizationId: true, status: true, teamId: true,
-        adminPagePermissions: true,
-        organization: { select: { status: true, rolePermissionTemplates: true } },
-      },
-    });
+    // 30초 캐시 — 보안과 맞바꾼 범위는 lib/authUserCache.ts 머리 주석 참고.
+    let user: CachedAuthUser | null | undefined = getCachedAuthUser(decoded.uid);
+    if (!user) {
+      user = await prisma.user.findUnique({
+        where: { id: decoded.uid },
+        select: {
+          id: true, role: true, organizationId: true, status: true, teamId: true,
+          adminPagePermissions: true,
+          organization: { select: { status: true, rolePermissionTemplates: true } },
+        },
+      });
+      if (user) setCachedAuthUser(user);
+    }
 
     if (!user) {
       // DB 미등록 = 신규 사용자(아직 초대 코드를 입력하지 않은 상태).
@@ -277,13 +284,14 @@ export async function scopeCategoriesForRole(
   role: Role,
   uid: string,
   fiscalYear?: number,
-  teamId: string | null = null,
+  teamId?: string | null,
 ): Promise<Record<string, unknown>> {
   if (role !== 'instructor' && role !== 'teamLeader') return {};
 
-  // 본인 teamId 조회 (미들웨어가 넘겨주면 추가 쿼리 없음)
-  let resolvedTeamId = teamId;
-  if (resolvedTeamId === null && prisma.user) {
+  // 본인 teamId 조회 — 미들웨어가 넘겨주면(null=팀 없음 포함) 추가 쿼리 없음.
+  // 예전에는 null 도 "모름"으로 봐서 팀 없는 팀장·강사가 호출마다 한 번 더 왕복했다.
+  let resolvedTeamId = teamId ?? null;
+  if (teamId === undefined && prisma.user) {
     const user = await prisma.user.findUnique({
       where: { id: uid },
       select: { teamId: true },

@@ -283,7 +283,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
     const year = resolveYear(req);
     const myScope = req.query.myScope === 'true';
-    const rows = await getCategoryTree(r.organizationId, year, r.role, r.uid, myScope);
+    const rows = await getCategoryTree(r.organizationId, year, r.role, r.uid, myScope, r.teamId);
     res.json(rows);
   } catch (err: unknown) {
     const e = err as { status?: number; message?: string };

@@ -67,7 +67,8 @@ export async function demoteSuperAdmin(actorUid: string, id: string) {
     if (count <= 1) {
       throw { status: 400, message: '최소 1명의 슈퍼관리자가 필요합니다.' };
     }
-    // PG(정본) 먼저 갱신 — API는 매 요청 DB role을 읽으므로 이 시점부터 즉시 차단된다.
+    // PG(정본) 먼저 갱신 — API는 DB role을 읽으므로 이 시점부터 차단된다
+    // (이 인스턴스는 즉시, 다른 인스턴스는 인증 캐시 TTL 30초 안에 — lib/authUserCache.ts).
     await prisma.user.update({ where: { id }, data: { role: 'employee' } });
   } else {
     // PG에서는 이미 강등된 대상 — 이전 시도에서 클레임·세션 회수가 실패한 건만
