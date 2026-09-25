@@ -343,6 +343,53 @@ function scanFindUnique(): { total: number; violations: Array<Violation & { fn: 
   return { total, violations };
 }
 
+
+// ── 동적 호출 (prisma[model]) ────────────────────────────────────
+// 위 두 스캔은 `prisma.<모델>.<연산>` 형태만 읽는다. 모델 이름을 변수로 넘기는
+// `(prisma[model] as any).findFirst(...)` 는 정규식에 걸리지 않아, 2026-09-25 에
+// masterService 의 소속 확인이 findUnique({ id }) + 메모리 비교로 남아 있어도 아무도 몰랐다.
+// 동적 호출은 모델을 특정할 수 없으므로 **테넌트 모델이라고 가정하고** 같은 규칙을 건다:
+// 여러 행·단건 조회 연산은 where 에 organizationId 가 있어야 한다.
+const DYNAMIC_CHECKED_OPS = new Set<string>([
+  ...SCOPED_OPS, 'findUnique', 'findUniqueOrThrow', 'findFirstOrThrow',
+]);
+const DYNAMIC_CALL = /\(\s*(?:prisma|tx)\[\s*[A-Za-z_$][\w$]*\s*\](?:\s+as\s+[\w<>]+)?\s*\)\.(\w+)\s*\(|(?:prisma|tx)\[\s*[A-Za-z_$][\w$]*\s*\]\.(\w+)\s*\(/g;
+
+function scanDynamicSource(rel: string, src: string): { total: number; violations: Violation[] } {
+  let total = 0;
+  const violations: Violation[] = [];
+  if (SUPER_ADMIN_ONLY.has(rel)) return { total, violations };
+  for (const m of src.matchAll(DYNAMIC_CALL)) {
+    total++;
+    const op = (m[1] ?? m[2])!;
+    if (!DYNAMIC_CHECKED_OPS.has(op)) continue;
+    const open = src.indexOf('(', m.index! + m[0].length - 1);
+    const args = balancedSlice(src, open);
+    if (/organizationId/.test(whereClause(args))) continue;
+    if (scopedViaVariable(src, args)) continue;
+    violations.push({
+      file: rel,
+      line: src.slice(0, m.index!).split('\n').length,
+      model: '(동적)',
+      op,
+      snippet: args.replace(/\s+/g, ' ').slice(0, 80),
+    });
+  }
+  return { total, violations };
+}
+
+function scanDynamic(): { total: number; violations: Violation[] } {
+  let total = 0;
+  const violations: Violation[] = [];
+  for (const abs of collectSourceFiles(SRC)) {
+    const rel = relative(API_ROOT, abs).split('\\').join('/');
+    const r = scanDynamicSource(rel, readFileSync(abs, 'utf8'));
+    total += r.total;
+    violations.push(...r.violations);
+  }
+  return { total, violations };
+}
+
 describe('D10 — organizationId 격리 (정적 검사)', () => {
   it('여러 행을 건드리는 Prisma 호출에 조직 격리 조건이 빠지지 않았다', () => {
     const { total, violations } = scan();
@@ -383,6 +430,25 @@ describe('D10 — organizationId 격리 (정적 검사)', () => {
             '`x.organizationId !== organizationId` 로 비교하는 방식은 비교 한 줄이 빠지면 곧바로\n' +
             '교차 기관 노출이라 인정하지 않는다. 정당한 예외는 FIND_UNIQUE_EXEMPT 에 **사유와 함께** 넣는다.',
     ).toEqual([]);
+  });
+
+  it('동적 호출(prisma[model])도 조회 연산은 where 에 organizationId 가 있어야 한다', () => {
+    const { total, violations } = scanDynamic();
+    // 스캔이 고장나 0건이 되면 게이트가 무력해진다 — masterService 에 동적 호출이 있다.
+    expect(total).toBeGreaterThan(0);
+    expect(
+      violations,
+      violations.map((v) => `  ${v.file}:${v.line}  ${v.op}  ${v.snippet}`).join('\n'),
+    ).toEqual([]);
+  });
+
+  it('동적 호출 스캐너가 격리 누락을 실제로 잡는다(자가 점검)', () => {
+    const bad = `const x = await (prisma[model] as any).findFirst({ where: { id } });\n` +
+      `const y = await prisma[model].findMany({ where: { name } });`;
+    const good = `const x = await (prisma[model] as any).findFirst({ where: { id, organizationId } });\n` +
+      `await (prisma[model] as any).update({ where: { id }, data });`;
+    expect(scanDynamicSource('src/services/fake.ts', bad).violations.map((v) => v.op)).toEqual(['findFirst', 'findMany']);
+    expect(scanDynamicSource('src/services/fake.ts', good).violations).toEqual([]);
   });
 
   it('면제 목록의 파일이 실제로 존재한다', () => {
