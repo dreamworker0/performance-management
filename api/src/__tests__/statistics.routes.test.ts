@@ -6,7 +6,7 @@ vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     client: { findFirst: vi.fn(), findMany: vi.fn() },
-    performanceRecord: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
+    performanceRecord: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), groupBy: vi.fn() },
     programEnrollment: { findFirst: vi.fn() },
     organization: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
@@ -40,6 +40,60 @@ function makeApp(opts: {
 
 const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' });
 
+/**
+ * by-category 는 groupBy 로 집계한다(2026-09-25). 원시 실적 행을 그대로 적어 두고
+ * groupBy·client.findMany(성별) 응답을 여기서 만들어 준다 — 테스트가 "어떤 행이 있을 때
+ * 무엇이 나와야 하는가"를 계속 원시 행으로 말할 수 있게 한다.
+ * 옛 구현과 같은 값인지는 통합 테스트(statisticsEquivalence)가 실제 DB 로 본다.
+ */
+type RawRecord = {
+  categoryId: string; recordType: string; date: Date; session: number;
+  clientId?: string | null; partnerId?: string | null; isPaid?: boolean | null; headCount?: number | null;
+  freeMaleCount?: number | null; freeFemaleCount?: number | null; paidMaleCount?: number | null; paidFemaleCount?: number | null;
+  gender?: 'male' | 'female' | 'other' | null;
+};
+
+function mockGroupByFrom(records: RawRecord[]) {
+  vi.mocked(prisma.performanceRecord.groupBy).mockImplementation((async (args: {
+    by: string[];
+    where: { recordType?: string | { in: string[] } };
+    _count?: unknown;
+    _sum?: Record<string, boolean>;
+  }) => {
+    const rt = args.where.recordType;
+    const matches = (r: RawRecord) =>
+      rt === undefined || (typeof rt === 'string' ? r.recordType === rt : rt.in.includes(r.recordType));
+    const groups = new Map<string, { key: Record<string, unknown>; rows: RawRecord[] }>();
+    for (const r of records.filter(matches)) {
+      const key = Object.fromEntries(args.by.map((k) => [k, (r as Record<string, unknown>)[k] ?? null]));
+      const id = JSON.stringify(key);
+      const g = groups.get(id) ?? { key, rows: [] };
+      g.rows.push(r);
+      groups.set(id, g);
+    }
+    return [...groups.values()].map(({ key, rows }) => ({
+      ...key,
+      ...(args._count ? { _count: { _all: rows.length } } : {}),
+      ...(args._sum
+        ? {
+            _sum: Object.fromEntries(
+              Object.keys(args._sum).map((f) => {
+                const vals = rows.map((r) => (r as Record<string, unknown>)[f] as number | null | undefined);
+                return [f, vals.some((v) => v != null) ? vals.reduce<number>((s, v) => s + (v ?? 0), 0) : null];
+              }),
+            ),
+          }
+        : {}),
+    }));
+  }) as never);
+
+  const genders = new Map<string, RawRecord['gender']>();
+  for (const r of records) if (r.clientId) genders.set(r.clientId, r.gender ?? null);
+  vi.mocked(prisma.client.findMany).mockResolvedValueOnce(
+    [...genders].map(([id, gender]) => ({ id, profile: gender ? { gender } : null })) as never,
+  );
+}
+
 beforeEach(() => {
   vi.mocked(prisma.category.findFirst).mockReset();
   vi.mocked(prisma.category.findMany).mockReset();
@@ -47,6 +101,7 @@ beforeEach(() => {
   vi.mocked(prisma.client.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findFirst).mockReset();
+  vi.mocked(prisma.performanceRecord.groupBy).mockReset().mockResolvedValue([] as never);
   // 통계 규모 가드(lib/statsGuard.ts)가 집계 전에 건수를 센다 — 기본은 임계값 이내.
   vi.mocked(prisma.performanceRecord.count).mockReset();
   vi.mocked(prisma.performanceRecord.count).mockResolvedValue(0 as never);
@@ -82,7 +137,7 @@ describe('GET /api/statistics/by-category', () => {
       .mockResolvedValueOnce([
         { id: 'leaf2', path: '/A/leaf2', name: 'leaf2', targetCount: null, targetUniquePeople: null, targetTotalPeople: null },
       ] as never);
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+    mockGroupByFrom([]);
 
     const res = await request(adminApp).get(
       '/api/statistics/by-category?from=2026-01-01&to=2026-12-31&categoryIds=leaf1,branchA',
@@ -101,19 +156,19 @@ describe('GET /api/statistics/by-category', () => {
     vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
       { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: 10, targetUniquePeople: 5, targetTotalPeople: 100 },
     ] as never);
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+    mockGroupByFrom([
       // INDIVIDUAL: 같은 클라이언트 2번 → 실인원 1, 연인원 2
-      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', date: new Date('2026-03-01'), session: 1, clientId: 'c1', partnerId: null, headCount: null, isPaid: true, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c1', profile: { gender: 'male' } } },
-      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', date: new Date('2026-03-02'), session: 1, clientId: 'c1', partnerId: null, headCount: null, isPaid: true, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c1', profile: { gender: 'male' } } },
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', date: new Date('2026-03-01'), session: 1, clientId: 'c1', isPaid: true, gender: 'male' },
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', date: new Date('2026-03-02'), session: 1, clientId: 'c1', isPaid: true, gender: 'male' },
       // ATTENDANCE: 여자 무료 1명
-      { categoryId: 'leaf1', recordType: 'ATTENDANCE', date: new Date('2026-03-01'), session: 1, clientId: 'c2', partnerId: null, headCount: null, isPaid: false, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c2', profile: { gender: 'female' } } },
+      { categoryId: 'leaf1', recordType: 'ATTENDANCE', date: new Date('2026-03-01'), session: 1, clientId: 'c2', isPaid: false, gender: 'female' },
       // AGGREGATE: 4칸
-      { categoryId: 'leaf1', recordType: 'AGGREGATE', date: new Date('2026-04-01'), session: 1, clientId: null, partnerId: null, headCount: null, isPaid: null, freeMaleCount: 3, freeFemaleCount: 2, paidMaleCount: 1, paidFemaleCount: 4, client: null },
+      { categoryId: 'leaf1', recordType: 'AGGREGATE', date: new Date('2026-04-01'), session: 1, freeMaleCount: 3, freeFemaleCount: 2, paidMaleCount: 1, paidFemaleCount: 4 },
       // PARTNER: 단체 1, headCount 20
-      { categoryId: 'leaf1', recordType: 'PARTNER', date: new Date('2026-05-01'), session: 1, clientId: null, partnerId: 'p1', headCount: 20, isPaid: null, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
+      { categoryId: 'leaf1', recordType: 'PARTNER', date: new Date('2026-05-01'), session: 1, partnerId: 'p1', headCount: 20 },
       // STAFF: 직원 1회
-      { categoryId: 'leaf1', recordType: 'STAFF', date: new Date('2026-06-01'), session: 1, clientId: null, partnerId: null, headCount: null, isPaid: null, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
-    ] as never);
+      { categoryId: 'leaf1', recordType: 'STAFF', date: new Date('2026-06-01'), session: 1 },
+    ]);
 
     const res = await request(adminApp).get('/api/statistics/by-category?from=2026-01-01&to=2026-12-31');
     expect(res.status).toBe(200);
@@ -130,6 +185,40 @@ describe('GET /api/statistics/by-category', () => {
     expect(row.staffSessions).toBe(1);
     expect(row.staffCount).toBe(1);
     expect(row.target).toEqual({ count: 10, uniquePeople: 5, totalPeople: 100 });
+  });
+});
+
+describe('by-category — groupBy 이관의 함정', () => {
+  // 관계 필터(some) 안은 lib/prisma.ts 의 soft delete 확장이 닿지 않는다. 빠뜨리면
+  // 삭제된 실적만 있는 이용자의 성별을 읽어 오게 된다(집계 자체는 groupBy 가 거르지만 조회가 샌다).
+  it('성별 조회는 기관으로 묶고 관계 필터 안에서 deletedAt 을 직접 건다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: null, targetUniquePeople: null, targetTotalPeople: null },
+    ] as never);
+    mockGroupByFrom([
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', date: new Date('2026-03-01'), session: 1, clientId: 'c1', isPaid: true, gender: 'male' },
+    ]);
+
+    await request(adminApp).get('/api/statistics/by-category?from=2026-01-01&to=2026-12-31');
+
+    const args = vi.mocked(prisma.client.findMany).mock.calls[0]![0] as {
+      where: { organizationId: string; performanceRecords: { some: { deletedAt: null; organizationId: string } } };
+    };
+    expect(args.where.organizationId).toBe('org1');
+    expect(args.where.performanceRecords.some).toMatchObject({ deletedAt: null, organizationId: 'org1' });
+  });
+
+  it('모든 groupBy 에 기관 조건이 들어간다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: null, targetUniquePeople: null, targetTotalPeople: null },
+    ] as never);
+    mockGroupByFrom([]);
+
+    await request(adminApp).get('/api/statistics/by-category?from=2026-01-01&to=2026-12-31');
+
+    const calls = vi.mocked(prisma.performanceRecord.groupBy).mock.calls;
+    expect(calls).toHaveLength(5);
+    for (const [a] of calls) expect((a as { where: { organizationId: string } }).where.organizationId).toBe('org1');
   });
 });
 
@@ -346,12 +435,17 @@ describe('단일 categoryId 파라미터', () => {
 
   it('by-category: categoryId 하나만 넘기면 그 leaf만 집계한다', async () => {
     mockCategoryLookup();
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+    mockGroupByFrom([]);
 
     const res = await request(adminApp).get('/api/statistics/by-category?from=2026-01-01&to=2026-12-31&categoryId=leaf1');
 
     expect(res.status).toBe(200);
-    expect(recordWhereOf()).toEqual(['leaf1']);
+    // 집계 쿼리(groupBy) 전부가 그 leaf 로만 좁혀져 있다
+    const groupByLeafIds = vi.mocked(prisma.performanceRecord.groupBy).mock.calls.map(
+      (c) => (c[0] as { where: { categoryId: { in: string[] } } }).where.categoryId.in,
+    );
+    expect(groupByLeafIds.length).toBeGreaterThan(0);
+    for (const ids of groupByLeafIds) expect(ids).toEqual(['leaf1']);
     expect(res.body.rows.map((r: { categoryId: string }) => r.categoryId)).toEqual(['leaf1']);
   });
 

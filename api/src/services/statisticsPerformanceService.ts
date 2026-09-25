@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import type { RecordType } from '@prisma/client';
 import { scopeCategoriesForRole } from '../middleware/auth.js';
 import type { Role } from '../middleware/auth.js';
 import { assertStatsScope } from '../lib/statsGuard.js';
@@ -110,26 +111,53 @@ export async function getStatisticsByCategory(
   };
   await assertStatsScope(recordWhere);
 
-  const records = await prisma.performanceRecord.findMany({
-    where: recordWhere,
-    select: {
-      categoryId: true,
-      recordType: true,
-      date: true,
-      session: true,
-      clientId: true,
-      partnerId: true,
-      headCount: true,
-      isPaid: true,
-      freeMaleCount: true,
-      freeFemaleCount: true,
-      paidMaleCount: true,
-      paidFemaleCount: true,
-      client: {
-        select: { id: true, profile: { select: { gender: true } } },
+  // ── 집계는 DB 가 한다 (2026-09-25) ──────────────────────────────
+  // 예전에는 기간 내 실적을 행 단위로 전부 읽어(관계 조인 포함) JS 루프로 셌다. 이제 groupBy 로
+  // 이미 묶인 행만 받는다 — 규모가 "실적 행 수"에서 "(사업 × 이용자 × 유무료) 조합 수"로 준다.
+  // 실인원은 여전히 **집합**으로 만든다. 상위 단계로 접을 때 합이 아니라 합집합이어야 해서다
+  // (statisticsGrouping.ts). 옛 구현과 같은 값인지는 통합 테스트가 무작위 픽스처로 나란히 비교한다
+  // (__tests__/integration/statisticsEquivalence.integration.test.ts).
+  // groupBy 는 lib/prisma.ts 확장을 거치므로 soft delete 자동 제외가 그대로 적용된다.
+  const PERSON_TYPES: RecordType[] = ['INDIVIDUAL', 'ATTENDANCE'];
+  const SESSION_TYPES: RecordType[] = ['INDIVIDUAL', 'ATTENDANCE', 'AGGREGATE', 'PARTNER'];
+
+  const [personRows, sessionRows, staffRows, aggregateRows, partnerRows, clientGenders] = await Promise.all([
+    // 이용자 × 유무료별 행 수 — 실인원 집합과 연인원(행 수)을 함께 만든다
+    prisma.performanceRecord.groupBy({
+      by: ['categoryId', 'clientId', 'isPaid'],
+      where: { ...recordWhere, organizationId, recordType: { in: PERSON_TYPES } },
+      _count: { _all: true },
+    }),
+    // 회차 — (날짜, 회차) 조합. 개별·출석·집계·단체가 한 집합을 쓴다(직원은 따로)
+    prisma.performanceRecord.groupBy({
+      by: ['categoryId', 'date', 'session'],
+      where: { ...recordWhere, organizationId, recordType: { in: SESSION_TYPES } },
+    }),
+    prisma.performanceRecord.groupBy({
+      by: ['categoryId', 'date', 'session'],
+      where: { ...recordWhere, organizationId, recordType: 'STAFF' },
+      _count: { _all: true },
+    }),
+    prisma.performanceRecord.groupBy({
+      by: ['categoryId'],
+      where: { ...recordWhere, organizationId, recordType: 'AGGREGATE' },
+      _sum: { paidMaleCount: true, paidFemaleCount: true, freeMaleCount: true, freeFemaleCount: true },
+    }),
+    prisma.performanceRecord.groupBy({
+      by: ['categoryId', 'partnerId'],
+      where: { ...recordWhere, organizationId, recordType: 'PARTNER' },
+      _sum: { headCount: true },
+    }),
+    // 성별 — 이 기간·사업에 개별·출석 실적이 있는 이용자만. 관계 필터라 IN 목록이 커지지 않는다.
+    // ⚠️ 관계 필터 안(some)은 soft delete 확장이 닿지 않으므로 deletedAt 을 직접 건다.
+    prisma.client.findMany({
+      where: {
+        organizationId,
+        performanceRecords: { some: { ...recordWhere, recordType: { in: PERSON_TYPES }, deletedAt: null } },
       },
-    },
-  });
+      select: { id: true, profile: { select: { gender: true } } },
+    }),
+  ]);
 
   type Bucket = {
     sessions: Set<string>;
@@ -170,49 +198,46 @@ export async function getStatisticsByCategory(
   const buckets = new Map<string, Bucket>();
   leafIds.forEach((id) => buckets.set(id, empty()));
 
-  for (const rec of records) {
-    const b = buckets.get(rec.categoryId);
-    if (!b) continue;
-    const sessKey = `${rec.date.toISOString().slice(0, 10)}#${rec.session}`;
+  const sessKey = (date: Date, session: number) => `${date.toISOString().slice(0, 10)}#${session}`;
+  const genderOf = new Map(clientGenders.map((c) => [c.id, c.profile?.gender ?? null]));
 
-    switch (rec.recordType) {
-      case 'INDIVIDUAL':
-      case 'ATTENDANCE': {
-        b.sessions.add(sessKey);
-        if (rec.clientId) {
-          b.uniqueClients.add(rec.clientId);
-          const gender = rec.client?.profile?.gender ?? null;
-          const paid = rec.isPaid === true;
-          const isMale = gender === 'male';
-          const isFemale = gender === 'female';
-          if (paid && isMale) { b.uniquePaidMale.add(rec.clientId); b.totalPaidMale += 1; }
-          else if (paid && isFemale) { b.uniquePaidFemale.add(rec.clientId); b.totalPaidFemale += 1; }
-          else if (!paid && isMale) { b.uniqueFreeMale.add(rec.clientId); b.totalFreeMale += 1; }
-          else if (!paid && isFemale) { b.uniqueFreeFemale.add(rec.clientId); b.totalFreeFemale += 1; }
-          else { b.uniqueUnknown.add(rec.clientId); b.totalUnknown += 1; }
-        }
-        break;
-      }
-      case 'AGGREGATE': {
-        b.sessions.add(sessKey);
-        b.totalPaidMale += rec.paidMaleCount ?? 0;
-        b.totalPaidFemale += rec.paidFemaleCount ?? 0;
-        b.totalFreeMale += rec.freeMaleCount ?? 0;
-        b.totalFreeFemale += rec.freeFemaleCount ?? 0;
-        break;
-      }
-      case 'PARTNER': {
-        b.sessions.add(sessKey);
-        if (rec.partnerId) b.uniquePartners.add(rec.partnerId);
-        b.totalPartnerHead += rec.headCount ?? 0;
-        break;
-      }
-      case 'STAFF': {
-        b.staffSessions.add(sessKey);
-        b.staffCount += 1;
-        break;
-      }
-    }
+  for (const row of personRows) {
+    const b = buckets.get(row.categoryId);
+    if (!b || !row.clientId) continue;
+    const n = row._count._all;
+    b.uniqueClients.add(row.clientId);
+    const gender = genderOf.get(row.clientId) ?? null;
+    const paid = row.isPaid === true;
+    const isMale = gender === 'male';
+    const isFemale = gender === 'female';
+    if (paid && isMale) { b.uniquePaidMale.add(row.clientId); b.totalPaidMale += n; }
+    else if (paid && isFemale) { b.uniquePaidFemale.add(row.clientId); b.totalPaidFemale += n; }
+    else if (!paid && isMale) { b.uniqueFreeMale.add(row.clientId); b.totalFreeMale += n; }
+    else if (!paid && isFemale) { b.uniqueFreeFemale.add(row.clientId); b.totalFreeFemale += n; }
+    else { b.uniqueUnknown.add(row.clientId); b.totalUnknown += n; }
+  }
+  for (const row of sessionRows) {
+    buckets.get(row.categoryId)?.sessions.add(sessKey(row.date, row.session));
+  }
+  for (const row of staffRows) {
+    const b = buckets.get(row.categoryId);
+    if (!b) continue;
+    b.staffSessions.add(sessKey(row.date, row.session));
+    b.staffCount += row._count._all;
+  }
+  for (const row of aggregateRows) {
+    const b = buckets.get(row.categoryId);
+    if (!b) continue;
+    b.totalPaidMale += row._sum.paidMaleCount ?? 0;
+    b.totalPaidFemale += row._sum.paidFemaleCount ?? 0;
+    b.totalFreeMale += row._sum.freeMaleCount ?? 0;
+    b.totalFreeFemale += row._sum.freeFemaleCount ?? 0;
+  }
+  for (const row of partnerRows) {
+    const b = buckets.get(row.categoryId);
+    if (!b) continue;
+    if (row.partnerId) b.uniquePartners.add(row.partnerId);
+    b.totalPartnerHead += row._sum.headCount ?? 0;
   }
 
   // 실인원 계열은 여기서 수로 바꾸지 않고 **집합 그대로** 넘긴다.
