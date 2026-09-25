@@ -90,8 +90,9 @@ export default function PaymentPage() {
 
   // 활성 이용자 수 조회
   useEffect(() => {
-    getClients({ status: 'active' })
-      .then((clients) => setClientCount(clients.length))
+    // 인원 수만 필요하다 — 한 건만 받고 total 을 쓴다(예전엔 전원을 받아 길이를 셌다)
+    getClients({ status: 'active', page: 1, limit: 1 })
+      .then((res) => setClientCount(res.total))
       .catch(() => setClientCount(0))
       .finally(() => setLoadingClients(false));
   }, []);

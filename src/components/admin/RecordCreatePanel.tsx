@@ -98,8 +98,8 @@ export default function RecordCreatePanel({
     setSearchingClients(true);
     setSearchingPartners(true);
     const t = setTimeout(() => {
-      getClients({ status: 'active', search: q })
-        .then((rows) => setClientResults(Array.isArray(rows) ? rows.slice(0, 20) : []))
+      getClients({ status: 'active', search: q, page: 1, limit: 20 })
+        .then((res) => setClientResults(res.clients))
         .catch(() => setClientResults([]))
         .finally(() => setSearchingClients(false));
       getPartners({ isActive: true, search: q })

@@ -43,10 +43,11 @@ export function useClientSearch(term: string, { debounceMs = 250, limit = 20, on
         setSearching(true);
 
         const timer = setTimeout(() => {
-            getClients({ search: query, status: 'active' }, { signal: controller.signal })
-                .then((rows) => {
-                    // page·limit 없이 부르므로 서버는 배열을 준다. 방어적으로만 확인한다.
-                    setResults(rows.slice(0, limit));
+            // 페이지로 부른다 — 서버가 limit 건만 가져와 복호화한다.
+            // (예전엔 페이지 없이 불러 최대 1만 건을 받은 뒤 잘랐다)
+            getClients({ search: query, status: 'active', page: 1, limit }, { signal: controller.signal })
+                .then((res) => {
+                    setResults(res.clients.slice(0, limit));
                 })
                 .catch((err) => {
                     // 다음 타이핑이 앞 요청을 취소한 것 — 실패가 아니다.

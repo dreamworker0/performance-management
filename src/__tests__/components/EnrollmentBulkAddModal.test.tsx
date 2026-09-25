@@ -10,9 +10,10 @@ vi.mock('react-hot-toast', () => ({
   default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 
-const mockGetClients = vi.fn();
+// 명단 맞춤은 연락처 없는 전용 목록(roster-lite)을 쓴다 — 공용 목록은 연락처를 복호화한다.
+const mockGetRoster = vi.fn();
 vi.mock('../../lib/api/clients', () => ({
-  getClients: (...a: unknown[]) => mockGetClients(...a),
+  getClientsRosterLite: (...a: unknown[]) => mockGetRoster(...a),
 }));
 
 const mockAddEnrollments = vi.fn();
@@ -61,12 +62,18 @@ async function paste(text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetClients.mockResolvedValue(CLIENTS);
+  mockGetRoster.mockResolvedValue({ clients: CLIENTS, total: CLIENTS.length, truncated: false });
   mockAddEnrollments.mockResolvedValue({ added: 1, requested: 1 });
 });
 
 // 한 명씩 검색해 체크하던 것을, 엑셀에 이미 있는 명단을 붙여넣어 끝내게 한다.
 describe('EnrollmentBulkAddModal', () => {
+  it('명부가 상한에서 잘렸으면 "찾을 수 없음"을 믿지 말라고 알린다', async () => {
+    mockGetRoster.mockResolvedValue({ clients: CLIENTS, total: 6000, truncated: true });
+    renderModal();
+    expect(await screen.findByText(/이용자가 많아 일부만 불러왔습니다/)).toBeInTheDocument();
+  });
+
   it('붙여넣은 이름을 이용자와 맞춰 미리 보여준다', async () => {
     renderModal();
     await paste('김유빈');
@@ -130,8 +137,8 @@ describe('EnrollmentBulkAddModal', () => {
 
     await screen.findByText('김유빈 (KRM9-U74S)');
     // 이름마다 검색 요청을 보내면 수십 건이 줄줄이 나간다.
-    expect(mockGetClients).toHaveBeenCalledTimes(1);
-    expect(mockGetClients).toHaveBeenCalledWith({ status: 'active' });
+    expect(mockGetRoster).toHaveBeenCalledTimes(1);
+    expect(mockGetRoster).toHaveBeenCalledWith({ status: 'active' });
   });
 });
 

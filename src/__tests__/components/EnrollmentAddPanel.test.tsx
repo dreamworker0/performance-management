@@ -57,7 +57,7 @@ function makeEnrollment(client: ClientListItem): Enrollment {
   };
 }
 
-/** 명부 훑어보기(page·limit)는 페이지 형태로, 이름 검색은 배열로 응답한다. */
+/** 명부 훑어보기와 이름 검색 모두 페이지 형태로 응답한다(검색도 page·limit 로 부른다). */
 function page(clients: ClientListItem[], total: number, pageNo = 1) {
   return { clients, total, page: pageNo, limit: 50 };
 }
@@ -65,7 +65,7 @@ function page(clients: ClientListItem[], total: number, pageNo = 1) {
 /** 이름 검색에만 다른 결과를 주고, 명부 훑어보기는 그대로 둔다. */
 function respond(roster: ClientListItem[], rosterTotal: number, found: ClientListItem[]) {
   mockGetClients.mockImplementation((params: { search?: string }) =>
-    Promise.resolve(params?.search ? found : page(roster, rosterTotal)),
+    Promise.resolve(params?.search ? { clients: found, total: found.length, page: 1, limit: 20 } : page(roster, rosterTotal)),
   );
 }
 
@@ -124,7 +124,7 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
     await type('홍길동');
 
     expect(mockGetClients).toHaveBeenLastCalledWith(
-      { search: '홍길동', status: 'active' },
+      { search: '홍길동', status: 'active', page: 1, limit: 20 },
       expect.objectContaining({ signal: expect.anything() }),
     );
     expect(screen.getByRole('option', { name: /홍길동/ })).toBeInTheDocument();

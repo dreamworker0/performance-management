@@ -7,6 +7,11 @@
 import { parseBirthDate } from './clientBulkParse';
 import type { ClientListItem } from '../../types/client';
 
+/** 맞추는 데 필요한 칸만 — 공용 목록(ClientListItem)과 명단 전용 목록 둘 다 들어온다. */
+export type RosterMatchClient = Pick<ClientListItem, 'id' | 'name' | 'clientNumber'> & {
+  profile: { birthDate: string | null } | null;
+};
+
 export type RowStatus = 'ok' | 'enrolled' | 'notFound' | 'ambiguous';
 
 export interface ParsedLine {
@@ -16,7 +21,7 @@ export interface ParsedLine {
   clientNumber: string;
   birthDate: string;
   status: RowStatus;
-  client?: ClientListItem;
+  client?: RosterMatchClient;
   /** ambiguous일 때 몇 명이 걸렸는지 */
   matchCount?: number;
 }
@@ -53,11 +58,11 @@ export function splitEnrollmentLine(raw: string): { name: string; clientNumber: 
 /** 붙여넣은 글을 이용자 목록과 맞춘다. 순수 함수 — 화면 없이 검증한다. */
 export function matchEnrollmentLines(
   text: string,
-  clients: ClientListItem[],
+  clients: RosterMatchClient[],
   enrolledIds: Set<string>,
 ): ParsedLine[] {
-  const byNumber = new Map<string, ClientListItem>();
-  const byName = new Map<string, ClientListItem[]>();
+  const byNumber = new Map<string, RosterMatchClient>();
+  const byName = new Map<string, RosterMatchClient[]>();
   for (const c of clients) {
     if (c.clientNumber) byNumber.set(c.clientNumber.trim(), c);
     const list = byName.get(c.name.trim());
@@ -75,7 +80,7 @@ export function matchEnrollmentLines(
     const { name, clientNumber, birthDate } = splitEnrollmentLine(raw);
     const base = { lineNo: i + 1, raw: raw.trim(), name, clientNumber, birthDate };
 
-    let found: ClientListItem | undefined;
+    let found: RosterMatchClient | undefined;
     let matchCount = 0;
 
     if (clientNumber) {
