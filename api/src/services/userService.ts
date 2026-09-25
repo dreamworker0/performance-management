@@ -165,8 +165,8 @@ export async function ensureOrganizationExists(organizationId: string): Promise<
 /** 가입 문서의 teamId는 PG Team 존재·기관 일치를 확인한 뒤에만 반영한다. */
 async function resolveTeamId(candidate: unknown, organizationId: string): Promise<string | null> {
   if (typeof candidate !== 'string' || !candidate) return null;
-  const team = await prisma.team.findUnique({
-    where: { id: candidate },
+  const team = await prisma.team.findFirst({
+    where: { id: candidate, organizationId },
     select: { id: true, organizationId: true },
   });
   return team && team.organizationId === organizationId ? team.id : null;
@@ -421,7 +421,10 @@ export async function changeUserRole(params: {
 }) {
   const { targetId, role, actorRole, actorOrganizationId } = params;
 
-  const target = await prisma.user.findUnique({ where: { id: targetId } });
+  // superAdmin 만 기관 경계를 넘는다. 나머지는 쿼리 조건으로 자기 기관에 묶는다.
+  const target = await prisma.user.findFirst({
+    where: { id: targetId, ...(actorRole === 'superAdmin' ? {} : { organizationId: actorOrganizationId }) },
+  });
   if (!target) throw httpError(404, '사용자를 찾을 수 없습니다.');
   if (actorRole !== 'superAdmin' && target.organizationId !== actorOrganizationId) {
     throw httpError(404, '사용자를 찾을 수 없습니다.');
@@ -449,7 +452,10 @@ export async function deleteUserCompletely(params: {
 
   if (targetId === actorUid) throw httpError(400, '자기 자신은 삭제할 수 없습니다.');
 
-  const target = await prisma.user.findUnique({ where: { id: targetId } });
+  // superAdmin 만 기관 경계를 넘는다. 나머지는 쿼리 조건으로 자기 기관에 묶는다.
+  const target = await prisma.user.findFirst({
+    where: { id: targetId, ...(actorRole === 'superAdmin' ? {} : { organizationId: actorOrganizationId }) },
+  });
   if (!target) throw httpError(404, '사용자를 찾을 수 없습니다.');
   if (actorRole !== 'superAdmin' && target.organizationId !== actorOrganizationId) {
     throw httpError(403, '다른 기관의 직원을 삭제할 권한이 없습니다.');
@@ -491,7 +497,9 @@ export async function updateUserProfile(params: {
   const { targetId, patch, actorRole, actorOrganizationId, actorTeamId } = params;
   const { name, role, teamId, phone, status } = patch;
 
-  const target = await prisma.user.findUnique({ where: { id: targetId } });
+  // User.organizationId 는 nullable 이라 actorOrganizationId 가 null 이면 IS NULL 로 걸린다 —
+  // 아래 비교(target.organizationId !== actorOrganizationId)와 같은 의미를 쿼리로 옮긴 것.
+  const target = await prisma.user.findFirst({ where: { id: targetId, organizationId: actorOrganizationId } });
   if (!target || target.organizationId !== actorOrganizationId) {
     throw httpError(404, '사용자를 찾을 수 없습니다.');
   }
@@ -506,7 +514,11 @@ export async function updateUserProfile(params: {
   }
 
   if (teamId) {
-    const team = await prisma.team.findUnique({ where: { id: teamId } });
+    // 무소속 행위자(null)는 어떤 팀도 가질 수 없다 — undefined 를 넘기면 Prisma 가 조건을 지워
+    // 격리가 사라지므로, 쿼리 없이 곧바로 불일치로 처리한다.
+    const team = actorOrganizationId
+      ? await prisma.team.findFirst({ where: { id: teamId, organizationId: actorOrganizationId } })
+      : null;
     if (!team || team.organizationId !== actorOrganizationId) {
       throw httpError(400, '유효하지 않은 부서/팀입니다.');
     }

@@ -334,8 +334,8 @@ export async function bulkUpsertClients(
           continue;
         }
         // 기관 격리 검증
-        const target = await prisma.client.findUnique({
-          where: { id: row.existingClientId },
+        const target = await prisma.client.findFirst({
+          where: { id: row.existingClientId, organizationId },
           select: { id: true, organizationId: true, clientNumber: true, name: true },
         });
         if (!target || target.organizationId !== organizationId) {

@@ -84,7 +84,7 @@ export async function assertValidCategory(
   dateStr?: string,
 ) {
   void recordType;
-  const category = await prisma.category.findUnique({ where: { id: categoryId } });
+  const category = await prisma.category.findFirst({ where: { id: categoryId, organizationId } });
   if (!category || category.organizationId !== organizationId) {
     throw Object.assign(new Error('사업을 찾을 수 없습니다.'), { status: 404 });
   }
