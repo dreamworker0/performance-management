@@ -20,6 +20,7 @@ import { errorHandler } from '../middleware/errorHandler.js';
 import { resolveRolePermissions } from '../lib/pagePermissions.js';
 import type { AdminPagePermissions } from '../lib/pagePermissions.js';
 import type { Role } from '../middleware/auth.js';
+import { mockGroupByFrom as mockGroupByFromWith, type RawRecord } from './helpers/fakeGroupBy.js';
 
 function makeApp(opts: {
   role: Role; uid: string; organizationId: string | null; teamId?: string | null;
@@ -39,60 +40,8 @@ function makeApp(opts: {
 }
 
 const adminApp = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' });
+const mockGroupByFrom = (records: RawRecord[]) => mockGroupByFromWith(prisma, records);
 
-/**
- * by-category 는 groupBy 로 집계한다(2026-09-25). 원시 실적 행을 그대로 적어 두고
- * groupBy·client.findMany(성별) 응답을 여기서 만들어 준다 — 테스트가 "어떤 행이 있을 때
- * 무엇이 나와야 하는가"를 계속 원시 행으로 말할 수 있게 한다.
- * 옛 구현과 같은 값인지는 통합 테스트(statisticsEquivalence)가 실제 DB 로 본다.
- */
-type RawRecord = {
-  categoryId: string; recordType: string; date: Date; session: number;
-  clientId?: string | null; partnerId?: string | null; isPaid?: boolean | null; headCount?: number | null;
-  freeMaleCount?: number | null; freeFemaleCount?: number | null; paidMaleCount?: number | null; paidFemaleCount?: number | null;
-  gender?: 'male' | 'female' | 'other' | null;
-};
-
-function mockGroupByFrom(records: RawRecord[]) {
-  vi.mocked(prisma.performanceRecord.groupBy).mockImplementation((async (args: {
-    by: string[];
-    where: { recordType?: string | { in: string[] } };
-    _count?: unknown;
-    _sum?: Record<string, boolean>;
-  }) => {
-    const rt = args.where.recordType;
-    const matches = (r: RawRecord) =>
-      rt === undefined || (typeof rt === 'string' ? r.recordType === rt : rt.in.includes(r.recordType));
-    const groups = new Map<string, { key: Record<string, unknown>; rows: RawRecord[] }>();
-    for (const r of records.filter(matches)) {
-      const key = Object.fromEntries(args.by.map((k) => [k, (r as Record<string, unknown>)[k] ?? null]));
-      const id = JSON.stringify(key);
-      const g = groups.get(id) ?? { key, rows: [] };
-      g.rows.push(r);
-      groups.set(id, g);
-    }
-    return [...groups.values()].map(({ key, rows }) => ({
-      ...key,
-      ...(args._count ? { _count: { _all: rows.length } } : {}),
-      ...(args._sum
-        ? {
-            _sum: Object.fromEntries(
-              Object.keys(args._sum).map((f) => {
-                const vals = rows.map((r) => (r as Record<string, unknown>)[f] as number | null | undefined);
-                return [f, vals.some((v) => v != null) ? vals.reduce<number>((s, v) => s + (v ?? 0), 0) : null];
-              }),
-            ),
-          }
-        : {}),
-    }));
-  }) as never);
-
-  const genders = new Map<string, RawRecord['gender']>();
-  for (const r of records) if (r.clientId) genders.set(r.clientId, r.gender ?? null);
-  vi.mocked(prisma.client.findMany).mockResolvedValueOnce(
-    [...genders].map(([id, gender]) => ({ id, profile: gender ? { gender } : null })) as never,
-  );
-}
 
 beforeEach(() => {
   vi.mocked(prisma.category.findFirst).mockReset();
@@ -304,14 +253,14 @@ describe('GET /api/statistics/by-age', () => {
     vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
       { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: null, targetUniquePeople: null, targetTotalPeople: null },
     ] as never);
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+    mockGroupByFrom([
       // 50대 여자 유료
-      { categoryId: 'leaf1', clientId: 'c1', isPaid: true, client: { id: 'c1', profile: { gender: 'female', birthDate: new Date('1973-01-11') } } },
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', clientId: 'c1', isPaid: true, gender: 'female', birthDate: new Date('1973-01-11') },
       // 같은 c1 한 번 더 → 실인원 1, 연인원 2
-      { categoryId: 'leaf1', clientId: 'c1', isPaid: true, client: { id: 'c1', profile: { gender: 'female', birthDate: new Date('1973-01-11') } } },
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', clientId: 'c1', isPaid: true, gender: 'female', birthDate: new Date('1973-01-11') },
       // 70대 남자 무료
-      { categoryId: 'leaf1', clientId: 'c2', isPaid: false, client: { id: 'c2', profile: { gender: 'male', birthDate: new Date('1954-05-10') } } },
-    ] as never);
+      { categoryId: 'leaf1', recordType: 'ATTENDANCE', clientId: 'c2', isPaid: false, gender: 'male', birthDate: new Date('1954-05-10') },
+    ]);
 
     const res = await request(adminApp).get('/api/statistics/by-age?from=2026-01-01&to=2026-12-31');
     expect(res.status).toBe(200);
@@ -426,11 +375,11 @@ describe('단일 categoryId 파라미터', () => {
     }) as never);
   }
 
-  function recordWhereOf(callIndex = 0) {
-    const args = vi.mocked(prisma.performanceRecord.findMany).mock.calls[callIndex]?.[0] as
-      | { where?: { categoryId?: { in?: string[] } } }
-      | undefined;
-    return args?.where?.categoryId?.in;
+  /** 모든 groupBy 호출이 좁힌 leaf 목록. */
+  function groupByLeafIds() {
+    return vi.mocked(prisma.performanceRecord.groupBy).mock.calls.map(
+      (c) => (c[0] as { where: { categoryId: { in: string[] } } }).where.categoryId.in,
+    );
   }
 
   it('by-category: categoryId 하나만 넘기면 그 leaf만 집계한다', async () => {
@@ -441,22 +390,19 @@ describe('단일 categoryId 파라미터', () => {
 
     expect(res.status).toBe(200);
     // 집계 쿼리(groupBy) 전부가 그 leaf 로만 좁혀져 있다
-    const groupByLeafIds = vi.mocked(prisma.performanceRecord.groupBy).mock.calls.map(
-      (c) => (c[0] as { where: { categoryId: { in: string[] } } }).where.categoryId.in,
-    );
-    expect(groupByLeafIds.length).toBeGreaterThan(0);
-    for (const ids of groupByLeafIds) expect(ids).toEqual(['leaf1']);
+    expect(groupByLeafIds().length).toBeGreaterThan(0);
+    for (const ids of groupByLeafIds()) expect(ids).toEqual(['leaf1']);
     expect(res.body.rows.map((r: { categoryId: string }) => r.categoryId)).toEqual(['leaf1']);
   });
 
   it('by-age: categoryId 하나만 넘기면 그 leaf만 집계한다', async () => {
     mockCategoryLookup();
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+    mockGroupByFrom([]);
 
     const res = await request(adminApp).get('/api/statistics/by-age?from=2026-01-01&to=2026-12-31&categoryId=leaf1');
 
     expect(res.status).toBe(200);
-    expect(recordWhereOf()).toEqual(['leaf1']);
+    expect(groupByLeafIds()).toEqual([['leaf1']]);
     const ids = new Set((res.body.rows as Array<{ categoryId: string }>).map((r) => r.categoryId));
     expect([...ids]).toEqual(['leaf1']);
   });
@@ -465,15 +411,15 @@ describe('단일 categoryId 파라미터', () => {
     mockCategoryLookup();
     vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ clientExtraFieldsDef: null } as never);
     // leaf2 실적이 섞여 있어도 지정한 leaf1만 세야 한다.
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
-      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', clientId: 'c1', partnerId: null, headCount: null, isPaid: true, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c1', profile: { gender: 'male', birthDate: null, incomeBracket: null } } },
-      { categoryId: 'leaf2', recordType: 'INDIVIDUAL', clientId: 'c2', partnerId: null, headCount: null, isPaid: true, freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: { id: 'c2', profile: { gender: 'male', birthDate: null, incomeBracket: null } } },
-    ] as never);
+    mockGroupByFrom([
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', clientId: 'c1', isPaid: true, gender: 'male' },
+      { categoryId: 'leaf2', recordType: 'INDIVIDUAL', clientId: 'c2', isPaid: true, gender: 'male' },
+    ]);
 
     const res = await request(adminApp).get('/api/statistics/performance-overview?from=2026-01-01&to=2026-12-31&categoryId=leaf1');
 
     expect(res.status).toBe(200);
-    expect(recordWhereOf()).toEqual(['leaf1']);
+    for (const ids of groupByLeafIds()) expect(ids).toEqual(['leaf1']);
     expect(res.body.byCategory.map((c: { name: string }) => c.name)).toEqual(['leaf1']);
     expect(res.body.individualTotal).toBe(1);
   });

@@ -4,7 +4,8 @@ vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findMany: vi.fn() },
     organization: { findUnique: vi.fn() },
-    performanceRecord: { findMany: vi.fn() },
+    performanceRecord: { findMany: vi.fn(), groupBy: vi.fn() },
+    client: { findMany: vi.fn() },
   },
 }));
 vi.mock('../middleware/auth.js', () => ({ scopeCategoriesForRole: vi.fn(async () => ({})) }));
@@ -12,6 +13,7 @@ vi.mock('../lib/statsGuard.js', () => ({ assertStatsScope: vi.fn() }));
 
 import { getPerformanceOverview } from '../services/statisticsPerformanceService.js';
 import { prisma } from '../lib/prisma.js';
+import { mockGroupByFrom } from './helpers/fakeGroupBy.js';
 
 const LEAF = {
   id: 'cat-1',
@@ -39,10 +41,10 @@ beforeEach(() => {
 // 현황판만 이것을 0으로 세고 있었다(통계 탭은 진작 1로 셌다).
 describe('실적 현황판 — 단체 실적의 실인원', () => {
   it('단체 1곳은 인원수와 무관하게 실인원 1로 센다', async () => {
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([
+    mockGroupByFrom(prisma, [
       { categoryId: 'cat-1', recordType: 'PARTNER', clientId: null, partnerId: 'p-1', headCount: 10, isPaid: null,
-        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
-    ] as never);
+        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null },
+    ]);
 
     const res = await overview();
 
@@ -51,12 +53,12 @@ describe('실적 현황판 — 단체 실적의 실인원', () => {
   });
 
   it('같은 단체가 여러 번 와도 실인원은 1, 연인원은 모두 더한다', async () => {
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([
+    mockGroupByFrom(prisma, [
       { categoryId: 'cat-1', recordType: 'PARTNER', clientId: null, partnerId: 'p-1', headCount: 10, isPaid: null,
-        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
+        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null },
       { categoryId: 'cat-1', recordType: 'PARTNER', clientId: null, partnerId: 'p-1', headCount: 4, isPaid: null,
-        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
-    ] as never);
+        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null },
+    ]);
 
     const res = await overview();
 
@@ -65,12 +67,12 @@ describe('실적 현황판 — 단체 실적의 실인원', () => {
   });
 
   it('단체가 다르면 각각 1로 센다', async () => {
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([
+    mockGroupByFrom(prisma, [
       { categoryId: 'cat-1', recordType: 'PARTNER', clientId: null, partnerId: 'p-1', headCount: 10, isPaid: null,
-        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
+        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null },
       { categoryId: 'cat-1', recordType: 'PARTNER', clientId: null, partnerId: 'p-2', headCount: 1, isPaid: null,
-        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
-    ] as never);
+        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null },
+    ]);
 
     const res = await overview();
 
@@ -80,13 +82,13 @@ describe('실적 현황판 — 단체 실적의 실인원', () => {
 
   it('이용자와 단체는 같은 실인원에서 서로 덮어쓰지 않는다', async () => {
     // 이용자 id와 단체 id가 우연히 같아도 각각 1명·1곳이어야 한다.
-    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([
+    mockGroupByFrom(prisma, [
       { categoryId: 'cat-1', recordType: 'INDIVIDUAL', clientId: 'x1', partnerId: null, headCount: null, isPaid: false,
         freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null,
-        client: { id: 'x1', profile: { gender: 'male', birthDate: null, incomeBracket: null } } },
+        gender: 'male' },
       { categoryId: 'cat-1', recordType: 'PARTNER', clientId: null, partnerId: 'x1', headCount: 3, isPaid: null,
-        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null, client: null },
-    ] as never);
+        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null },
+    ]);
 
     const res = await overview();
 

@@ -378,9 +378,11 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
   // "새 구현이 옛 구현과 같다"를 본다 — 손 계산으로는 덮기 어려운 조합(같은 이용자의 유료·무료 혼재,
   // 여러 leaf 에 걸친 이용자의 합집합, null isPaid, 'other' 성별, 프로필 없는 이용자, soft delete,
   // 기간 경계)을 한꺼번에 흔든다.
-  describe('getStatisticsByCategory — groupBy 구현이 옛 JS 구현과 같다', () => {
+  describe('groupBy 구현이 옛 JS 구현과 같다 (사업 분류별·나이대별·실적 종합)', () => {
     type Legacy = typeof import('./legacy/statisticsByCategoryLegacy.js');
+    type LegacyOA = typeof import('./legacy/statisticsOverviewAgeLegacy.js');
     let legacy: Legacy;
+    let legacyOA: LegacyOA;
 
     const orgR = fixtureId('statsOrgR');
     const userR = fixtureId('statsUserR');
@@ -396,6 +398,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
     const ptypeR = fixtureId('statsPtypeR');
     const partnersR = [1, 2, 3].map((i) => fixtureId(`statsPartnerR${i}`));
     const clientsR = Array.from({ length: 14 }, (_, i) => fixtureId(`statsCR${i}`));
+    const bracketsR = [1, 2, 3].map((i) => fixtureId(`statsIncR${i}`));
 
     const RFROM = new Date('2026-04-03T00:00:00Z');
     const RTO = new Date('2026-04-17T00:00:00Z');
@@ -414,10 +417,23 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
 
     beforeAll(async () => {
       legacy = await import('./legacy/statisticsByCategoryLegacy.js');
+      legacyOA = await import('./legacy/statisticsOverviewAgeLegacy.js');
       const rnd = mulberry32(20260925);
       const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
 
-      await prisma.organization.create({ data: { id: orgR, name: '통계 기관R', code: orgR.slice(0, 20) } });
+      await prisma.organization.create({
+        data: {
+          id: orgR, name: '통계 기관R', code: orgR.slice(0, 20),
+          // 실적 종합의 추가필드 분포 — select(옵션 순서 정렬)·number(구간) 둘 다 흔든다
+          clientExtraFieldsDef: [
+            { key: 'housing', label: '주거', type: 'select', options: ['자가', '전세', '월세'], analyze: true },
+            { key: 'members', label: '가구원', type: 'number', bucketSize: 2, analyze: true },
+          ],
+        },
+      });
+      await prisma.incomeBracket.createMany({
+        data: bracketsR.map((id, i) => ({ id, organizationId: orgR, name: ['기초', '차상위', '일반'][i]!, order: i })),
+      });
       await prisma.user.createMany({
         data: [
           { id: userR, email: `${userR}@test.local`, name: '관리자R', role: 'admin', organizationId: orgR },
@@ -453,10 +469,29 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
       });
       // 성별 네 갈래: 남·여·기타·프로필 없음
       const genders = ['male', 'female', 'other', null] as const;
+      const births = [
+        new Date('1952-02-29T00:00:00Z'), // 윤일생 — 만 나이 경계
+        new Date('1960-04-17T00:00:00Z'), // 조회 종료일(04-17)이 생일
+        new Date('1975-12-31T00:00:00Z'),
+        new Date('1988-01-01T00:00:00Z'),
+        new Date('2001-06-15T00:00:00Z'),
+        null,
+      ];
       await prisma.clientProfile.createMany({
         data: clientsR.flatMap((clientId, i) => {
           const gender = genders[i % 4];
-          return gender ? [{ clientId, gender }] : [];
+          if (!gender) return [];
+          const r = rnd();
+          return [{
+            clientId,
+            gender,
+            birthDate: births[i % births.length] ?? null,
+            incomeBracketId: r < 0.25 ? null : bracketsR[Math.floor(rnd() * bracketsR.length)]!,
+            extraValues: rnd() < 0.2 ? undefined : {
+              housing: pick(['자가', '전세', '월세', '기타'] as const),
+              ...(rnd() < 0.7 ? { members: Math.floor(rnd() * 7) } : {}),
+            },
+          }];
         }),
       });
 
@@ -512,6 +547,7 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
       await prisma.partnerOrganization.deleteMany({ where: { organizationId: orgR } });
       await prisma.partnerType.deleteMany({ where: { organizationId: orgR } });
       await prisma.clientProfile.deleteMany({ where: { clientId: { in: clientsR } } });
+      await prisma.incomeBracket.deleteMany({ where: { organizationId: orgR } });
       await prisma.client.deleteMany({ where: { organizationId: orgR } });
       await prisma.category.deleteMany({ where: { organizationId: orgR } });
       await prisma.user.deleteMany({ where: { id: { in: [userR, userR2] } } });
@@ -539,15 +575,47 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
       const prev = await legacy.getStatisticsByCategoryLegacy(orgR, 'instructor', userR2, null, RFROM, RTO);
       expect(next).toEqual(prev);
     });
+
+    // ── 나이대별 ──
+    it('나이대별 — 기관 전체·상위 노드·강사 범위에서 같다', async () => {
+      const cases = [
+        ['admin', userR, undefined],
+        ['admin', userR, midY],
+        ['instructor', userR2, undefined],
+      ] as const;
+      for (const [role, uid, catId] of cases) {
+        const next = await stats.getStatisticsByAge(orgR, role, uid, null, RFROM, RTO, undefined, catId);
+        const prev = await legacyOA.getStatisticsByAgeLegacy(orgR, role, uid, null, RFROM, RTO, undefined, catId);
+        expect(next, `${role}/${catId ?? '전체'}`).toEqual(prev);
+      }
+      const all = await stats.getStatisticsByAge(orgR, 'admin', userR, null, RFROM, RTO);
+      expect(JSON.stringify(all.rows)).toMatch(/"totalPaidMale":[1-9]/);
+    });
+
+    // ── 실적 종합 ──
+    // 소득 분포의 동률 순서만 예외다. 옛 구현은 DB 가 준 행 순서를 따라 동률끼리 순서가
+    // 정해지지 않았고, 새 구현은 이름순으로 고정했다. 동률 순서를 같은 규칙으로 맞춘 뒤 비교한다.
+    function normalizeIncome<T extends { income: Array<{ name: string; total: number }> }>(r: T): T {
+      return { ...r, income: [...r.income].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)) };
+    }
+
+    it('실적 종합 — 기관 전체·상위 노드·강사 범위에서 같다', async () => {
+      const cases = [
+        ['admin', userR, undefined],
+        ['admin', userR, midX],
+        ['instructor', userR2, undefined],
+      ] as const;
+      for (const [role, uid, catId] of cases) {
+        const next = await stats.getPerformanceOverview(orgR, role, uid, null, RFROM, RTO, undefined, catId);
+        const prev = await legacyOA.getPerformanceOverviewLegacy(orgR, role, uid, null, RFROM, RTO, undefined, catId);
+        expect(normalizeIncome(next), `${role}/${catId ?? '전체'}`).toEqual(normalizeIncome(prev));
+      }
+      // 픽스처가 분포를 실제로 채웠는지(빈 비교가 아닌지) 본다
+      const all = await stats.getPerformanceOverview(orgR, 'admin', userR, null, RFROM, RTO);
+      expect(all.individualTotal).toBeGreaterThan(50);
+      expect(all.income.length).toBeGreaterThanOrEqual(3);
+      expect(all.extra.map((e) => e.key).sort()).toEqual(['housing', 'members']);
+    });
   });
 
-  // 나이대별·실적 종합은 다음 단계에서 같은 방식으로 옮긴다.
-  describe.skip('SQL 이관 구현 (다음 단계)', () => {
-    it('나이대별 SQL 집계가 JS 구현과 같은 값을 낸다', () => {
-      expect(true).toBe(true);
-    });
-    it('실적 종합 SQL 집계가 JS 구현과 같은 값을 낸다', () => {
-      expect(true).toBe(true);
-    });
-  });
 });
