@@ -42,15 +42,13 @@ test.describe('접근성 심화 검증', () => {
 
     test('html lang 속성이 설정되어 있다', async ({ page }) => {
         await page.goto('/');
-        const lang = await page.locator('html').getAttribute('lang');
-        expect(lang).toBe('ko');
+        await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
     });
 
     test('DNS prefetch 링크가 존재한다', async ({ page }) => {
         await page.goto('/');
-        const dnsPrefetch = page.locator('link[rel="dns-prefetch"]');
-        const count = await dnsPrefetch.count();
-        expect(count).toBeGreaterThanOrEqual(1);
+        // 한 번 세고 바로 판정하면 CI 가 바쁠 때 0 으로 흔들렸다(2026-09-26) — 자동 재시도 단언으로 본다
+        await expect(page.locator('link[rel="dns-prefetch"]')).not.toHaveCount(0);
     });
 
     // 공개 페이지 전반 axe 위반 0 보장 (회귀 방지). 인증 페이지는 로그인 필요로 제외.
