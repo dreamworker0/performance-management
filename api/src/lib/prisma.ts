@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { encryptProfileWriteData, encryptNestedProfileWrite, decryptResultDeep } from './pii.js';
+import { invalidateAuthCacheForWrite } from './authUserCache.js';
 
 // ── soft delete: 읽기 시 삭제된 레코드 자동 제외 ────────────────────────
 // 확장이 모든 쿼리에 적용되므로 "서비스마다 필터를 흩뿌리다 하나 빠뜨려 누출"되는 위험이 없다.
@@ -104,6 +105,10 @@ function createPrismaClient() {
           }
 
           const result = await query(args);
+
+          // 인증 캐시 무효화 — User·Organization 쓰기가 성공하면 이 인스턴스의 캐시를 지운다.
+          // 쓰기 지점마다 붙이면 새 코드가 빠뜨리므로 여기 한 곳에서 한다(lib/authUserCache.ts).
+          invalidateAuthCacheForWrite(model, operation, args);
 
           // 읽기 경로 복호화 — 중첩 include/select 어디에 있든 결과 트리에서 치환.
           // PII가 닿을 수 없는 모델(Category·User·Organization 등)은 순회를 건너뛴다.
