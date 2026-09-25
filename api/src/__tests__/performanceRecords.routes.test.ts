@@ -70,7 +70,6 @@ const leafCategory = {
 };
 
 beforeEach(() => {
-  vi.mocked(prisma.category.findUnique).mockReset();
   vi.mocked(prisma.category.findMany).mockReset();
   vi.mocked(prisma.category.findFirst).mockReset();
   vi.mocked(prisma.performanceRecord.create).mockReset();
@@ -133,7 +132,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
   describe('카테고리 검증', () => {
     it('카테고리가 없으면 404', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(null);
 
       const res = await request(adminApp)
         .post('/api/performance-records')
@@ -143,7 +142,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('다른 기관의 카테고리에 입력 시도 — 404 (기관 격리)', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         organizationId: 'org-OTHER',
       } as never);
@@ -156,7 +155,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('leaf가 아닌 카테고리(상위 분류)에 입력 시도 — 400', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         isLeaf: false,
       } as never);
@@ -170,7 +169,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('회계연도가 카테고리와 다르면 400', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         fiscalYear: 2025,
       } as never);
@@ -186,7 +185,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
   describe('instructor 권한 격리', () => {
     it('담당 외 카테고리에 입력 시도 — 403', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         assignedUserIds: ['other-uid'],
         allowNonAssigneeInput: false,
@@ -200,7 +199,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('allowNonAssigneeInput=true여도 담당 외 instructor는 현재 403 (미구현 기능 — TODO: 스키마 추가 후 활성화)', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         assignedUserIds: ['other-uid'],
         allowNonAssigneeInput: true,
@@ -216,7 +215,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('담당 카테고리는 정상 입력', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         assignedUserIds: ['inst-uid'],
       } as never);
@@ -231,7 +230,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('강사 명단(instructorUserIds)에 포함된 강사는 정상 입력', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         instructorUserIds: ['inst-uid'],
       } as never);
@@ -246,7 +245,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('강사 명단이 있으면 명단 외 instructor는 미지정 사업으로 보지 않는다 — 403', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         instructorUserIds: ['other-instructor'],
       } as never);
@@ -264,7 +263,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     // 회귀 지점: employee는 담당 검사에서 아예 빠져 있어, 화면에는 안 보이는(myScope로 좁혀진)
     // 남의 담당 사업에도 API로는 실적을 넣을 수 있었다.
     it('남에게 배정된 사업에 입력 시도 — 403', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         assignedUserIds: ['other-uid'],
       } as never);
@@ -278,7 +277,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
     it('다른 팀에 배정된 사업도 403', async () => {
       vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ teamId: null } as never);
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         assignedTeamIds: ['team-9'],
       } as never);
@@ -291,7 +290,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('담당 미지정 사업은 그대로 입력된다 (미지정 = 전원 허용)', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory } as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ ...leafCategory } as never);
       vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({ id: 'c1' } as never);
       vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec1' } as never);
       vi.mocked(prisma.performanceRecord.findFirst).mockResolvedValueOnce(null as never);
@@ -304,7 +303,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('본인이 담당인 사업은 정상 입력', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         assignedUserIds: ['emp-uid'],
       } as never);
@@ -320,7 +319,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('관리자는 남에게 배정된 사업에도 그대로 입력할 수 있다', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         assignedUserIds: ['other-uid'],
       } as never);
@@ -338,7 +337,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
   describe('teamLeader 팀 담당 사업 격리', () => {
     it('팀 담당(assignedTeamIds 포함) 사업은 정상 입력 (201)', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         assignedUserIds: [],
         assignedTeamIds: ['team-1'],
@@ -354,7 +353,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('다른 팀 담당 사업에 입력 시도 — 403', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafCategory,
         assignedUserIds: ['other-uid'],
         assignedTeamIds: ['other-team'],
@@ -370,7 +369,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
   describe('ATTENDANCE 명단 검증', () => {
     it('명단(ProgramEnrollment)에 등록되지 않은 이용자는 400', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
       vi.mocked(prisma.programEnrollment.findUnique).mockResolvedValueOnce(null);
 
       const res = await request(adminApp)
@@ -382,7 +381,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('명단에 등록된 이용자는 정상 처리 (201)', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
       vi.mocked(prisma.programEnrollment.findUnique).mockResolvedValueOnce({ id: 'enr1' } as never);
       vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({ id: 'c1' } as never);
       vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec1' } as never);
@@ -397,7 +396,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
   describe('중복 처리', () => {
     it('같은 이용자가 이미 등록된 INDIVIDUAL은 P2002 → 409 + 한국어 메시지', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
       vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({ id: 'c1' } as never);
       vi.mocked(prisma.performanceRecord.create).mockRejectedValueOnce({ code: 'P2002' });
 
@@ -412,7 +411,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
   describe('AGGREGATE 유형', () => {
     it('4칸 카운트만으로 정상 등록', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
       vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec-agg' } as never);
 
       const res = await request(adminApp)
@@ -439,7 +438,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
   describe('PARTNER 유형', () => {
     it('partnerId + headCount로 정상 등록', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
       vi.mocked(prisma.partnerOrganization.findFirst).mockResolvedValueOnce({ id: 'partner-1' } as never);
       vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec-par' } as never);
 
@@ -473,7 +472,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
 
   describe('참조 엔티티 기관 격리 (clientId/partnerId/participantUserId)', () => {
     it('타 기관 이용자(clientId)로 INDIVIDUAL 등록 시도 — 404', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
       vi.mocked(prisma.client.findFirst).mockResolvedValueOnce(null); // 같은 기관에 없음
 
       const res = await request(adminApp)
@@ -486,7 +485,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('타 기관 단체(partnerId)로 PARTNER 등록 시도 — 404', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
       vi.mocked(prisma.partnerOrganization.findFirst).mockResolvedValueOnce(null);
 
       const res = await request(adminApp)
@@ -499,7 +498,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('타 기관 직원(participantUserId)으로 STAFF 등록 시도 — 404', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
       vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(null);
 
       const res = await request(adminApp)
@@ -512,7 +511,7 @@ describe('POST /api/performance-records — recordType 분기', () => {
     });
 
     it('같은 기관 이용자면 정상 등록 (201) — 회귀', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
       vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({ id: 'c1' } as never);
       vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec1' } as never);
 
@@ -577,7 +576,7 @@ describe('GET /api/performance-records', () => {
 // POST /bulk (ATTENDANCE / STAFF)
 describe('POST /api/performance-records/bulk', () => {
   it('ATTENDANCE 일괄 등록 시 명단에 없는 이용자는 스킵', async () => {
-    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
     // enrolled return only c1
     vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([{ clientId: 'c1' }] as never);
     vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
@@ -603,7 +602,7 @@ describe('POST /api/performance-records/bulk', () => {
   });
 
   it('STAFF 일괄 등록 정상', async () => {
-    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
     // 두 직원 모두 같은 기관 소속
     vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u1' }, { id: 'u2' }] as never);
     vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 2 } as never);
@@ -624,7 +623,7 @@ describe('POST /api/performance-records/bulk', () => {
   });
 
   it('STAFF 일괄 등록 시 타 기관 직원(participantUserId)은 스킵 (기관 격리)', async () => {
-    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
     // u1만 같은 기관 소속, u2는 타 기관 → 조회 결과에서 제외됨
     vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u1' }] as never);
     vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
@@ -835,7 +834,7 @@ describe('PATCH /api/performance-records/:id', () => {
       clientId: 'client-1',
     } as never);
     // assertValidCategory — 옮겨 갈 사업 조회
-    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory, id: 'cat-other' } as never);
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ ...leafCategory, id: 'cat-other' } as never);
     vi.mocked(prisma.performanceRecord.update).mockResolvedValueOnce({ ...existingRecord } as never);
 
     const res = await request(adminApp)
@@ -858,7 +857,7 @@ describe('PATCH /api/performance-records/:id', () => {
       date: new Date('2026-03-01T00:00:00Z'),
     } as never);
     // 사업은 2026년도 트리 — 2025년 일자로는 입력할 수 없다
-    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
 
     const res = await request(adminApp)
       .patch('/api/performance-records/rec1')
@@ -873,7 +872,7 @@ describe('PATCH /api/performance-records/:id', () => {
       recordType: 'INDIVIDUAL',
       date: new Date('2026-03-01T00:00:00Z'),
     } as never);
-    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory, isLeaf: false } as never);
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ ...leafCategory, isLeaf: false } as never);
 
     const res = await request(adminApp)
       .patch('/api/performance-records/rec1')
@@ -888,7 +887,7 @@ describe('PATCH /api/performance-records/:id', () => {
       recordType: 'INDIVIDUAL',
       date: new Date('2026-03-01T00:00:00Z'),
     } as never);
-    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory, organizationId: 'org2' } as never);
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ ...leafCategory, organizationId: 'org2' } as never);
 
     const res = await request(adminApp)
       .patch('/api/performance-records/rec1')
@@ -904,7 +903,7 @@ describe('PATCH /api/performance-records/:id', () => {
       date: new Date('2026-03-01T00:00:00Z'),
       clientId: 'client-1',
     } as never);
-    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({ ...leafCategory, id: 'cat-other' } as never);
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ ...leafCategory, id: 'cat-other' } as never);
     vi.mocked(prisma.programEnrollment.findUnique).mockResolvedValueOnce(null);
 
     const res = await request(adminApp)
@@ -920,7 +919,7 @@ describe('PATCH /api/performance-records/:id', () => {
       recordType: 'INDIVIDUAL',
       date: new Date('2026-03-01T00:00:00Z'),
     } as never);
-    vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafCategory as never);
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
     vi.mocked(prisma.performanceRecord.update).mockRejectedValueOnce(
       Object.assign(new Error('unique'), { code: 'P2002' }),
     );
@@ -939,7 +938,7 @@ describe('PATCH /api/performance-records/:id', () => {
     const res = await request(adminApp).patch('/api/performance-records/rec1').send({ note: 'mod' });
 
     expect(res.status).toBe(200);
-    expect(prisma.category.findUnique).not.toHaveBeenCalled();
+    expect(prisma.category.findFirst).not.toHaveBeenCalled();
   });
 
   it('instructor가 남이 쓴 실적 수정 시 403', async () => {

@@ -101,7 +101,7 @@ export async function updateItem(organizationId: string, id: string, data: { nam
 const clients = await prisma.client.findMany();
 
 // ❌ 피할 예 — findUnique 뒤 메모리 비교. 비교 한 줄이 빠지면 곧바로 교차 기관 노출이고,
-//    정적 검사(SCOPED_OPS)가 findUnique를 보지 않아 잡히지 않는다
+//    orgIsolation.test.ts 가 테넌트 모델의 findUnique 에 where.organizationId 가 없으면 CI 에서 막는다
 const existing = await prisma.client.findUnique({ where: { id } });
 if (!existing || existing.organizationId !== organizationId) throw { status: 404, message: '...' };
 

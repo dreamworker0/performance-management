@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    client: { findUnique: vi.fn() },
+    client: { findFirst: vi.fn() },
     organization: { findUnique: vi.fn() },
     adminDistrict: { findFirst: vi.fn(), create: vi.fn() },
     incomeBracket: { findFirst: vi.fn() },
@@ -24,7 +24,7 @@ const ORG = 'org1';
 describe('upsertClientProfile — 참조 마스터 org 검증', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(prisma.client.findUnique).mockResolvedValue({ id: 'c1', organizationId: ORG } as never);
+    vi.mocked(prisma.client.findFirst).mockResolvedValue({ id: 'c1', organizationId: ORG } as never);
     vi.mocked(prisma.clientProfile.upsert).mockResolvedValue({ clientId: 'c1' } as never);
   });
 

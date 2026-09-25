@@ -185,8 +185,8 @@ export async function getClientDetail(
   uid: string,
   teamId: string | null
 ) {
-  const client = await prisma.client.findUnique({
-    where: { id },
+  const client = await prisma.client.findFirst({
+    where: { id, organizationId },
     include: {
       profile: {
         include: {
@@ -326,7 +326,7 @@ export async function updateClientName(
   teamId: string | null,
   name: string
 ) {
-  const existing = await prisma.client.findUnique({ where: { id } });
+  const existing = await prisma.client.findFirst({ where: { id, organizationId } });
   if (!existing || existing.organizationId !== organizationId) {
     throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
   }
@@ -338,7 +338,7 @@ export async function updateClientName(
 }
 
 export async function deleteClientSingle(organizationId: string, id: string) {
-  const existing = await prisma.client.findUnique({ where: { id } });
+  const existing = await prisma.client.findFirst({ where: { id, organizationId } });
   if (!existing || existing.organizationId !== organizationId) {
     throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
   }
@@ -375,7 +375,7 @@ export async function closeClient(
   teamId: string | null,
   closureReason: string
 ) {
-  const existing = await prisma.client.findUnique({ where: { id } });
+  const existing = await prisma.client.findFirst({ where: { id, organizationId } });
   if (!existing || existing.organizationId !== organizationId) {
     throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
   }
@@ -464,7 +464,7 @@ export async function reactivateClient(
   uid: string,
   teamId: string | null
 ) {
-  const existing = await prisma.client.findUnique({ where: { id } });
+  const existing = await prisma.client.findFirst({ where: { id, organizationId } });
   if (!existing || existing.organizationId !== organizationId) {
     throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
   }

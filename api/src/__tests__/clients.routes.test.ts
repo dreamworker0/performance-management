@@ -7,6 +7,7 @@ vi.mock('../lib/prisma.js', () => ({
     client: {
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       count: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
@@ -174,7 +175,7 @@ describe('clients routes', () => {
   describe('POST /bulk-close', () => {
     it('건별로 처리하고 성공·실패를 나눠 돌려준다', async () => {
       // c1은 활성, c2는 이미 종결 → c2만 실패
-      vi.mocked(prisma.client.findUnique)
+      vi.mocked(prisma.client.findFirst)
         .mockResolvedValueOnce({ id: 'c1', organizationId: 'org1', status: 'active' } as never)
         .mockResolvedValueOnce({ id: 'c2', organizationId: 'org1', status: 'closed' } as never);
       vi.mocked(prisma.$transaction).mockResolvedValue([null, { id: 'c1', status: 'closed' }] as never);
@@ -191,7 +192,7 @@ describe('clients routes', () => {
     });
 
     it('타 기관 이용자가 섞여 있어도 그 건만 실패로 남는다', async () => {
-      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
         id: 'x1', organizationId: 'other-org', status: 'active',
       } as never);
 
@@ -216,7 +217,7 @@ describe('clients routes', () => {
 
   describe('POST /bulk-delete', () => {
     it('실적이 있는 이용자는 사유와 함께 실패로 남는다', async () => {
-      vi.mocked(prisma.client.findUnique)
+      vi.mocked(prisma.client.findFirst)
         .mockResolvedValueOnce({ id: 'c1', organizationId: 'org1' } as never)
         .mockResolvedValueOnce({ id: 'c2', organizationId: 'org1' } as never);
       // c1: 실적·상담 0건 → 삭제, c2: 실적 2건 → 409
@@ -246,7 +247,7 @@ describe('clients routes', () => {
      * 되짚을 수단이 없다는 뜻이다.
      */
     it('감사 로그를 남긴다 — 실제로 지워진 건만 센다', async () => {
-      vi.mocked(prisma.client.findUnique)
+      vi.mocked(prisma.client.findFirst)
         .mockResolvedValueOnce({ id: 'c1', organizationId: 'org1' } as never)
         .mockResolvedValueOnce({ id: 'c2', organizationId: 'org1' } as never);
       vi.mocked(prisma.performanceRecord.count)
@@ -282,7 +283,7 @@ describe('clients routes', () => {
 
   describe('GET /:id', () => {
     it('타 기관 리소스 접근 시도 시 404를 반환한다', async () => {
-      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
         id: 'client-1',
         organizationId: 'other-org',
       } as never);
@@ -292,7 +293,7 @@ describe('clients routes', () => {
     });
 
     it('instructor가 비담당 이용자 접근 시 403을 반환한다', async () => {
-      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
         id: 'client-1',
         organizationId: 'org1',
       } as never);
@@ -456,7 +457,7 @@ describe('clients routes', () => {
     });
 
     it('실적 또는 상담 기록이 있으면 삭제할 수 없다', async () => {
-      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
         id: 'client-1',
         organizationId: 'org1',
       } as never);
@@ -469,7 +470,7 @@ describe('clients routes', () => {
     });
 
     it('정상 삭제는 감사 로그를 남긴다', async () => {
-      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
         id: 'client-1',
         organizationId: 'org1',
       } as never);
@@ -489,7 +490,7 @@ describe('clients routes', () => {
     });
 
     it('정상 삭제된다', async () => {
-      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
         id: 'client-1',
         organizationId: 'org1',
       } as never);
@@ -505,7 +506,7 @@ describe('clients routes', () => {
     it('실적이 모두 soft delete된 이용자는 남은 실적 행까지 함께 지우고 삭제한다', async () => {
       // soft delete 확장이 count에 deletedAt: null을 주입하므로 활성 실적은 0건으로 조회된다.
       // 그러나 행 자체는 남아 복합 FK(onDelete: NoAction)가 client.delete를 막아 500이 났다.
-      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
         id: 'client-1',
         organizationId: 'org1',
       } as never);
@@ -527,7 +528,7 @@ describe('clients routes', () => {
 
   describe('POST /:id/close', () => {
     it('이미 종결된 경우 409를 반환한다', async () => {
-      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
         id: 'client-1',
         organizationId: 'org1',
         status: 'closed',
@@ -538,7 +539,7 @@ describe('clients routes', () => {
     });
 
     it('정상 종결 시 $transaction을 수행한다', async () => {
-      vi.mocked(prisma.client.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
         id: 'client-1',
         organizationId: 'org1',
         status: 'active',
@@ -680,12 +681,13 @@ describe('GET /duplicates — 리터럴 경로가 /:id 에 먹히지 않는다',
     expect(res.body).toHaveProperty('groups');
   });
 
-  it('이용자 단건 조회(findUnique)로 새어 들어가지 않는다', async () => {
+  it('이용자 단건 조회(findFirst)로 새어 들어가지 않는다', async () => {
     vi.mocked(prisma.client.findMany).mockResolvedValue([] as never);
 
     await request(adminApp).get('/api/clients/duplicates');
 
     // /:id 핸들러가 잡았다면 findUnique(또는 findFirst)로 'duplicates'를 찾았을 것이다.
+    expect(vi.mocked(prisma.client.findFirst)).not.toHaveBeenCalled();
     expect(vi.mocked(prisma.client.findUnique)).not.toHaveBeenCalled();
   });
 

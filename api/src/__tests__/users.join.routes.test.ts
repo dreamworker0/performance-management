@@ -5,7 +5,7 @@ import request from 'supertest';
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     user: { findUnique: vi.fn(), findFirst: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn() },
-    team: { findUnique: vi.fn() },
+    team: { findFirst: vi.fn() },
     organization: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), upsert: vi.fn() },
   },
 }));
@@ -72,7 +72,7 @@ beforeEach(() => {
   vi.mocked(prisma.user.count).mockReset();
   vi.mocked(prisma.user.create).mockReset();
   vi.mocked(prisma.user.update).mockReset();
-  vi.mocked(prisma.team.findUnique).mockReset();
+  vi.mocked(prisma.team.findFirst).mockReset();
   vi.mocked(prisma.organization.findFirst).mockReset();
   vi.mocked(prisma.organization.update).mockReset();
   setCustomUserClaims.mockReset();
@@ -160,7 +160,7 @@ describe('POST /api/users/join — 초대 코드 가입 (기관 정본 = PG)', (
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
     vi.mocked(prisma.user.count).mockResolvedValueOnce(1);
     vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({ id: 'admin1' } as never);
-    vi.mocked(prisma.team.findUnique).mockResolvedValueOnce({ id: 't1', organizationId: 'org1' } as never);
+    vi.mocked(prisma.team.findFirst).mockResolvedValueOnce({ id: 't1', organizationId: 'org1' } as never);
     vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
     preRegDelete.mockResolvedValueOnce(undefined);
 

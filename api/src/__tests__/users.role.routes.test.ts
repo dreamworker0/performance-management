@@ -10,7 +10,7 @@ const { setCustomUserClaims, fsUpdate } = vi.hoisted(() => ({
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    user: { findUnique: vi.fn(), update: vi.fn() },
+    user: { findFirst: vi.fn(), update: vi.fn() },
   },
 }));
 
@@ -39,7 +39,7 @@ function makeApp(auth: { uid: string; role: Role; organizationId: string | null 
 const TARGET = { id: 'memberUid', name: '김종원', role: 'employee', organizationId: 'orgA', teamId: null };
 
 beforeEach(() => {
-  vi.mocked(prisma.user.findUnique).mockReset();
+  vi.mocked(prisma.user.findFirst).mockReset();
   vi.mocked(prisma.user.update).mockReset();
   setCustomUserClaims.mockReset().mockResolvedValue(undefined);
   fsUpdate.mockReset().mockResolvedValue(undefined);
@@ -47,7 +47,7 @@ beforeEach(() => {
 
 describe('PATCH /api/users/:id/role — 역할 변경 (PG + 클레임 동기화)', () => {
   it('슈퍼관리자는 타 기관 멤버 역할을 바꿀 수 있고, 클레임 orgId는 대상의 기관으로 설정한다', async () => {
-    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(TARGET as never);
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(TARGET as never);
     vi.mocked(prisma.user.update).mockResolvedValueOnce({ ...TARGET, role: 'admin' } as never);
 
     // superAdmin은 organizationId=null
@@ -64,10 +64,12 @@ describe('PATCH /api/users/:id/role — 역할 변경 (PG + 클레임 동기화)
     expect(setCustomUserClaims).toHaveBeenCalledWith('memberUid', { role: 'admin', orgId: 'orgA' });
     // ③ Firestore users 미러는 제거됨 — 더 이상 쓰지 않는다
     expect(fsUpdate).not.toHaveBeenCalled();
+    // ④ superAdmin 만 기관 조건 없이 조회한다
+    expect(vi.mocked(prisma.user.findFirst)).toHaveBeenCalledWith({ where: { id: 'memberUid' } });
   });
 
   it('admin은 같은 기관 멤버 역할을 바꿀 수 있다(회귀)', async () => {
-    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(TARGET as never);
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(TARGET as never);
     vi.mocked(prisma.user.update).mockResolvedValueOnce({ ...TARGET, role: 'teamLeader' } as never);
 
     const res = await request(makeApp({ uid: 'adminUid', role: 'admin', organizationId: 'orgA' }))
@@ -76,10 +78,12 @@ describe('PATCH /api/users/:id/role — 역할 변경 (PG + 클레임 동기화)
 
     expect(res.status).toBe(200);
     expect(setCustomUserClaims).toHaveBeenCalledWith('memberUid', { role: 'teamLeader', orgId: 'orgA' });
+    // admin 은 쿼리 조건으로 자기 기관에 묶인다
+    expect(vi.mocked(prisma.user.findFirst)).toHaveBeenCalledWith({ where: { id: 'memberUid', organizationId: 'orgA' } });
   });
 
   it('admin이 다른 기관 멤버를 바꾸려 하면 404 (격리 유지)', async () => {
-    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(TARGET as never);
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(TARGET as never);
 
     const res = await request(makeApp({ uid: 'adminUid', role: 'admin', organizationId: 'orgB' }))
       .patch('/api/users/memberUid/role')

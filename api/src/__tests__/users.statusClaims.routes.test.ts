@@ -10,8 +10,8 @@ const { setCustomUserClaims, revokeRefreshTokens } = vi.hoisted(() => ({
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    user: { findUnique: vi.fn(), update: vi.fn() },
-    team: { findUnique: vi.fn() },
+    user: { findFirst: vi.fn(), update: vi.fn() },
+    team: { findFirst: vi.fn() },
   },
 }));
 
@@ -34,12 +34,12 @@ const ADMIN = { uid: 'adminUid', role: 'admin' as Role, organizationId: 'orgA' }
 const TARGET = { id: 'memberUid', name: '김종원', role: 'employee', organizationId: 'orgA', teamId: null, status: 'active' };
 
 function mockTarget(target: Record<string, unknown>, updated: Record<string, unknown>) {
-  vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(target as never);
+  vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(target as never);
   vi.mocked(prisma.user.update).mockResolvedValueOnce(updated as never);
 }
 
 beforeEach(() => {
-  vi.mocked(prisma.user.findUnique).mockReset();
+  vi.mocked(prisma.user.findFirst).mockReset();
   vi.mocked(prisma.user.update).mockReset();
   setCustomUserClaims.mockReset().mockResolvedValue(undefined);
   revokeRefreshTokens.mockReset().mockResolvedValue(undefined);

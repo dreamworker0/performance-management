@@ -4,7 +4,7 @@ import request from 'supertest';
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    category: { findUnique: vi.fn() },
+    category: { findFirst: vi.fn() },
     performanceRecord: { createMany: vi.fn() },
     programEnrollment: { findMany: vi.fn() },
     // STAFF 일괄 등록 시 참여 직원 기관 소속 검증용
@@ -54,7 +54,7 @@ const leafExternal = {
 const leafInternal = { ...leafExternal, id: 'cat-staff' };
 
 beforeEach(() => {
-  vi.mocked(prisma.category.findUnique).mockReset();
+  vi.mocked(prisma.category.findFirst).mockReset();
   vi.mocked(prisma.performanceRecord.createMany).mockReset();
   vi.mocked(prisma.programEnrollment.findMany).mockReset();
   vi.mocked(prisma.user.findMany).mockReset();
@@ -108,7 +108,7 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
 
   describe('ATTENDANCE — 명단 필터링', () => {
     it('명단에 등록된 이용자만 추가되고, 나머지는 skipped로 카운트된다', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafExternal as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafExternal as never);
       // 명단에 등록된 이용자는 c1, c3
       vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([
         { clientId: 'c1' },
@@ -148,7 +148,7 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
     });
 
     it('명단에 아무도 없으면 added=0, skipped=전체', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafExternal as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafExternal as never);
       vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([] as never);
       vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 0 } as never);
 
@@ -166,7 +166,7 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
     });
 
     it('createMany skipDuplicates=true 이므로 added < records.length 가능 (이미 등록된 출석)', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafExternal as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafExternal as never);
       vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([
         { clientId: 'c1' },
         { clientId: 'c2' },
@@ -193,7 +193,7 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
 
   describe('STAFF — 명단 검증 없음', () => {
     it('명단 조회 없이 모든 직원이 그대로 등록된다', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce(leafInternal as never);
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafInternal as never);
       // 세 직원 모두 같은 기관 소속 (org 검증 통과)
       vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u1' }, { id: 'u2' }, { id: 'u3' }] as never);
       vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 3 } as never);
@@ -228,7 +228,7 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
 
   describe('카테고리·권한 격리', () => {
     it('타 기관 카테고리는 404 (조직 격리)', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafExternal,
         organizationId: 'org-OTHER',
       } as never);
@@ -246,7 +246,7 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
     });
 
     it('instructor가 비담당 카테고리에 일괄 입력 시도 — 403', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafExternal,
         assignedUserIds: ['other-uid'],
         allowNonAssigneeInput: false,
@@ -265,7 +265,7 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
     });
 
     it('강사 명단이 있으면 명단 외 instructor는 미지정 사업으로 보지 않는다 — 403', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafExternal,
         instructorUserIds: ['other-instructor'],
       } as never);
@@ -286,7 +286,7 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
     });
 
     it('강사 명단(instructorUserIds)에 포함된 강사는 일괄 입력 가능', async () => {
-      vi.mocked(prisma.category.findUnique).mockResolvedValueOnce({
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({
         ...leafExternal,
         instructorUserIds: ['inst-uid'],
       } as never);

@@ -236,6 +236,113 @@ function scan(): { total: number; violations: Violation[] } {
   return { total, violations };
 }
 
+// ── 단건 조회(findUnique) ─────────────────────────────────────────
+// 위 scan 은 여러 행을 건드리는 연산만 보고, findUnique 는 "id 로 한 건"이라 빠져 있었다.
+// 그런데 실제 교차 기관 위험은 단건 경로에 몰려 있다 — 2026-09-25 평가에서
+// `findUnique({ where: { id } })` 뒤 메모리 비교 11곳이 나왔다. 지금은 비교가 다 맞지만
+// 한 줄만 빠져도 타 기관 이용자·직원을 읽고 고친다. 그래서 단건은 verifiedRightAfter 같은
+// "직후 비교" 면제를 두지 않고, 쿼리 조건에 organizationId 가 있어야만 통과시킨다.
+
+/** schema.prisma 에서 organizationId 컬럼을 가진 모델(=테넌트 격리 대상)을 읽는다. */
+function tenantModels(): Set<string> {
+  const schema = readFileSync(join(API_ROOT, 'prisma', 'schema.prisma'), 'utf8');
+  const out = new Set<string>();
+  for (const m of schema.matchAll(/model\s+(\w+)\s*\{([\s\S]*?)\n\}/g)) {
+    if (/^\s*organizationId\s/m.test(m[2]!)) out.add(m[1]![0]!.toLowerCase() + m[1]!.slice(1));
+  }
+  return out;
+}
+
+/**
+ * 로그인한 본인을 자기 uid 로 조회하는 형태 — 격리 대상이 아니다(자기 자신은 타 기관이 아니다).
+ * uid 는 authenticate 가 검증한 토큰에서 온다.
+ */
+const SELF_LOOKUP = /where:\s*\{\s*id:\s*(?:uid|r\.uid|decoded\.uid)\s*\}/;
+
+/**
+ * (파일::함수) 단위 면제. 함수 이름으로 잡는 이유는 위와 같다 — 줄 번호는 썩는다.
+ * 새 항목은 그 함수가 왜 기관 경계를 넘어 한 건을 봐야 하는지 적는다.
+ */
+const FIND_UNIQUE_EXEMPT = new Map<string, string>([
+  [
+    'src/services/userService.ts::restoreUser',
+    'requireSuperAdmin 전용(routes/users.ts POST /restore). 복원 대상은 무소속이거나 차단된 계정이라 ' +
+      '기관 조건으로 좁힐 수 없다 — 이메일로 찾은 Auth uid 의 PG 행 유무를 본다',
+  ],
+  [
+    'src/lib/notification.ts::sendToUser',
+    'FCM 토큰 한 칸만 읽는다. 누구에게 보낼지는 호출자가 기관 안에서 정한다',
+  ],
+]);
+
+/** 인자에서 `where: { … }` 블록만 잘라낸다. 없으면 빈 문자열. */
+function whereClause(args: string): string {
+  const at = args.search(/\bwhere:\s*\{/);
+  if (at < 0) return '';
+  const braceOpen = args.indexOf('{', at);
+  let depth = 0;
+  for (let i = braceOpen; i < args.length; i++) {
+    if (args[i] === '{') depth++;
+    else if (args[i] === '}') {
+      depth--;
+      if (depth === 0) return args.slice(braceOpen, i + 1);
+    }
+  }
+  return args.slice(braceOpen);
+}
+
+/** 매치 위치에서 거슬러 올라가 가장 가까운 함수 선언 이름을 찾는다. */
+function enclosingFunction(src: string, index: number): string {
+  const before = src.slice(0, index);
+  const all = [...before.matchAll(/(?:function\s+([A-Za-z_$][\w$]*)|const\s+([A-Za-z_$][\w$]*)\s*=\s*async)/g)];
+  const last = all.at(-1);
+  return last ? (last[1] ?? last[2] ?? '?') : '?';
+}
+
+function scanFindUnique(): { total: number; violations: Array<Violation & { fn: string }> } {
+  const tenants = tenantModels();
+  const files = collectSourceFiles(SRC);
+  const re = /(?:prisma|tx)\.([a-zA-Z]+)\.(findUnique(?:OrThrow)?)\s*[(<]/g;
+
+  let total = 0;
+  const violations: Array<Violation & { fn: string }> = [];
+
+  for (const abs of files) {
+    const rel = relative(API_ROOT, abs).split('\\').join('/');
+    const src = readFileSync(abs, 'utf8');
+
+    for (const m of src.matchAll(re)) {
+      const model = m[1]!;
+      if (!tenants.has(model)) continue;
+      total++;
+
+      if (SUPER_ADMIN_ONLY.has(rel)) continue;
+      if (TRANSITIVELY_SCOPED.has(`${rel}::${model}`)) continue;
+
+      const fn = enclosingFunction(src, m.index!);
+      if (FIND_UNIQUE_EXEMPT.has(`${rel}::${fn}`)) continue;
+
+      const open = src.indexOf('(', m.index!);
+      const args = balancedSlice(src, open);
+      // where 부분만 본다 — `select: { organizationId: true }` 는 격리가 아니라 비교용으로
+      // 가져오는 것이라 인자 전체를 보면 바로 그 메모리 비교 패턴이 통과해 버린다.
+      if (/organizationId/.test(whereClause(args))) continue;
+      if (model === 'user' && SELF_LOOKUP.test(args)) continue;
+
+      violations.push({
+        file: rel,
+        line: src.slice(0, m.index!).split('\n').length,
+        model,
+        op: m[2]!,
+        fn,
+        snippet: args.replace(/\s+/g, ' ').slice(0, 80),
+      });
+    }
+  }
+
+  return { total, violations };
+}
+
 describe('D10 — organizationId 격리 (정적 검사)', () => {
   it('여러 행을 건드리는 Prisma 호출에 조직 격리 조건이 빠지지 않았다', () => {
     const { total, violations } = scan();
@@ -255,6 +362,26 @@ describe('D10 — organizationId 격리 (정적 검사)', () => {
             'CLAUDE.md 절대 규칙 1 / agents.md D10 — 모든 DB 쿼리는 organizationId 조건을 포함한다.\n' +
             '정당한 예외라면 이 파일의 SUPER_ADMIN_ONLY·TENANT_ROOT_MODELS 에 **사유와 함께** 넣는다.\n' +
             '사유 없이 목록을 늘려 통과시키지 않는다.',
+    ).toEqual([]);
+  });
+
+  it('단건 조회(findUnique)도 organizationId 를 쿼리 조건에 담는다', () => {
+    const { total, violations } = scanFindUnique();
+
+    expect(total).toBeGreaterThan(20);
+
+    const report = violations
+      .map((v) => `  ${v.file}:${v.line}  ${v.model}.${v.op} (${v.fn})  ${v.snippet}`)
+      .join('\n');
+
+    expect(
+      violations,
+      violations.length === 0
+        ? ''
+        : `organizationId 없이 id 로만 집는 findUnique ${violations.length}건 (전체 ${total}건):\n${report}\n\n` +
+            '`findFirst({ where: { id, organizationId } })` 로 바꾼다. 가져온 뒤 메모리에서\n' +
+            '`x.organizationId !== organizationId` 로 비교하는 방식은 비교 한 줄이 빠지면 곧바로\n' +
+            '교차 기관 노출이라 인정하지 않는다. 정당한 예외는 FIND_UNIQUE_EXEMPT 에 **사유와 함께** 넣는다.',
     ).toEqual([]);
   });
 

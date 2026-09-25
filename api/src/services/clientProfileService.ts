@@ -45,7 +45,7 @@ export async function upsertClientProfile(
   teamId: string | null,
   data: ClientProfileInput
 ) {
-  const client = await prisma.client.findUnique({ where: { id } });
+  const client = await prisma.client.findFirst({ where: { id, organizationId } });
   if (!client || client.organizationId !== organizationId) {
     throw Object.assign(new Error('이용자를 찾을 수 없습니다.'), { status: 404 });
   }
