@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { gotoSettled } from './support/settle';
 import AxeBuilder from '@axe-core/playwright';
 
 test.describe('접근성 심화 검증', () => {
@@ -9,8 +10,7 @@ test.describe('접근성 심화 검증', () => {
     // 통과해서, 검증됐다는 착각만 만들었다.
 
     test('네비게이션에 aria-label이 있다', async ({ page }) => {
-        await page.goto('/');
-        await page.waitForTimeout(2000);
+        await gotoSettled(page, '/');
 
         const navs = page.locator('nav[aria-label]');
         const count = await navs.count();
@@ -24,8 +24,7 @@ test.describe('접근성 심화 검증', () => {
     // 통과해서, 검증됐다는 착각만 만들었다.
 
     test('인터랙티브 요소에 키보드 접근이 가능하다', async ({ page }) => {
-        await page.goto('/');
-        await page.waitForTimeout(2000);
+        await gotoSettled(page, '/');
 
         let focused = '';
         for (let i = 0; i < 5; i++) {
@@ -58,8 +57,7 @@ test.describe('접근성 심화 검증', () => {
     const PUBLIC_ROUTES = ['/', '/login', '/apply', '/terms', '/privacy', '/faq', '/release-notes'];
     for (const route of PUBLIC_ROUTES) {
         test(`axe-core 위반이 없어야 한다: ${route}`, async ({ page }) => {
-            await page.goto(route);
-            await page.waitForTimeout(1500);
+            await gotoSettled(page, route);
 
             const results = await new AxeBuilder({ page })
                 .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'section508'])
