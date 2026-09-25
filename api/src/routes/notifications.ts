@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
-import { prisma } from '../lib/prisma.js';
 import { requireRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import { sendPushToOrgMembers, createInAppNotification } from '../lib/notification.js';
 import type { Request, Response, NextFunction } from 'express';
 import { getLogger } from '../middleware/requestContext.js';
+import { findNoticeSender, listActiveMemberIds } from '../services/notificationService.js';
 
 // 알림 발송 — Functions sendAdminNotice 이관 (users 미러 제거, 2026-07-06).
 // 멤버 조회는 PG 정본, 인앱 알림은 Firestore notifications 컬렉션(경계 유지).
@@ -39,16 +39,10 @@ router.post(
       if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
       const { title, message } = NoticeSchema.parse(req.body);
 
-      const sender = await prisma.user.findUnique({
-        where: { id: r.uid },
-        select: { name: true, email: true },
-      });
+      const sender = await findNoticeSender(r.uid);
       const senderName = sender?.name || sender?.email || '관리자';
 
-      const members = await prisma.user.findMany({
-        where: { organizationId: r.organizationId, status: 'active' },
-        select: { id: true },
-      });
+      const members = await listActiveMemberIds(r.organizationId);
 
       await Promise.all(members.map((m) =>
         createInAppNotification(m.id, 'admin_notice', title, `${senderName}: ${message}`, r.organizationId as string),
