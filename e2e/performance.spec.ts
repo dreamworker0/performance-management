@@ -18,18 +18,23 @@ test.describe('성능 기본 검증', () => {
         await expect(themeColor).toHaveCount(1);
     });
 
-    test('service worker가 등록된다', async ({ page }) => {
-        await page.goto('/');
-        await page.waitForTimeout(3000);
-        // SW 등록 확인 (PWA)
-        const swRegistered = await page.evaluate(async () => {
-            if ('serviceWorker' in navigator) {
-                const registrations = await navigator.serviceWorker.getRegistrations();
-                return registrations.length > 0;
-            }
-            return false;
+    test.describe('서비스 워커', () => {
+        // 설정 전역은 serviceWorkers:'block' 이다(playwright.config.js) — 이 테스트만 켠다
+        test.use({ serviceWorkers: 'allow' });
+
+        test('service worker가 등록된다', async ({ page }) => {
+            await page.goto('/');
+            await page.waitForTimeout(3000);
+            // SW 등록 확인 (PWA)
+            const swRegistered = await page.evaluate(async () => {
+                if ('serviceWorker' in navigator) {
+                    const registrations = await navigator.serviceWorker.getRegistrations();
+                    return registrations.length > 0;
+                }
+                return false;
+            });
+            // CI 환경에서는 SW가 등록되지 않을 수 있으므로, 에러 없이 실행만 검증
+            expect(typeof swRegistered).toBe('boolean');
         });
-        // CI 환경에서는 SW가 등록되지 않을 수 있으므로, 에러 없이 실행만 검증
-        expect(typeof swRegistered).toBe('boolean');
     });
 });

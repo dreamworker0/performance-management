@@ -17,6 +17,10 @@ export default defineConfig({
         baseURL: `http://localhost:${PREVIEW_PORT}`,
         headless: true,
         screenshot: 'only-on-failure',
+        // 첫 방문에 서비스 워커가 설치되면 main.tsx 의 controllerchange 가 페이지를 새로고침한다.
+        // 측정 도중 페이드인이 처음부터 다시 돌거나 page.evaluate 컨텍스트가 사라져 번갈아
+        // 실패했다(2026-09-26). SW 자체를 보는 테스트만 serviceWorkers:'allow' 로 켠다.
+        serviceWorkers: 'block',
     },
     projects: [
         // 에뮬레이터 계정 생성 + ID 토큰 발급. 인증 시나리오의 선행 단계.
