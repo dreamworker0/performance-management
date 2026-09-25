@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { gotoSettled } from './support/settle';
 
 test.describe('접근성 기본 검증', () => {
     test('랜딩 페이지에 h1 태그가 정확히 1개 존재한다', async ({ page }) => {
@@ -8,8 +9,7 @@ test.describe('접근성 기본 검증', () => {
     });
 
     test('모든 이미지에 alt 속성이 있다', async ({ page }) => {
-        await page.goto('/');
-        await page.waitForTimeout(2000);
+        await gotoSettled(page, '/');
         const images = page.locator('img');
         const count = await images.count();
         for (let i = 0; i < count; i++) {
@@ -20,8 +20,7 @@ test.describe('접근성 기본 검증', () => {
     });
 
     test('버튼에 접근 가능한 텍스트가 있다', async ({ page }) => {
-        await page.goto('/');
-        await page.waitForTimeout(2000);
+        await gotoSettled(page, '/');
         const buttons = page.locator('button:visible');
         const count = await buttons.count();
         expect(count).toBeGreaterThan(0);

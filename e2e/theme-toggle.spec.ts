@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { gotoSettled } from './support/settle';
 
 test.describe('다크 모드(Dark Mode) 테마 토글 워크플로우', () => {
   test.beforeEach(async ({ page }) => {
     // E2E 환경에서 접근할 수 있도록 로컬호스트나 테스트 서버로 접속
     // Mocking이 되어 있는 상태라 가정합니다.
-    await page.goto('/');
-    
+    await gotoSettled(page, '/');
+
     // 강제로 초기 테마를 라이트로 맞춤
     await page.evaluate(() => {
         localStorage.setItem('theme', 'light');
