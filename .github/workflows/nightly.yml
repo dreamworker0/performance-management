@@ -56,6 +56,7 @@ jobs:
         run: echo "${{ secrets.ENV_FILE }}" > .env
 
       - name: Build
+        id: build
         run: npm run build
 
       # 브라우저 바이너리를 매 런 새로 받으면 10분을 넘겨 job 타임아웃을 유발했다(2026-08-06).
@@ -86,6 +87,32 @@ jobs:
         env:
           CI: true
 
+      # ── Lighthouse (2026-09-25 복원) ─────────────────────────────────
+      # 2026-09-12에 걷어낸 이유는 정적 프리뷰(staticDistDir)를 재느라 앱이 부팅되지 않아
+      # 점수가 NaN인데도 전 항목 warn이라 run이 success였기 때문이다. 그래서 복원 조건을 셋 둔다.
+      #   1. vite preview(실제 프리뷰 서버)를 잰다 — lighthouserc.json 의 startServerCommand
+      #   2. 접근성·SEO는 error(하드 게이트), 성능·best-practices는 warn(모바일 시뮬레이션이라 흔들린다)
+      #   3. 점수가 비었거나 DOM이 빈 셸이면 check-lighthouse-report.ts 가 실패시킨다
+      # E2E가 실패해도 빌드가 됐으면 잰다(두 신호는 독립이다).
+      # 브라우저는 위에서 받은 Playwright Chromium 을 재사용한다. @lhci/cli 는 버전을 고정해 npx 로만 쓴다.
+      - name: Lighthouse
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          export CHROME_PATH="$(node -p "require('@playwright/test').chromium.executablePath()")"
+          npx --yes @lhci/cli@0.14.0 autorun
+
+      - name: Lighthouse 결과 검증 (앱을 실제로 쟀는가)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npx tsx scripts/check-lighthouse-report.ts lhci-report
+
+      - name: Lighthouse 리포트 보관
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: lhci-report/
+          retention-days: 14
+
       # 실패 시 Discord 알림 (시크릿 미설정이면 건너뜀 — 위 주석 참고).
       # 시크릿이 없어도 GitHub 이 예약 워크플로 실패 메일을 보낸다.
       - name: 실패 알림
@@ -98,7 +125,7 @@ jobs:
           curl -sS -H "Content-Type: application/json" -d "{
             \"embeds\": [{
               \"title\": \"🚨 야간 브라우저 검증 실패\",
-              \"description\": \"E2E 가 실패했습니다. 매 커밋 검증에서 빠져 있으므로 **여기서 놓치면 아무도 모릅니다.**\\n\\n[Actions 로그 열기]($RUN_URL)\",
+              \"description\": \"E2E 또는 Lighthouse 가 실패했습니다. 매 커밋 검증에서 빠져 있으므로 **여기서 놓치면 아무도 모릅니다.**\\n\\n[Actions 로그 열기]($RUN_URL)\",
               \"color\": 15548997
             }]
           }" "$DISCORD_WEBHOOK_URL"
