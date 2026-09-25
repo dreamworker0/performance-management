@@ -71,6 +71,22 @@ describe('clients routes', () => {
       expect(res.status).toBe(403);
     });
 
+    // 페이지 없이 부르면 예전에는 최대 1만 건을 가져와 연락처를 전부 복호화했다(2026-09-25 평가 6번).
+    // 화면은 모두 페이지·전용 경로로 옮겼고, 이 경로는 옛 PWA 캐시를 위한 방어선만 남긴다.
+    it('페이지 없이 부르면 최대 1000건까지만 가져온다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+      await request(adminApp).get('/api/clients');
+      const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as { take: number };
+      expect(arg.take).toBe(1000);
+    });
+
+    it('페이지 없이 검색하면 50건까지만 가져온다(자동완성은 20건이면 된다)', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+      await request(adminApp).get('/api/clients').query({ search: '김' });
+      const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as { take: number };
+      expect(arg.take).toBe(50);
+    });
+
     it('admin은 필터 없이 전체 이용자를 조회한다', async () => {
       vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
       
@@ -695,5 +711,63 @@ describe('GET /duplicates — 리터럴 경로가 /:id 에 먹히지 않는다',
     const res = await request(instructorApp).get('/api/clients/duplicates');
 
     expect(res.status).toBe(403);
+  });
+});
+
+// 명단 일괄 등록은 붙여넣은 이름·번호를 기관 활성 이용자 전체와 맞춰야 한다.
+// 공용 목록은 연락처를 복호화하므로, 맞추는 데 필요한 칸만 담은 전용 경로를 둔다.
+describe('GET /api/clients/roster-lite — 명단 맞춤용 가벼운 목록', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('연락처 없이 이름·번호·생년월일만 담고 기관으로 묶는다', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([
+      { id: 'c1', name: '홍길동', clientNumber: 'C-1', profile: { birthDate: new Date('1950-01-02') } },
+    ] as never);
+    vi.mocked(prisma.client.count).mockResolvedValueOnce(1 as never);
+
+    const res = await request(adminApp).get('/api/clients/roster-lite').query({ status: 'active' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ total: 1, truncated: false });
+    expect(res.body.clients[0]).toMatchObject({ id: 'c1', name: '홍길동', clientNumber: 'C-1' });
+    const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as {
+      where: { organizationId: string; status?: string };
+      select: Record<string, unknown>;
+      take: number;
+    };
+    expect(arg.where).toMatchObject({ organizationId: 'org1', status: 'active' });
+    expect(JSON.stringify(arg.select)).not.toContain('phone');
+    expect(JSON.stringify(arg.select)).not.toContain('address');
+    expect(arg.take).toBe(5000);
+  });
+
+  it('상한을 넘으면 truncated 로 알려 화면이 "없음"으로 오판하지 않게 한다', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.client.count).mockResolvedValueOnce(5001 as never);
+
+    const res = await request(adminApp).get('/api/clients/roster-lite');
+
+    expect(res.body).toMatchObject({ total: 5001, truncated: true });
+  });
+
+  it('/:id 핸들러가 가로채지 않는다', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.client.count).mockResolvedValueOnce(0 as never);
+
+    await request(adminApp).get('/api/clients/roster-lite');
+
+    expect(vi.mocked(prisma.client.findFirst)).not.toHaveBeenCalled();
+  });
+
+  it('instructor 는 담당 범위 이용자만 받는다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.programEnrollment.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.client.count).mockResolvedValueOnce(0 as never);
+
+    await request(instructorApp).get('/api/clients/roster-lite');
+
+    const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as { where: { id?: unknown } };
+    expect(arg.where.id).toBeDefined();
   });
 });

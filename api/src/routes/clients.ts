@@ -9,6 +9,7 @@ import {
   previewBulkClients,
   bulkUpsertClients,
   getClientsList,
+  getClientsRosterLite,
   exportClients,
   getClientDetail,
   checkClientDuplicate,
@@ -163,6 +164,19 @@ router.get('/', requireAnyPagePermission(['clients', 'read'], ['records', 'read'
       filters
     );
     res.json(result);
+  } catch (err) { next(err); }
+});
+
+// ── 명단 맞춤용 가벼운 목록 (명단 일괄 등록) ──────────────────────
+// /:id 보다 먼저 정의해야 한다 — 뒤에 두면 'roster-lite' 가 id 로 잡힌다.
+// 권한은 공용 목록과 같다(지금까지 이 화면이 공용 목록을 불렀다).
+const RosterLiteQuerySchema = z.object({ status: z.enum(['active', 'closed']).optional() });
+router.get('/roster-lite', requireAnyPagePermission(['clients', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const q = RosterLiteQuerySchema.parse(req.query);
+    res.json(await getClientsRosterLite(r.organizationId, r.role, r.uid, r.teamId, q.status));
   } catch (err) { next(err); }
 });
 

@@ -18,7 +18,7 @@ import { useClientSearch } from '../../hooks/useClientSearch';
 const ROW = (id: string) => ({ id, clientNumber: id, name: id, status: 'active', closedAt: null, createdAt: '', profile: null });
 
 beforeEach(() => {
-    getClients.mockReset().mockResolvedValue([]);
+    getClients.mockReset().mockResolvedValue({ clients: [], total: 0, page: 1, limit: 20 });
     vi.useFakeTimers();
 });
 
@@ -39,7 +39,8 @@ describe('디바운스', () => {
 
         await act(async () => { vi.advanceTimersByTime(260); });
         expect(getClients).toHaveBeenCalledTimes(1);
-        expect(getClients.mock.calls[0][0]).toMatchObject({ search: '홍', status: 'active' });
+        // 페이지로 부른다 — 서버가 limit 만큼만 가져와 복호화한다(예전엔 최대 1만 건을 받아 잘랐다)
+        expect(getClients.mock.calls[0][0]).toMatchObject({ search: '홍', status: 'active', page: 1, limit: 20 });
     });
 
     it('타이핑이 이어지면 마지막 것만 나간다', async () => {
@@ -110,8 +111,8 @@ describe('취소', () => {
 });
 
 describe('결과', () => {
-    it('limit만큼 잘라 준다', async () => {
-        getClients.mockResolvedValue(Array.from({ length: 50 }, (_, i) => ROW(`c${i}`)));
+    it('limit만큼 서버에 요청하고 받은 결과를 준다', async () => {
+        getClients.mockResolvedValue({ clients: Array.from({ length: 20 }, (_, i) => ROW(`c${i}`)), total: 50, page: 1, limit: 20 });
 
         const { result } = renderHook(() => useClientSearch('홍', { debounceMs: 10, limit: 20 }));
         // fake timer 환경에서 waitFor는 자체 타이머에 걸려 멈춘다 — 마이크로태스크만 흘린다.
@@ -119,6 +120,7 @@ describe('결과', () => {
         await act(async () => { await Promise.resolve(); });
 
         expect(result.current.results).toHaveLength(20);
+        expect(getClients.mock.calls[0][0]).toMatchObject({ page: 1, limit: 20 });
     });
 
     it('실패하면 결과를 비우고 onError로 알린다', async () => {

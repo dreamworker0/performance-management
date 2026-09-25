@@ -13,7 +13,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
-import { getClients } from '../../lib/api/clients';
+import { getClientsRosterLite } from '../../lib/api/clients';
 import { addEnrollments } from '../../lib/api/performance';
 import { getApiErrorMessage } from '../../lib/api/errorMessage';
 import { useAsyncData } from '../../hooks/useAsyncData';
@@ -44,12 +44,14 @@ export default function EnrollmentBulkAddModal({
 
   // 이름으로 맞추려면 명부가 있어야 한다. 활성 이용자를 한 번만 받아 로컬에서 맞춘다
   // (이름마다 검색 요청을 보내면 수십 건이 줄줄이 나간다).
-  const loadClients = useCallback(() => getClients({ status: 'active' }), []);
-  const { data: clients, loading: clientsLoading, error } = useAsyncData(loadClients, {
+  // 연락처 없는 전용 목록을 쓴다 — 공용 목록은 연락처를 복호화한다.
+  const loadClients = useCallback(() => getClientsRosterLite({ status: 'active' }), []);
+  const { data: roster, loading: clientsLoading, error } = useAsyncData(loadClients, {
     skip: !open,
     onError: (err) => toast.error(getApiErrorMessage(err, '이용자 목록을 불러오지 못했습니다.')),
   });
 
+  const clients = roster?.clients;
   const enrolledIds = useMemo(() => new Set(enrollments.map((e) => e.clientId)), [enrollments]);
   const rows = useMemo(
     () => (clients ? matchEnrollmentLines(text, clients, enrolledIds) : []),
@@ -126,6 +128,12 @@ export default function EnrollmentBulkAddModal({
 
         {clientsLoading && <p className="text-xs text-surface-500">이용자 명부를 불러오는 중…</p>}
         {error && <p className="text-xs text-red-600 dark:text-red-400">이용자 목록을 불러오지 못해 맞출 수 없습니다.</p>}
+        {roster?.truncated && (
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            이용자가 많아 일부만 불러왔습니다({roster.clients.length.toLocaleString()} / {roster.total.toLocaleString()}명).
+            &quot;찾을 수 없음&quot;으로 나온 사람은 이용자번호를 같이 적거나 명단 화면에서 검색해 추가해 주세요.
+          </p>
+        )}
 
         {rows.length > 0 && (
           <>
