@@ -69,6 +69,27 @@ describe('Cloud Run API 배포 계약', () => {
     expect(deployJob).toContain("inputs.operation == 'deploy_only'");
   });
 
+  // 2026-09-25 — 배포 후 검증이 실패해도 새 리비전이 트래픽을 계속 받아 사람이
+  // update-traffic 을 쳐야 했다(ROLLBACK.md). 자동 롤백의 세 조건을 고정한다.
+  it('검증이 실패하면 직전 리비전으로 트래픽을 되돌리고, 잡은 실패로 남긴다', () => {
+    // 1) 배포 **전에** 롤백 목적지를 기록한다
+    const prevAt = deployJob.indexOf('id: prev');
+    const deployAt = deployJob.indexOf('gcloud run deploy performance-management-api');
+    expect(prevAt, '직전 리비전 기록 단계가 없습니다.').toBeGreaterThan(-1);
+    expect(prevAt, '직전 리비전은 배포보다 먼저 기록해야 합니다.').toBeLessThan(deployAt);
+
+    // 2) 실패했을 때만, 배포가 실제로 시도됐고 목적지가 있을 때만 되돌린다
+    expect(deployJob).toContain(
+      "if: ${{ failure() && steps.deploy.outcome != 'skipped' && steps.prev.outputs.revision != '' }}",
+    );
+    expect(deployJob).toContain('gcloud run services update-traffic performance-management-api');
+    expect(deployJob).toContain('--to-revisions="${PREV_REVISION}=100"');
+
+    // 3) 롤백 단계가 잡을 성공으로 뒤집지 않는다 — continue-on-error 금지
+    const rollback = deployJob.slice(deployJob.indexOf('검증 실패 시 직전 리비전으로 되돌림'));
+    expect(rollback).not.toContain('continue-on-error');
+  });
+
   it('workflow_run에서 CI가 검증한 커밋을 체크아웃한다', () => {
     // workflow_run의 기본 체크아웃은 기본 브랜치 최신이라 CI가 검증한 커밋과 다를 수 있다.
     // 세 잡 전부 head_sha를 명시해야 "검증한 것과 배포한 것"이 어긋나지 않는다.
