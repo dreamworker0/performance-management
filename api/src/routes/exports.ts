@@ -1,12 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { Prisma } from '@prisma/client';
 import { recordAudit, AuditAction } from '../services/auditLogService.js';
-import { prisma } from '../lib/prisma.js';
+import { findPerformanceRecordsForExport } from '../services/exportService.js';
 import { requireAnyPagePermission, scopeCategoriesForRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import type { Request, Response, NextFunction } from 'express';
 import { DateParam } from '../lib/dateParam.js';
-import { assertStatsScope, MAX_EXPORT_RECORDS } from '../lib/statsGuard.js';
 
 const router = Router();
 
@@ -52,47 +50,17 @@ router.get('/performance.csv', async (req: Request, res: Response, next: NextFun
     }
     const { from, to, categoryId } = parsed.data;
 
-    // 날짜 및 카테고리 필터링 조건 구축
-    const where: Prisma.PerformanceRecordWhereInput = {
-      organizationId: r.organizationId,
-    };
-
     // 역할 스코프: instructor·teamLeader는 담당 사업(leaf)의 실적만 내보낼 수 있다.
     // 목록 조회(getPerformanceRecordsList)와 동일한 규칙을 적용해 CSV로 담당 밖
     // 이용자 실명·이용자번호가 유출되는 것을 막는다. admin 이상은 scope가 비어 전체 허용.
     const scope = await scopeCategoriesForRole(r.organizationId, r.role, r.uid, undefined, r.teamId);
-    if (scope.id) {
-      where.categoryId = scope.id as Prisma.StringFilter;
-    }
 
-    where.date = { gte: new Date(from), lte: new Date(to) };
-
-    if (categoryId) {
-      // 카테고리가 지정된 경우 하위 노드까지 다 가져올 수 있도록 descendant 조회
-      const selectedCategory = await prisma.category.findFirst({
-        where: { id: categoryId, organizationId: r.organizationId },
-      });
-      if (selectedCategory) {
-        where.category = {
-          path: { startsWith: selectedCategory.path },
-        };
-      }
-    }
-
-    // 조회 전에 규모를 먼저 센다. 넘치면 CSV를 만들다 인스턴스가 죽는 대신
-    // 범위를 좁히라고 안내한다(lib/statsGuard.ts).
-    await assertStatsScope(where as Record<string, unknown>, MAX_EXPORT_RECORDS);
-
-    const records = await prisma.performanceRecord.findMany({
-      where,
-      include: {
-        category: { select: { path: true, name: true } },
-        client: { select: { name: true, clientNumber: true } },
-        participant: { select: { name: true, email: true } },
-        partner: { select: { name: true } },
-        createdBy: { select: { name: true } },
-      },
-      orderBy: [{ date: 'desc' }, { session: 'asc' }],
+    // 기간·카테고리(하위 포함) 필터와 규모 가드(MAX_EXPORT_RECORDS)는 서비스가 적용한다.
+    const records = await findPerformanceRecordsForExport(r.organizationId, {
+      from,
+      to,
+      categoryId,
+      scopeCategoryId: scope.id,
     });
 
     // CSV 헤더

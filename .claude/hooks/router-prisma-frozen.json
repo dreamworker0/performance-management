@@ -1,13 +1,4 @@
 {
-  "_comment": "라우터가 lib/prisma를 직접 import하는 기존 위반(2026-09-25 동결). 서비스로 옮기면 여기서 지운다. 새 항목 추가 금지 — api/src/__tests__/routerLayering.test.ts와 .claude/hooks/router-prisma.mjs가 읽는다.",
-  "files": [
-    "addressLookup.ts",
-    "auditLogs.ts",
-    "exports.ts",
-    "imports.ts",
-    "master.ts",
-    "notifications.ts",
-    "payments.ts",
-    "publicFeedbacks.ts"
-  ]
+  "_comment": "라우터가 lib/prisma를 직접 import하던 기존 위반(2026-09-25 동결). 같은 날 8개를 전부 서비스로 옮겨 목록을 비웠다(2026-09-25). 새 항목 추가 금지 — 라우터 쿼리는 api/src/services/로 옮긴다. api/src/__tests__/routerLayering.test.ts와 .claude/hooks/router-prisma.mjs가 읽는다.",
+  "files": []
 }

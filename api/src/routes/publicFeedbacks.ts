@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
-import { prisma } from '../lib/prisma.js';
 import { sendDiscordAlert } from '../lib/discord.js';
 import { logger } from '../lib/logger.js';
+import { createPublicFeedback } from '../services/publicFeedbackService.js';
 
 const router = Router();
 
@@ -31,18 +31,7 @@ router.post('/', publicFeedbackLimiter, async (req, res) => {
     }
     const { userName, userEmail, message } = parsed.data;
 
-    const feedback = await prisma.feedback.create({
-      data: {
-        organizationId: null,
-        organizationName: null,
-        authorUid: 'public-inquiry',
-        authorName: userName,
-        authorEmail: userEmail,
-        content: message,
-        status: 'unread',
-        imageUrls: [],
-      },
-    });
+    const feedback = await createPublicFeedback({ userName, userEmail, message });
 
     // 관리자 디스코드로 새 공개 문의 알림 (fire-and-forget)
     const preview = message.length > 500 ? message.slice(0, 500) + '…' : message;

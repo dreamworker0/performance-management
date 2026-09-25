@@ -77,7 +77,7 @@ const TENANT_ROOT_MODELS = new Set(['organization']);
 /**
  * 호출부에서 이미 좁혀진 조건을 받아 쓰는 곳 — 이 파일 안에서는 격리를 확인할 수 없다.
  * 값으로 추적하려면 타입 검사기가 필요하고, 그건 이 게이트의 목적을 넘는다.
- * 대신 **호출자 전부를 눈으로 확인했다**(2026-09-05): exports.ts:50, statisticsClientService.ts:58,
+ * 대신 **호출자 전부를 눈으로 확인했다**(2026-09-05): exports.ts:50(2026-09-25 services/exportService.ts 로 이동), statisticsClientService.ts:58,
  * statisticsPerformanceService.ts:98·267·390 — 모두 organizationId 를 포함한다.
  */
 const SCOPED_BY_CALLER = new Map<string, string>([

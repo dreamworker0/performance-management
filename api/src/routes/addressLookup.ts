@@ -11,7 +11,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import { prisma } from '../lib/prisma.js';
 import {
   KakaoApiAuthError,
   KakaoApiKeyMissingError,
@@ -19,6 +18,7 @@ import {
 } from '../lib/kakaoAddress.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { getLogger } from '../middleware/requestContext.js';
+import { findOrCreateAdminDistrict } from '../services/masterService.js';
 
 const router = Router();
 
@@ -67,22 +67,7 @@ router.get('/lookup-district', async (req: Request, res: Response, next: NextFun
     }
 
     // 기관 마스터에서 같은 이름의 행정동 찾기. 없으면 자동 추가 (행정동 마스터는 UI에서 관리하지 않음).
-    let masterMatch = await prisma.adminDistrict.findFirst({
-      where: {
-        organizationId: r.organizationId,
-        name: resolved.adminDongName,
-      },
-      select: { id: true, name: true },
-    });
-    if (!masterMatch) {
-      masterMatch = await prisma.adminDistrict.create({
-        data: {
-          organizationId: r.organizationId,
-          name: resolved.adminDongName,
-        },
-        select: { id: true, name: true },
-      });
-    }
+    const masterMatch = await findOrCreateAdminDistrict(r.organizationId, resolved.adminDongName);
 
     res.json({
       kakao: {

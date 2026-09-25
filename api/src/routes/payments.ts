@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import { prisma } from '../lib/prisma.js';
 import { requireAdmin } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { getLogger } from '../middleware/requestContext.js';
+import { createPayment, listPayments } from '../services/paymentService.js';
 
 const router = Router();
 
@@ -67,23 +67,7 @@ router.post('/confirm', requireAdmin, async (req: Request, res: Response, next: 
     }
 
     // DB 저장
-    const payment = await prisma.payment.create({
-      data: {
-        organizationId: r.organizationId,
-        uid: r.uid,
-        paymentKey: tossData.paymentKey as string,
-        orderId: tossData.orderId as string,
-        totalAmount: tossData.totalAmount as number,
-        method: tossData.method as string,
-        status: tossData.status as string,
-        requestedAt: tossData.requestedAt
-          ? new Date(tossData.requestedAt as string)
-          : null,
-        approvedAt: tossData.approvedAt
-          ? new Date(tossData.approvedAt as string)
-          : null,
-      },
-    });
+    const payment = await createPayment(r.organizationId, r.uid, tossData);
 
     res.json({
       success: true,
@@ -111,21 +95,8 @@ router.get('/', requireAdmin, async (req: Request, res: Response, next: NextFunc
       return;
     }
 
-    // 과다 노출 방지 — 결제 내역 화면이 쓰는 필드만 반환.
-    // paymentKey(토스 결제 토큰)·uid(결제자 식별)는 화면에서 쓰지 않으므로 제외.
-    const payments = await prisma.payment.findMany({
-      where: { organizationId: r.organizationId },
-      select: {
-        id: true,
-        orderId: true,
-        totalAmount: true,
-        method: true,
-        status: true,
-        approvedAt: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    // 과다 노출 방지 — 결제 내역 화면이 쓰는 필드만 반환(paymentKey·uid 제외, 서비스 select 참고).
+    const payments = await listPayments(r.organizationId);
     res.json(payments);
   } catch (err) {
     getLogger(req).error({ err }, '결제 내역 조회 실패');

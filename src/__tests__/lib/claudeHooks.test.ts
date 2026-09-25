@@ -360,9 +360,10 @@ describe('router-prisma — 라우터의 Prisma 직접 import 감지', () => {
     expect(runHook('router-prisma.mjs', { tool_input: { file_path: file } })).toBeNull();
   });
 
-  it('동결 목록의 기존 위반 파일은 경고하지 않는다(늘리지만 않으면 된다)', () => {
+  it('동결 목록이 비었으므로(2026-09-25 전부 이관) 예전 위반 파일도 경고한다', () => {
     const file = routeFile('exports.ts', "import { prisma } from '../lib/prisma.js';\n");
-    expect(runHook('router-prisma.mjs', { tool_input: { file_path: file } })).toBeNull();
+    const out = runHook('router-prisma.mjs', { tool_input: { file_path: file } });
+    expect(out?.systemMessage).toContain('라우터에서 Prisma 직접 import');
   });
 
   it('routes/ 밖(서비스)은 검사하지 않는다', () => {

@@ -70,4 +70,73 @@ export async function recordAudit(entry: AuditEntry): Promise<void> {
   }
 }
 
+export interface AuditLogListQuery {
+  action?: AuditAction;
+  /** YYYY-MM-DD */
+  from?: string;
+  /** YYYY-MM-DD — 그 날을 포함한다 */
+  to?: string;
+  limit: number;
+  offset: number;
+}
+
+/**
+ * 기관 감사 로그 목록(routes/auditLogs.ts). 조회만 한다 — 원칙 4.
+ * 기관 격리: 모든 조회에 organizationId 를 건다(절대 규칙 1).
+ */
+export async function listAuditLogs(organizationId: string, q: AuditLogListQuery) {
+  const { action, from, to, limit, offset } = q;
+
+  const where = {
+    organizationId,
+    ...(action ? { action: action as never } : {}),
+    ...(from || to
+      ? {
+          createdAt: {
+            ...(from ? { gte: new Date(`${from}T00:00:00.000Z`) } : {}),
+            // to 는 그 날을 포함한다 — 사용자는 날짜를 고르지 시각을 고르지 않는다.
+            ...(to ? { lte: new Date(`${to}T23:59:59.999Z`) } : {}),
+          },
+        }
+      : {}),
+  };
+
+  const [rows, total] = await Promise.all([
+    prisma.auditLog.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      skip: offset,
+    }),
+    prisma.auditLog.count({ where }),
+  ]);
+
+  // 행위자 이름은 기록 당시 값이 없을 수 있다(초기 호출부는 uid 만 남겼다).
+  // 지금 직원 명부에 있으면 이름을 붙여 준다 — 없으면 uid 그대로 보여준다.
+  const uids = Array.from(new Set(rows.map((row) => row.actorUid)));
+  const users = uids.length
+    ? await prisma.user.findMany({
+        where: { id: { in: uids }, organizationId },
+        select: { id: true, name: true, email: true },
+      })
+    : [];
+  const userById = new Map(users.map((u) => [u.id, u]));
+
+  return {
+    total,
+    rows: rows.map((row) => ({
+      id: row.id,
+      action: row.action,
+      actorUid: row.actorUid,
+      actorName: row.actorName ?? userById.get(row.actorUid)?.name ?? null,
+      actorEmail: row.actorEmail ?? userById.get(row.actorUid)?.email ?? null,
+      targetType: row.targetType,
+      targetId: row.targetId,
+      targetCount: row.targetCount,
+      metadata: row.metadata,
+      createdAt: row.createdAt,
+    })),
+  };
+}
+
 export { AuditAction };

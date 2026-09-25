@@ -28,7 +28,7 @@ api/src/
 └── __tests__/              ← 라우트 통합 테스트 (write-test 스킬 참조)
 ```
 
-> **라우터는 게이트·파싱·호출·응답만 한다**(CLAUDE.md 디렉토리 컨벤션). `routes/*.ts`에서 `lib/prisma`를 import하면 `.claude/hooks/router-prisma.mjs`가 경고한다. 기존 위반 8곳은 그 훅의 동결 목록에 있다 — 늘리지 않는다.
+> **라우터는 게이트·파싱·호출·응답만 한다**(CLAUDE.md 디렉토리 컨벤션). `routes/*.ts`에서 `lib/prisma`를 import하면 `.claude/hooks/router-prisma.mjs`가 경고한다. 예전 위반 8곳은 2026-09-25에 모두 서비스로 옮겨 동결 목록이 비었다 — 다시 채우지 않는다(CI `routerLayering.test.ts`가 막는다).
 
 ## 2. 표준 구조 — 라우터 + 서비스
 
