@@ -23,8 +23,10 @@ import {
   requireRole,
   canEditRecord,
   checkCategoryAccess,
+  scopeCategoriesForRole,
   AuthenticatedRequest,
 } from '../middleware/auth.js';
+import { clearAuthUserCache, invalidateAuthUser, AUTH_USER_CACHE_TTL_MS } from '../lib/authUserCache.js';
 
 describe('Auth Middleware', () => {
   let req: Partial<Request>;
@@ -33,6 +35,8 @@ describe('Auth Middleware', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // 인증 캐시가 테스트 사이에 남으면 앞 테스트의 사용자가 다음 테스트에 새어 든다
+    clearAuthUserCache();
     req = { headers: {} };
     res = {
       status: vi.fn().mockReturnThis(),
@@ -121,6 +125,74 @@ describe('Auth Middleware', () => {
       expect(r.organizationId).toBe('org-123');
       expect(r.teamId).toBe('team-1');
       expect(next).toHaveBeenCalled();
+    });
+
+    describe('사용자 조회 캐시(30초)', () => {
+      const active = {
+        id: 'user-uid', status: 'active', role: 'employee', organizationId: 'org-1', teamId: null,
+      };
+
+      async function call() {
+        const r = { headers: { authorization: 'Bearer valid-token' } } as Partial<Request>;
+        const n = vi.fn();
+        await authenticate(r as Request, res as Response, n);
+        return { r: r as AuthenticatedRequest, n };
+      }
+
+      beforeEach(() => {
+        vi.useRealTimers();
+        vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'user-uid' } as never);
+      });
+
+      it('30초 안의 두 번째 요청은 DB를 다시 읽지 않는다', async () => {
+        vi.mocked(prisma.user.findUnique).mockResolvedValue(active as never);
+        await call();
+        const { r, n } = await call();
+        expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+        expect(r.organizationId).toBe('org-1');
+        expect(n).toHaveBeenCalled();
+      });
+
+      it('30초가 지나면 다시 읽는다', async () => {
+        vi.useFakeTimers();
+        vi.mocked(prisma.user.findUnique).mockResolvedValue(active as never);
+        await call();
+        vi.advanceTimersByTime(AUTH_USER_CACHE_TTL_MS);
+        await call();
+        expect(prisma.user.findUnique).toHaveBeenCalledTimes(2);
+        vi.useRealTimers();
+      });
+
+      it('무효화되면 곧바로 다시 읽어 퇴사를 반영한다', async () => {
+        vi.mocked(prisma.user.findUnique)
+          .mockResolvedValueOnce(active as never)
+          .mockResolvedValueOnce({ ...active, status: 'resigned' } as never);
+        await call();
+        invalidateAuthUser('user-uid');
+        await call();
+        expect(prisma.user.findUnique).toHaveBeenCalledTimes(2);
+        expect(res.status).toHaveBeenCalledWith(403);
+      });
+
+      it('차단 사용자와 미등록 사용자는 캐시하지 않는다(매번 DB 확인)', async () => {
+        vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...active, status: 'disabled' } as never);
+        await call();
+        await call();
+        vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
+        await call();
+        await call();
+        expect(prisma.user.findUnique).toHaveBeenCalledTimes(4);
+      });
+
+      it('superAdmin 체험 모드가 캐시된 값을 바꾸지 않는다', async () => {
+        vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...active, role: 'superAdmin' } as never);
+        vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-first' } as never);
+        const r1 = { headers: { authorization: 'Bearer valid-token', 'x-sa-test-role': 'instructor' } } as Partial<Request>;
+        await authenticate(r1 as Request, res as Response, vi.fn());
+        const { r } = await call();
+        expect(r.role).toBe('superAdmin');
+        expect(r.organizationId).toBe('org-1');
+      });
     });
 
     it('superAdmin 체험 모드 헤더가 있으면 임시 권한을 주입한다', async () => {
@@ -342,5 +414,25 @@ describe('Auth Middleware', () => {
         checkCategoryAccess('cat-1', 'org-1', 'instructor', 'user-1')
       ).rejects.toMatchObject({ status: 403 });
     });
+  });
+});
+
+// 미들웨어가 이미 읽은 teamId(null 포함)를 넘기면 사용자를 다시 읽지 않는다.
+// 예전에는 null 을 "모름"으로 봐서, 팀이 없는 팀장·강사는 호출마다 DB 를 한 번 더 왕복했다.
+describe('scopeCategoriesForRole — teamId 재조회', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(prisma.category.findMany).mockResolvedValue([] as never);
+  });
+
+  it('teamId 를 null 로 넘기면(팀 없음) 사용자를 다시 읽지 않는다', async () => {
+    await scopeCategoriesForRole('org-1', 'teamLeader', 'u1', undefined, null);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('teamId 를 넘기지 않았을 때만 사용자에게서 읽는다', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ teamId: 't1' } as never);
+    await scopeCategoriesForRole('org-1', 'teamLeader', 'u1');
+    expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
   });
 });

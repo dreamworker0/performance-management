@@ -8,7 +8,8 @@ export async function getCategoryTree(
   year: number,
   role: Role,
   uid: string,
-  myScope: boolean
+  myScope: boolean,
+  teamId?: string | null,
 ) {
   // myScope=true는 "내가 입력할 수 있는 사업"을 뜻한다. 관리자·슈퍼관리자는 배정과
   // 무관하게 전체에 쓸 수 있으므로(canAccessScopedCategory가 admin을 통과시킨다)
@@ -17,7 +18,7 @@ export async function getCategoryTree(
   // 팀장·강사는 그대로 담당(팀) 범위를 유지한다.
   const isOrgAdmin = role === 'admin' || role === 'superAdmin';
   const scopedRole: Role = myScope && !isOrgAdmin ? 'instructor' : role;
-  const scope = await scopeCategoriesForRole(organizationId, scopedRole, uid, year);
+  const scope = await scopeCategoriesForRole(organizationId, scopedRole, uid, year, teamId);
 
   return await prisma.category.findMany({
     where: { organizationId, fiscalYear: year, ...scope },
