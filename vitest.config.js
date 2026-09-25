@@ -12,6 +12,10 @@ export default defineConfig({
         },
     },
     test: {
+        // CI(ci.yml frontend 잡)는 --testTimeout=20000 으로 돈다. 로컬 pre-push(npm run test)가
+        // 기본 5초였던 탓에 같은 PC에서 셀프호스티드 러너가 돌 때 저장소 전체를 훑는 정적 계약
+        // 테스트가 시간 초과로 번갈아 실패했다(2026-09-25). 로컬도 CI 와 같은 값으로 맞춘다.
+        testTimeout: 20000,
         env: {
             VITE_FIREBASE_API_KEY: 'test-api-key',
             VITE_FIREBASE_AUTH_DOMAIN: 'test.firebaseapp.com',
