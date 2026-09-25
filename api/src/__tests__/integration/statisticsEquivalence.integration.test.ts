@@ -373,13 +373,176 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
     });
   });
 
-  // ── SQL 이관 자리표시자 ───────────────────────────────────────
-  // 다음 단계에서 groupBy·COUNT(DISTINCT)로 옮긴 구현을 여기에 붙이고 skip만 푼다.
-  // 기대값은 위와 똑같아야 한다 — 그것이 "동등성"의 정의다.
-  describe.skip('SQL 이관 구현 (다음 단계)', () => {
-    it('사업 분류별 SQL 집계가 JS 구현과 같은 값을 낸다', () => {
-      expect(true).toBe(true);
+  // ── SQL 이관: 옛 구현과 나란히 비교 ────────────────────────────
+  // 위 기준선은 손으로 계산한 값으로 "새 구현이 맞다"를 본다. 여기서는 무작위 픽스처(고정 시드)로
+  // "새 구현이 옛 구현과 같다"를 본다 — 손 계산으로는 덮기 어려운 조합(같은 이용자의 유료·무료 혼재,
+  // 여러 leaf 에 걸친 이용자의 합집합, null isPaid, 'other' 성별, 프로필 없는 이용자, soft delete,
+  // 기간 경계)을 한꺼번에 흔든다.
+  describe('getStatisticsByCategory — groupBy 구현이 옛 JS 구현과 같다', () => {
+    type Legacy = typeof import('./legacy/statisticsByCategoryLegacy.js');
+    let legacy: Legacy;
+
+    const orgR = fixtureId('statsOrgR');
+    const userR = fixtureId('statsUserR');
+    const userR2 = fixtureId('statsUserR2');
+    const rootR = fixtureId('statsRootR');
+    const midX = fixtureId('statsMidX');
+    const midY = fixtureId('statsMidY');
+    const leafX1 = fixtureId('statsLeafX1');
+    const leafX2 = fixtureId('statsLeafX2');
+    const leafY1 = fixtureId('statsLeafY1');
+    const leafY2 = fixtureId('statsLeafY2');
+    const leafZ = fixtureId('statsLeafZ');
+    const ptypeR = fixtureId('statsPtypeR');
+    const partnersR = [1, 2, 3].map((i) => fixtureId(`statsPartnerR${i}`));
+    const clientsR = Array.from({ length: 14 }, (_, i) => fixtureId(`statsCR${i}`));
+
+    const RFROM = new Date('2026-04-03T00:00:00Z');
+    const RTO = new Date('2026-04-17T00:00:00Z');
+
+    // 결정적 난수 — 실패를 재현할 수 있어야 한다
+    function mulberry32(seed: number) {
+      let a = seed;
+      return () => {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    beforeAll(async () => {
+      legacy = await import('./legacy/statisticsByCategoryLegacy.js');
+      const rnd = mulberry32(20260925);
+      const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
+
+      await prisma.organization.create({ data: { id: orgR, name: '통계 기관R', code: orgR.slice(0, 20) } });
+      await prisma.user.createMany({
+        data: [
+          { id: userR, email: `${userR}@test.local`, name: '관리자R', role: 'admin', organizationId: orgR },
+          { id: userR2, email: `${userR2}@test.local`, name: '강사R', role: 'instructor', organizationId: orgR },
+        ],
+      });
+
+      const cat = (
+        id: string, parentId: string | null, level: number, path: string, name: string, isLeaf: boolean,
+        assigned: string[] = [],
+      ) => ({
+        id, organizationId: orgR, parentId, level, path, name, isLeaf,
+        fiscalYear: FISCAL_YEAR, assignedUserIds: assigned, assignedTeamIds: [], instructorUserIds: [], sessionLabels: [],
+      });
+      // 깊이가 섞인 트리: leafZ 는 루트 바로 아래(2단), 나머지는 3단
+      await prisma.category.createMany({
+        data: [
+          cat(rootR, null, 0, `/${rootR}`, '루트R', false),
+          cat(midX, rootR, 1, `/${rootR}/X`, '중X', false),
+          cat(midY, rootR, 1, `/${rootR}/Y`, '중Y', false),
+          cat(leafX1, midX, 2, `/${rootR}/X/1`, 'X1', true, [userR2]),
+          cat(leafX2, midX, 2, `/${rootR}/X/2`, 'X2', true, [userR]),
+          cat(leafY1, midY, 2, `/${rootR}/Y/1`, 'Y1', true),
+          cat(leafY2, midY, 2, `/${rootR}/Y/2`, 'Y2', true, [userR]),
+          cat(leafZ, rootR, 1, `/${rootR}/Z`, 'Z', true),
+        ],
+      });
+
+      await prisma.client.createMany({
+        data: clientsR.map((id, i) => ({
+          id, organizationId: orgR, clientNumber: `R${i}-${id.slice(-6)}`, name: `이용자R${i}`, status: 'active' as const,
+        })),
+      });
+      // 성별 네 갈래: 남·여·기타·프로필 없음
+      const genders = ['male', 'female', 'other', null] as const;
+      await prisma.clientProfile.createMany({
+        data: clientsR.flatMap((clientId, i) => {
+          const gender = genders[i % 4];
+          return gender ? [{ clientId, gender }] : [];
+        }),
+      });
+
+      await prisma.partnerType.create({ data: { id: ptypeR, organizationId: orgR, name: '유형R' } });
+      await prisma.partnerOrganization.createMany({
+        data: partnersR.map((id, i) => ({ id, organizationId: orgR, partnerTypeId: ptypeR, name: `단체R${i}`, isActive: true })),
+      });
+
+      const leavesR = [leafX1, leafX2, leafY1, leafY2, leafZ];
+      const rows: Record<string, unknown>[] = [];
+      // 기간 경계 바깥(04-01·04-02, 04-18~04-20)까지 만들어 제외가 같은지 본다
+      for (const categoryId of leavesR) {
+        for (let day = 1; day <= 20; day++) {
+          const date = new Date(Date.UTC(2026, 3, day));
+          for (let session = 1; session <= 2; session++) {
+            const base = { organizationId: orgR, categoryId, createdById: userR, date, session };
+            for (const clientId of clientsR) {
+              if (rnd() >= 0.3) continue;
+              rows.push({
+                ...base,
+                recordType: rnd() < 0.5 ? 'INDIVIDUAL' : 'ATTENDANCE',
+                clientId,
+                isPaid: pick([true, false, null] as const),
+                // 10%는 soft delete — 유일성 인덱스는 활성 행만 보므로 함께 두어도 된다
+                deletedAt: rnd() < 0.1 ? new Date() : null,
+              });
+            }
+            if (rnd() < 0.25) {
+              rows.push({
+                ...base,
+                recordType: 'AGGREGATE',
+                freeMaleCount: rnd() < 0.2 ? null : Math.floor(rnd() * 5),
+                freeFemaleCount: Math.floor(rnd() * 5),
+                paidMaleCount: rnd() < 0.2 ? null : Math.floor(rnd() * 3),
+                paidFemaleCount: Math.floor(rnd() * 3),
+                deletedAt: rnd() < 0.1 ? new Date() : null,
+              });
+            }
+            if (rnd() < 0.2) {
+              rows.push({ ...base, recordType: 'PARTNER', partnerId: pick(partnersR), headCount: Math.floor(rnd() * 30) });
+            }
+            if (rnd() < 0.2) {
+              rows.push({ ...base, recordType: 'STAFF', participantUserId: pick([userR, userR2] as const) });
+            }
+          }
+        }
+      }
+      await prisma.performanceRecord.createMany({ data: rows as never });
     });
+
+    afterAll(async () => {
+      await prisma.performanceRecord.deleteMany({ where: { organizationId: orgR } });
+      await prisma.partnerOrganization.deleteMany({ where: { organizationId: orgR } });
+      await prisma.partnerType.deleteMany({ where: { organizationId: orgR } });
+      await prisma.clientProfile.deleteMany({ where: { clientId: { in: clientsR } } });
+      await prisma.client.deleteMany({ where: { organizationId: orgR } });
+      await prisma.category.deleteMany({ where: { organizationId: orgR } });
+      await prisma.user.deleteMany({ where: { id: { in: [userR, userR2] } } });
+      await prisma.organization.deleteMany({ where: { id: orgR } });
+    });
+
+    it('기관 전체 기간 — 행·단계별 묶음·최대 깊이가 모두 같다', async () => {
+      const next = await stats.getStatisticsByCategory(orgR, 'admin', userR, null, RFROM, RTO);
+      const prev = await legacy.getStatisticsByCategoryLegacy(orgR, 'admin', userR, null, RFROM, RTO);
+      // 픽스처가 비어 비교가 무의미해지지 않았는지 먼저 본다
+      expect(next.rows).toHaveLength(5);
+      expect(JSON.stringify(next.rows)).toMatch(/"uniqueTotal":[1-9]/);
+      expect(next).toEqual(prev);
+    });
+
+    it('상위 노드(중X)를 지정해도 같다', async () => {
+      const next = await stats.getStatisticsByCategory(orgR, 'admin', userR, null, RFROM, RTO, undefined, midX);
+      const prev = await legacy.getStatisticsByCategoryLegacy(orgR, 'admin', userR, null, RFROM, RTO, undefined, midX);
+      expect(next.rows).toHaveLength(2);
+      expect(next).toEqual(prev);
+    });
+
+    it('강사 담당 범위로 좁혀도 같다', async () => {
+      const next = await stats.getStatisticsByCategory(orgR, 'instructor', userR2, null, RFROM, RTO);
+      const prev = await legacy.getStatisticsByCategoryLegacy(orgR, 'instructor', userR2, null, RFROM, RTO);
+      expect(next).toEqual(prev);
+    });
+  });
+
+  // 나이대별·실적 종합은 다음 단계에서 같은 방식으로 옮긴다.
+  describe.skip('SQL 이관 구현 (다음 단계)', () => {
     it('나이대별 SQL 집계가 JS 구현과 같은 값을 낸다', () => {
       expect(true).toBe(true);
     });
