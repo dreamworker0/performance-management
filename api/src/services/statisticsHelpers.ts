@@ -128,13 +128,15 @@ export function accumulateExtra(
   maps: Map<string, Map<string, GenderBucket>>,
   extraValues: unknown,
   gKey: keyof GenderBucket,
+  /** 같은 이용자의 행 수 — groupBy 로 묶어 받는 호출부가 넘긴다. */
+  weight = 1,
 ) {
   for (const f of fields) {
     const label = extraBucketLabel(f, extraValues);
     if (label === null) continue;
     const inner = maps.get(f.key)!;
     const b = inner.get(label) ?? { male: 0, female: 0, unknown: 0 };
-    b[gKey] += 1;
+    b[gKey] += weight;
     inner.set(label, b);
   }
 }
