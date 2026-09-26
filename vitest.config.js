@@ -4,6 +4,15 @@ import { fileURLToPath } from 'url';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
+// window.location·document 를 통째로 바꿔 끼우는 테스트 — vmThreads 에서 재정의가 막힌다(아래 projects).
+const VM_INCOMPATIBLE = [
+    'src/__tests__/components/AuthGuard.test.tsx',
+    'src/__tests__/components/InviteCodePage.test.tsx',
+    'src/__tests__/components/MorePage.test.tsx',
+    'src/__tests__/lib/inAppBrowser.test.ts',
+    'src/__tests__/lib/lazyWithRetry.test.ts',
+];
+
 export default defineConfig({
     plugins: [react()],
     resolve: {
@@ -34,6 +43,23 @@ export default defineConfig({
         // vitest는 gitignore를 보지 않아, 빼지 않으면 남의 워크트리 테스트까지 수집한다
         // (82 → 225파일). 그쪽 실패가 pre-push 훅을 깨뜨려 모든 push를 막은 적이 있다.
         exclude: ['**/node_modules/**', '**/e2e/**', '**/functions/**', '**/api/**', '**/firestore-tests/**', '**/storage-tests/**', '**/.claude/worktrees/**', '**/.worktrees/**'],
+        // jsdom 을 파일마다 새로 만드는 비용이 전체의 65% 였다(기본 풀 106초). vmThreads 는 워커당
+        // 한 번 만든 환경을 VM 컨텍스트로 나눠 써서 같은 1,345건이 18초에 끝난다(2026-09-26 로컬 실측).
+        // 셀프호스티드 러너가 한 PC 를 나눠 쓰는 CI 의 CPU 부하를 줄이려는 것이다.
+        //
+        // 단, VM 컨텍스트에서는 window.location·document 를 재정의할 수 없다. 그걸 바꿔 끼우는 파일은
+        // 'isolated' 프로젝트(기존 threads 풀)에서 돈다(extends:true 는 배열을 합치므로 vm 의 exclude 는
+        // 위 exclude 에 더해진다). 새로 그런 테스트를 쓰면 VM_INCOMPATIBLE 에 더한다 — 빠뜨리면 "Cannot redefine property: location" 으로 바로 실패하므로 조용히 새지 않는다.
+        projects: [
+            {
+                extends: true,
+                test: { name: 'vm', pool: 'vmThreads', exclude: VM_INCOMPATIBLE },
+            },
+            {
+                extends: true,
+                test: { name: 'isolated', pool: 'threads', include: VM_INCOMPATIBLE },
+            },
+        ],
         coverage: {
             provider: 'v8',
             reporter: ['text', 'text-summary', 'json', 'lcov'],
