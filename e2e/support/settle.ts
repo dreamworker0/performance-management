@@ -7,7 +7,7 @@
  *   - 약관·개인정보 페이지의 animate-fade-in 이 끝나기 전에 axe 가 반투명 글자의
  *     대비를 재 color-contrast 위반(걸리는 요소가 매번 달랐다)
  * 고정 시간 대신 "본문 h1 이 보이고, 끝나는 애니메이션이 모두 끝날 때"를 기다린다.
- * (첫 방문 서비스 워커의 자동 새로고침은 playwright.config.js 의 serviceWorkers:'block' 이 막는다)
+ * (첫 방문 자동 새로고침 두 가지 — sw-purge.js 와 SW controllerchange — 는 playwright.config.js 가 막는다)
  */
 import type { Page } from '@playwright/test';
 
