@@ -60,7 +60,7 @@
     "@vitejs/plugin-react": "^6.0.2",
     "@vitest/coverage-v8": "^5.0.0",
     "concurrently": "^10.0.5",
-    "dotenv": "^17.4.2",
+    "dotenv": "^18.0.4",
     "eslint": "^10.10.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",
