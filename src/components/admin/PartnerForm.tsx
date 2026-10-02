@@ -68,6 +68,15 @@ export function PartnerForm({
     });
   }
 
+  // 지금 보이는(검색으로 좁힌) 단체를 모두 체크한다. 이미 적어 둔 인원수는 건드리지 않는다.
+  function selectAllVisible() {
+    setPicked((prev) => {
+      const next = new Map(prev);
+      for (const p of visible) if (!next.has(p.id)) next.set(p.id, 1);
+      return next;
+    });
+  }
+
   function setHeadCount(id: string, value: number) {
     setPicked((prev) => {
       if (!prev.has(id)) return prev;
@@ -127,6 +136,14 @@ export function PartnerForm({
           aria-label="단체 찾기"
           className="flex-1 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
         />
+        <button
+          type="button"
+          onClick={selectAllVisible}
+          disabled={visible.length === 0}
+          className="text-xs px-2 py-1 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-700 dark:text-surface-300 rounded border border-surface-300 dark:border-surface-600 disabled:opacity-50"
+        >
+          전체 선택
+        </button>
         <button
           type="button"
           onClick={() => setPicked(new Map())}
