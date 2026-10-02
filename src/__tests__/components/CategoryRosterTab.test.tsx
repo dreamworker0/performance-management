@@ -101,14 +101,16 @@ describe('CategoryRosterTab', () => {
     }));
   });
 
-  it('상위 사업을 고르면 그 아래 세부사업을 전부 조회한다', async () => {
+  // 상위 사업 id 하나만 보내고 서버가 그 아래 세부사업으로 펼친다. 세부사업 id를 전부
+  // 주소에 붙이면 큰 부서에서 길이 한도에 걸려 "요청에 실패했습니다"가 났다.
+  it('상위 사업을 고르면 그 사업 id 하나로 조회한다 — 서버가 아래 세부사업을 전부 본다', async () => {
     renderTab();
     pickCategory('평생교육');
 
     await waitFor(() => expect(mockGetRoster).toHaveBeenCalledWith({
       from: '2026-01-01',
       to: '2026-12-31',
-      categoryIds: ['leaf-a', 'leaf-b'],
+      categoryIds: ['branch'],
     }));
   });
 
