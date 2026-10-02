@@ -122,11 +122,27 @@ export interface CategoryRosterRow {
   categoryNames: string[];
 }
 
+/** 참여 단체 한 곳 — 실인원 1, 연인원은 적힌 참여 인원의 합. */
+export interface CategoryRosterPartnerRow {
+  partnerId: string;
+  name: string;
+  partnerType: string | null;
+  visits: number;
+  headCount: number;
+  firstDate: string;
+  lastDate: string;
+  categoryNames: string[];
+}
+
 export interface CategoryRosterResult {
   rows: CategoryRosterRow[];
+  /** 참여 단체 — 예전 서버 응답에는 없어 옵셔널(배포 순서 무관). */
+  partnerRows?: CategoryRosterPartnerRow[];
+  uniquePartners?: number;
+  partnerHeadCount?: number;
   uniqueClients: number;
   totalVisits: number;
-  /** 이름이 남지 않아 명단에 못 들어간 실적(집계·단체·직원) 건수. */
+  /** 사람이 특정되지 않아 명단에 못 들어간 실적(집계·직원) 건수. */
   unnamedRecords: number;
 }
 

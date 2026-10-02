@@ -571,6 +571,22 @@ describe('downloadCategoryRosterExcel', () => {
     expect(head[1]!.join(' ')).toContain('12건');
   });
 
+  it('참여 단체는 "참여 단체" 시트에 단체마다 한 줄로 담고, 실인원·연인원에 더한다', async () => {
+    await downloadCategoryRosterExcel([rosterRow()], {
+      ...META,
+      partnerRows: [
+        { partnerId: 'p1', name: '들녘', partnerType: '상가', visits: 2, headCount: 21, firstDate: '2026-10-02', lastDate: '2026-10-06', categoryNames: ['한글교실'] },
+      ],
+    });
+
+    const partnerSheet = (jsonToSheet.mock.calls[1] as unknown as unknown[])[0] as Record<string, unknown>[];
+    expect(partnerSheet[0]).toMatchObject({ 번호: 1, 단체명: '들녘', 단체유형: '상가', '참여 횟수': 2, '참여 인원': 21 });
+
+    const head = (sheetAddAoa.mock.calls[0] as unknown as unknown[])[1] as string[][];
+    expect(head[1]!.join(' ')).toContain('실인원 2명');  // 이용자 1 + 단체 1
+    expect(head[1]!.join(' ')).toContain('연인원 24명'); // 3 + 21
+  });
+
   it('명단이 비어 있으면 파일을 만들지 않고 이유를 알린다', async () => {
     const onError = vi.fn();
     const ok = await downloadCategoryRosterExcel([], META, '파일', { onError });

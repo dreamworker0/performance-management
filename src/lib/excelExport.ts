@@ -1,6 +1,6 @@
 import type { PerformanceRecord } from '../types/performance';
 import { RECORD_TYPE_LABEL } from '../types/performance';
-import type { CategoryStatRow, CategoryRosterRow } from './api/statistics';
+import type { CategoryStatRow, CategoryRosterRow, CategoryRosterPartnerRow } from './api/statistics';
 import { GENDER_LABEL } from '../types/client';
 
 
@@ -488,11 +488,19 @@ export async function downloadAgeStatsExcel(
  */
 export async function downloadCategoryRosterExcel(
   rows: CategoryRosterRow[],
-  meta: { categoryLabel: string; from: string; to: string; unnamedRecords: number },
+  meta: {
+    categoryLabel: string;
+    from: string;
+    to: string;
+    unnamedRecords: number;
+    /** 참여 단체 — "참여 단체" 시트에 단체마다 한 줄로 담는다. */
+    partnerRows?: CategoryRosterPartnerRow[];
+  },
   filename = '사업별_참여자명단',
   { onError }: { onError?: (msg: string) => void } = {},
 ): Promise<boolean> {
-  if (!rows || rows.length === 0) {
+  const partners = meta.partnerRows ?? [];
+  if ((!rows || rows.length === 0) && partners.length === 0) {
     onError?.('내려받을 명단이 없습니다.');
     return false;
   }
@@ -524,10 +532,12 @@ export async function downloadCategoryRosterExcel(
         [`${meta.categoryLabel} 참여자 명단`],
         [
           `기간 ${meta.from} ~ ${meta.to}`,
-          `실인원 ${rows.length}명`,
-          `연인원 ${rows.reduce((sum, r) => sum + r.visits, 0)}명`,
+          // 단체는 1곳을 실인원 1로, 참여 인원은 연인원으로 센다(통계 화면과 같은 규칙).
+          `실인원 ${rows.length + partners.length}명`,
+          `연인원 ${rows.reduce((sum, r) => sum + r.visits, 0) + partners.reduce((sum, p) => sum + p.headCount, 0)}명`,
+          partners.length > 0 ? `(이용자 ${rows.length}명 · 단체 ${partners.length}곳)` : '',
           meta.unnamedRecords > 0
-            ? `※ 집계·단체·직원 실적 ${meta.unnamedRecords}건은 이름이 남지 않아 제외`
+            ? `※ 집계·직원 실적 ${meta.unnamedRecords}건은 사람이 특정되지 않아 제외`
             : '',
         ].filter(Boolean),
       ],
@@ -550,6 +560,26 @@ export async function downloadCategoryRosterExcel(
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '참여자명단');
+
+    if (partners.length > 0) {
+      const partnerWs = XLSX.utils.json_to_sheet(
+        partners.map((p, i) => ({
+          번호: i + 1,
+          단체명: p.name,
+          단체유형: p.partnerType || '',
+          '참여 횟수': p.visits,
+          '참여 인원': p.headCount,
+          '첫 참여일': p.firstDate,
+          '마지막 참여일': p.lastDate,
+          '참여 사업': p.categoryNames.join(', '),
+        })),
+      );
+      partnerWs['!cols'] = [
+        { wch: 6 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 40 },
+      ];
+      XLSX.utils.book_append_sheet(wb, partnerWs, '참여 단체');
+    }
+
     XLSX.writeFile(wb, `${filename}.xlsx`);
     return true;
   } catch (err) {

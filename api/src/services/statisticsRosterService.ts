@@ -7,8 +7,10 @@
  * 고른 사업(상위 노드면 그 아래 세부사업 전부)에서 기간 안에 실적이 있는 이용자를
  * 한 줄씩, 참여 횟수와 첫·마지막 참여일을 붙여 돌려준다.
  *
- * 이름이 남는 실적만 명단이 된다 — 개별(INDIVIDUAL)과 출석부(ATTENDANCE)다.
- * 집계·단체·직원 실적은 사람이 특정되지 않으므로 명단에 들어갈 수 없고, 대신 몇 건이
+ * 이름이 남는 실적이 명단이 된다 — 개별(INDIVIDUAL)과 출석부(ATTENDANCE)다.
+ * 단체(PARTNER)는 실인원에서 1곳을 1로 세므로, 단체마다 한 줄씩 따로 돌려준다(partnerRows).
+ * 실인원과 명단 수가 맞지 않는다는 현장 의견(2026-10).
+ * 집계·직원 실적은 사람이 특정되지 않으므로 명단에 들어갈 수 없고, 대신 몇 건이
  * 빠졌는지를 함께 돌려준다. 그 수를 숨기면 "명단 인원 < 실적 인원"이 설명되지 않는다.
  */
 import { prisma } from '../lib/prisma.js';
@@ -37,13 +39,33 @@ export interface CategoryRosterRow {
   categoryNames: string[];
 }
 
+/** 단체 한 곳 — 실인원 1, 연인원은 적힌 참여 인원의 합. */
+export interface CategoryRosterPartnerRow {
+  partnerId: string;
+  name: string;
+  partnerType: string | null;
+  /** 참여 건수 */
+  visits: number;
+  /** 참여 인원 합 — 연인원에 보탠 수 */
+  headCount: number;
+  firstDate: string;
+  lastDate: string;
+  categoryNames: string[];
+}
+
 export interface CategoryRosterResult {
   rows: CategoryRosterRow[];
+  /** 참여 단체 — 단체마다 한 줄, 이름순. */
+  partnerRows: CategoryRosterPartnerRow[];
+  /** 단체 실인원(1곳=1). */
+  uniquePartners: number;
+  /** 단체 연인원 — 참여 인원의 합. */
+  partnerHeadCount: number;
   /** 실인원 — 같은 사람이 여러 번 와도 1이다. */
   uniqueClients: number;
   /** 연인원 — 이름이 남는 실적의 건수 합. */
   totalVisits: number;
-  /** 이름이 남지 않아 명단에 못 들어간 실적(집계·단체·직원) 건수. */
+  /** 사람이 특정되지 않아 명단에 못 들어간 실적(집계·직원) 건수. */
   unnamedRecords: number;
 }
 
@@ -68,7 +90,7 @@ export async function getCategoryRoster(
   const scope = await scopeCategoriesForRole(organizationId, role, uid, fiscalYear, teamId);
   const leaves = await resolveLeafCategories(organizationId, fiscalYear, categoryIds, scope);
   if (leaves.length === 0) {
-    return { rows: [], uniqueClients: 0, totalVisits: 0, unnamedRecords: 0 };
+    return { rows: [], partnerRows: [], uniquePartners: 0, partnerHeadCount: 0, uniqueClients: 0, totalVisits: 0, unnamedRecords: 0 };
   }
 
   const leafIds = leaves.map((l) => l.id);
@@ -89,14 +111,21 @@ export async function getCategoryRoster(
     recordType: { in: ['INDIVIDUAL', 'ATTENDANCE'] },
     clientId: { not: null },
   };
+  const partnerWhere = {
+    organizationId,
+    categoryId: { in: leafIds },
+    date: { gte: from, lte: to },
+    recordType: 'PARTNER',
+    partnerId: { not: null },
+  };
   const unnamedWhere = {
     organizationId,
     categoryId: { in: leafIds },
     date: { gte: from, lte: to },
-    recordType: { in: ['AGGREGATE', 'PARTNER', 'STAFF'] },
+    recordType: { in: ['AGGREGATE', 'STAFF'] },
   };
 
-  const [records, unnamed] = await Promise.all([
+  const [records, partnerRecords, unnamed] = await Promise.all([
     prisma.performanceRecord.findMany({
       where: namedWhere as never,
       select: {
@@ -111,6 +140,17 @@ export async function getCategoryRoster(
             profile: { select: { gender: true, birthDate: true, phone: true } },
           },
         },
+      },
+      orderBy: { date: 'asc' },
+      take: MAX_STATS_RECORDS,
+    }),
+    prisma.performanceRecord.findMany({
+      where: partnerWhere as never,
+      select: {
+        date: true,
+        categoryId: true,
+        headCount: true,
+        partner: { select: { id: true, name: true, partnerType: { select: { name: true } } } },
       },
       orderBy: { date: 'asc' },
       take: MAX_STATS_RECORDS,
@@ -159,8 +199,45 @@ export async function getCategoryRoster(
     // 명단이므로 가나다순. 참여 횟수 정렬은 화면에서 바꿔 본다.
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 
+  // 단체 — 단체마다 한 줄. 날짜 오름차순으로 받으므로 마지막에 본 날이 가장 늦다.
+  type PartnerAcc = Omit<CategoryRosterPartnerRow, 'categoryNames'> & { categories: Set<string> };
+  const byPartner = new Map<string, PartnerAcc>();
+  for (const rec of partnerRecords) {
+    const p = rec.partner;
+    if (!p) continue;
+    const day = rec.date.toISOString().slice(0, 10);
+    const head = rec.headCount ?? 0;
+    const found = byPartner.get(p.id);
+    if (found) {
+      found.visits += 1;
+      found.headCount += head;
+      found.lastDate = day;
+      found.categories.add(leafNames.get(rec.categoryId) ?? '');
+      continue;
+    }
+    byPartner.set(p.id, {
+      partnerId: p.id,
+      name: p.name,
+      partnerType: p.partnerType?.name ?? null,
+      visits: 1,
+      headCount: head,
+      firstDate: day,
+      lastDate: day,
+      categories: new Set([leafNames.get(rec.categoryId) ?? '']),
+    });
+  }
+  const partnerRows: CategoryRosterPartnerRow[] = Array.from(byPartner.values())
+    .map(({ categories, ...rest }) => ({
+      ...rest,
+      categoryNames: Array.from(categories).filter(Boolean).sort((a, b) => a.localeCompare(b, 'ko')),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+
   return {
     rows,
+    partnerRows,
+    uniquePartners: partnerRows.length,
+    partnerHeadCount: partnerRows.reduce((sum, p) => sum + p.headCount, 0),
     uniqueClients: rows.length,
     totalVisits: rows.reduce((sum, r) => sum + r.visits, 0),
     unnamedRecords: unnamed,
