@@ -119,7 +119,7 @@ describe('downloadPerformanceExcel', () => {
     expect(row['대상자번호']).toBe('A-100');
     expect(row['상세정보']).toBe('유료');
     expect(row['참가인원(명)']).toBe(1);
-    expect(row['메모']).toBe('비고');
+    expect(row['활동']).toBe('비고');
     expect(row['등록자']).toBe('홍길동');
 
     // 워크북 생성·다운로드 파이프라인 호출 확인
@@ -248,7 +248,7 @@ describe('downloadPerformanceExcel', () => {
     const row = rows[0];
     expect(row['사업분류']).toBe('노래교실'); // path 빈값 → name 폴백
     expect(row['상세정보']).toBe('무료'); // isPaid null → 무료
-    expect(row['메모']).toBe('');
+    expect(row['활동']).toBe('');
     expect(row['등록자']).toBe('');
     expect(row['회차']).toBe(1);
   });
