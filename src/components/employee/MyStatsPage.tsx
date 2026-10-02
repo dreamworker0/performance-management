@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { getPerformanceRecords } from '../../lib/api/performance';
 import { RECORD_TYPE_LABEL } from '../../types/performance';
-import type { PerformanceRecord, RecordType } from '../../types/performance';
+import type { PerformanceRecord } from '../../types/performance';
 import { SkeletonBox, SkeletonList } from '../common/Skeleton';
 import toast from 'react-hot-toast';
 
@@ -14,6 +14,20 @@ function getRecordParticipants(r: PerformanceRecord): number {
     const f = (r.freeFemaleCount ?? 0) + (r.paidFemaleCount ?? 0);
     if (m + f > 0) return m + f;
     return r.clientId ? 1 : 0;
+}
+
+/**
+ * 실인원 — "이번 달 실제로 몇 명을 만났나". 같은 사람은 한 번만 센다.
+ * 통계 화면과 같은 규칙: 이용자는 사람마다 1, 단체는 1곳을 1로 센다.
+ * 집계(인원만 적는 실적)는 누구인지 알 수 없고, 직원 대상 실적은 주민이 아니라 뺀다.
+ */
+function countUniquePeople(records: PerformanceRecord[]): number {
+    const keys = new Set<string>();
+    for (const r of records) {
+        if (r.clientId) keys.add(`c:${r.clientId}`);
+        else if (r.recordType === 'PARTNER' && r.partnerId) keys.add(`p:${r.partnerId}`);
+    }
+    return keys.size;
 }
 
 function getMonthKey(dateStr: string) {
@@ -107,17 +121,28 @@ export default function MyStatsPage() {
 
     /* ── 보고 있는 달 요약(지난달 대비 증감 포함) ── */
     const summary = useMemo(() => {
+        const pct = (now: number, prev: number) =>
+            prev > 0 ? Math.round(((now - prev) / prev) * 100) : (now > 0 ? 100 : 0);
+
         const count = viewMonthRecords.length;
         const participants = viewMonthRecords.reduce((s, r) => s + getRecordParticipants(r), 0);
-        const sessions = viewMonthRecords.reduce((s, r) => s + (r.session ?? 0), 0);
-        const avgSession = count > 0 ? (sessions / count).toFixed(1) : '0';
+        const unique = countUniquePeople(viewMonthRecords);
+        // 일평균 회기 — 대상자별로 1회씩 입력하는 구조라 건당 평균은 늘 1.0 근처였다.
+        // 이번 달 총 회기 수를 "실적을 등록한 날" 수로 나눈다(한 달 전체 일수가 아니다).
+        const sessions = viewMonthRecords.reduce((s, r) => s + (r.session ?? 1), 0);
+        const activeDays = new Set(viewMonthRecords.map((r) => toDateStr(new Date(r.date)))).size;
+        const dailySessions = activeDays > 0 ? (sessions / activeDays).toFixed(1) : '0';
 
-        const prevCount = prevMonthRecords.length;
         const prevParticipants = prevMonthRecords.reduce((s, r) => s + getRecordParticipants(r), 0);
-        const countChange = prevCount > 0 ? Math.round(((count - prevCount) / prevCount) * 100) : (count > 0 ? 100 : 0);
-        const participantsChange = prevParticipants > 0 ? Math.round(((participants - prevParticipants) / prevParticipants) * 100) : (participants > 0 ? 100 : 0);
-
-        return { count, participants, avgSession, countChange, participantsChange };
+        return {
+            count,
+            participants,
+            unique,
+            dailySessions,
+            countChange: pct(count, prevMonthRecords.length),
+            participantsChange: pct(participants, prevParticipants),
+            uniqueChange: pct(unique, countUniquePeople(prevMonthRecords)),
+        };
     }, [viewMonthRecords, prevMonthRecords]);
 
     /* ── 월별 추이 — 보고 있는 달로 끝나는 6개월 ── */
@@ -147,23 +172,6 @@ export default function MyStatsPage() {
         return { sorted, total };
     }, [viewMonthRecords]);
 
-    /* ── 실적 유형별 분포 ── */
-    const typeDist = useMemo(() => {
-        const map: Record<string, number> = {};
-        viewMonthRecords.forEach(r => { map[r.recordType] = (map[r.recordType] || 0) + 1; });
-        const total = viewMonthRecords.length || 1;
-        const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
-
-        // CSS conic-gradient용 세그먼트 계산 — 직전 세그먼트의 end를 이어받아 누적
-        const segments: { type: string; count: number; pct: number; start: number; end: number }[] = [];
-        for (const [type, count] of entries) {
-            const pct = (count / total) * 100;
-            const start = segments[segments.length - 1]?.end ?? 0;
-            segments.push({ type, count, pct, start, end: start + pct });
-        }
-        return { entries, total, segments };
-    }, [viewMonthRecords]);
-
     /* ── 최근 활동 ── */
     const recentRecords = useMemo(() =>
         [...viewMonthRecords].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
@@ -174,7 +182,8 @@ export default function MyStatsPage() {
         return (
             <div className="max-w-lg mx-auto animate-fade-in">
                 <SkeletonBox className="h-6 w-32 mb-4" />
-                <div className="grid grid-cols-3 gap-2 mb-6">
+                <div className="grid grid-cols-2 gap-2 mb-6">
+                    <SkeletonBox className="h-24 rounded-xl" />
                     <SkeletonBox className="h-24 rounded-xl" />
                     <SkeletonBox className="h-24 rounded-xl" />
                     <SkeletonBox className="h-24 rounded-xl" />
@@ -243,10 +252,11 @@ export default function MyStatsPage() {
                 <h2 className="text-xs font-semibold text-surface-500 dark:text-surface-400 mb-2">
                     {formatMonthLabel(viewMonthKey)} 요약
                 </h2>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                     <SummaryCard value={summary.count} unit="건" label="실적 입력" change={summary.countChange} />
+                    <SummaryCard value={summary.unique} unit="명" label="실인원" change={summary.uniqueChange} />
                     <SummaryCard value={summary.participants} unit="명" label="수혜 인원" change={summary.participantsChange} />
-                    <SummaryCard value={summary.avgSession} unit="회" label="평균 회기" />
+                    <SummaryCard value={summary.dailySessions} unit="회" label="일평균 회기" />
                 </div>
             </section>
 
@@ -274,50 +284,6 @@ export default function MyStatsPage() {
                             </div>
                         );
                     })}
-                </div>
-            </section>
-
-            {/* ─── 실적 유형별 비율 (도넛) ─── */}
-            <section className="glass-card p-4">
-                <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-100 mb-3">🏷 실적 유형별 비율 <span className="text-xs font-normal text-surface-400">· {formatShortMonth(viewMonthKey)}</span></h2>
-                <div className="flex items-center gap-5">
-                    {/* CSS 도넛 차트 */}
-                    <div className="relative w-28 h-28 shrink-0">
-                        <div
-                            className="w-full h-full rounded-full"
-                            style={{
-                                background: `conic-gradient(${typeDist.segments.map(s => {
-                                    const color = s.type === 'INDIVIDUAL' ? '#3b82f6'
-                                        : s.type === 'ATTENDANCE' ? '#10b981'
-                                        : s.type === 'AGGREGATE' ? '#a855f7'
-                                        : s.type === 'PARTNER' ? '#f59e0b'
-                                        : '#f43f5e';
-                                    return `${color} ${s.start}% ${s.end}%`;
-                                }).join(', ')})`,
-                            }}
-                        />
-                        <div className="absolute inset-3 bg-white dark:bg-surface-800 rounded-full flex items-center justify-center">
-                            <div className="text-center">
-                                <p className="text-lg font-bold text-surface-900 dark:text-surface-100">{records.length}</p>
-                                <p className="text-[9px] text-surface-400">전체</p>
-                            </div>
-                        </div>
-                    </div>
-                    {/* 범례 */}
-                    <div className="flex-1 space-y-1.5">
-                        {typeDist.entries.map(([type, count]) => (
-                            <div key={type} className="flex items-center gap-2">
-                                <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${TYPE_COLORS[type]?.bg || 'bg-surface-400'}`} />
-                                <span className="text-xs text-surface-600 dark:text-surface-300 flex-1 truncate">
-                                    {RECORD_TYPE_LABEL[type as RecordType] || type}
-                                </span>
-                                <span className="text-xs font-semibold text-surface-900 dark:text-surface-100">{count}건</span>
-                                <span className="text-[10px] text-surface-400 w-10 text-right">
-                                    {Math.round((count / typeDist.total) * 100)}%
-                                </span>
-                            </div>
-                        ))}
-                    </div>
                 </div>
             </section>
 
