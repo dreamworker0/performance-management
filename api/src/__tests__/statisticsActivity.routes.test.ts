@@ -189,6 +189,23 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
     ]);
   });
 
+  // 직원이 모두 관리자 역할인 기관에서 "등록된 직원이 없습니다"만 떴다 — 관리자도 실적을 넣는다.
+  it('관리자 역할 직원도 직원별 현황에 넣는다', async () => {
+    given({
+      leaves: [leaf('l1', '한글교실', ['u1']), leaf('l2', '서예교실', ['u1'])],
+      catsWithRecords: ['l1'], // l2가 미입력이라 담당자 이름 조회가 먼저 일어난다(given의 순서)
+      counts: [{ createdById: 'u1', n: 2 }],
+      employees: [{ id: 'u1', name: '권민지', role: 'admin' }],
+    });
+
+    const res = await get();
+
+    const calls = vi.mocked(prisma.user.findMany).mock.calls;
+    const employeeQuery = calls[calls.length - 1]![0] as { where: { role: { in: string[] } } };
+    expect(employeeQuery.where.role.in).toContain('admin');
+    expect(res.body.employeeActivity[0]).toMatchObject({ name: '권민지', count: 2 });
+  });
+
   it('강사에게는 직원별 현황을 주지 않는다', async () => {
     const instructorApp = makeApp({ role: 'instructor', uid: 'u3', organizationId: 'org1' });
     vi.mocked(prisma.category.findMany)
