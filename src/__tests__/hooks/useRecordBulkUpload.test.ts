@@ -106,6 +106,35 @@ describe('useRecordBulkUpload', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('submit: 서버가 여러 행을 거절하면 해당 행을 모두 오류로 표시한다', async () => {
+    vi.mocked(XLSX.utils.sheet_to_json).mockReturnValue([
+      { 세부사업명: '한글교실', 날짜: '2026-07-02', 이름: '홍길동' },
+      { 세부사업명: '한글교실', 날짜: '2026-07-02', 이름: '이유진' },
+      { 세부사업명: '한글교실', 날짜: '2026-07-02', 이름: '박서준' },
+    ] as never);
+    vi.mocked(perfApi.createBulkIndividual).mockRejectedValue(
+      Object.assign(new Error('2행: 이용자 "이유진"를 찾을 수 없습니다.'), {
+        rowErrors: [
+          { index: 1, message: '2행: 이용자 "이유진"를 찾을 수 없습니다.' },
+          { index: 2, message: '3행: 이용자 "박서준"를 찾을 수 없습니다.' },
+        ],
+      }),
+    );
+    const onClose = vi.fn();
+    const { result } = renderHook(() => useRecordBulkUpload({ categories, onClose }));
+    await act(async () => { await result.current.handleFile(fileEvent()); });
+    await act(async () => { await result.current.submit(); });
+
+    expect(result.current.errorCount).toBe(2);
+    // 서버의 "N행:" 접두어는 떼어낸다 — 미리보기 표는 엑셀 기준 행 번호를 따로 보여준다.
+    expect(result.current.rows.map((r) => r.error)).toEqual([
+      null,
+      '이용자 "이유진"를 찾을 수 없습니다.',
+      '이용자 "박서준"를 찾을 수 없습니다.',
+    ]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('오류 행이 있으면 submit이 API를 호출하지 않음', async () => {
     vi.mocked(XLSX.utils.sheet_to_json).mockReturnValue([
       { 세부사업명: '없는사업', 날짜: '2026-07-02', 이름: '김철수' }, // 오류

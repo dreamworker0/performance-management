@@ -370,11 +370,19 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
               {errorCount > 0 && (
                 <div className="px-3 py-2 bg-rose-50 dark:bg-rose-900/20 border-t border-rose-200 dark:border-rose-900/40">
                   <p className="text-xs text-rose-700 dark:text-rose-300">
-                    오류가 있는 행이 있어 등록할 수 없습니다. 파일을 수정한 뒤 다시 업로드하세요.
+                    오류가 있는 행 {errorCount}건 때문에 등록할 수 없습니다. 아래 행을 모두 고친 뒤 다시 업로드하세요.
                   </p>
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                    예) {rows.find((r) => r.error)?.rowIndex}행: {rows.find((r) => r.error)?.error}
-                  </p>
+                  {/* 첫 건만 보여주면 한 줄씩 고쳐 반복 업로드하게 된다 — 전부 나열한다 */}
+                  <ul
+                    data-testid="record-bulk-error-list"
+                    className="mt-1 max-h-32 overflow-auto space-y-0.5 text-xs text-rose-600 dark:text-rose-400"
+                  >
+                    {rows.filter((r) => r.error).map((r) => (
+                      <li key={r.rowIndex}>
+                        <span className="font-mono">{r.rowIndex}행</span>: {r.error}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
             </div>

@@ -70,6 +70,23 @@ describe('RecordBulkUploadModal — 엑셀 파일 끌어다 놓기', () => {
     expect(screen.queryByText(/실적명단\.csv/)).not.toBeInTheDocument();
   });
 
+  it('오류 행이 여러 개면 한 건만이 아니라 전부 보여준다', async () => {
+    const XLSX = await import('xlsx');
+    vi.mocked(XLSX.utils.sheet_to_json).mockReturnValue([
+      { 세부사업명: '없는사업A', 날짜: '2026-08-01', 이름: '홍길동' },
+      { 세부사업명: '한글교실', 날짜: '2026-08-01', 이름: '김철수' },
+      { 세부사업명: '없는사업B', 날짜: '2026-08-01', 이름: '이영희' },
+    ] as never);
+    const zone = renderModal();
+
+    drop(zone, [makeFile('실적명단.xlsx')]);
+
+    const list = await screen.findByTestId('record-bulk-error-list');
+    expect(list.querySelectorAll('li')).toHaveLength(2);
+    expect(list).toHaveTextContent('2행');
+    expect(list).toHaveTextContent('4행');
+  });
+
   it('파일을 끌고 오는 동안 안내 문구가 바뀐다', () => {
     const zone = renderModal();
 
