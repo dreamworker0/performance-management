@@ -12,6 +12,31 @@ export function collectAllLeaves(nodes: CategoryTreeItem[]): CategoryTreeItem[] 
 }
 
 /**
+ * 체크된 세부분류(leaf) 집합을 서버에 보낼 가장 짧은 id 목록으로 줄인다.
+ *
+ * 하위 leaf가 모두 체크된 분류는 그 분류 id 하나로 보낸다 — 서버(resolveLeafCategories)가
+ * 분류 id를 하위 leaf로 펼친다. leaf id를 전부 주소에 붙이면 부서 몇 개만 체크해도
+ * 수백 개가 돼 요청이 길이 한도에서 거절됐다("요청에 실패했습니다").
+ */
+export function compressCheckedIds(nodes: CategoryTreeItem[], checked: Set<string>): string[] {
+  const out: string[] = [];
+  const visit = (n: CategoryTreeItem) => {
+    if (n.isLeaf) {
+      if (checked.has(n.id)) out.push(n.id);
+      return;
+    }
+    const leaves = collectLeaves(n);
+    if (leaves.length > 0 && leaves.every((l) => checked.has(l.id))) {
+      out.push(n.id);
+      return;
+    }
+    n.children.forEach(visit);
+  };
+  nodes.forEach(visit);
+  return out;
+}
+
+/**
  * 집계 그룹 키: path를 앞에서 depth개 단계로 묶는다.
  * 가장 깊은 단계(isLeafLevel)는 그룹핑 없이 path(leaf)별로 본다.
  *
