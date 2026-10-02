@@ -27,28 +27,38 @@ const CLIENTS = [
 
 describe('splitEnrollmentLine', () => {
   it('이름만 적어도 된다', () => {
-    expect(splitEnrollmentLine('권민지')).toEqual({ name: '권민지', clientNumber: '', birthDate: '' });
+    expect(splitEnrollmentLine('권민지')).toEqual({ name: '권민지', clientNumber: '', birthDate: '', birthYear: '' });
   });
 
   it('탭으로 나눈 이름·이용자번호를 가른다', () => {
     expect(splitEnrollmentLine('김유빈\tKRM9-U74S')).toEqual({
-      name: '김유빈', clientNumber: 'KRM9-U74S', birthDate: '',
+      name: '김유빈', clientNumber: 'KRM9-U74S', birthDate: '', birthYear: '',
     });
   });
 
   it('쉼표도 받는다', () => {
     expect(splitEnrollmentLine('김유빈, KRM9-U74S')).toEqual({
-      name: '김유빈', clientNumber: 'KRM9-U74S', birthDate: '',
+      name: '김유빈', clientNumber: 'KRM9-U74S', birthDate: '', birthYear: '',
+    });
+  });
+
+  it('한글 입력기의 전각 쉼표(，)와 쉼표 앞뒤 공백도 칸 나눔으로 받는다', () => {
+    expect(splitEnrollmentLine('김유빈 ， KRM9-U74S')).toMatchObject({ name: '김유빈', clientNumber: 'KRM9-U74S' });
+  });
+
+  it('출생연도 네 자리만 적어도 받는다 — 생년월일을 다 외우지 못한다', () => {
+    expect(splitEnrollmentLine('권민지, 1986')).toEqual({
+      name: '권민지', clientNumber: '', birthDate: '', birthYear: '1986',
     });
   });
 
   it('날짜로 읽히는 칸은 위치와 무관하게 생년월일로 본다', () => {
     // 이름 + 생년월일 두 칸만 붙여넣는 경우가 잦다.
     expect(splitEnrollmentLine('권민지\t1986-12-15')).toEqual({
-      name: '권민지', clientNumber: '', birthDate: '1986-12-15',
+      name: '권민지', clientNumber: '', birthDate: '1986-12-15', birthYear: '',
     });
     expect(splitEnrollmentLine('권민지\t1986.12.15')).toEqual({
-      name: '권민지', clientNumber: '', birthDate: '1986-12-15',
+      name: '권민지', clientNumber: '', birthDate: '1986-12-15', birthYear: '',
     });
   });
 });
@@ -78,6 +88,34 @@ describe('matchEnrollmentLines', () => {
     const rows = matchEnrollmentLines('권민지', CLIENTS, none);
     expect(rows[0]).toMatchObject({ status: 'ambiguous', matchCount: 2 });
     expect(rows[0]!.client).toBeUndefined();
+  });
+
+  it('동명이인은 출생연도만으로도 가린다', () => {
+    const rows = matchEnrollmentLines('권민지, 1986', CLIENTS, none);
+    expect(rows[0]).toMatchObject({ status: 'ok' });
+    expect(rows[0]!.client!.id).toBe('c-1');
+  });
+
+  it('이용자번호가 틀렸어도 이름이 있으면 이름으로 다시 찾는다', () => {
+    // "찾을 수 없음"으로 끝내면 같은 이름이 명부에 있어도 손으로 다시 찾아야 한다.
+    const one = matchEnrollmentLines('김유빈, ZZZZ-9999', CLIENTS, none);
+    expect(one[0]).toMatchObject({ status: 'ok' });
+    expect(one[0]!.client!.id).toBe('c-3');
+
+    const twins = matchEnrollmentLines('권민지, ZZZZ-9999', CLIENTS, none);
+    expect(twins[0]).toMatchObject({ status: 'ambiguous', matchCount: 2 });
+  });
+
+  it('동명이인 줄에는 고를 수 있게 후보를 함께 담는다', () => {
+    const rows = matchEnrollmentLines('권민지', CLIENTS, none);
+    expect(rows[0]!.candidates?.map((c) => c.id)).toEqual(['c-1', 'c-2']);
+  });
+
+  it('생년월일로 좁혀도 여럿이면 좁힌 후보만 담는다', () => {
+    const twins = [...CLIENTS, client('c-5', '권민지', 'ZZZZ-0001', '1986-12-15')];
+    const rows = matchEnrollmentLines('권민지\t1986-12-15', twins, none);
+    expect(rows[0]).toMatchObject({ status: 'ambiguous', matchCount: 2 });
+    expect(rows[0]!.candidates?.map((c) => c.id)).toEqual(['c-1', 'c-5']);
   });
 
   it('명부에 없는 이름은 찾을 수 없다고 남긴다', () => {

@@ -149,7 +149,7 @@ export const ROSTER_LITE_MAX = 5000;
 
 /**
  * 명단 일괄 등록(붙여넣은 이름·번호 맞추기)용 가벼운 목록.
- * 맞추는 데 필요한 칸(이름·이용자번호·생년월일)만 담는다 — 연락처·주소를 select 하지 않으므로
+ * 맞추는 데 필요한 칸(이름·이용자번호·생년월일)과 표시용 성별·행정동만 담는다 — 연락처·주소를 select 하지 않으므로
  * 복호화도 일어나지 않는다. 담당 범위(teamScopedClientIds)는 공용 목록과 같게 적용한다.
  */
 export async function getClientsRosterLite(
@@ -168,7 +168,13 @@ export async function getClientsRosterLite(
   const [clients, total] = await Promise.all([
     prisma.client.findMany({
       where,
-      select: { id: true, name: true, clientNumber: true, profile: { select: { birthDate: true } } },
+      // 성별·행정동은 기관의 "검색 결과 표시 항목"을 보여주려고 담는다 — 둘 다 암호화 칸이 아니다.
+      select: {
+        id: true,
+        name: true,
+        clientNumber: true,
+        profile: { select: { birthDate: true, gender: true, adminDistrict: { select: { name: true } } } },
+      },
       orderBy: { name: 'asc' },
       take: ROSTER_LITE_MAX,
     }),

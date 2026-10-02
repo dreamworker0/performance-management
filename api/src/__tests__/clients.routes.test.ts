@@ -741,6 +741,18 @@ describe('GET /api/clients/roster-lite — 명단 맞춤용 가벼운 목록', (
     expect(arg.take).toBe(5000);
   });
 
+  it('기관의 "검색 결과 표시 항목"을 보여줄 수 있게 성별·행정동도 담는다 (복호화가 필요 없는 칸만)', async () => {
+    vi.mocked(prisma.client.findMany).mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.client.count).mockResolvedValueOnce(0 as never);
+
+    await request(adminApp).get('/api/clients/roster-lite');
+
+    const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as { select: Record<string, unknown> };
+    expect(arg.select).toMatchObject({
+      profile: { select: { birthDate: true, gender: true, adminDistrict: { select: { name: true } } } },
+    });
+  });
+
   it('상한을 넘으면 truncated 로 알려 화면이 "없음"으로 오판하지 않게 한다', async () => {
     vi.mocked(prisma.client.findMany).mockResolvedValueOnce([] as never);
     vi.mocked(prisma.client.count).mockResolvedValueOnce(5001 as never);

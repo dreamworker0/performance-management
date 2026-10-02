@@ -16,6 +16,12 @@ vi.mock('../../lib/api/clients', () => ({
   getClientsRosterLite: (...a: unknown[]) => mockGetRoster(...a),
 }));
 
+// 기관의 "검색 결과 표시 항목" 설정 — 테스트마다 바꿔 끼운다.
+let mockOrg: { clientSearchFields?: unknown } | null = { clientSearchFields: ['birthDate'] };
+vi.mock('../../hooks/useMyOrganization', () => ({
+  useMyOrganization: () => ({ organization: mockOrg }),
+}));
+
 const mockAddEnrollments = vi.fn();
 vi.mock('../../lib/api/performance', () => ({
   addEnrollments: (...a: unknown[]) => mockAddEnrollments(...a),
@@ -62,6 +68,7 @@ async function paste(text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockOrg = { clientSearchFields: ['birthDate'] };
   mockGetRoster.mockResolvedValue({ clients: CLIENTS, total: CLIENTS.length, truncated: false });
   mockAddEnrollments.mockResolvedValue({ added: 1, requested: 1 });
 });
@@ -83,12 +90,82 @@ describe('EnrollmentBulkAddModal', () => {
     expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
   });
 
-  it('동명이인은 등록 대상에서 빼고 이유를 적는다', async () => {
+  it('동명이인은 고르기 전까지 등록 대상에서 빼고 이유를 적는다', async () => {
     renderModal();
     await paste('권민지');
 
-    expect(await screen.findByText(/동명이인 — 이용자번호나 생년월일 필요 \(2명\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/동명이인 — 아래에서 골라 주세요 \(2명\)/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
+  });
+
+  // 생년월일·이용자번호를 외우지 못해 다시 찾아봐야 했다 — 실적 입력처럼 후보를 보고 고른다.
+  it('동명이인은 후보(이용자번호·생년월일)를 보고 그 자리에서 고를 수 있다', async () => {
+    renderModal();
+    await paste('권민지');
+
+    const pick = await screen.findByLabelText('1번째 줄 권민지 — 누구인지 고르기');
+    const options = Array.from(pick.querySelectorAll('option')).map((o) => o.textContent);
+    expect(options).toEqual([
+      '누구인지 고르세요',
+      '권민지 (GYWD-78BR) · 1986-12-15',
+      '권민지 (Q4D6-YK6V) · 1990-11-11',
+    ]);
+
+    fireEvent.change(pick, { target: { value: 'c-2' } });
+    fireEvent.click(screen.getByRole('button', { name: '1명 등록' }));
+
+    await waitFor(() => expect(mockAddEnrollments).toHaveBeenCalledWith({
+      categoryId: 'cat-1',
+      clientIds: ['c-2'],
+    }));
+  });
+
+  it('같은 사람을 다른 줄에서 이미 골랐다면 두 번 올리지 않는다', async () => {
+    renderModal();
+    await paste('권민지\tQ4D6-YK6V\n권민지');
+
+    fireEvent.change(await screen.findByLabelText('2번째 줄 권민지 — 누구인지 고르기'), { target: { value: 'c-2' } });
+
+    expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
+  });
+
+  it('명단을 고쳐 붙여넣으면 앞서 고른 것은 지운다', async () => {
+    renderModal();
+    await paste('권민지');
+    fireEvent.change(await screen.findByLabelText('1번째 줄 권민지 — 누구인지 고르기'), { target: { value: 'c-1' } });
+    expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
+
+    await paste('권민지\n');
+    expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
+  });
+
+  // 실무자는 이용자번호보다 생년월일로 "그 사람이 맞는지"를 가늠한다.
+  it('맞춰진 이용자 옆에 기관의 "검색 결과 표시 항목"을 함께 보여준다', async () => {
+    mockOrg = { clientSearchFields: ['gender', 'birthDate'] };
+    mockGetRoster.mockResolvedValue({
+      clients: [{ ...CLIENTS[2]!, profile: { gender: 'female', birthDate: '2001-05-02' } }],
+      total: 1,
+      truncated: false,
+    });
+    renderModal();
+    await paste('김유빈');
+
+    expect(await screen.findByText('여 · 2001-05-02')).toBeInTheDocument();
+  });
+
+  it('표시 항목에 보여줄 값이 없으면 생년월일로 대신한다', async () => {
+    mockOrg = { clientSearchFields: ['phone'] }; // 명단용 목록에는 연락처가 없다
+    renderModal();
+    await paste('김유빈');
+
+    expect(await screen.findByText('2001-05-02')).toBeInTheDocument();
+  });
+
+  it('입력 예시는 실제 이용자가 아닌 가상의 이름을 쓴다', async () => {
+    renderModal();
+    const box = await screen.findByLabelText('명단 붙여넣기');
+    expect(box.getAttribute('placeholder')).toContain('홍길동');
+    for (const c of CLIENTS) expect(box.getAttribute('placeholder')).not.toContain(c.name);
   });
 
   it('이용자번호를 같이 적으면 동명이인도 등록된다', async () => {

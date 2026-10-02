@@ -57,7 +57,12 @@ export interface ClientRosterLiteItem {
   id: string;
   name: string;
   clientNumber: string;
-  profile: { birthDate: string | null } | null;
+  /** 성별·행정동은 기관의 "검색 결과 표시 항목"을 보여주는 데 쓴다. */
+  profile: {
+    birthDate: string | null;
+    gender?: Gender | null;
+    adminDistrict?: { name: string } | null;
+  } | null;
 }
 
 export interface ClientRosterLiteResult {
