@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MatrixPanel } from '../../components/admin/EnrollmentMatrixPanel';
 
@@ -12,8 +12,15 @@ vi.mock('../../lib/api/performance', () => ({
 }));
 vi.mock('../../lib/holidayApi', () => ({ fetchPublicHolidays: () => Promise.resolve([]) }));
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // 패널은 오늘이 속한 달을 기본으로 연다 — 날짜를 고정하지 않으면 10월이 되자마자 "9월" 단언이 깨진다.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 8, 15));
   mockGetAttendanceMatrix.mockResolvedValue({
     year: 2026,
     month: 9,
