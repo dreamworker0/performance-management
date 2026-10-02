@@ -224,6 +224,43 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
       expect(createArg.data[0].clientId).toBeNull();
     });
 
+    it('유료/무료와 활동(note)을 그대로 저장한다 — 개별 입력과 같은 항목', async () => {
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafInternal as never);
+      vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u1' }, { id: 'u2' }] as never);
+      vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 2 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'STAFF',
+          categoryId: leafInternal.id,
+          date: '2026-01-01',
+          entries: [
+            { participantUserId: 'u1', isPaid: false, note: '  외부 교육 참석  ' },
+            { participantUserId: 'u2' },
+          ],
+        });
+
+      expect(res.status).toBe(201);
+      const createArg = vi.mocked(prisma.performanceRecord.createMany).mock.calls[0]?.[0] as {
+        data: Array<{ isPaid: boolean | null; note: string | null }>;
+      };
+      expect(createArg.data[0]).toMatchObject({ isPaid: false, note: '외부 교육 참석' });
+      expect(createArg.data[1]).toMatchObject({ isPaid: null, note: null });
+    });
+
+    it('활동이 500자를 넘으면 Zod 거부(400)', async () => {
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'STAFF',
+          categoryId: leafInternal.id,
+          date: '2026-01-01',
+          entries: [{ participantUserId: 'u1', note: 'a'.repeat(501) }],
+        });
+      expect(res.status).toBe(400);
+      expect(vi.mocked(prisma.performanceRecord.createMany)).not.toHaveBeenCalled();
+    });
   });
 
   describe('카테고리·권한 격리', () => {

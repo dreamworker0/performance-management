@@ -1,11 +1,13 @@
 /**
  * StaffForm — 직원 대상(STAFF) 실적 입력 폼. 직원을 다중 선택해서 일괄 등록.
+ * 유료/무료·활동은 개별 입력과 같은 항목이며, 이 등록 묶음에 공통으로 붙는다.
  */
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getUsers } from '../../lib/api/users';
 import { createBulkRecords } from '../../lib/api/performance';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
+import { EditField } from './RecordEntryFormHelpers';
 
 export function StaffForm({
   categoryId,
@@ -20,11 +22,13 @@ export function StaffForm({
 }) {
   const [users, setUsers] = useState<Array<{ id: string; name: string; email: string }>>([]);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [isPaid, setIsPaid] = useState<'null' | 'true' | 'false'>('null');
+  const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
 
-  // 체크한 직원이 있으면 메뉴 이동 전에 묻는다.
-  useUnsavedGuard(checked.size > 0, '직원 실적 입력');
+  // 체크한 직원·적어 둔 활동이 있으면 메뉴 이동 전에 묻는다.
+  useUnsavedGuard(checked.size > 0 || note.trim() !== '', '직원 실적 입력');
 
   useEffect(() => {
     getUsers()
@@ -54,10 +58,15 @@ export function StaffForm({
         categoryId,
         date,
         session,
-        entries: Array.from(checked).map((participantUserId) => ({ participantUserId })),
+        entries: Array.from(checked).map((participantUserId) => ({
+          participantUserId,
+          isPaid: isPaid === 'null' ? null : isPaid === 'true',
+          note: note.trim() || null,
+        })),
       });
       toast.success(`${result.added}건 등록 (중복 ${result.requested - result.added}건 제외)`);
       setChecked(new Set());
+      setNote('');
       onSaved(!keepOpen);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : '등록에 실패했습니다.');
@@ -107,6 +116,30 @@ export function StaffForm({
             <span className="text-xs text-surface-500 truncate max-w-[140px]">{u.email}</span>
           </label>
         ))}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <EditField label="유료/무료">
+          <select
+            value={isPaid}
+            onChange={(e) => setIsPaid(e.target.value as 'null' | 'true' | 'false')}
+            aria-label="유료/무료"
+            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+          >
+            <option value="null">무관</option>
+            <option value="false">무료</option>
+            <option value="true">유료</option>
+          </select>
+        </EditField>
+        <EditField label="활동" colSpan>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            aria-label="활동"
+            maxLength={500}
+            rows={2}
+            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+          />
+        </EditField>
       </div>
       <div className="flex items-center gap-2 pt-1 pb-1">
         <label className="flex items-center gap-1.5 cursor-pointer select-none">

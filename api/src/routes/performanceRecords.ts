@@ -102,6 +102,8 @@ const BulkAttendanceSchema = z.object({
       clientId: z.string().optional(),
       participantUserId: z.string().optional(),
       isPaid: z.boolean().nullable().optional(),
+      // 활동 — 개별 입력(IndividualSchema)과 같은 규칙
+      note: z.string().trim().max(500).nullable().optional(),
     })
   ).min(1).max(500),
 });

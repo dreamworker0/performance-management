@@ -391,6 +391,7 @@ export async function createBulkAttendance(
     clientId: body.recordType === 'ATTENDANCE' ? (e.clientId as string)! : null,
     participantUserId: body.recordType === 'STAFF' ? (e.participantUserId as string)! : null,
     isPaid: (e.isPaid as boolean | null) ?? null,
+    note: (e.note as string | null | undefined) || null,
     createdById: uid,
   }));
 

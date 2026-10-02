@@ -147,6 +147,8 @@ export interface BulkAttendanceInput {
     clientId?: string;
     participantUserId?: string;
     isPaid?: boolean | null;
+    /** 활동 */
+    note?: string | null;
     /** 오프라인 임시 보관 표시용 */
     clientName?: string;
     participantName?: string;
@@ -176,6 +178,7 @@ export function createBulkRecords(data: BulkAttendanceInput): Promise<{ added: n
         participantUserId: e.participantUserId,
         participantName: e.participantName,
         isPaid: e.isPaid,
+        note: e.note,
       });
     });
 
