@@ -42,6 +42,11 @@ function findInTree(items: CategoryTreeItem[], id: string): CategoryTreeItem | n
   return null;
 }
 
+// 검색 비교용 정규화 — 공백을 모두 지워 "1인가구커뮤니티"와 "1인가구 커뮤니티"를 같게 본다
+function normalizeForSearch(s: string): string {
+  return s.replace(/\s+/g, '').toLowerCase();
+}
+
 export function useCategorySelection({ year, flatNodes, tree, nodeIdByPath }: Params): UseCategorySelectionResult {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -55,9 +60,9 @@ export function useCategorySelection({ year, flatNodes, tree, nodeIdByPath }: Pa
 
   const filteredLeafs = useMemo<CategoryNode[]>(() => {
     const leafs = flatNodes.filter((n) => n.isLeaf);
-    const q = search.trim().toLowerCase();
+    const q = normalizeForSearch(search);
     if (!q) return leafs;
-    return leafs.filter((n) => n.name.toLowerCase().includes(q) || n.path.toLowerCase().includes(q));
+    return leafs.filter((n) => normalizeForSearch(n.name).includes(q) || normalizeForSearch(n.path).includes(q));
   }, [flatNodes, search]);
 
   const selectedNode = useMemo(() => (selectedId ? findInTree(tree, selectedId) : null), [tree, selectedId]);

@@ -193,6 +193,35 @@ describe('useCategoryTree', () => {
     expect(result.current.filteredLeafs.length).toBe(2);
   });
 
+  it('검색어와 사업명의 띄어쓰기가 달라도 찾는다', async () => {
+    mockGetCategories.mockResolvedValue([
+      ...MOCK_CATEGORIES,
+      {
+        ...MOCK_CATEGORIES[1],
+        id: 'cat-4',
+        name: '1인가구 커뮤니티 활동',
+        path: '/교육사업/1인가구 커뮤니티 활동',
+      },
+    ]);
+    const { result } = renderHook(() => useCategoryTree());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    // 검색어에 띄어쓰기가 없어도
+    act(() => {
+      result.current.setSearch('1인가구커뮤니티');
+    });
+    expect(result.current.filteredLeafs.map((n) => n.id)).toEqual(['cat-4']);
+
+    // 사업명에 없는 띄어쓰기를 넣어도
+    act(() => {
+      result.current.setSearch('한글 교실');
+    });
+    expect(result.current.filteredLeafs.map((n) => n.id)).toEqual(['cat-2']);
+  });
+
   it('selectedId 설정 시 selectedNode를 찾는다', async () => {
     const { result } = renderHook(() => useCategoryTree());
 
