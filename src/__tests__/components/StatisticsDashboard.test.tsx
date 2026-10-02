@@ -29,9 +29,15 @@ vi.mock('../../lib/excelExport', () => ({
   downloadPerformanceExcel: (...args: unknown[]) => mockDownloadPerformanceExcel(...args),
 }));
 
-// 탭 본문은 이 테스트의 관심사가 아니다 — 연도 배선만 본다
+// 탭 본문은 이 테스트의 관심사가 아니다 — 연도 배선과 "고른 사업을 위로 알리는가"만 본다
+type ScopeFn = (s: { categoryIds: string[]; label: string } | null) => void;
 vi.mock('../../components/admin/statistics/CategoryStatsTab', () => ({
-  default: () => <div>사업 분류별 실적 본문</div>,
+  default: ({ onExportScopeChange }: { onExportScopeChange?: ScopeFn }) => (
+    <div>
+      사업 분류별 실적 본문
+      <button onClick={() => onExportScopeChange?.({ categoryIds: ['dept-1'], label: '곁에있기과' })}>곁에있기과 체크</button>
+    </div>
+  ),
 }));
 // 이 탭의 관심사는 "고른 사람을 위로 알리는가" 하나다.
 vi.mock('../../components/admin/statistics/ClientStatsTab', () => ({
@@ -161,6 +167,29 @@ describe('StatisticsDashboard — 실적 엑셀 내보내기 범위', () => {
 
     await waitFor(() => expect(mockExportPerformanceRecords).toHaveBeenCalled());
     expect(mockExportPerformanceRecords.mock.calls[0]![0]).toMatchObject({ reason: '구청 분기 보고 제출' });
+  });
+
+  // 부서를 체크하고 내보내도 기관 전체가 나왔다.
+  it('사업 선택에서 체크한 부서·사업의 실적만 내보낸다', async () => {
+    render(<StatisticsDashboard />);
+    fireEvent.click(await screen.findByRole('button', { name: '곁에있기과 체크' }));
+    await screen.findByRole('button', { name: '선택한 사업 실적 내보내기' });
+
+    await exportWithReason('선택한 사업 실적 내보내기', '부서 실적 보고');
+
+    await waitFor(() => expect(mockExportPerformanceRecords).toHaveBeenCalled());
+    expect(mockExportPerformanceRecords.mock.calls[0]![0]).toMatchObject({ categoryIds: ['dept-1'] });
+    expect(mockDownloadPerformanceExcel.mock.calls[0]![1]).toContain('곁에있기과');
+  });
+
+  it('체크한 사업은 이용자 탭으로 옮기면 내보내기 범위에서 빠진다', async () => {
+    render(<StatisticsDashboard />);
+    fireEvent.click(await screen.findByRole('button', { name: '곁에있기과 체크' }));
+    await screen.findByRole('button', { name: '선택한 사업 실적 내보내기' });
+
+    fireEvent.click(screen.getByRole('button', { name: '이용자별 서비스 현황' }));
+
+    expect(await screen.findByRole('button', { name: '실적 엑셀 내보내기' })).toBeInTheDocument();
   });
 
   it('다른 탭으로 옮기면 다시 기간 전체가 된다', async () => {

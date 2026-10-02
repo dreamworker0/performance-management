@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CategoryTreeView } from './shared/CategoryTreeView';
 import { collectLeaves } from './shared/categoryTreeUtils';
+import { useExportScopeReport, type ExportScope } from './shared/useExportScopeReport';
 import ExportReasonModal from '../ExportReasonModal';
 import type { CategoryNode, CategoryTreeItem } from '../../../types/category';
 import { GENDER_LABEL } from '../../../types/client';
@@ -34,6 +35,8 @@ interface Props {
   endDate: string;
   expanded: Set<string>;
   onToggle: (id: string) => void;
+  /** 고른 사업을 위쪽 "실적 엑셀 내보내기"에 알린다 */
+  onExportScopeChange?: (scope: ExportScope | null) => void;
 }
 
 /** 고른 노드가 상위 사업이면 그 아래 세부사업 전부를 본다. */
@@ -50,7 +53,7 @@ function findNode(nodes: CategoryTreeItem[], id: string): CategoryTreeItem | nul
   return null;
 }
 
-export default function CategoryRosterTab({ tree, startDate, endDate, expanded, onToggle }: Props) {
+export default function CategoryRosterTab({ tree, startDate, endDate, expanded, onToggle, onExportScopeChange }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [result, setResult] = useState<CategoryRosterResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -64,6 +67,7 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
   );
   const categoryIds = useMemo(() => (selected ? leafIdsOf(selected) : []), [selected]);
   const categoryIdsKey = categoryIds.join(',');
+  useExportScopeReport(tree, selectedId ? [selectedId] : undefined, onExportScopeChange);
 
   useEffect(() => {
     if (categoryIdsKey === '') {

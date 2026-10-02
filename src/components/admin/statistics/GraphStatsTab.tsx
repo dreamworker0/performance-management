@@ -4,6 +4,7 @@ import { getApiErrorMessage } from '../../../lib/api/errorMessage';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { CategoryTreeView } from './shared/CategoryTreeView';
 import { collectLeaves, collectAllLeaves, compressCheckedIds } from './shared/categoryTreeUtils';
+import { useExportScopeReport, type ExportScope } from './shared/useExportScopeReport';
 import type { CategoryTreeItem } from '../../../types/category';
 import {
   getPerformanceOverview, getMemberStats,
@@ -22,6 +23,8 @@ interface Props {
   onToggle: (id: string) => void;
   /** 회계연도 분류 단계명 (집계 기준에 사용) */
   levelLabels: string[];
+  /** 고른 사업을 위쪽 "실적 엑셀 내보내기"에 알린다 */
+  onExportScopeChange?: (scope: ExportScope | null) => void;
 }
 
 const C = {
@@ -229,7 +232,7 @@ function ExtraFieldCards({ extra }: { extra: ExtraFieldStat[] }) {
 
 // ── 메인 ─────────────────────────────────────────────────────────
 
-export default function GraphStatsTab({ tree, startDate, endDate, expanded, onToggle, levelLabels }: Props) {
+export default function GraphStatsTab({ tree, startDate, endDate, expanded, onToggle, levelLabels, onExportScopeChange }: Props) {
   const [subTab, setSubTab] = useState<SubTab>('performance');
 
   return (
@@ -242,7 +245,7 @@ export default function GraphStatsTab({ tree, startDate, endDate, expanded, onTo
       </div>
 
       {subTab === 'performance'
-        ? <PerformanceGraphs tree={tree} startDate={startDate} endDate={endDate} expanded={expanded} onToggle={onToggle} levelLabels={levelLabels} />
+        ? <PerformanceGraphs tree={tree} startDate={startDate} endDate={endDate} expanded={expanded} onToggle={onToggle} levelLabels={levelLabels} onExportScopeChange={onExportScopeChange} />
         : <MemberGraphs />}
     </div>
   );
@@ -282,7 +285,7 @@ function GroupLevelButton({ active, onClick, children }: { active: boolean; onCl
 
 // ── 실적 통계 ─────────────────────────────────────────────────────
 
-function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, levelLabels }: Props) {
+function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, levelLabels, onExportScopeChange }: Props) {
   const { user } = useAuth();
   const maxLevel = Math.max(1, levelLabels.length);
   const [data, setData] = useState<PerformanceOverview | null>(null);
@@ -314,12 +317,17 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
   }, [onlyMine, myLeafIds]);
 
   const checkedIdsKey = useMemo(() => [...checkedIds].sort().join(','), [checkedIds]);
+  // 하위가 모두 체크된 분류는 분류 id 하나로 줄여 보낸다(주소 길이 한도).
+  const requestIds = useMemo(
+    () => (checkedIds.size > 0 ? compressCheckedIds(tree, checkedIds) : undefined),
+    [tree, checkedIds],
+  );
+  useExportScopeReport(tree, requestIds, onExportScopeChange);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    // 하위가 모두 체크된 분류는 분류 id 하나로 줄여 보낸다(주소 길이 한도).
-    const ids = checkedIds.size > 0 ? compressCheckedIds(tree, checkedIds) : undefined;
+    const ids = requestIds;
     getPerformanceOverview({ from: startDate, to: endDate, categoryIds: ids })
       .then((res) => { if (!cancelled) { setData(res); setLoadedOnce(true); } })
       // 무엇 때문에 실패했는지 서버가 말해 준 것을 그대로 띄운다.

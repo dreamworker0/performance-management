@@ -8,6 +8,7 @@ import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import { parseBulkRows, readRowOffset } from '../lib/bulkRows.js';
 import {
   getPerformanceRecordsList,
+  getPerformanceRecordsForExport,
   getPerformanceRecordCounts,
   createPerformanceRecordSingle,
   createBulkAttendance,
@@ -229,6 +230,8 @@ const ExportSchema = z.object({
   to: DateStr,
   clientId: z.string().optional(),
   categoryId: z.string().optional(),
+  // 통계 화면에서 체크한 분류(부서·사업). 서버가 하위 세부사업으로 펼친다.
+  categoryIds: z.array(z.string().min(1)).max(500).optional(),
   recordType: z.preprocess(blankToUndefined, z.enum(RECORD_TYPES).optional()),
   reason: z.string().trim().min(2, '내보내는 사유를 적어주세요.').max(200),
 });
@@ -239,7 +242,7 @@ router.post('/export', async (req: Request, res: Response, next: NextFunction) =
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const { reason, ...query } = ExportSchema.parse(req.body);
-    const records = await getPerformanceRecordsList(
+    const records = await getPerformanceRecordsForExport(
       r.organizationId,
       r.role,
       r.uid,
@@ -259,9 +262,10 @@ router.post('/export', async (req: Request, res: Response, next: NextFunction) =
         reason,
         from: query.from,
         to: query.to,
-        scope: query.clientId ? 'client' : query.categoryId ? 'category' : 'all',
+        scope: query.clientId ? 'client' : query.categoryId || query.categoryIds?.length ? 'category' : 'all',
         ...(query.clientId ? { clientId: query.clientId } : {}),
         ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+        ...(query.categoryIds?.length ? { categoryIds: query.categoryIds } : {}),
       },
     });
 

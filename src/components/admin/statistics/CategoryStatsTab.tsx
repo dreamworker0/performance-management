@@ -1,3 +1,4 @@
+import { useExportScopeReport, type ExportScope } from './shared/useExportScopeReport';
 import { useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { CategoryTreeView } from './shared/CategoryTreeView';
@@ -15,15 +16,18 @@ interface Props {
   onToggle: (id: string) => void;
   /** 회계연도 분류 단계명 (집계 기준·열 머리글에 사용) */
   levelLabels: string[];
+  /** 고른 사업을 위쪽 "실적 엑셀 내보내기"에 알린다 */
+  onExportScopeChange?: (scope: ExportScope | null) => void;
 }
 
-export default function CategoryStatsTab({ tree, startDate, endDate, expanded, onToggle, levelLabels }: Props) {
+export default function CategoryStatsTab({ tree, startDate, endDate, expanded, onToggle, levelLabels, onExportScopeChange }: Props) {
   const { user } = useAuth();
   const {
     checkedIds, onlyMine, setOnlyMine, groupDepth, setGroupDepth,
     isLeafLevel, headerCols, myLeafIds, checkedIdsKey, requestCategoryIds,
     handleCheck, handleCheckSubtree, handleClearAll, handleSelectAll,
   } = useCategorySelection({ tree, levelLabels, userId: user?.uid });
+  useExportScopeReport(tree, requestCategoryIds, onExportScopeChange);
   const { rows, groupsByDepth, loading, exporting, runExport, isSidebarOpen, setIsSidebarOpen } =
     useStatsTab<CategoryStatRow>({
       from: startDate,

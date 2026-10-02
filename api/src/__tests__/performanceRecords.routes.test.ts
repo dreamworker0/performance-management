@@ -1429,6 +1429,45 @@ describe('POST /api/performance-records/export', () => {
     expect(audit.data.metadata).toMatchObject({ scope: 'client', clientId: 'c-9' });
   });
 
+  // 1월부터 월 순서대로 보고 싶다 — 목록 화면(최신순)과 달리 엑셀은 오래된 날짜부터.
+  it('오래된 날짜부터 정렬하고, 목록 화면의 1000건 상한에 묶이지 않는다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+
+    await request(adminApp)
+      .post('/api/performance-records/export')
+      .send({ from: '2026-01-01', to: '2026-12-31', reason: '연간 실적 보고' });
+
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]![0] as never as {
+      orderBy: Array<Record<string, string>>;
+      take: number;
+    };
+    expect(arg.orderBy[0]).toEqual({ date: 'asc' });
+    expect(arg.take).toBeGreaterThan(1000);
+  });
+
+  // 통계에서 부서를 체크하고 내보내도 기관 전체가 나왔다 — 고른 분류 아래 실적만 내보낸다.
+  it('고른 분류(부서) 아래 세부사업 실적만 내보내고 범위를 기록에 남긴다', async () => {
+    vi.mocked(prisma.category.findMany)
+      // resolveLeafCategories: ① 고른 노드 조회 → ② 그 아래 세부사업 조회
+      .mockResolvedValueOnce([{ id: 'dept-1', path: '/곁에있기과', isLeaf: false, fiscalYear: 2026 }] as never)
+      .mockResolvedValueOnce([
+        { id: 'leaf-1', path: '/곁에있기과/사례관리/등록', name: '등록' },
+        { id: 'leaf-2', path: '/곁에있기과/사례관리/상담', name: '상담' },
+      ] as never);
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/export')
+      .send({ from: '2026-01-01', to: '2026-12-31', categoryIds: ['dept-1'], reason: '부서 실적 보고' });
+
+    expect(res.status).toBe(200);
+    const where = (vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]![0] as never as { where: Record<string, unknown> }).where;
+    expect(where.categoryId).toEqual({ in: ['leaf-1', 'leaf-2'] });
+
+    const audit = vi.mocked(prisma.auditLog.create).mock.calls[0]![0] as { data: Record<string, unknown> };
+    expect(audit.data.metadata).toMatchObject({ scope: 'category', categoryIds: ['dept-1'] });
+  });
+
   it('감사 기록이 실패해도 내보내기는 된다', async () => {
     // 기록 실패가 본 작업을 막으면 사용자는 영문을 모른 채 막힌다(auditLogService 원칙 1).
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never);

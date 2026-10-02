@@ -36,6 +36,21 @@ export function compressCheckedIds(nodes: CategoryTreeItem[], checked: Set<strin
   return out;
 }
 
+/** 고른 분류 id들을 사람이 읽는 이름으로 — 내보내기 버튼 설명·파일 이름에 쓴다. */
+export function describeCategoryIds(nodes: CategoryTreeItem[], ids: string[]): string {
+  const names: string[] = [];
+  const find = (list: CategoryTreeItem[], id: string): CategoryTreeItem | null => {
+    for (const n of list) {
+      if (n.id === id) return n;
+      const hit = find(n.children, id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  for (const id of ids) names.push(find(nodes, id)?.name ?? '선택한 사업');
+  return names.length > 2 ? `${names.slice(0, 2).join(', ')} 외 ${names.length - 2}` : names.join(', ');
+}
+
 /**
  * 집계 그룹 키: path를 앞에서 depth개 단계로 묶는다.
  * 가장 깊은 단계(isLeafLevel)는 그룹핑 없이 path(leaf)별로 본다.
