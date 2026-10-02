@@ -26,6 +26,7 @@ const RECORD_TYPE_LABEL: Record<string, string> = {
 };
 
 const ROLE_LABEL: Record<string, string> = {
+  admin: '관리자',
   teamLeader: '팀장',
   employee: '직원',
   instructor: '강사',

@@ -123,7 +123,8 @@ export async function getActivityMonitor(
       where: {
         organizationId,
         status: 'active',
-        role: { in: ['teamLeader', 'employee', 'instructor', 'nutritionist'] },
+        // 관리자도 실적을 넣는다 — 빼면 직원이 모두 관리자인 기관에서 표가 통째로 빈다.
+        role: { in: ['admin', 'teamLeader', 'employee', 'instructor', 'nutritionist'] },
         ...(role === 'teamLeader' ? { teamId } : {}),
       },
       select: { id: true, name: true, role: true },
