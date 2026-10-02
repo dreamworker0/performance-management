@@ -84,7 +84,12 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     const fromServer = groupsByDepth[groupDepth];
     // 서버가 그 단계를 주지 않았다면 접지 않고 리프를 그대로 보여준다 —
     // 합산해서 그럴듯한 틀린 수를 만드는 것보다 낫다.
-    return withNames((fromServer ?? rows) as AgeStatRow[]);
+    const picked = withNames((fromServer ?? rows) as AgeStatRow[]);
+    // "기관별"(0단계) 행의 경로는 서버가 처음 만난 세부사업 것을 그대로 둔다 —
+    // 그 첫 단계(부서명)가 '기관' 칸에 찍혔다. 기관 칸에는 행 이름('기관 전체')을 쓴다.
+    return groupDepth <= 0 && fromServer
+      ? picked.map((r) => ({ ...r, categoryPath: `/${r.categoryName}` }))
+      : picked;
   }, [rows, groupsByDepth, groupDepth, isLeafLevel]);
 
 
@@ -225,7 +230,8 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
           ) : (
             <GroupedAgeStatsTable
               entries={tableEntries}
-              hierarchyColsCount={groupDepth}
+              // 머리글 칸 수와 맞춘다 — "기관별"(0단계)도 '기관' 칸이 하나 있다.
+              hierarchyColsCount={headerCols.length}
               isLeafLevel={isLeafLevel}
               headerCols={headerCols}
             />
