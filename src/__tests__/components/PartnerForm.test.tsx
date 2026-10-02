@@ -101,6 +101,37 @@ describe('PartnerForm — 여러 단체 한 번에 등록', () => {
     expect(screen.getByText('미누플레르')).toBeInTheDocument();
   });
 
+  it('전체 선택은 보이는 단체를 모두 체크한다 — 이미 적은 인원수는 그대로', async () => {
+    renderForm();
+    const boxes = await partnerBoxes();
+    fireEvent.click(boxes[0]!);
+    fireEvent.change(screen.getByLabelText('방화초등학교 참여 인원수'), { target: { value: '12' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 선택' }));
+    fireEvent.click(screen.getByRole('button', { name: '3곳 등록' }));
+
+    await waitFor(() => expect(mockCreateBulkPartner).toHaveBeenCalled());
+    const rows = mockCreateBulkPartner.mock.calls[0]![0] as Array<Record<string, unknown>>;
+    expect(rows.map((r) => [r.partnerId, r.headCount])).toEqual([
+      ['p-1', 12],
+      ['p-2', 1],
+      ['p-3', 1],
+    ]);
+  });
+
+  it('검색으로 좁힌 뒤 전체 선택하면 보이는 단체만 체크한다', async () => {
+    renderForm();
+    await screen.findByText('방화초등학교');
+
+    fireEvent.change(screen.getByLabelText('단체 찾기'), { target: { value: '미누' } });
+    fireEvent.click(screen.getByRole('button', { name: '전체 선택' }));
+    fireEvent.click(screen.getByRole('button', { name: '2곳 등록' }));
+
+    await waitFor(() => expect(mockCreateBulkPartner).toHaveBeenCalled());
+    const rows = mockCreateBulkPartner.mock.calls[0]![0] as Array<Record<string, unknown>>;
+    expect(rows.map((r) => r.partnerId)).toEqual(['p-2', 'p-3']);
+  });
+
   it('아무것도 체크하지 않으면 등록 버튼이 잠긴다', async () => {
     renderForm();
     await screen.findByText('방화초등학교');
