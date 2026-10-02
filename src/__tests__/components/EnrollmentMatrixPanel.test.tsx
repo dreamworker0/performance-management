@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MatrixPanel } from '../../components/admin/EnrollmentMatrixPanel';
 
 vi.mock('react-hot-toast', () => ({
@@ -51,6 +51,25 @@ describe('MatrixPanel — 출석부 인쇄', () => {
     await screen.findByText('권민지');
 
     expect(document.querySelector('.print-title')?.className).toContain('hidden');
+  });
+
+  // 가로로만 고정돼 있어 인쇄 창에서 방향을 고를 수 없었다 — 세로로도 뽑을 수 있게 한다.
+  it('세로·가로 중 고른 방향으로 용지를 잡고 인쇄한다', async () => {
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    render(<MatrixPanel categoryId="cat-1" categoryName="무료급식-배달급식" />);
+    await screen.findByText('권민지');
+
+    const pageRule = () => Array.from(document.querySelectorAll('style')).map((s) => s.textContent).join('');
+
+    fireEvent.click(screen.getByRole('button', { name: /세로 인쇄/ }));
+    expect(pageRule()).toContain('size: A4 portrait');
+    expect(print).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /가로 인쇄/ }));
+    expect(pageRule()).toContain('size: A4 landscape');
+    expect(print).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
   });
 
   it('이름을 주지 않아도 머리글이 비지 않는다', async () => {

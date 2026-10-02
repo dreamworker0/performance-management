@@ -57,7 +57,8 @@ export default function EnrollmentManager() {
 
   return (
     <div className="p-4 space-y-4">
-      <div>
+      {/* 화면 제목·선택기는 인쇄물에 필요 없다 — 출석부 패널이 자기 머리글을 따로 찍는다 */}
+      <div className="no-print">
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">출석부 관리</h1>
           {/* 활성 회계연도가 올해가 아니면 어느 연도 사업을 보고 있는지 드러낸다 */}
@@ -73,7 +74,7 @@ export default function EnrollmentManager() {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 no-print">
         <CategoryCascadePicker
           categories={categories}
           members={members}

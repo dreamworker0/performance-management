@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 import { getAttendanceMatrix } from '../../lib/api/performance';
 import type { AttendanceMatrix } from '../../types/performance';
@@ -11,6 +12,13 @@ export function MatrixPanel({ categoryId, categoryName }: { categoryId: string; 
   const [matrix, setMatrix] = useState<AttendanceMatrix | null>(null);
   const [loading, setLoading] = useState(false);
   const [holidays, setHolidays] = useState<Record<string, string>>({});
+  // 인쇄 방향 — 누른 버튼의 방향으로 @page를 바꾼 뒤 인쇄 창을 연다.
+  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('landscape');
+  function printAs(o: 'portrait' | 'landscape') {
+    // 인쇄 창이 뜨기 전에 바뀐 @page가 문서에 반영돼 있어야 한다.
+    flushSync(() => setOrientation(o));
+    window.print();
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,9 +66,9 @@ export function MatrixPanel({ categoryId, categoryName }: { categoryId: string; 
     <div className="space-y-3">
       {/* 인쇄 전용 CSS 스타일 주입 */}
       <style dangerouslySetInnerHTML={{ __html: `
-        /* 한 달은 최대 31일 + 이름 + 합계라 세로로는 들어가지 않는다.
-           눕히고 표를 지면 폭에 맞춰 줄인다 — 오른쪽이 잘려 나오던 것을 막는다. */
-        @page { size: A4 landscape; margin: 8mm; }
+        /* 표를 지면 폭에 맞춰 줄인다 — 오른쪽이 잘려 나오던 것을 막는다.
+           방향은 "세로 인쇄"·"가로 인쇄" 중 누른 쪽. 세로는 31일이 들어가도록 더 작게 찍는다. */
+        @page { size: A4 ${orientation}; margin: 8mm; }
         @media print {
           /* 인쇄물 머리 — 어느 프로그램의 출석부인지 종이에서 알 수 있어야 한다. */
           .print-title { display: block !important; }
@@ -98,7 +106,7 @@ export function MatrixPanel({ categoryId, categoryName }: { categoryId: string; 
             table-layout: fixed !important;
             border-collapse: collapse !important;
             color: black !important;
-            font-size: 8px !important;
+            font-size: ${orientation === 'portrait' ? '6.5px' : '8px'} !important;
           }
           th, td {
             border: 1px solid #111 !important;
@@ -110,8 +118,8 @@ export function MatrixPanel({ categoryId, categoryName }: { categoryId: string; 
             overflow: hidden !important;
           }
           /* 이름·합계 칸만 폭을 따로 준다(나머지 날짜 칸은 균등 분배). */
-          th:first-child, td:first-child { width: 64px !important; }
-          th:last-child, td:last-child { width: 32px !important; }
+          th:first-child, td:first-child { width: ${orientation === 'portrait' ? '48px' : '64px'} !important; }
+          th:last-child, td:last-child { width: ${orientation === 'portrait' ? '24px' : '32px'} !important; }
           th.sticky, td.sticky {
             position: static !important; /* 인쇄 시 sticky 무력화 */
             background: transparent !important;
@@ -153,15 +161,20 @@ export function MatrixPanel({ categoryId, categoryName }: { categoryId: string; 
           <span className="text-sm text-surface-700 dark:text-surface-300">월</span>
         </div>
 
-        <button
-          onClick={() => window.print()}
-          className="inline-flex items-center gap-1.5 text-xs px-3 py-2 font-medium rounded bg-surface-100 text-surface-700 hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700 transition-colors border border-surface-300 dark:border-surface-600"
-        >
-          <svg className="w-3.5 h-3.5 text-surface-500 dark:text-surface-400" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.821V21h10.56v-7.179m-10.56 0A1.97 1.97 0 0 1 5 11.85V8a1.97 1.97 0 0 1 1.97-1.97h10.06c1.087 0 1.97.882 1.97 1.97v3.85c0 1.087-.882 1.97-1.97 1.97m-10.56 0h10.56M16.5 7.5h.008v.008H16.5V7.5Zm-3-3.75h-3A1.5 1.5 0 0 0 9 5.25v1.5h6v-1.5a1.5 1.5 0 0 0-1.5-1.5Z" />
-          </svg>
-          출석부 인쇄
-        </button>
+        <div className="flex items-center gap-1.5">
+          {(['portrait', 'landscape'] as const).map((o) => (
+            <button
+              key={o}
+              onClick={() => printAs(o)}
+              className="inline-flex items-center gap-1.5 text-xs px-3 py-2 font-medium rounded bg-surface-100 text-surface-700 hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700 transition-colors border border-surface-300 dark:border-surface-600"
+            >
+              <svg className="w-3.5 h-3.5 text-surface-500 dark:text-surface-400" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.821V21h10.56v-7.179m-10.56 0A1.97 1.97 0 0 1 5 11.85V8a1.97 1.97 0 0 1 1.97-1.97h10.06c1.087 0 1.97.882 1.97 1.97v3.85c0 1.087-.882 1.97-1.97 1.97m-10.56 0h10.56M16.5 7.5h.008v.008H16.5V7.5Zm-3-3.75h-3A1.5 1.5 0 0 0 9 5.25v1.5h6v-1.5a1.5 1.5 0 0 0-1.5-1.5Z" />
+              </svg>
+              {o === 'portrait' ? '세로 인쇄' : '가로 인쇄'}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? <p className="text-sm text-surface-500">불러오는 중...</p> : !matrix ? null : matrix.rows.length === 0 ? (
