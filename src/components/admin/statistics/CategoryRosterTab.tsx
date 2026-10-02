@@ -15,7 +15,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CategoryTreeView } from './shared/CategoryTreeView';
-import { collectLeaves } from './shared/categoryTreeUtils';
 import { useExportScopeReport, type ExportScope } from './shared/useExportScopeReport';
 import ExportReasonModal from '../ExportReasonModal';
 import type { CategoryNode, CategoryTreeItem } from '../../../types/category';
@@ -39,11 +38,6 @@ interface Props {
   onExportScopeChange?: (scope: ExportScope | null) => void;
 }
 
-/** 고른 노드가 상위 사업이면 그 아래 세부사업 전부를 본다. */
-function leafIdsOf(node: CategoryTreeItem): string[] {
-  return node.isLeaf ? [node.id] : collectLeaves(node).map((l) => l.id);
-}
-
 function findNode(nodes: CategoryTreeItem[], id: string): CategoryTreeItem | null {
   for (const n of nodes) {
     if (n.id === id) return n;
@@ -65,7 +59,9 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
     () => (selectedId ? findNode(tree, selectedId) : null),
     [tree, selectedId],
   );
-  const categoryIds = useMemo(() => (selected ? leafIdsOf(selected) : []), [selected]);
+  // 고른 노드 id 하나만 보낸다 — 상위 사업이면 서버(resolveLeafCategories)가 아래 세부사업으로
+  // 펼친다. 세부사업 id를 전부 주소에 붙이면 큰 부서에서 길이 한도에 걸려 요청이 실패했다.
+  const categoryIds = useMemo(() => (selected ? [selected.id] : []), [selected]);
   const categoryIdsKey = categoryIds.join(',');
   useExportScopeReport(tree, selectedId ? [selectedId] : undefined, onExportScopeChange);
 
