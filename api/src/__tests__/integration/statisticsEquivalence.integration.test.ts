@@ -606,9 +606,18 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
         ['instructor', userR2, undefined],
       ] as const;
       for (const [role, uid, catId] of cases) {
-        const next = await stats.getPerformanceOverview(orgR, role, uid, null, RFROM, RTO, undefined, catId);
+        // byDepth(그래프 표의 단계별 이름 합치기)는 옛 구현에 없던 필드라 기준선 비교에서 뺀다.
+        const { byDepth, ...next } = await stats.getPerformanceOverview(orgR, role, uid, null, RFROM, RTO, undefined, catId);
         const prev = await legacyOA.getPerformanceOverviewLegacy(orgR, role, uid, null, RFROM, RTO, undefined, catId);
         expect(normalizeIncome(next), `${role}/${catId ?? '전체'}`).toEqual(normalizeIncome(prev));
+
+        // 대신 byDepth 가 같은 데이터에서 나왔는지 본다 — 단계마다 연인원 합은 사업별 합과 같고,
+        // 실인원(합집합)은 어느 행도 전체 실인원을 넘지 않는다.
+        const leafTotal = next.byCategory.reduce((s, c) => s + c.total, 0);
+        for (const [depth, rows] of Object.entries(byDepth)) {
+          expect(rows.reduce((s, r) => s + r.total, 0), `${role}/${catId ?? '전체'} depth ${depth}`).toBe(leafTotal);
+          for (const r of rows) expect(r.unique).toBeLessThanOrEqual(next.uniqueClients);
+        }
       }
       // 픽스처가 분포를 실제로 채웠는지(빈 비교가 아닌지) 본다
       const all = await stats.getPerformanceOverview(orgR, 'admin', userR, null, RFROM, RTO);
