@@ -8,6 +8,7 @@ import {
   createBulkPartner,
   type BulkAggregateRow,
   type BulkIndividualRow,
+  type BulkRowErrorItem,
   type BulkPartnerRow,
   type BulkSkippedRow,
 } from '../lib/api/performance';
@@ -191,7 +192,16 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
       onClose();
     } catch (err) {
       const msg = err instanceof Error ? err.message : '등록에 실패했습니다.';
-      toast.error(msg);
+      // 서버가 거절한 행을 전부 미리보기에 표시한다 — 첫 건만 알려주면 한 줄씩 고쳐 다시 올리게 된다.
+      const rowErrors = (err as { rowErrors?: BulkRowErrorItem[] } | null)?.rowErrors ?? [];
+      if (rowErrors.length > 0) {
+        const byIndex = new Map(rowErrors.map((e) => [e.index, e.message.replace(/^\d+행:\s*/, '')]));
+        setRows((prev) => prev.map((r, i) => (byIndex.has(i) ? { ...r, error: byIndex.get(i) ?? r.error } : r)));
+        const saved = msg.match(/\(앞의 .+건은 저장됐습니다.*\)/)?.[0];
+        toast.error(`오류 ${rowErrors.length}건이 있습니다. 표시된 행을 엑셀에서 고쳐 다시 올려주세요.${saved ? ` ${saved}` : ''}`);
+      } else {
+        toast.error(msg);
+      }
     } finally {
       setSaving(false);
       setSavedProgress(null);

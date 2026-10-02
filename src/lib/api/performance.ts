@@ -236,6 +236,34 @@ function chunkRows<T>(rows: T[], size: number): T[][] {
   return out;
 }
 
+/** 서버가 거절한 행 하나. index는 보낸 전체 rows 기준 위치다. */
+export interface BulkRowErrorItem {
+  index: number;
+  message: string;
+}
+
+/**
+ * 일괄 등록 실패. 서버 400은 거절한 행을 전부 errors 배열에 담아 보내는데,
+ * 예전에는 첫 메시지(error)만 토스트로 띄워 오류가 여러 건이어도 한 건씩 고치며 반복 업로드해야 했다.
+ */
+export class BulkRowError extends Error {
+  constructor(message: string, public readonly rowErrors: BulkRowErrorItem[], cause?: unknown) {
+    super(message, { cause });
+    this.name = 'BulkRowError';
+  }
+}
+
+// ApiError.body.errors → 전체 기준 위치. 서버의 index는 청크 안 위치라 offset을 더한다.
+function rowErrorsOf(err: unknown, offset: number): BulkRowErrorItem[] {
+  const list = (err as { body?: { errors?: unknown } } | null)?.body?.errors;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((e: { index?: unknown; message?: unknown }) =>
+    typeof e?.index === 'number' && typeof e?.message === 'string'
+      ? [{ index: offset + e.index, message: e.message }]
+      : [],
+  );
+}
+
 // 청크를 순차 전송하고 결과를 합산한다.
 // rowOffset을 함께 보내 서버가 오류·중복 안내의 행 번호를 전체 기준으로 세게 한다.
 async function postBulkChunks<T>(
@@ -262,11 +290,12 @@ async function postBulkChunks<T>(
       // 앞 청크는 이미 저장된 상태다. 몇 건이 들어갔는지 말해주지 않으면
       // 사용자는 전부 다시 올리게 되고, 그만큼 중복으로 걸린다.
       const msg = err instanceof Error ? err.message : '일괄 등록에 실패했습니다.';
-      throw new Error(
+      throw new BulkRowError(
         added > 0
           ? `${msg} (앞의 ${added.toLocaleString('ko-KR')}건은 저장됐습니다. 남은 행만 다시 올려주세요.)`
           : msg,
-        { cause: err },
+        rowErrorsOf(err, done),
+        err,
       );
     }
     done += chunk.length;

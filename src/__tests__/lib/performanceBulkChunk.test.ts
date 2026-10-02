@@ -104,6 +104,30 @@ describe('실적 일괄 등록 — 서버 상한(500행)에 맞춰 잘라 보낸
     );
   });
 
+  it('서버가 돌려준 행별 오류를 전부, 전체 기준 위치로 넘긴다', async () => {
+    // 서버 400 본문: { error: 첫 메시지, errors: [{ index(청크 안 위치), message }] }
+    mockApiFetch.mockImplementation(async (_path: string, opts: unknown) => {
+      const { rowOffset = 0 } = body(opts);
+      if (rowOffset === 0) return { added: 400, requested: 400, skipped: [] };
+      throw Object.assign(new Error('419행: 이용자 "이유진"를 찾을 수 없습니다.'), {
+        status: 400,
+        body: {
+          error: '419행: 이용자 "이유진"를 찾을 수 없습니다.',
+          errors: [
+            { index: 18, message: '419행: 이용자 "이유진"를 찾을 수 없습니다.' },
+            { index: 19, message: '420행: 이용자 "박서준"를 찾을 수 없습니다.' },
+          ],
+        },
+      });
+    });
+
+    const err = await createBulkIndividual(makeRows(900)).catch((e: unknown) => e);
+    expect((err as { rowErrors?: unknown }).rowErrors).toEqual([
+      { index: 418, message: '419행: 이용자 "이유진"를 찾을 수 없습니다.' },
+      { index: 419, message: '420행: 이용자 "박서준"를 찾을 수 없습니다.' },
+    ]);
+  });
+
   it('집계·단체도 같은 경로로 잘라 보낸다', async () => {
     mockOk();
     await createBulkAggregate(
