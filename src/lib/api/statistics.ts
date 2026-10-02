@@ -195,6 +195,11 @@ export interface PerformanceOverview {
   age: Array<GenderBand & { band: string }>;
   income: Array<GenderBand & { name: string }>;
   byCategory: Array<{ name: string; path: string; total: number; unique: number }>;
+  /**
+   * 분류 단계(1이 맨 위)마다 이름으로 합친 행 — 같은 이름은 기관 전체에서 한 줄, 실인원은 합집합.
+   * 예전 서버 응답에는 없어 옵셔널로 둔다(배포 순서 무관).
+   */
+  byDepth?: Record<number, Array<{ name: string; total: number; unique: number }>>;
   extra: ExtraFieldStat[];
 }
 
