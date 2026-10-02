@@ -19,7 +19,13 @@ export interface ListRecordsParams {
  * 이용자 이름·이용자번호가 줄줄이 들어가므로, 무엇 때문에 내려받았는지가 남아야 한다.
  */
 export function exportPerformanceRecords(
-  params: ListRecordsParams & { from: string; to: string; reason: string },
+  params: ListRecordsParams & {
+    from: string;
+    to: string;
+    reason: string;
+    /** 통계에서 체크한 분류(부서·사업) — 서버가 하위 세부사업으로 펼친다. */
+    categoryIds?: string[];
+  },
 ): Promise<PerformanceRecord[]> {
   return apiFetch('/performance-records/export', {
     method: 'POST',

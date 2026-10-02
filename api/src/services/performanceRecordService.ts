@@ -3,6 +3,7 @@ import { canEditRecord, scopeCategoriesForRole, checkCategoryAccess, isCategoryS
 import type { Role } from '../middleware/auth.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
 import { assertBulkRowLimit } from '../lib/bulkLimits.js';
+import { resolveLeafCategories } from './statisticsPerformanceService.js';
 import {
   bulkCreateAggregate,
   bulkCreateIndividual,
@@ -39,13 +40,20 @@ function canAccessScopedCategory(
   return isPersonalAssignee || isInstructor || isTeamAssignee || isUnassigned;
 }
 
-function buildScopedCategoryFilter(scope: Record<string, unknown>, categoryId?: string): Record<string, unknown> {
+function buildScopedCategoryFilter(
+  scope: Record<string, unknown>,
+  categoryId?: string,
+  leafIds?: string[],
+): Record<string, unknown> {
   const filters: Record<string, unknown>[] = [];
   if (scope.id) {
     filters.push({ categoryId: scope.id as { in: string[] } });
   }
   if (categoryId) {
     filters.push({ categoryId });
+  }
+  if (leafIds) {
+    filters.push({ categoryId: { in: leafIds } });
   }
   if (filters.length === 0) return {};
   if (filters.length === 1) return filters[0]!;
@@ -111,14 +119,17 @@ export async function getPerformanceRecordsList(
   role: Role,
   uid: string,
   teamId: string | null,
-  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string; search?: string }
+  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string; search?: string },
+  /** 내보내기 전용 — 목록 화면은 기본값(최신순·1000건)을 쓴다. */
+  opts: { leafIds?: string[]; sort?: 'asc' | 'desc'; maxTake?: number } = {},
 ) {
   const { categoryId, clientId, recordType, from, to, mode, limit, offset, search } = query;
+  const maxTake = opts.maxTake ?? 1000;
 
   const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
-  const scopedCategoryFilter = buildScopedCategoryFilter(scope, categoryId);
+  const scopedCategoryFilter = buildScopedCategoryFilter(scope, categoryId, opts.leafIds);
 
-  const takeVal = limit ? Math.min(Number(limit), 1000) : 1000;
+  const takeVal = limit ? Math.min(Number(limit), maxTake) : maxTake;
   const skipVal = offset ? Number(offset) : undefined;
 
   const queryOptions: Record<string, unknown> = {
@@ -131,7 +142,7 @@ export async function getPerformanceRecordsList(
       ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
       ...buildSearchFilter(search),
     },
-    orderBy: [{ date: 'desc' }, { session: 'asc' }],
+    orderBy: [{ date: opts.sort ?? 'desc' }, { session: 'asc' }],
     take: takeVal,
     skip: skipVal,
   };
@@ -185,6 +196,38 @@ export async function getPerformanceRecordsList(
   }
 
   return await prisma.performanceRecord.findMany(queryOptions as never);
+}
+
+/** 내보내기 한 번에 담는 상한. 목록 화면(1000건)과 달리 한 해치를 통째로 받을 수 있게 둔다. */
+export const EXPORT_MAX_ROWS = 50_000;
+
+/**
+ * 실적 엑셀 내보내기용 조회.
+ *
+ * 목록 화면과 세 가지가 다르다.
+ *   ① 오래된 날짜부터 — 1월부터 월 순서대로 본다
+ *   ② 1000건 상한 없이 EXPORT_MAX_ROWS까지 — 최신 1000건에서 잘려 앞쪽 달이 빠졌다
+ *   ③ categoryIds(분류 id 여럿)를 받아 그 아래 세부사업으로 좁힌다 — 통계에서 고른 부서
+ */
+export async function getPerformanceRecordsForExport(
+  organizationId: string,
+  role: Role,
+  uid: string,
+  teamId: string | null,
+  query: { from: string; to: string; clientId?: string; categoryId?: string; recordType?: string; categoryIds?: string[] },
+) {
+  const { categoryIds, ...rest } = query;
+  let leafIds: string[] | undefined;
+  if (categoryIds && categoryIds.length > 0) {
+    // 분류 id는 하위 세부사업으로 펼친다. 담당 범위는 목록 조회가 따로 건다.
+    const leaves = await resolveLeafCategories(organizationId, fiscalYearOf(new Date(`${query.from}T00:00:00Z`)), categoryIds, {});
+    leafIds = leaves.map((l) => l.id);
+  }
+  return getPerformanceRecordsList(organizationId, role, uid, teamId, rest, {
+    leafIds,
+    sort: 'asc',
+    maxTake: EXPORT_MAX_ROWS,
+  });
 }
 
 const RECORD_TYPE_KEYS = ['INDIVIDUAL', 'ATTENDANCE', 'AGGREGATE', 'PARTNER', 'STAFF'] as const;

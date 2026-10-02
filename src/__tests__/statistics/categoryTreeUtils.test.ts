@@ -3,6 +3,7 @@ import {
   collectLeaves,
   collectAllLeaves,
   compressCheckedIds,
+  describeCategoryIds,
   getGroupKey,
 } from '../../components/admin/statistics/shared/categoryTreeUtils';
 import type { CategoryTreeItem } from '../../types/category';
@@ -52,6 +53,15 @@ describe('compressCheckedIds', () => {
       node(`D${d}`, false, Array.from({ length: 200 }, (__, i) => node(`D${d}-L${i}`, true))));
     const all = new Set(collectAllLeaves(many).map((n) => n.id));
     expect(compressCheckedIds(many, all)).toEqual(['D0', 'D1', 'D2', 'D3']);
+  });
+});
+
+describe('describeCategoryIds — 내보내기 버튼·파일 이름에 쓸 범위 이름', () => {
+  it('고른 분류 이름을 잇는다', () => {
+    expect(describeCategoryIds(tree, ['M1', 'L3'])).toBe('M1, L3');
+  });
+  it('셋 이상이면 앞의 둘과 나머지 수로 줄인다', () => {
+    expect(describeCategoryIds(tree, ['L1', 'L2', 'L3'])).toBe('L1, L2 외 1');
   });
 });
 

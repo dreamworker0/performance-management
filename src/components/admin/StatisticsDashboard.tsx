@@ -40,6 +40,8 @@ export default function StatisticsDashboard() {
   const [exporting, setExporting] = useState(false);
   // 이용자별 서비스 현황 탭에서 고른 사람. 내보내기 범위를 그 사람으로 좁힌다.
   const [selectedClient, setSelectedClient] = useState<{ id: string; name: string } | null>(null);
+  // 사업 선택 트리에서 체크한 부서·사업 — 탭이 알려준다. 탭을 옮기면 비운다.
+  const [exportScope, setExportScope] = useState<{ categoryIds: string[]; label: string } | null>(null);
   /**
    * 내보내기 사유.
    *
@@ -119,6 +121,8 @@ export default function StatisticsDashboard() {
   // 이용자 한 명을 보고 있으면 그 사람 것만 내보낸다. 그 탭이 아니거나 아직 아무도
   // 고르지 않았으면 예전처럼 기간 전체다.
   const exportClient = activeTab === 'client' ? selectedClient : null;
+  // 이용자 탭이 아니면 체크한 사업으로 좁힌다. 아무것도 체크하지 않았으면 기간 전체.
+  const exportCategories = activeTab !== 'client' ? exportScope : null;
 
   async function handleExportExcel(reason: string) {
     if (reason.length < 2) {
@@ -132,13 +136,14 @@ export default function StatisticsDashboard() {
         to: endDate,
         reason,
         ...(exportClient ? { clientId: exportClient.id } : {}),
+        ...(exportCategories ? { categoryIds: exportCategories.categoryIds } : {}),
       });
       // 통계 탭(AgeStatsTab·CategoryStatsTab)과 동일하게 동적 import로 통일해
       // excelExport(및 xlsx)를 별도 청크로 분리한다.
       const { downloadPerformanceExcel } = await import('../../lib/excelExport');
       const success = await downloadPerformanceExcel(
         records,
-        `실적내역_${exportClient ? exportClient.name : '전체'}_${startDate}_${endDate}`,
+        `실적내역_${exportClient ? exportClient.name : exportCategories ? exportCategories.label : '전체'}_${startDate}_${endDate}`,
         { onError: (msg) => toast.error(msg) },
       );
       if (success) {
@@ -174,7 +179,9 @@ export default function StatisticsDashboard() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
                 </svg>
               )}
-              {exportClient ? `${exportClient.name} 실적 내보내기` : '실적 엑셀 내보내기'}
+              {exportClient
+                ? `${exportClient.name} 실적 내보내기`
+                : exportCategories ? '선택한 사업 실적 내보내기' : '실적 엑셀 내보내기'}
             </button>
             <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">기간</label>
             <div className="flex items-center gap-1">
@@ -204,7 +211,10 @@ export default function StatisticsDashboard() {
           {TABS.map((tab) => (
             <button
               key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => {
+                setActiveTab(tab.key);
+                setExportScope(null);
+              }}
               className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors
                 ${activeTab === tab.key
                   ? 'border-primary-500 text-primary-600 dark:text-primary-400'
@@ -223,7 +233,9 @@ export default function StatisticsDashboard() {
         title="실적 엑셀 내보내기"
         description={`${exportClient
           ? `${exportClient.name} 님의 실적을 내려받습니다.`
-          : '기간 안의 실적을 모두 내려받습니다.'} 이용자 이름·이용자번호가 함께 담기므로 사유를 남깁니다.`}
+          : exportCategories
+            ? `선택한 사업(${exportCategories.label})의 실적만 내려받습니다.`
+            : '선택한 사업이 없어 기간 안의 기관 전체 실적을 내려받습니다.'} 이용자 이름·이용자번호가 함께 담기므로 사유를 남깁니다.`}
         footnote={`기간 ${startDate} ~ ${endDate} · 남긴 사유는 기관 관리자가 감사 로그에서 봅니다.`}
         busy={exporting}
         onClose={() => setReasonOpen(false)}
@@ -233,6 +245,7 @@ export default function StatisticsDashboard() {
       {activeTab === 'category' && (
         <CategoryStatsTab
           tree={tree}
+          onExportScopeChange={setExportScope}
           startDate={startDate}
           endDate={endDate}
           expanded={expanded}
@@ -244,6 +257,7 @@ export default function StatisticsDashboard() {
         <Suspense fallback={<div className="py-12 text-center text-sm text-surface-500 dark:text-surface-400">명단 화면을 불러오는 중…</div>}>
           <CategoryRosterTab
             tree={tree}
+            onExportScopeChange={setExportScope}
             startDate={startDate}
             endDate={endDate}
             expanded={expanded}
@@ -262,6 +276,7 @@ export default function StatisticsDashboard() {
       {activeTab === 'age' && (
         <AgeStatsTab
           tree={tree}
+          onExportScopeChange={setExportScope}
           startDate={startDate}
           endDate={endDate}
           expanded={expanded}
@@ -273,6 +288,7 @@ export default function StatisticsDashboard() {
         <Suspense fallback={<div className="py-12 text-center text-sm text-surface-500 dark:text-surface-400">그래프를 불러오는 중…</div>}>
           <GraphStatsTab
             tree={tree}
+            onExportScopeChange={setExportScope}
             startDate={startDate}
             endDate={endDate}
             expanded={expanded}
