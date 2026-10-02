@@ -393,6 +393,14 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
 
   const categoryRows = useMemo(() => {
     if (!data) return [];
+    // 서버가 단계별로 이름을 합쳐 준 행이 있으면 그대로 쓴다 — 같은 이름 기능이 부서마다
+    // 따로 나오지 않고, 실인원이 합집합으로 세진다. 경로가 그 단계보다 얕으면 가장 깊은 단계.
+    const depths = data.byDepth ? Object.keys(data.byDepth).map(Number) : [];
+    if (depths.length > 0) {
+      const d = Math.min(groupDepth, Math.max(...depths));
+      return [...(data.byDepth![d] ?? [])];
+    }
+    // 예전 서버 응답 — 경로 앞부분으로 묶는다(실인원은 더해져 부풀 수 있다).
     const map = new Map<string, { name: string; total: number; unique: number }>();
     for (const c of data.byCategory) {
       const key = getGroupKey(c.path, groupDepth, isLeafLevel);
@@ -406,7 +414,13 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
   }, [data, groupDepth, isLeafLevel]);
 
   const grandTotal = useMemo(() => categoryRows.reduce((s, r) => s + r.total, 0), [categoryRows]);
-  const grandUnique = useMemo(() => categoryRows.reduce((s, r) => s + r.unique, 0), [categoryRows]);
+  // 실인원 합계는 행을 더하지 않는다 — 두 사업에 온 사람이 두 번 세진다. 전체 실인원(합집합)을 쓴다.
+  const grandUnique = useMemo(
+    () => (data?.byDepth ? data.uniqueClients : categoryRows.reduce((s, r) => s + r.unique, 0)),
+    [data, categoryRows],
+  );
+  // 지금 고른 집계 기준 이름 — 표 제목과 첫 칸에 쓴다.
+  const groupLabel = levelLabels[groupDepth - 1] ?? `${groupDepth}단계`;
 
   const hasData = !!data && (data.individualTotal > 0 || data.aggregateTotal > 0 || data.byCategory.length > 0);
 
@@ -476,34 +490,14 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
           <div className="text-surface-500 py-16 text-center">선택한 기간·사업에 해당하는 실적이 없습니다.</div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <StatCard label="실인원" value={data!.uniqueClients} unit="명" icon="🧍" color="blue" sub="중복 제외 고유 이용자·단체" />
-              <StatCard label="개별 연인원" value={data!.individualTotal} unit="명" icon="📊" color="green" sub="개별·출석 실적 합" />
-              <StatCard label="대량 연인원" value={data!.aggregateTotal} unit="명" icon="📣" color="orange" sub="집계·단체 실적 합" />
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <Card icon="🧑‍🤝‍🧑" title="성별 분포" subtitle="개별 연인원 기준"><DonutWithLegend data={genderDonut} /></Card>
-              <Card icon="💳" title="유료 / 무료 분포" subtitle="개별 연인원 기준"><DonutWithLegend data={paidDonut} /></Card>
-
-              <Card icon="🎂" title="나이대별 인원" subtitle="개별 연인원 · 성별 구성"><GenderBarList items={ageBars} /></Card>
-              <Card icon="💰" title="소득구분별 인원" subtitle="개별 연인원 · 성별 구성"><GenderBarList items={incomeBars} /></Card>
-            </div>
-
-            <Card icon="💳" title="유료 / 무료 × 성별" subtitle="개별 연인원">
-              <GenderBarList items={paidGenderBars} />
-            </Card>
-
-            {/* 기관 추가 필드 분포 (개별 연인원) */}
-            <ExtraFieldCards extra={data!.extra} />
-
-            {/* 사업별 연인원·실인원 표 */}
-            <Card icon="📋" title="사업별 연인원 · 실인원" subtitle="선택한 분류 기준">
+            {/* 집계 기준별 연인원·실인원 표 — 기준 버튼이 바꾸는 것은 이 표뿐이라,
+                바뀐 것이 바로 보이도록 버튼 바로 아래에 둔다(예전엔 맨 아래라 바뀐 줄 몰랐다). */}
+            <Card icon="📋" title={`${groupLabel}별 연인원 · 실인원`} subtitle={`집계 기준: ${groupLabel} · 같은 이름은 기관 전체에서 한 줄`}>
               <div className="overflow-auto max-h-[460px] rounded-xl border border-surface-200 dark:border-surface-700">
                 <table className="min-w-full text-xs border-collapse">
                   <thead className="bg-surface-100 dark:bg-surface-800 sticky top-0 z-10 text-surface-600 dark:text-surface-300">
                     <tr>
-                      <th className="px-3 py-2.5 text-left font-semibold">사업명</th>
+                      <th className="px-3 py-2.5 text-left font-semibold">{groupLabel}</th>
                       <th className="px-3 py-2.5 text-right font-semibold">연인원</th>
                       <th className="px-3 py-2.5 text-right font-semibold">연인원 비율</th>
                       <th className="px-3 py-2.5 text-right font-semibold">실인원</th>
@@ -533,6 +527,27 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
                 </table>
               </div>
             </Card>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <StatCard label="실인원" value={data!.uniqueClients} unit="명" icon="🧍" color="blue" sub="중복 제외 고유 이용자·단체" />
+              <StatCard label="개별 연인원" value={data!.individualTotal} unit="명" icon="📊" color="green" sub="개별·출석 실적 합" />
+              <StatCard label="대량 연인원" value={data!.aggregateTotal} unit="명" icon="📣" color="orange" sub="집계·단체 실적 합" />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <Card icon="🧑‍🤝‍🧑" title="성별 분포" subtitle="개별 연인원 기준"><DonutWithLegend data={genderDonut} /></Card>
+              <Card icon="💳" title="유료 / 무료 분포" subtitle="개별 연인원 기준"><DonutWithLegend data={paidDonut} /></Card>
+
+              <Card icon="🎂" title="나이대별 인원" subtitle="개별 연인원 · 성별 구성"><GenderBarList items={ageBars} /></Card>
+              <Card icon="💰" title="소득구분별 인원" subtitle="개별 연인원 · 성별 구성"><GenderBarList items={incomeBars} /></Card>
+            </div>
+
+            <Card icon="💳" title="유료 / 무료 × 성별" subtitle="개별 연인원">
+              <GenderBarList items={paidGenderBars} />
+            </Card>
+
+            {/* 기관 추가 필드 분포 (개별 연인원) */}
+            <ExtraFieldCards extra={data!.extra} />
           </>
         )}
       </main>

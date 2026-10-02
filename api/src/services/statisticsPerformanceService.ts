@@ -407,6 +407,39 @@ export async function getStatisticsByAge(
   return { rows, groupsByDepth, maxDepth };
 }
 
+/**
+ * 그래프 통계의 "사업별 연인원·실인원" 표 — 분류 단계(1이 맨 위)마다 **이름으로** 묶은 행.
+ *
+ * 화면이 경로 앞부분으로 묶다 보니, 부서가 다른 같은 이름의 기능('지역조직')이 부서 수만큼
+ * 따로 나왔다. 기관 전체 기준으로 같은 이름끼리 합친다. 경로가 그 단계보다 얕은 세부사업은
+ * 자기 이름으로 둔다(가장 깊은 단계 = 세부사업 이름).
+ *
+ * 실인원은 행끼리 더하면 두 곳에 온 사람이 두 번 세진다 — 이용자·단체 id의 합집합으로 센다.
+ * 그래서 화면이 아니라 서버에서 만든다(id 집합은 응답에 없다).
+ */
+function buildOverviewByDepth(
+  cats: Iterable<{ name: string; path: string; total: number; unique: Set<string> }>,
+): Record<number, Array<{ name: string; total: number; unique: number }>> {
+  const list = [...cats].filter((c) => c.total > 0 || c.unique.size > 0);
+  const maxDepth = list.reduce((m, c) => Math.max(m, c.path.split('/').filter(Boolean).length), 1);
+  const out: Record<number, Array<{ name: string; total: number; unique: number }>> = {};
+  for (let depth = 1; depth <= maxDepth; depth++) {
+    const groups = new Map<string, { total: number; unique: Set<string> }>();
+    for (const c of list) {
+      const parts = c.path.split('/').filter(Boolean);
+      const name = parts.length > 0 ? parts[Math.min(depth, parts.length) - 1]! : c.name;
+      const g = groups.get(name) ?? { total: 0, unique: new Set<string>() };
+      g.total += c.total;
+      for (const id of c.unique) g.unique.add(id);
+      groups.set(name, g);
+    }
+    out[depth] = [...groups.entries()]
+      .map(([name, g]) => ({ name, total: g.total, unique: g.unique.size }))
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ko'));
+  }
+  return out;
+}
+
 export async function getPerformanceOverview(
   organizationId: string,
   role: Role,
@@ -426,7 +459,7 @@ export async function getPerformanceOverview(
     return {
       uniqueClients: 0, individualTotal: 0, aggregateTotal: 0,
       breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 },
-      age: [], income: [], byCategory: [], extra: [],
+      age: [], income: [], byCategory: [], byDepth: {}, extra: [],
     };
   }
   const leafIds = leaves.map((l) => l.id);
@@ -592,6 +625,7 @@ export async function getPerformanceOverview(
     age,
     income,
     byCategory,
+    byDepth: buildOverviewByDepth(catMap.values()),
     extra: buildExtraResponse(analyzeFields, extraMaps),
   };
 }

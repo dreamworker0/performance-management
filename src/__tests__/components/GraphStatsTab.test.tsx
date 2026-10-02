@@ -160,3 +160,62 @@ describe('GraphStatsTab — 회원 통계 서브탭', () => {
     expect(toast.success).toHaveBeenCalledTimes(1); // 실적 쪽 알림만
   });
 });
+
+// 집계 기준을 바꿔도 위쪽 그래프는 그대로라 바뀐 줄 몰랐고, "기능별"로 보면 부서마다
+// 같은 이름의 기능이 따로 나왔다.
+describe('GraphStatsTab — 집계 기준별 표', () => {
+  const WITH_DEPTH: PerformanceOverview = {
+    ...OVERVIEW,
+    uniqueClients: 4,
+    byCategory: [
+      { name: '주민모임', path: '/곁에있기과/지역조직/주민모임', total: 3, unique: 2 },
+      { name: '마을곳곳', path: '/이어주기과/지역조직/마을곳곳', total: 1, unique: 1 },
+    ],
+    byDepth: {
+      1: [{ name: '곁에있기과', total: 3, unique: 2 }, { name: '이어주기과', total: 1, unique: 1 }],
+      2: [{ name: '지역조직', total: 4, unique: 2 }], // 서버가 이름으로 합치고 실인원은 합집합
+      3: [{ name: '주민모임', total: 3, unique: 2 }, { name: '마을곳곳', total: 1, unique: 1 }],
+    },
+  };
+
+  beforeEach(() => mockGetPerformanceOverview.mockResolvedValue(WITH_DEPTH));
+
+  function tableRows() {
+    const table = screen.getByRole('columnheader', { name: /^(대분류|중분류|소분류)$/ }).closest('table')!;
+    return Array.from(table.querySelectorAll('tbody tr')).map((tr) => tr.querySelector('td')!.textContent);
+  }
+
+  it('표 제목과 첫 칸 이름이 고른 집계 기준을 따른다', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: '중분류별' }));
+
+    expect(await screen.findByText('중분류별 연인원 · 실인원')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '중분류' })).toBeInTheDocument();
+  });
+
+  it('서버가 이름으로 합친 행을 그대로 쓴다 — 같은 이름 기능은 한 줄', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: '중분류별' }));
+    await screen.findByText('중분류별 연인원 · 실인원');
+
+    expect(tableRows()).toEqual(['지역조직']);
+  });
+
+  it('합계 실인원은 행을 더하지 않고 전체 실인원을 쓴다', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: '대분류별' }));
+    await screen.findByText('대분류별 연인원 · 실인원');
+
+    const foot = screen.getByText('합계').closest('tr')!;
+    // 행 실인원 2 + 1 = 3이 아니라 전체 실인원 4
+    expect(foot.textContent).toContain('4');
+    expect(foot.textContent).not.toMatch(/(^|\D)3(\D|$)/);
+  });
+
+  it('집계 기준을 바꾸면 보이도록 표가 기준 버튼 바로 아래(그래프보다 위)에 있다', async () => {
+    renderTab();
+    const title = await screen.findByText(/별 연인원 · 실인원$/);
+    const firstCard = screen.getByText('실인원', { selector: 'p, span, div' });
+    expect(title.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
