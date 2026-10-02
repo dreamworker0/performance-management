@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '../../../lib/api/errorMessage';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { CategoryTreeView } from './shared/CategoryTreeView';
-import { collectLeaves, collectAllLeaves } from './shared/categoryTreeUtils';
+import { collectLeaves, collectAllLeaves, compressCheckedIds } from './shared/categoryTreeUtils';
 import type { CategoryTreeItem } from '../../../types/category';
 import {
   getPerformanceOverview, getMemberStats,
@@ -318,7 +318,8 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    const ids = checkedIds.size > 0 ? [...checkedIds] : undefined;
+    // 하위가 모두 체크된 분류는 분류 id 하나로 줄여 보낸다(주소 길이 한도).
+    const ids = checkedIds.size > 0 ? compressCheckedIds(tree, checkedIds) : undefined;
     getPerformanceOverview({ from: startDate, to: endDate, categoryIds: ids })
       .then((res) => { if (!cancelled) { setData(res); setLoadedOnce(true); } })
       // 무엇 때문에 실패했는지 서버가 말해 준 것을 그대로 띄운다.

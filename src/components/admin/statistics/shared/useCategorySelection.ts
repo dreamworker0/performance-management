@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CategoryTreeItem } from '../../../../types/category';
-import { collectLeaves, collectAllLeaves } from './categoryTreeUtils';
+import { collectLeaves, collectAllLeaves, compressCheckedIds } from './categoryTreeUtils';
 
 interface Params {
   tree: CategoryTreeItem[];
@@ -55,6 +55,11 @@ export function useCategorySelection({ tree, levelLabels, userId }: Params) {
 
   // API 호출 트리거용 안정 키 (Set 참조 변화 대신 내용 기반)
   const checkedIdsKey = useMemo(() => [...checkedIds].sort().join(','), [checkedIds]);
+  // 서버에 보낼 id — 하위가 모두 체크된 분류는 분류 id 하나로 줄인다(주소 길이 한도).
+  const requestCategoryIds = useMemo(
+    () => (checkedIds.size > 0 ? compressCheckedIds(tree, checkedIds) : undefined),
+    [tree, checkedIds],
+  );
 
   const handleCheck = (id: string, checked: boolean) => {
     setCheckedIds((prev) => {
@@ -101,6 +106,7 @@ export function useCategorySelection({ tree, levelLabels, userId }: Params) {
     headerCols,
     myLeafIds,
     checkedIdsKey,
+    requestCategoryIds,
     handleCheck,
     handleCheckSubtree,
     handleClearAll,

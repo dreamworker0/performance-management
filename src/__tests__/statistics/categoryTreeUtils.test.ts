@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   collectLeaves,
   collectAllLeaves,
+  compressCheckedIds,
   getGroupKey,
 } from '../../components/admin/statistics/shared/categoryTreeUtils';
 import type { CategoryTreeItem } from '../../types/category';
@@ -27,6 +28,30 @@ describe('collectLeaves / collectAllLeaves', () => {
   });
   it('트리 배열 전체 leaf 수집', () => {
     expect(collectAllLeaves(tree).map((n) => n.id)).toEqual(['L1', 'L2', 'L3']);
+  });
+});
+
+// 부서를 전부 체크하면 하위 세부분류 id 수백 개가 주소에 붙어 요청이 길이 한도에서 거절됐다
+// ("요청에 실패했습니다" + 데이터 없음). 서버가 상위 분류 id를 하위로 펼쳐 주므로 그것만 보낸다.
+describe('compressCheckedIds', () => {
+  it('하위가 모두 체크된 분류는 그 분류 id 하나로 줄인다', () => {
+    expect(compressCheckedIds(tree, new Set(['L1', 'L2', 'L3']))).toEqual(['R1']);
+    expect(compressCheckedIds(tree, new Set(['L1', 'L2']))).toEqual(['M1']);
+  });
+
+  it('일부만 체크된 분류는 체크된 세부분류만 보낸다', () => {
+    expect(compressCheckedIds(tree, new Set(['L1', 'L3']))).toEqual(['L1', 'L3']);
+  });
+
+  it('아무것도 체크하지 않으면 빈 목록', () => {
+    expect(compressCheckedIds(tree, new Set())).toEqual([]);
+  });
+
+  it('여러 부서를 모두 체크해도 부서 수만큼만 보낸다', () => {
+    const many = Array.from({ length: 4 }, (_, d) =>
+      node(`D${d}`, false, Array.from({ length: 200 }, (__, i) => node(`D${d}-L${i}`, true))));
+    const all = new Set(collectAllLeaves(many).map((n) => n.id));
+    expect(compressCheckedIds(many, all)).toEqual(['D0', 'D1', 'D2', 'D3']);
   });
 });
 

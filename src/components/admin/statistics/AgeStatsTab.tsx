@@ -23,14 +23,14 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
   const { user } = useAuth();
   const {
     checkedIds, onlyMine, setOnlyMine, groupDepth, setGroupDepth,
-    isLeafLevel, headerCols, myLeafIds, checkedIdsKey,
+    isLeafLevel, headerCols, myLeafIds, checkedIdsKey, requestCategoryIds,
     handleCheck, handleCheckSubtree, handleClearAll, handleSelectAll,
   } = useCategorySelection({ tree, levelLabels, userId: user?.uid });
   const { rows, groupsByDepth, loading, exporting, runExport, isSidebarOpen, setIsSidebarOpen } =
     useStatsTab<AgeStatRow>({
       from: startDate,
       to: endDate,
-      categoryIds: checkedIds.size > 0 ? [...checkedIds] : undefined,
+      categoryIds: requestCategoryIds,
       selectionKey: checkedIdsKey,
       fetcher: getAgeStats,
       errorMessage: '나이대별 통계를 불러오지 못했습니다.',
