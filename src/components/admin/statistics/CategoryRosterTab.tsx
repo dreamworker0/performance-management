@@ -96,6 +96,17 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
     return list;
   }, [result, sortKey]);
 
+  // 참여 단체 — 실인원에서 1곳을 1로 세므로 명단에도 단체마다 한 줄씩 보여준다.
+  const partnerRows = useMemo(() => {
+    const list = result?.partnerRows ?? [];
+    if (sortKey === 'visits') {
+      return [...list].sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name, 'ko'));
+    }
+    return list;
+  }, [result, sortKey]);
+  const partnerHead = partnerRows.reduce((sum, p) => sum + p.headCount, 0);
+  const hasAny = rows.length > 0 || partnerRows.length > 0;
+
   async function handleExport(reason: string) {
     if (!selected) return;
     setExporting(true);
@@ -115,6 +126,7 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
           from: startDate,
           to: endDate,
           unnamedRecords: fresh.unnamedRecords,
+          partnerRows: fresh.partnerRows ?? [],
         },
         `참여자명단_${selected.name}_${startDate}_${endDate}`,
         { onError: (msg) => toast.error(msg) },
@@ -167,8 +179,9 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
                   {startDate} ~ {endDate}
                   {result && (
                     <>
-                      {' · '}실인원 <strong className="text-primary-600 dark:text-primary-400">{result.uniqueClients}명</strong>
-                      {' · '}연인원 {result.totalVisits}명
+                      {' · '}실인원 <strong className="text-primary-600 dark:text-primary-400">{result.uniqueClients + partnerRows.length}명</strong>
+                      {partnerRows.length > 0 && ` (이용자 ${result.uniqueClients}명 · 단체 ${partnerRows.length}곳)`}
+                      {' · '}연인원 {result.totalVisits + partnerHead}명
                     </>
                   )}
                 </p>
@@ -186,7 +199,7 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
                 <button
                   type="button"
                   onClick={() => setReasonOpen(true)}
-                  disabled={!result || result.rows.length === 0 || exporting}
+                  disabled={!result || !hasAny || exporting}
                   className="px-3 py-1 text-xs font-medium rounded border border-surface-300 dark:border-surface-700 text-surface-700 dark:text-surface-300 hover:border-primary-500 disabled:opacity-50"
                 >
                   명단 엑셀 내보내기
@@ -198,7 +211,7 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
                 그러지 않으면 "명단 12명"과 "실적 40건"이 설명되지 않는다. */}
             {result && result.unnamedRecords > 0 && (
               <p className="mb-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                이 기간에 집계·단체·직원 실적 {result.unnamedRecords}건이 더 있습니다. 사람이
+                이 기간에 집계·직원 실적 {result.unnamedRecords}건이 더 있습니다. 사람이
                 특정되지 않는 실적이라 명단에는 들어가지 않습니다.
               </p>
             )}
@@ -206,7 +219,7 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
             {loading ? (
               <p className="py-16 text-center text-sm text-surface-500">명단을 불러오는 중…</p>
             ) : rows.length === 0 ? (
-              <p className="py-16 text-center text-sm text-surface-500 dark:text-surface-400">
+              <p className={`${partnerRows.length > 0 ? 'py-6' : 'py-16'} text-center text-sm text-surface-500 dark:text-surface-400`}>
                 이 기간에 참여한 이용자가 없습니다.
               </p>
             ) : (
@@ -251,6 +264,47 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
                 </table>
               </div>
             )}
+
+            {/* 참여 단체 — 실인원에서 단체 1곳을 1로 센다. 명단에도 있어야 머리글 수와 맞는다. */}
+            {!loading && partnerRows.length > 0 && (
+              <section className="mt-6">
+                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2">
+                  참여 단체 {partnerRows.length}곳
+                </h3>
+                <div className="overflow-x-auto border border-gray-200 dark:border-gray-700 rounded-lg">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-400">
+                      <tr>
+                        <th className="px-3 py-2 text-left w-12">번호</th>
+                        <th className="px-3 py-2 text-left">단체명</th>
+                        <th className="px-3 py-2 text-left">단체유형</th>
+                        <th className="px-3 py-2 text-right w-20">참여</th>
+                        <th className="px-3 py-2 text-right w-24">참여 인원</th>
+                        <th className="px-3 py-2 text-left">첫 참여</th>
+                        <th className="px-3 py-2 text-left">마지막 참여</th>
+                        {!selected.isLeaf && <th className="px-3 py-2 text-left">참여 사업</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {partnerRows.map((p, i) => (
+                        <tr key={p.partnerId} className="hover:bg-gray-50 dark:hover:bg-gray-900/50">
+                          <td className="px-3 py-1.5 text-surface-500 tabular-nums">{i + 1}</td>
+                          <td className="px-3 py-1.5 font-medium text-gray-900 dark:text-gray-100">{p.name}</td>
+                          <td className="px-3 py-1.5 text-surface-600 dark:text-surface-400">{p.partnerType || '-'}</td>
+                          <td className="px-3 py-1.5 text-right font-semibold text-gray-900 dark:text-gray-100 tabular-nums">{p.visits}</td>
+                          <td className="px-3 py-1.5 text-right text-surface-700 dark:text-surface-300 tabular-nums">{p.headCount}명</td>
+                          <td className="px-3 py-1.5 text-surface-600 dark:text-surface-400 tabular-nums">{p.firstDate}</td>
+                          <td className="px-3 py-1.5 text-surface-600 dark:text-surface-400 tabular-nums">{p.lastDate}</td>
+                          {!selected.isLeaf && (
+                            <td className="px-3 py-1.5 text-xs text-surface-500">{p.categoryNames.join(', ')}</td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
           </>
         )}
       </main>
@@ -258,7 +312,7 @@ export default function CategoryRosterTab({ tree, startDate, endDate, expanded, 
       <ExportReasonModal
         open={reasonOpen}
         title="참여자 명단 내보내기"
-        description={`${selected?.name ?? ''} 참여자 ${result?.rows.length ?? 0}명의 명단을 내려받습니다. 이름·이용자번호·연락처가 함께 담기므로 사유를 남깁니다.`}
+        description={`${selected?.name ?? ''} 참여자 ${result?.rows.length ?? 0}명${partnerRows.length > 0 ? `·단체 ${partnerRows.length}곳` : ''}의 명단을 내려받습니다. 이름·이용자번호·연락처가 함께 담기므로 사유를 남깁니다.`}
         footnote={`기간 ${startDate} ~ ${endDate} · 남긴 사유는 기관 관리자가 감사 로그에서 봅니다.`}
         busy={exporting}
         onClose={() => setReasonOpen(false)}

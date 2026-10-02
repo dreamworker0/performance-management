@@ -71,6 +71,8 @@ function rec(clientId: string, name: string, date: string, over: Record<string, 
 beforeEach(() => {
   vi.mocked(prisma.category.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
+  // 이용자 실적 조회 뒤에 단체 실적 조회가 한 번 더 있다 — 따로 주지 않으면 빈 목록.
+  vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([] as never);
   vi.mocked(prisma.performanceRecord.count).mockReset();
   // 통계 규모 가드(lib/statsGuard.ts)와 "이름 없는 실적" 집계가 모두 count를 쓴다.
   vi.mocked(prisma.performanceRecord.count).mockResolvedValue(0 as never);
@@ -176,6 +178,51 @@ describe('GET /api/statistics/category-roster', () => {
 
     // 이 수를 숨기면 "명단 1명"과 "실적 13건"이 설명되지 않는다.
     expect(res.body.unnamedRecords).toBe(12);
+  });
+
+  // 단체도 실인원(1곳=1)으로 세는데 명단에는 없어, 실인원과 명단 수가 맞지 않았다.
+  it('단체 실적은 단체마다 한 줄로 따로 돌려준다 — 실인원은 1곳=1, 인원은 합', async () => {
+    givenLeaf();
+    const partnerRec = (partnerId: string, name: string, date: string, headCount: number) => ({
+      date: new Date(`${date}T00:00:00Z`),
+      categoryId: 'leaf1',
+      headCount,
+      partner: { id: partnerId, name, partnerType: { name: '상가' } },
+    });
+    vi.mocked(prisma.performanceRecord.findMany)
+      .mockResolvedValueOnce([rec('c1', '강태희', '2026-03-02')] as never) // 이용자
+      .mockResolvedValueOnce([
+        partnerRec('p1', '들녘', '2026-10-02', 1),
+        partnerRec('p1', '들녘', '2026-10-06', 20),
+        partnerRec('p2', '미누플레르', '2026-10-06', 5),
+      ] as never);
+
+    const res = await request(adminApp).get(
+      '/api/statistics/category-roster?from=2026-01-01&to=2026-12-31&categoryId=leaf1',
+    );
+
+    expect(res.body.partnerRows).toEqual([
+      expect.objectContaining({ partnerId: 'p1', name: '들녘', partnerType: '상가', visits: 2, headCount: 21, firstDate: '2026-10-02', lastDate: '2026-10-06' }),
+      expect.objectContaining({ partnerId: 'p2', name: '미누플레르', visits: 1, headCount: 5 }),
+    ]);
+    expect(res.body.uniquePartners).toBe(2);
+    expect(res.body.partnerHeadCount).toBe(26);
+    // 이용자 쪽 숫자는 그대로
+    expect(res.body.uniqueClients).toBe(1);
+
+    // 단체 조회도 기관·기간·사업으로 묶는다
+    const where = (vi.mocked(prisma.performanceRecord.findMany).mock.calls[1]![0] as { where: Record<string, unknown> }).where;
+    expect(where).toMatchObject({ organizationId: 'org1', recordType: 'PARTNER' });
+  });
+
+  it('명단에 못 들어가는 실적에서 단체는 빠진다(집계·직원만 센다)', async () => {
+    givenLeaf();
+    await request(adminApp).get(
+      '/api/statistics/category-roster?from=2026-01-01&to=2026-12-31&categoryId=leaf1',
+    );
+    const countCalls = vi.mocked(prisma.performanceRecord.count).mock.calls;
+    const unnamed = countCalls[countCalls.length - 1]![0] as { where: { recordType: { in: string[] } } };
+    expect(unnamed.where.recordType.in).toEqual(['AGGREGATE', 'STAFF']);
   });
 
   it('고른 사업에 실적이 없으면 빈 명단이다', async () => {

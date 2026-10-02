@@ -146,7 +146,46 @@ describe('CategoryRosterTab', () => {
     pickCategory('한글교실');
 
     // 이 수를 숨기면 "명단 1명"과 "실적 13건"이 설명되지 않는다.
-    expect(await screen.findByText(/집계·단체·직원 실적 12건/)).toBeInTheDocument();
+    // 단체는 이제 명단에 따로 나오므로 빠지는 것은 집계·직원뿐이다.
+    expect(await screen.findByText(/집계·직원 실적 12건/)).toBeInTheDocument();
+  });
+
+  // 단체도 실인원(1곳=1)으로 세는데 명단에는 없어, 머리글의 실인원과 명단 수가 맞지 않았다.
+  it('참여 단체를 단체마다 한 줄로 따로 보여주고 실인원·연인원에 더한다', async () => {
+    mockGetRoster.mockResolvedValue({
+      ...result([row()]),
+      partnerRows: [
+        { partnerId: 'p1', name: '들녘', partnerType: '상가', visits: 2, headCount: 21, firstDate: '2026-10-02', lastDate: '2026-10-06', categoryNames: ['한글교실'] },
+      ],
+      uniquePartners: 1,
+      partnerHeadCount: 21,
+    });
+    renderTab();
+    pickCategory('한글교실');
+
+    expect(await screen.findByText('참여 단체 1곳')).toBeInTheDocument();
+    const partnerRow = screen.getByText('들녘').closest('tr')!;
+    expect(partnerRow.textContent).toContain('상가');
+    expect(partnerRow.textContent).toContain('21');
+    // 이용자 1명 + 단체 1곳 = 실인원 2, 연인원 3 + 21 = 24
+    expect(screen.getByText(/실인원/).textContent).toMatch(/실인원\s*2명/);
+    expect(screen.getByText(/연인원 24명/)).toBeInTheDocument();
+  });
+
+  it('이용자가 없어도 단체가 있으면 단체 명단을 보여주고 내보낼 수 있다', async () => {
+    mockGetRoster.mockResolvedValue({
+      ...result([]),
+      partnerRows: [
+        { partnerId: 'p1', name: '들녘', partnerType: '상가', visits: 1, headCount: 20, firstDate: '2026-10-06', lastDate: '2026-10-06', categoryNames: ['한글교실'] },
+      ],
+      uniquePartners: 1,
+      partnerHeadCount: 20,
+    });
+    renderTab();
+    pickCategory('한글교실');
+
+    expect(await screen.findByText('들녘')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '명단 엑셀 내보내기' })).toBeEnabled();
   });
 
   it('참여자가 없으면 그렇다고 알려준다', async () => {
