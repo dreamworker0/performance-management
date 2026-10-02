@@ -55,10 +55,50 @@ export default function ClientStatsTab({
   }, [selectedId, startDate, endDate]);
 
   const age = useMemo(() => computeAge(stats?.client.profile?.birthDate ?? null), [stats]);
-
-  // 세부분류만 늘어놓던 표를 분류 단계대로 펼친다.
-  const breakdown = useMemo(() => buildCategoryBreakdown(stats?.byCategory ?? []), [stats]);
   const labels = levelLabels?.length ? levelLabels : [...DEFAULT_LEVEL_LABELS];
+
+  // 기본은 세부분류 줄만. 상위 분류까지 펼쳐 보고 싶으면 "단계별로 보기"를 켠다.
+  const [showTree, setShowTree] = useState(false);
+
+  // 출력할 서비스 고르기 — 어느 단계의 분류에서 고를지와, 고른 분류 경로들.
+  // 아무것도 고르지 않으면 전부 보인다.
+  const [filterDepth, setFilterDepth] = useState(1);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // 다른 이용자를 고르면 이전 사람 기준으로 고른 분류는 지운다.
+  useEffect(() => { setPicked(new Set()); }, [selectedId]);
+
+  const maxDepth = useMemo(() => maxPathDepth(stats?.byCategory ?? []), [stats]);
+  // 세부분류(맨 아래)는 고를 대상이 아니다 — 고를 수 있는 건 그 위 단계까지.
+  const depthOptions = Array.from({ length: Math.max(0, maxDepth - 1) }, (_, i) => i);
+  const depth = Math.min(filterDepth, Math.max(0, maxDepth - 2));
+  const filterOptions = useMemo(() => groupsAtDepth(stats?.byCategory ?? [], depth), [stats, depth]);
+
+  const visibleCategories = useMemo(
+    () => (stats?.byCategory ?? []).filter((r) => inPicked(r.path, picked)),
+    [stats, picked],
+  );
+  const visibleTimeline = useMemo(() => {
+    if (!stats || picked.size === 0) return stats?.timeline ?? [];
+    // 타임라인 줄은 categoryId로 참여 횟수표의 경로를 찾아 같은 기준으로 거른다.
+    const pathById = new Map(stats.byCategory.map((r) => [r.categoryId, r.path]));
+    return stats.timeline.filter((t) => inPicked(pathById.get(t.categoryId) ?? '', picked));
+  }, [stats, picked]);
+
+  const breakdown = useMemo(() => buildCategoryBreakdown(visibleCategories), [visibleCategories]);
+  const leafRows = useMemo(
+    () => [...visibleCategories].sort((a, b) => a.path.localeCompare(b.path, 'ko')),
+    [visibleCategories],
+  );
+  const pickedNames = filterOptions.filter((o) => picked.has(o.key)).map((o) => o.label);
+
+  function togglePick(key: string) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   return (
     <div className="flex flex-1 overflow-hidden">
@@ -136,6 +176,55 @@ export default function ClientStatsTab({
               </button>
             </div>
 
+            {/* 출력할 서비스 고르기 — 화면과 인쇄 모두 고른 분류 아래 기록만 남긴다 */}
+            {depthOptions.length > 0 && (
+              <section className="no-print rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 p-3">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <h3 className="text-sm font-semibold text-surface-700 dark:text-surface-300">출력할 서비스</h3>
+                  <select
+                    value={depth}
+                    onChange={(e) => {
+                      setFilterDepth(Number(e.target.value));
+                      setPicked(new Set());
+                    }}
+                    aria-label="고를 분류 단계"
+                    className="text-xs rounded border border-surface-300 dark:border-surface-600 bg-white dark:bg-surface-800 px-2 py-1 text-surface-900 dark:text-surface-100"
+                  >
+                    {depthOptions.map((d) => (
+                      <option key={d} value={d}>{labels[d] ?? `${d + 1}단계`} 기준</option>
+                    ))}
+                  </select>
+                  <span className="text-xs text-surface-500 dark:text-surface-400">
+                    {picked.size === 0 ? '고르지 않으면 전부 나옵니다.' : `${picked.size}개 선택`}
+                  </span>
+                  {picked.size > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPicked(new Set())}
+                      className="text-xs px-2 py-1 rounded border border-surface-300 dark:border-surface-600 bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300 hover:bg-surface-200 dark:hover:bg-surface-700"
+                    >
+                      선택 해제
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  {filterOptions.map((o) => (
+                    <label key={o.key} className="flex items-center gap-1.5 min-h-[32px] cursor-pointer text-sm text-surface-800 dark:text-surface-200">
+                      <input type="checkbox" checked={picked.has(o.key)} onChange={() => togglePick(o.key)} />
+                      {/* 이름과 횟수를 한 덩어리로 — 아래 단계별 표의 같은 이름과 구분된다 */}
+                      {`${o.label} (${o.sessions}회)`}
+                    </label>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {picked.size > 0 && (
+              <p className="text-xs text-surface-600 dark:text-surface-400">
+                출력 범위: {pickedNames.join(', ')}
+              </p>
+            )}
+
             {/* 이용자 카드 */}
             <section className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
               <h3 className="text-base font-bold text-gray-900 dark:text-gray-100 mb-3">이용자 카드</h3>
@@ -154,9 +243,32 @@ export default function ClientStatsTab({
 
             {/* 프로그램별 참여 횟수 */}
             <section>
-              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">프로그램별 참여 횟수</h3>
-              {stats.byCategory.length === 0 ? (
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">프로그램별 참여 횟수</h3>
+                <label className="no-print flex items-center gap-1.5 cursor-pointer text-xs text-surface-600 dark:text-surface-400">
+                  <input type="checkbox" checked={showTree} onChange={(e) => setShowTree(e.target.checked)} />
+                  단계별로 보기
+                </label>
+              </div>
+              {visibleCategories.length === 0 ? (
                 <p className="text-sm text-surface-500 dark:text-surface-400">기간 내 참여 기록이 없습니다.</p>
+              ) : !showTree ? (
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="border-b border-gray-200 dark:border-gray-700 text-left">
+                      <th className="py-2 px-3 font-semibold">{labels[maxDepth - 1] ?? '세부분류'}</th>
+                      <th className="py-2 px-3 font-semibold text-right">횟수</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {leafRows.map((r) => (
+                      <tr key={r.categoryId} className="border-b border-gray-100 dark:border-gray-800">
+                        <td className="py-1.5 px-3 text-gray-900 dark:text-gray-100">{r.name}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums">{r.sessions}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               ) : (
                 <table className="w-full text-sm border-collapse">
                   <thead>
@@ -188,7 +300,7 @@ export default function ClientStatsTab({
             {/* 날짜별 참여 프로그램 */}
             <section>
               <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">날짜별 참여 프로그램</h3>
-              {stats.timeline.length === 0 ? (
+              {visibleTimeline.length === 0 ? (
                 <p className="text-sm text-surface-500 dark:text-surface-400">기간 내 참여 기록이 없습니다.</p>
               ) : (
                 <table className="w-full text-sm border-collapse">
@@ -196,11 +308,12 @@ export default function ClientStatsTab({
                     <tr className="border-b border-gray-200 dark:border-gray-700 text-left">
                       <th className="py-2 px-3 font-semibold w-32">날짜</th>
                       <th className="py-2 px-3 font-semibold w-64">사업세부분류</th>
-                      <th className="py-2 px-3 font-semibold">메모</th>
+                      {/* 실적 입력 화면의 "활동" 칸과 같은 값이라 이름을 맞춘다 */}
+                      <th className="py-2 px-3 font-semibold">활동</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {stats.timeline.map((row, idx) => (
+                    {visibleTimeline.map((row, idx) => (
                       <tr key={idx} className="border-b border-gray-100 dark:border-gray-800">
                         <td className="py-1.5 px-3 text-gray-700 dark:text-gray-300 tabular-nums">{row.date}</td>
                         <td className="py-1.5 px-3 text-gray-900 dark:text-gray-100">{row.categoryName}</td>
@@ -218,6 +331,40 @@ export default function ClientStatsTab({
       </main>
     </div>
   );
+}
+
+type CategoryCountRow = { path: string; name: string; sessions: number };
+
+function pathParts(path: string): string[] {
+  return path.split('/').filter(Boolean);
+}
+
+/** 이 이용자의 기록 중 가장 깊은 분류 단계 수 (세부분류 포함). */
+function maxPathDepth(rows: CategoryCountRow[]): number {
+  return rows.reduce((max, r) => Math.max(max, pathParts(r.path).length), 0);
+}
+
+/** depth 단계(0이 맨 위)의 분류들 — 고르기 체크박스 목록. key는 그 단계까지의 경로. */
+function groupsAtDepth(rows: CategoryCountRow[], depth: number) {
+  const map = new Map<string, { key: string; label: string; sessions: number }>();
+  for (const r of rows) {
+    const parts = pathParts(r.path);
+    // 세부분류 자신은 고를 대상이 아니다 — 그보다 위 단계가 있어야 한다.
+    if (parts.length <= depth + 1) continue;
+    const key = parts.slice(0, depth + 1).join('/');
+    const g = map.get(key) ?? { key, label: parts[depth]!, sessions: 0 };
+    g.sessions += r.sessions;
+    map.set(key, g);
+  }
+  return [...map.values()].sort((a, b) => a.key.localeCompare(b.key, 'ko'));
+}
+
+/** 고른 분류가 없으면 전부, 있으면 그 경로 아래에 있는 것만. */
+function inPicked(path: string, picked: Set<string>): boolean {
+  if (picked.size === 0) return true;
+  const joined = pathParts(path).join('/');
+  for (const key of picked) if (joined === key || joined.startsWith(`${key}/`)) return true;
+  return false;
 }
 
 /** 참여 횟수표의 한 줄. depth 0이 맨 위 분류다. */
