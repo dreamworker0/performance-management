@@ -77,7 +77,7 @@ export async function downloadPerformanceExcel(
         '대상자번호': targetCode,
         '상세정보': detail,
         '참가인원(명)': headCount,
-        '메모': rec.note || '',
+        '활동': rec.note || '', // 실적 입력 화면의 칸 이름과 맞춘다
         '등록자': rec.createdBy?.name || '',
       };
     });
@@ -94,7 +94,7 @@ export async function downloadPerformanceExcel(
         '대상자번호',
         '상세정보',
         '참가인원(명)',
-        '메모',
+        '활동',
         '등록자',
       ],
     });
@@ -108,7 +108,7 @@ export async function downloadPerformanceExcel(
       { wch: 12 }, // 대상자번호
       { wch: 25 }, // 상세정보
       { wch: 12 }, // 참가인원(명)
-      { wch: 25 }, // 메모
+      { wch: 25 }, // 활동
       { wch: 12 }, // 등록자
     ];
 
