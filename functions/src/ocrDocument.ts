@@ -3,10 +3,10 @@
  */
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getStorage } from "firebase-admin/storage";
-import { getAuth } from "firebase-admin/auth";
 import { defineString } from "firebase-functions/params";
 import { GoogleGenAI } from "@google/genai";
 import { checkRateLimitByUid } from "./rateLimit";
+import { assertSuperAdmin } from "./helpers";
 import { RATE_LIMITS, MAX_BASE64_SIZE } from "./constants";
 
 const geminiApiKey = defineString("GEMINI_API_KEY");
@@ -78,6 +78,10 @@ export const ocrDocument = onCall(
             throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
         }
 
+        // 슈퍼관리자 전용 — 유일한 호출부가 기관 신청 심사 화면(OrgApplicationList)이다.
+        // 로그인만으로 열려 있어 계정을 늘려 Gemini 비용을 키울 수 있었다. 최신 클레임까지 대조한다.
+        await assertSuperAdmin(request as { auth: { uid: string; token: Record<string, unknown> } });
+
         // Rate Limiting: 사용자당 분당 3회
         await checkRateLimitByUid("ocrDocument", request.auth.uid, RATE_LIMITS.ocrDocument.max, RATE_LIMITS.ocrDocument.windowSec);
 
@@ -85,30 +89,6 @@ export const ocrDocument = onCall(
 
         if (!storagePath && !imageBase64) {
             throw new HttpsError("invalid-argument", "storagePath 또는 imageBase64가 필요합니다.");
-        }
-
-        // storagePath 경로 조작 방지: 호출자의 기관 또는 본인 폴더만 접근 허용
-        // 단, 시스템 전체 관리자(superAdmin)는 검증 대기 중인 모든 기관 문서에 접근 가능
-        if (storagePath) {
-            const callerRole = request.auth.token.role;
-            let isSuperAdmin = callerRole === "superAdmin";
-
-            // 토큰 클레임은 강등 후 최대 1시간 stale일 수 있으므로 최신 클레임으로 재확인.
-            // 재확인 실패 시 예외 대신 일반 사용자 경로 검증으로 폴백한다.
-            if (isSuperAdmin) {
-                const latest = await getAuth().getUser(request.auth.uid).catch(() => null);
-                isSuperAdmin = !latest?.disabled && latest?.customClaims?.role === "superAdmin";
-            }
-
-            if (!isSuperAdmin) {
-                const callerOrgId = request.auth.token.orgId;
-                const callerUid = request.auth.uid;
-                const isOrgPath = callerOrgId && storagePath.startsWith(`organizations/${callerOrgId}/`);
-                const isFeedbackPath = storagePath.startsWith(`feedbacks/${callerUid}/`) || storagePath.startsWith(`feedbacks/ocr-report/${callerUid}/`);
-                if (!isOrgPath && !isFeedbackPath) {
-                    throw new HttpsError("permission-denied", "접근 권한이 없는 파일입니다.");
-                }
-            }
         }
 
         // imageBase64 크기 제한 (~5MB 원본 = ~6.67MB base64)
