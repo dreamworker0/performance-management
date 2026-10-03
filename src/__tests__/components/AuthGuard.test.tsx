@@ -160,6 +160,19 @@ describe('AuthGuard — 인증/역할 라우팅', () => {
       expect(screen.getByText('계정 접속이 차단되었습니다')).toBeInTheDocument();
     });
 
+    // 서버가 차단 계정의 본인 탈퇴를 403으로 막는다(차단 우회 재가입 방지) — 누를 수 없는 버튼을 보이지 않는다.
+    it.each(['disabled', 'resigned'])('%s 계정에는 "다른 기관으로 가입" 버튼이 없다', (status) => {
+      authState = {
+        user: uid,
+        userData: { role: 'employee', status, organizationId: 'org1' },
+        isSuperAdmin: false,
+        orgDeleted: false,
+      };
+      renderGuard({ requireAuth: true });
+      expect(screen.queryByText('다른 기관으로 가입')).not.toBeInTheDocument();
+      expect(screen.getByText('로그아웃')).toBeInTheDocument();
+    });
+
     it('기관이 삭제되면 기관 삭제 안내 화면을 보여준다', () => {
       authState = {
         user: uid,

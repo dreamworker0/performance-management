@@ -133,7 +133,7 @@ export async function leaveOrgHandler(
 ): Promise<void> {
   try {
     const r = req as Request & { uid: string };
-    const ok = await removeUserFromOrg(r.uid);
+    const ok = await removeUserFromOrg(r.uid, { rejectBlocked: true });
     if (!ok) { res.status(404).json({ error: '사용자를 찾을 수 없습니다.' }); return; }
     res.json({ ok: true });
   } catch (err) { next(err); }
