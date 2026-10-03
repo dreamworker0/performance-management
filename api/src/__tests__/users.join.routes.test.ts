@@ -118,6 +118,44 @@ describe('POST /api/users/join — 초대 코드 가입 (기관 정본 = PG)', (
     expect(setCustomUserClaims).toHaveBeenCalledWith('u1', { role: 'admin', orgId: 'org1' });
   });
 
+  // 보안: admin이 없는 기관에서는 누구든 초대 코드로 들어오면 admin이 됐다(신청자보다 먼저 가입하거나,
+  // admin이 모두 떠난 뒤 직원이 탈퇴·재가입). admin 자동 부여는 신청자 본인으로 좁힌다.
+  describe('admin 없는 기관의 역할 결정', () => {
+    function arrange(org: Record<string, unknown>, memberCount: number) {
+      vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce(pgOrg(org) as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(prisma.user.count).mockResolvedValueOnce(memberCount);
+      vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(null);
+      vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
+      vi.mocked(prisma.organization.update).mockResolvedValueOnce({} as never);
+    }
+
+    it('신청자가 아닌 사람이 먼저 가입하면 employee가 된다', async () => {
+      arrange({ applicantUid: 'applicant-uid', applicantEmail: 'boss@test.or.kr' }, 0);
+      const res = await request(makeApp(googleUser)).post('/api/users/join').send({ code: 'ABC123' });
+      expect(res.body.role).toBe('employee');
+      expect(setCustomUserClaims).toHaveBeenCalledWith('u1', { role: 'employee', orgId: 'org1' });
+    });
+
+    it('신청자 본인(uid 일치)은 admin이 된다', async () => {
+      arrange({ applicantUid: 'u1' }, 0);
+      const res = await request(makeApp(googleUser)).post('/api/users/join').send({ code: 'ABC123' });
+      expect(res.body.role).toBe('admin');
+    });
+
+    it('신청 이메일과 같은 계정(대소문자 무시)은 admin이 된다', async () => {
+      arrange({ applicantUid: 'other-uid', applicantEmail: 'KIM@test.or.kr' }, 0);
+      const res = await request(makeApp(googleUser)).post('/api/users/join').send({ code: 'ABC123' });
+      expect(res.body.role).toBe('admin');
+    });
+
+    it('신청 정보가 없는 기존 기관이라도 멤버가 이미 있으면(admin이 떠난 뒤) employee가 된다', async () => {
+      arrange({ applicantUid: null, applicantEmail: null }, 2);
+      const res = await request(makeApp(googleUser)).post('/api/users/join').send({ code: 'ABC123' });
+      expect(res.body.role).toBe('employee');
+    });
+  });
+
   it('첫 멤버 가입 시 PG와 미러에 firstEmployeeRegisteredAt을 스탬프한다', async () => {
     vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce(pgOrg() as never);
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
