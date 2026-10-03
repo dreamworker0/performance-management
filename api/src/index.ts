@@ -56,6 +56,7 @@ import rateLimit from 'express-rate-limit';
 import swaggerJSDoc from 'swagger-jsdoc';
 import swaggerUi from 'swagger-ui-express';
 import { errorHandler } from './middleware/errorHandler.js';
+import { createAuthFailureLimiter } from './middleware/rateLimits.js';
 import apiRouter from './routes/index.js';
 import { assertPiiKeyConfigured } from './lib/pii.js';
 import { checkReadiness } from './lib/health.js';
@@ -128,8 +129,11 @@ app.use((err: unknown, _req: express.Request, res: express.Response, next: expre
 //   req.uid는 쓸 수 없으므로, Authorization 토큰의 해시를 키로 삼는다(서명 검증 전이지만
 //   같은 사용자는 같은 토큰을 반복 사용하므로 버킷 분리 목적에는 충분하다). 토큰 원문을
 //   메모리에 키로 남기지 않도록 sha256으로 줄인다. 토큰 갱신 시 버킷이 새로 생기는데,
-//   창이 1분이라 실질적인 우회 여지는 없다.
+//   창이 1분이라 토큰 갱신으로 인한 우회 여지는 없다.
 //   토큰이 없는 요청(퍼블릭 피드백 등)만 IP로 떨어진다.
+// 위 토큰 해시 키는 서명 검증 전이라 요청마다 가짜 토큰을 바꾸면 새 버킷을 받는다.
+// 가짜 토큰은 401로 끝나므로 401만 IP별로 세어 그 우회를 막는다(정상 응답은 세지 않음).
+app.use('/api', createAuthFailureLimiter({ max: 60, windowMs: 60_000 }));
 app.use('/api', rateLimit({
   windowMs: 60_000,
   max: 300,
