@@ -25,22 +25,66 @@ import { logger } from '../lib/logger.js';
 export const FEEDBACK_MESSAGE_MAX = 4000;
 export const FEEDBACK_LIST_LIMIT_MAX = 1000;
 
-// 첨부 이미지 fetch 허용 호스트 — SSRF 방지.
-// 피드백 이미지는 Firebase Storage에 업로드되므로 그 도메인만 서버가 가져온다.
-// (사용자가 내부 메타데이터 엔드포인트·사설망 URL을 넣어 서버 측 요청을 유발하는 것을 차단)
+// 첨부 이미지 fetch 허용 범위 — SSRF·남용 방지.
+// 피드백 이미지는 FeedbackForm이 이 프로젝트 버킷의 feedbacks/{uid}/ 아래에 올린다.
+// 그래서 "이 프로젝트 버킷 + feedbacks/ 경로"의 Firebase Storage 다운로드 URL만 서버가 가져온다.
+// (예전에는 storage.googleapis.com·*.firebasestorage.app 전체를 허용해 아무 공개 버킷이나
+//  가리킬 수 있었다. 내부 메타데이터·사설망 URL도 여기서 막힌다.)
+// 버킷 이름은 organizationApplicationService와 같은 규칙(FIREBASE_STORAGE_BUCKET 우선)으로 정한다.
+function allowedFeedbackBuckets(): string[] {
+  const buckets: string[] = [];
+  if (process.env.FIREBASE_STORAGE_BUCKET) buckets.push(process.env.FIREBASE_STORAGE_BUCKET);
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  if (projectId) buckets.push(`${projectId}.firebasestorage.app`, `${projectId}.appspot.com`);
+  return buckets;
+}
+
 export function isAllowedImageUrl(raw: string): boolean {
   try {
     const u = new URL(raw);
-    if (u.protocol !== 'https:') return false;
-    const host = u.hostname.toLowerCase();
-    return (
-      host === 'firebasestorage.googleapis.com' ||
-      host === 'storage.googleapis.com' ||
-      host.endsWith('.firebasestorage.app')
-    );
+    if (u.protocol !== 'https:' || u.hostname.toLowerCase() !== 'firebasestorage.googleapis.com') return false;
+    const m = u.pathname.match(/^\/v0\/b\/([^/]+)\/o\/([^/]+)$/);
+    if (!m) return false;
+    const bucket = decodeURIComponent(m[1]!);
+    const objectPath = decodeURIComponent(m[2]!);
+    if (!allowedFeedbackBuckets().includes(bucket)) return false;
+    return objectPath.startsWith('feedbacks/') && !objectPath.split('/').includes('..');
   } catch {
     return false;
   }
+}
+
+/** 첨부 이미지 한 장의 최대 크기 — 업로드 규칙(storage.rules)과 같은 5MB */
+export const FEEDBACK_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * 허용된 첨부 이미지를 가져와 Gemini inlineData 형태로 돌려준다. 문제가 있으면 null.
+ * — 리다이렉트를 따라가지 않는다(허용 호스트 검사를 다른 호스트로 우회하는 경로 차단).
+ * — 크기를 헤더와 실제 본문 양쪽에서 제한하고, 10초 안에 끝나지 않으면 버린다.
+ */
+export async function fetchFeedbackImage(url: string): Promise<{ data: string; mimeType: string } | null> {
+  if (!isAllowedImageUrl(url)) return null;
+  const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) return null;
+  const mimeType = res.headers.get('content-type') || 'image/jpeg';
+  if (!mimeType.startsWith('image/')) return null;
+  if (Number(res.headers.get('content-length') ?? 0) > FEEDBACK_IMAGE_MAX_BYTES) return null;
+  if (!res.body) return null;
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > FEEDBACK_IMAGE_MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return { data: Buffer.concat(chunks).toString('base64'), mimeType };
 }
 
 // === AI 초안 프롬프트 조립 (2026-09-12 보안 감사 발견 3) ===
@@ -179,23 +223,15 @@ export async function generateAndSaveDraft(id: string) {
     ];
 
     for (const url of imageUrls as string[]) {
-        // fetch 직전 호스트 재검증 — 입력 검증을 우회해 저장된 과거 데이터에도 SSRF 방지 적용
+        // fetch 직전 재검증 — 입력 검증을 우회해 저장된 과거 데이터에도 SSRF 방지 적용
         if (!isAllowedImageUrl(url)) {
-            logger.warn({ url }, 'AI 초안 — 허용되지 않은 이미지 호스트, 건너뜀');
+            logger.warn({ url }, 'AI 초안 — 허용되지 않은 이미지 주소, 건너뜀');
             continue;
         }
         try {
-            const resUrl = await fetch(url);
-            if (resUrl.ok) {
-                const arrayBuffer = await resUrl.arrayBuffer();
-                const mimeType = resUrl.headers.get("content-type") || "image/jpeg";
-                parts.push({
-                    inlineData: {
-                        data: Buffer.from(arrayBuffer).toString("base64"),
-                        mimeType,
-                    },
-                });
-            }
+            const image = await fetchFeedbackImage(url);
+            if (image) parts.push({ inlineData: image });
+            else logger.warn({ url }, 'AI 초안 — 이미지 형식·크기 제한으로 건너뜀');
         } catch (imgErr) {
             logger.warn({ err: imgErr }, 'AI 초안 — 이미지 불러오기 실패');
         }
