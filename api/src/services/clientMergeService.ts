@@ -144,7 +144,7 @@ export async function planMerge(
 
     // ── 프로필: 남길 쪽의 빈 칸만 채운다. 있는 값은 절대 덮지 않는다 ──
     const keepProfile = await tx.clientProfile.findUnique({ where: { clientId: keepId } });
-    const mergeProfiles = await tx.clientProfile.findMany({ where: { clientId: { in: mergeIds } } });
+    const mergeProfiles = await tx.clientProfile.findMany({ where: { clientId: { in: mergeIds }, client: { organizationId } } });
 
     const profileFieldsFilled: string[] = [];
     for (const field of PROFILE_FILLABLE) {
@@ -254,7 +254,7 @@ export async function mergeClients(
 
         // 4) 프로필 — 남길 쪽의 빈 칸만 채운다.
         if (plan.profileFieldsFilled.length > 0) {
-            const mergeProfiles = await tx.clientProfile.findMany({ where: { clientId: { in: mergeIds } } });
+            const mergeProfiles = await tx.clientProfile.findMany({ where: { clientId: { in: mergeIds }, client: { organizationId } } });
             const patch: Record<string, unknown> = {};
             for (const field of plan.profileFieldsFilled) {
                 const donor = mergeProfiles.find((p) => {

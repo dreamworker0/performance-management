@@ -196,7 +196,9 @@ interface Violation {
 
 function scan(): { total: number; violations: Violation[] } {
   const files = collectSourceFiles(SRC);
-  const re = new RegExp(String.raw`prisma\.([a-zA-Z]+)\.(` + SCOPED_OPS.join('|') + String.raw`)\s*[(<]`, 'g');
+  // tx 는 $transaction(async (tx) => …) 콜백의 클라이언트다. 예전에는 prisma. 만 봐서
+  // 트랜잭션 안의 쿼리는 격리 검사를 통째로 건너뛰었다(2026-10-03 감사).
+  const re = new RegExp(String.raw`(?:prisma|tx)\.([a-zA-Z]+)\.(` + SCOPED_OPS.join('|') + String.raw`)\s*[(<]`, 'g');
 
   let total = 0;
   const violations: Violation[] = [];
