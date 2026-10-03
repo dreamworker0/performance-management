@@ -123,6 +123,22 @@ export async function updateCoordinates(orgId: string, lat: number, lng: number)
   return org;
 }
 
+/**
+ * 기관 관리 화면(직원 초대·설정)만 쓰는 필드 — 초대 코드, 신청·심사 정보, 고유번호증.
+ * 관리 권한이 없는 역할에게는 내보내지 않는다(초대 코드가 새면 차단된 직원이 재가입 경로를 얻는다).
+ */
+const ORG_MANAGER_ONLY_FIELDS = [
+  'inviteCode', 'applicantUid', 'applicantEmail', 'applicantName', 'applicantPhone', 'message',
+  'adminEmail', 'uniqueNumber', 'uniqueNumberImageUrl', 'aiVerified', 'aiVerifyDetail', 'rejectReason',
+] as const;
+
+/** 관리 권한이 없는 호출자에게 줄 기관 정보 — 관리 전용 필드를 뺀다. */
+export function stripOrgManagerFields<T extends object>(org: T): Omit<T, (typeof ORG_MANAGER_ONLY_FIELDS)[number]> {
+  const out = { ...org } as Record<string, unknown>;
+  for (const k of ORG_MANAGER_ONLY_FIELDS) delete out[k];
+  return out as Omit<T, (typeof ORG_MANAGER_ONLY_FIELDS)[number]>;
+}
+
 /** 내 기관 정보 조회. */
 export async function getOrganizationById(orgId: string) {
   const org = await prisma.organization.findUnique({

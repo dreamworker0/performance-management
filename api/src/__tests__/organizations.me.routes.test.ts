@@ -155,3 +155,47 @@ describe('PATCH /api/organizations/:id — 슈퍼관리자 임의 기관 수정'
     expect(fsUpdate).not.toHaveBeenCalled();
   });
 });
+
+// 보안: 행 전체를 돌려줘 초대 코드·신청자 연락처·고유번호증 경로가 강사·영양사에게까지 갔다.
+describe('GET /api/organizations/me — 역할별 응답 필드', () => {
+  const fullRow = {
+    id: 'org1', name: '복지관', address: '서울시', phone: '02-1', activeFiscalYear: 2026,
+    inviteCode: 'ABC123', applicantUid: 'u0', applicantEmail: 'a@x.kr', applicantName: '신청자',
+    applicantPhone: '010-0000-0000', message: '신청 메시지', adminEmail: 'admin@x.kr',
+    uniqueNumber: '123-82-00000', uniqueNumberImageUrl: 'organizations/org1/uniqueNumberImage.jpg',
+    aiVerified: true, aiVerifyDetail: { raw: '...' }, rejectReason: null,
+    _count: { users: 3 },
+  };
+  const SENSITIVE = [
+    'inviteCode', 'applicantUid', 'applicantEmail', 'applicantName', 'applicantPhone', 'message',
+    'adminEmail', 'uniqueNumber', 'uniqueNumberImageUrl', 'aiVerified', 'aiVerifyDetail', 'rejectReason',
+  ];
+
+  it.each(['employee', 'instructor', 'nutritionist'] as Role[])('%s(직원 관리 권한 없음)에게는 민감 필드를 빼고 준다', async (role) => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce(fullRow as never);
+    const app = makeApp({ uid: 'e1', role, organizationId: 'org1' });
+    const res = await request(app).get('/api/organizations/me');
+    expect(res.status).toBe(200);
+    for (const k of SENSITIVE) expect(res.body).not.toHaveProperty(k);
+    expect(res.body).toMatchObject({ id: 'org1', name: '복지관', activeFiscalYear: 2026 });
+  });
+
+  it.each(['admin', 'teamLeader', 'superAdmin'] as Role[])('%s에게는 전체를 준다', async (role) => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce(fullRow as never);
+    const res = await request(makeApp({ uid: 'a1', role, organizationId: 'org1' })).get('/api/organizations/me');
+    expect(res.body.inviteCode).toBe('ABC123');
+    expect(res.body.applicantPhone).toBe('010-0000-0000');
+  });
+
+  it('직원 관리 페이지 권한이 있는 직원에게는 초대 코드를 준다', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce(fullRow as never);
+    const app = express();
+    app.use((req, _res, next) => {
+      Object.assign(req, { uid: 'e1', role: 'employee', organizationId: 'org1', pagePermissions: { employees: 'read' } });
+      next();
+    });
+    app.use('/api/organizations', organizationsRouter);
+    const res = await request(app).get('/api/organizations/me');
+    expect(res.body.inviteCode).toBe('ABC123');
+  });
+});
