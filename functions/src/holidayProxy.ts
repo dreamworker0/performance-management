@@ -4,16 +4,17 @@
 import { defineString } from "firebase-functions/params";
 import { createAuthenticatedProxy } from "./createAuthenticatedProxy";
 import { log } from "./helpers";
+import { parseHolidayQuery } from "./holidayQuery";
 
 const HOLIDAY_API_KEY = defineString("HOLIDAY_API_KEY");
 
 export const holidayProxy = createAuthenticatedProxy("holidayProxy", async (req, res) => {
-    const { solYear, numOfRows = 50 } = req.query;
-
-    if (!solYear) {
-        res.status(400).json({ error: "solYear is required" });
+    const parsed = parseHolidayQuery(req.query as Record<string, unknown>);
+    if (!parsed) {
+        res.status(400).json({ error: "solYear(4자리)와 numOfRows(1~100)를 확인해 주세요." });
         return;
     }
+    const { solYear, numOfRows } = parsed;
 
     const apiKey = HOLIDAY_API_KEY.value();
     const url =
