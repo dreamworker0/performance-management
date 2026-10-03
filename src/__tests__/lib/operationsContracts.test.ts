@@ -644,3 +644,30 @@ describe('GitHub Actions 인증 이중 모드 계약', () => {
     expect(jsonAll, '조건 없는 JSON 자격증명 단계가 남아 있다').toBe(json);
   });
 });
+
+describe('배포 워크플로 공급망·출처 계약', () => {
+  const deployApi = read('.github/workflows/deploy-api.yml');
+  const deployWeb = read('.github/workflows/deploy.yml');
+
+  it('workflow_run 배포는 같은 저장소의 push로 시작된 CI만 받는다 (체크아웃 전에 확인)', () => {
+    // branches: [master] 필터는 브랜치 "이름"만 본다. 포크의 master 브랜치로 연 PR의 CI도
+    // workflow_run을 일으키고, head_sha 체크아웃으로 포크 코드가 시크릿과 함께 배포될 수 있다.
+    for (const job of [extractJob(deployApi, 'migration-guard', 'deploy-api'), extractJob(deployWeb, 'changes', 'deploy')]) {
+      expectTermsInOrder(job, [
+        "github.event.workflow_run.event",
+        'github.event.workflow_run.head_repository.full_name',
+        'actions/checkout',
+      ]);
+    }
+  });
+
+  it('GCP 자격증명을 다루는 서드파티 액션은 커밋 SHA로 고정한다', () => {
+    // 태그는 옮겨질 수 있다. id-token: write 권한으로 self-hosted runner에서 돈다.
+    for (const name of ['deploy-api.yml', 'deploy.yml', 'preview.yml', 'pg-backup.yml']) {
+      const wf = read(`.github/workflows/${name}`);
+      const refs = [...wf.matchAll(/uses:\s*google-github-actions\/[\w-]+@(\S+)/g)].map((m) => m[1]);
+      expect(refs.length, name).toBeGreaterThan(0);
+      for (const ref of refs) expect(ref, name).toMatch(/^[0-9a-f]{40}$/);
+    }
+  });
+});
