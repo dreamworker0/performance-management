@@ -42,11 +42,22 @@ const STAFF_SELECT = {
  * 권한(클레임)이 남거나 재가입이 막힌 채 성공으로 보인다.
  * (PG를 먼저 갱신하므로 재시도는 멱등.)
  *
+ * `rejectBlocked`는 본인 탈퇴 경로에서 켠다. 퇴사·비활성 사용자가 스스로 탈퇴하면
+ * 차단이 풀린 채 같은 초대 코드로 재가입할 수 있어 403으로 막는다(차단 우회 방지).
+ * 이 경우 기관 이동은 원래 기관 관리자가 내보내는 경로로만 가능하다.
+ *
  * @returns 대상 사용자가 없으면 false (호출측에서 404 처리)
  */
-export async function removeUserFromOrg(uid: string): Promise<boolean> {
-  const existing = await prisma.user.findUnique({ where: { id: uid }, select: { id: true } });
+export async function removeUserFromOrg(
+  uid: string,
+  options: { rejectBlocked?: boolean } = {},
+): Promise<boolean> {
+  const existing = await prisma.user.findUnique({ where: { id: uid }, select: { id: true, status: true } });
   if (!existing) return false;
+  // authenticate가 차단하는 두 상태와 같은 기준이다(onLeave는 차단 대상이 아니다).
+  if (options.rejectBlocked && (existing.status === 'disabled' || existing.status === 'resigned')) {
+    throw httpError(403, '차단된 계정은 직접 기관을 떠날 수 없습니다. 기관 관리자에게 문의해 주세요.');
+  }
 
   await prisma.user.update({
     where: { id: uid },

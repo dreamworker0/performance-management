@@ -58,8 +58,8 @@ const applicationLimiter = rateLimit({
 router.post('/organizations/applications', verifyToken, applicationLimiter, createApplicationHandler);
 router.get('/organizations/applications/mine', verifyToken, myApplicationHandler);
 
-// 기관 탈퇴도 토큰만 검증한다. authenticate는 disabled/resigned 사용자를 403으로 막는데,
-// "다른 기관으로 가입"은 바로 그 차단된 사용자가 눌러야 하므로 authenticate 앞에 둔다.
+// 기관 탈퇴도 토큰만 검증한다(무소속·삭제 기관 사용자도 호출해야 하므로 authenticate 앞).
+// 단 disabled/resigned 사용자는 서비스에서 403 — 스스로 탈퇴해 차단을 풀고 재가입하는 우회를 막는다.
 router.patch('/users/leave-org', verifyToken, leaveOrgHandler);
 
 // 그 외 모든 API 라우트는 Firebase Auth 인증 + DB 사용자 조회 + 기관 격리 검증 필요

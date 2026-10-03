@@ -54,9 +54,9 @@ export function getMe(): Promise<ApiUser> {
   return apiFetch('/users/me', { cachePolicy: 'network-only' });
 }
 
-// 기관 탈퇴 — 소속 기관·팀을 비우고 차단 상태를 해제해 다른 기관에 재가입할 수 있게 한다.
+// 기관 탈퇴 — 소속 기관·팀을 비워 다른 기관에 재가입할 수 있게 한다.
 // 서버가 PG(정본)와 Firestore 미러(가입 문서)를 함께 처리한다.
-// (차단된 사용자도 호출 가능하도록 서버에서 authenticate 앞 verifyToken 라우트로 처리)
+// (무소속·삭제 기관 사용자도 호출하도록 authenticate 앞 verifyToken 라우트. 단 퇴사·비활성 계정은 403)
 export function leaveOrg(): Promise<{ ok: boolean }> {
   return apiFetch('/users/leave-org', { method: 'PATCH' });
 }

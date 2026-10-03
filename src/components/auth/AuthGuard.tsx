@@ -7,10 +7,12 @@ import { leaveOrg } from '../../lib/api/users';
 import { resolveRolePermissions, ADMIN_PAGE_KEYS } from '../../types/user';
 
 /** 비활성화/기관 삭제 등 차단 상태 공통 화면 */
-export function BlockedScreen({ emoji, title, description }: {
+export function BlockedScreen({ emoji, title, description, allowTransfer = true }: {
   emoji: string;
   title: string;
   description: ReactNode;
+  /** false면 "다른 기관으로 가입"을 숨긴다 — 퇴사·비활성 계정은 서버가 본인 탈퇴를 403으로 막는다 */
+  allowTransfer?: boolean;
 }) {
   // 현재 기관을 떠나(org·팀 비우고 차단 해제) 초대 코드로 다른 기관에 재가입한다.
   // 전체 리로드로 useAuth가 /me를 다시 불러(org=null·active) 초대 페이지로 진입한다(재로그인 불필요).
@@ -31,9 +33,11 @@ export function BlockedScreen({ emoji, title, description }: {
         <h2 className="text-xl font-bold text-surface-900 dark:text-surface-100 mb-2">{title}</h2>
         <p className="text-surface-500 dark:text-surface-400 text-sm mb-6">{description}</p>
         <div className="space-y-3">
-          <button onClick={handleTransferOrg} className="btn-primary w-full">
-            다른 기관으로 가입
-          </button>
+          {allowTransfer && (
+            <button onClick={handleTransferOrg} className="btn-primary w-full">
+              다른 기관으로 가입
+            </button>
+          )}
           <button
             onClick={() => { logout(); }}
             className="btn-ghost w-full text-surface-500"
@@ -109,6 +113,7 @@ export function AuthGuard({
     return (
       <BlockedScreen
         emoji="🔒"
+        allowTransfer={false}
         title={isResigned ? '계정 접속이 차단되었습니다' : '계정이 비활성화되었습니다'}
         description={
           isResigned ? (

@@ -81,6 +81,19 @@ describe('PATCH /api/users/leave-org', () => {
     expect(res.status).toBeGreaterThanOrEqual(500);
   });
 
+  // 보안: 퇴사·비활성 처리된 직원이 스스로 탈퇴하면 status가 active로 풀리고,
+  // 받아 둔 초대 코드로 같은 기관에 다시 가입해 차단을 우회할 수 있었다.
+  it.each(['resigned', 'disabled'])('%s 상태 사용자는 스스로 탈퇴할 수 없다(403, 차단 유지)', async (status) => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: 'u1', status } as never);
+
+    const res = await request(makeApp('u1')).patch('/api/users/leave-org');
+
+    expect(res.status).toBe(403);
+    expect(vi.mocked(prisma.user.update)).not.toHaveBeenCalled();
+    expect(setCustomUserClaims).not.toHaveBeenCalled();
+    expect(fsDelete).not.toHaveBeenCalled();
+  });
+
   it('존재하지 않는 사용자는 404, update 미호출', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
 
