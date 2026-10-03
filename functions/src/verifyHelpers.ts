@@ -3,7 +3,6 @@
  *
  * autoVerifyDocument.ts에서 분리된 헬퍼 함수 및 이메일 발송 로직.
  */
-import { getStorage } from "firebase-admin/storage";
 import * as nodemailer from "nodemailer";
 import { defineString } from "firebase-functions/params";
 import { escapeHtml } from "./escapeHtml";
@@ -68,25 +67,6 @@ export function classifyByBizNumber(bizNumber: string | null, orgName: string | 
     if (name.includes("유한회사") || name.includes("유한책임")) score -= 40;
 
     return { score };
-}
-
-// ── 파일 유틸리티 ──
-
-/**
- * Firebase Storage download URL에서 파일을 다운로드하여 base64로 변환
- */
-export async function downloadFileAsBase64(downloadUrl: string): Promise<{ base64: string; mimeType: string }> {
-    const storage = getStorage();
-    const pathMatch = downloadUrl.match(/\/o\/(.+?)\?/);
-    if (!pathMatch) {
-        throw new Error("유효하지 않은 Storage URL입니다: " + downloadUrl);
-    }
-    const filePath = decodeURIComponent(pathMatch[1]);
-    const isPdf = filePath.toLowerCase().endsWith(".pdf");
-    const mimeType = isPdf ? "application/pdf" : "image/jpeg";
-
-    const [buffer] = await storage.bucket().file(filePath).download();
-    return { base64: buffer.toString("base64"), mimeType };
 }
 
 // ── 이메일 발송 ──
