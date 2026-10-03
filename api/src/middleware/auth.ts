@@ -45,11 +45,11 @@ export async function verifyToken(
   }
   const token = authHeader.slice(7);
   try {
-    // checkRevoked=false(기본값): 추가 RTT 비용 없이 JWT 서명만 검증한다.
-    // 슈퍼관리자 강등 시 revokeRefreshTokens를 호출하지만, API는 PG role을 읽어
-    // 차단하므로(authenticate — 30초 캐시, 최대 30초 지연) 여기서 revoke 대조는 불필요하다. 사용자 삭제(auth.deleteUser)
-    // 처리는 클라이언트의 30초 토큰 갱신 체크가 감지한다.
-    const decoded = await auth.verifyIdToken(token);
+    // checkRevoked=true: 이 미들웨어만 거치는 라우트(가입·초대 코드 가입·기관 신청·탈퇴)는
+    // PG 사용자 조회가 없어, 서명만 보면 삭제·폐기된 사용자의 남은 토큰(최대 1시간)으로
+    // 다시 가입할 수 있었다. 호출 빈도가 낮은 경로라 Auth 조회 1회의 비용은 무시할 만하다.
+    // (authenticate는 PG role·status로 차단하므로 서명 검증만 유지한다.)
+    const decoded = await auth.verifyIdToken(token, true);
     const r = req as TokenVerifiedRequest;
     r.uid = decoded.uid;
     r.authEmail = decoded.email ?? null;
