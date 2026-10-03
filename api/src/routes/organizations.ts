@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireAdmin, requireSuperAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
 import {
   listOrganizations, createOrganization, purgeOrganization, softDeleteOrganization,
-  restoreOrganization, reissueInviteCode, updateCoordinates, getOrganizationById,
+  restoreOrganization, reissueInviteCode, updateCoordinates, getOrganizationById, stripOrgManagerFields,
   applyOrgUpdate,
 } from '../services/organizationCrudService.js';
 import {
@@ -281,7 +281,12 @@ router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
-    res.json(await getOrganizationById(r.organizationId));
+    const org = await getOrganizationById(r.organizationId);
+    // 직원 초대·기관 설정을 다루는 사람에게만 관리 전용 필드(초대 코드·신청 정보)를 준다.
+    // requirePagePermission과 같은 해석: superAdmin·admin·teamLeader는 항상, 그 외는 직원 관리 권한.
+    const canManage = r.role === 'superAdmin' || r.role === 'admin' || r.role === 'teamLeader'
+      || (r.pagePermissions?.employees ?? 'none') !== 'none';
+    res.json(canManage ? org : stripOrgManagerFields(org));
   } catch (err) { handle(err, res, next); }
 });
 
