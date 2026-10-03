@@ -51,7 +51,7 @@ jobs:
           echo "DUMP_FILE=$file" >> "$GITHUB_ENV"
 
       - name: GCP 인증
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           # WIF 가 설정돼 있으면 provider·service_account, 아니면 JSON 키. 한쪽만 채워진다.
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -59,7 +59,7 @@ jobs:
           credentials_json: ${{ !vars.GCP_WIF_PROVIDER && secrets.FIREBASE_SERVICE_ACCOUNT || '' }}
 
       - name: Setup gcloud
-        uses: google-github-actions/setup-gcloud@v3
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
 
       - name: GCS 업로드 + 체크섬
         run: |

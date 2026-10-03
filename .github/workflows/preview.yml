@@ -54,7 +54,7 @@ jobs:
       # 변수를 지우면 즉시 JSON 키로 돌아간다(2026-09-25 이중 모드 — OPERATIONS.md 'GitHub Actions 인증').
       - name: GCP 인증 (WIF)
         if: github.actor != 'dependabot[bot]' && vars.GCP_WIF_PROVIDER != ''
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_FIREBASE_SA }}
@@ -163,7 +163,7 @@ jobs:
       # 변수를 지우면 즉시 JSON 키로 돌아간다(2026-09-25 이중 모드 — OPERATIONS.md 'GitHub Actions 인증').
       - name: GCP 인증 (WIF)
         if: vars.GCP_WIF_PROVIDER != ''
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_FIREBASE_SA }}
