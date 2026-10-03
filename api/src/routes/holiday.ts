@@ -9,7 +9,9 @@ const router = Router();
 // Zod 스키마 - 쿼리 파라미터 입력 검증
 const QuerySchema = z.object({
   solYear: z.string().regex(/^\d{4}$/, '연도는 4자리 숫자여야 합니다.'),
-  numOfRows: z.string().optional().default('50'),
+  // URL에 그대로 붙으므로 숫자만 받는다(파라미터 주입 방지). 한 해 공휴일은 50개를 넘지 않는다.
+  numOfRows: z.string().regex(/^\d{1,3}$/, '행 수는 숫자여야 합니다.').optional().default('50')
+    .refine((v) => Number(v) >= 1 && Number(v) <= 100, '행 수는 1~100 사이여야 합니다.'),
 });
 
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {

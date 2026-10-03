@@ -42,6 +42,15 @@ describe('GET /api/holiday', () => {
     expect(res.body.error).toBeDefined();
   });
 
+  // numOfRows가 검증 없이 외부 URL에 붙어 `&serviceKey=...` 같은 파라미터를 끼워 넣을 수 있었다.
+  it.each(['50&serviceKey=evil', 'abc', '0', '1000'])('numOfRows=%s 는 400으로 거부하고 외부 API를 부르지 않는다', async (numOfRows) => {
+    const mockFetch = vi.fn();
+    vi.stubGlobal('fetch', mockFetch);
+    const res = await request(mockApp).get('/api/holiday').query({ solYear: '2026', numOfRows });
+    expect(res.status).toBe(400);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('HOLIDAY_API_KEY 환경변수가 설정되어 있지 않으면 503 에러를 반환한다', async () => {
     delete process.env.HOLIDAY_API_KEY;
 
