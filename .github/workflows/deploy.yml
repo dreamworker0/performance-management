@@ -60,6 +60,19 @@ jobs:
     outputs:
       docs-only: ${{ steps.judge.outputs.docs_only }}
     steps:
+      # branches 필터는 브랜치 이름만 본다 — 포크의 master로 연 PR CI도 workflow_run을 일으킨다.
+      # 같은 저장소의 push로 시작된 CI만 배포하고, 그 확인은 포크 코드를 체크아웃하기 전에 한다.
+      - name: 배포 출처 확인 (같은 저장소의 push만)
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        env:
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          if [ "$RUN_EVENT" != "push" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::push가 아닌 CI($RUN_EVENT, $HEAD_REPO)는 배포하지 않는다"
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -226,7 +239,7 @@ jobs:
       # 변수를 지우면 즉시 JSON 키로 돌아간다(2026-09-25 이중 모드 — OPERATIONS.md 'GitHub Actions 인증').
       - name: GCP 인증 (WIF)
         if: vars.GCP_WIF_PROVIDER != ''
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_FIREBASE_SA }}
