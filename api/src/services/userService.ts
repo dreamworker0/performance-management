@@ -294,13 +294,20 @@ export async function joinOrganizationByCode(params: {
     preRegDocId = preDoc.id;
   }
 
-  // 4) 역할 결정 — admin(또는 superAdmin)이 이미 있으면 employee, 없으면 admin (정본: PG)
+  // 4) 역할 결정 (정본: PG) — admin(또는 superAdmin)이 없을 때만 admin 후보가 된다.
+  //    예전에는 admin이 없으면 누구든 admin이 됐다(신청자보다 먼저 가입하거나, admin이 모두
+  //    떠난 뒤 직원이 탈퇴·재가입). 그래서 admin 자동 부여는 기관 신청자 본인(uid 또는 신청
+  //    이메일 일치)으로 좁힌다. 신청 정보가 없는 기존 기관은 첫 가입자(멤버 0명)만 admin.
+  //    그 밖의 admin 공백은 슈퍼관리자가 역할을 지정해 메운다.
   const memberCountBefore = await prisma.user.count({ where: { organizationId: orgId } });
   const hasAdmin = (await prisma.user.findFirst({
     where: { organizationId: orgId, role: { in: ['admin', 'superAdmin'] } },
     select: { id: true },
   })) !== null;
-  const role: JoinableRole = hasAdmin ? 'employee' : 'admin';
+  const isApplicant = (org.applicantUid != null && org.applicantUid === uid)
+    || (!!org.applicantEmail && org.applicantEmail.toLowerCase() === email.toLowerCase());
+  const isLegacyFirstMember = org.applicantUid == null && !org.applicantEmail && memberCountBefore === 0;
+  const role: JoinableRole = !hasAdmin && (isApplicant || isLegacyFirstMember) ? 'admin' : 'employee';
 
   const teamId = await resolveTeamId(preRegTeamId, orgId);
   const name = (preRegName || displayName || email.split('@')[0] || '사용자').slice(0, 50);
