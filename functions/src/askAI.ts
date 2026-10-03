@@ -51,6 +51,13 @@ export const askAI = onCall(
             throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
         }
 
+        // 기관 소속자와 슈퍼관리자만 — 로그인만으로 열려 있어 계정을 늘려 Gemini 비용을 키울 수 있었다.
+        // 화면(AskAIModal)은 관리자·직원 레이아웃 안에만 있어 정상 사용자는 항상 orgId가 있다.
+        const token = request.auth.token as { orgId?: unknown; role?: unknown };
+        if (!token.orgId && token.role !== "superAdmin") {
+            throw new HttpsError("permission-denied", "기관에 소속된 사용자만 사용할 수 있습니다.");
+        }
+
         const uid = request.auth.uid;
         const question = (request.data as { question?: string })?.question?.trim();
 
