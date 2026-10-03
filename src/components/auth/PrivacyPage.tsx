@@ -60,7 +60,7 @@ export default function PrivacyPage() {
                 <div className="bg-white dark:bg-surface-800 rounded-2xl shadow-soft p-6 md:p-8 space-y-8">
                     <div className="text-center border-b border-surface-100 dark:border-surface-700 pb-6">
                         <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100 mb-1">개인정보 처리방침</h1>
-                        <p className="text-sm text-surface-600 dark:text-surface-400">시행일: 2026년 7월 28일</p>
+                        <p className="text-sm text-surface-600 dark:text-surface-400">시행일: 2026년 10월 12일</p>
                     </div>
 
                     {/* 제1조 */}
@@ -75,7 +75,8 @@ export default function PrivacyPage() {
                             <div className="bg-surface-50 dark:bg-surface-800 rounded-xl p-4 space-y-2">
                                 <p className="font-medium text-surface-700 dark:text-surface-300">① 회원(직원) 계정 정보 — 서비스 제공자가 수집</p>
                                 <ul className="list-disc list-inside space-y-1 ml-2">
-                                    <li>이메일 주소, 이름 (Google 로그인을 통해 자동 수집)</li>
+                                    <li>이메일 주소, 이름, Google 계정 고유 식별자 (Google 로그인을 통해 자동 수집)</li>
+                                    <li>프로필 사진 (Google 로그인 시 전달받아 화면 표시에만 사용하며, 서비스 데이터베이스에는 저장하지 않음)</li>
                                     <li>전화번호 (기관 사용 신청 시, 선택)</li>
                                     <li>비영리 증빙서류(고유번호증·사업자등록증) — 기관 심사 목적</li>
                                 </ul>
@@ -92,6 +93,21 @@ export default function PrivacyPage() {
                                 <p className="text-xs text-surface-500 dark:text-surface-400 mt-1">
                                     ② 항목은 <strong>기관(개인정보처리자)</strong>이 사업 수행을 위해 입력하며,
                                     서비스 제공자는 이를 <strong>위탁받아 처리(수탁자)</strong>합니다.
+                                </p>
+                            </div>
+
+                            <div className="bg-surface-50 dark:bg-surface-800 rounded-xl p-4 space-y-2">
+                                <p className="font-medium text-surface-700 dark:text-surface-300">③ 서비스 이용 과정에서 자동으로 생성·수집되는 정보</p>
+                                <ul className="list-disc list-inside space-y-1 ml-2">
+                                    <li>접속 IP 주소, 접속 일시</li>
+                                    <li>기기·운영체제·브라우저 정보, 대략적인 접속 지역</li>
+                                    <li>서비스 이용 기록(방문한 화면, 기능 사용, 앱 설치 여부 등)과 쿠키 등 기기 식별자</li>
+                                    <li>오류가 났을 때의 기록(오류 내용, 당시 요청 정보)</li>
+                                    <li>푸시 알림 수신 토큰 (알림을 허용한 경우)</li>
+                                </ul>
+                                <p className="text-xs text-surface-500 dark:text-surface-400 mt-1">
+                                    ③ 항목은 이름·이메일과 연결하지 않고 이용 통계와 오류 진단에만 사용합니다.
+                                    다만 오류 기록은 원인 추적을 위해 회원 식별자·이메일과 함께 남깁니다.
                                 </p>
                             </div>
 
@@ -116,6 +132,7 @@ export default function PrivacyPage() {
                                 <li>사업 일정 및 사업 관리</li>
                                 <li>사업 통계 및 평가 대비 보고서 생성</li>
                                 <li>서비스 운영 관련 공지 전달</li>
+                                <li>서비스 이용 통계 분석, 오류 진단 및 서비스 개선</li>
                             </ul>
                         </div>
                     </section>
@@ -216,7 +233,7 @@ export default function PrivacyPage() {
                                     <TransferItem
                                         name="Databricks, Inc. (Neon 데이터베이스 호스팅)"
                                         country="싱가포르 (AWS ap-southeast-1)"
-                                        items="이용자 이름·식별번호·성별·생년월일·연락처·주소·행정동·소득 구간·장애 정보, 상담 및 실적 기록, 회원 계정 정보 (연락처·주소는 암호화된 상태로 저장)"
+                                        items="이용자 이름·식별번호·성별·생년월일·연락처·주소·행정동·소득 구간·장애 정보, 상담 및 실적 기록, 회원 계정 정보(알림 수신 토큰 포함) (연락처·주소는 암호화된 상태로 저장)"
                                         timing="서비스 이용 시점에 정보통신망을 통해 상시 전송·저장"
                                         purpose="서비스 데이터베이스 운영"
                                         retention="기관 삭제 또는 위탁계약 종료 시까지"
@@ -224,10 +241,18 @@ export default function PrivacyPage() {
                                     <TransferItem
                                         name="Google LLC (Firebase·Cloud 인프라)"
                                         country="미국 — 저장 리전은 국내(서울)"
-                                        items="회원 계정 정보(이메일·이름), 기관 신청 정보, 비영리 증빙서류 사본, 알림 토큰"
+                                        items="회원 계정 정보(이메일·이름·고유 식별자·프로필 사진 주소), 기관 신청 정보, 비영리 증빙서류 사본"
                                         timing="서비스 이용 시점에 정보통신망을 통해 상시 전송·저장"
                                         purpose="계정 인증, 애플리케이션 실행, 파일 저장"
                                         retention="회원 탈퇴 또는 기관 삭제 시까지 (증빙서류는 승인 후 30일)"
+                                    />
+                                    <TransferItem
+                                        name="Google LLC (Google Analytics)"
+                                        country="미국"
+                                        items="쿠키 등 기기 식별자, 기기·브라우저 정보, 대략적인 접속 지역, 서비스 이용 기록 (이름·이메일·연락처는 보내지 않음)"
+                                        timing="서비스 이용 중 정보통신망을 통해 수시 전송"
+                                        purpose="서비스 이용 통계 분석 및 개선"
+                                        retention="수집일로부터 2개월 (같은 기기로 다시 이용하면 그 기기 식별자의 보존 기간이 갱신됨)"
                                     />
                                     <TransferItem
                                         name="Google LLC (Gemini API)"
@@ -256,7 +281,7 @@ export default function PrivacyPage() {
                                     <TransferItem
                                         name="Functional Software, Inc. d/b/a Sentry"
                                         country="미국 (US 리전)"
-                                        items="오류 발생 시점의 사용자 식별자, 접속 환경 정보, 요청 컨텍스트"
+                                        items="오류 발생 시점의 회원 고유 식별자·이메일 주소, 역할·소속 기관 식별자, 접속 환경 정보, 요청 컨텍스트"
                                         timing="오류 발생 시 정보통신망을 통해 전송"
                                         purpose="장애 진단 및 서비스 안정화"
                                         retention="오류 이벤트 보관 정책에 따름 (최대 90일)"
@@ -265,7 +290,7 @@ export default function PrivacyPage() {
 
                                 <p className="text-xs">
                                     ※ 정보주체는 개인정보의 국외 이전을 거부할 수 있습니다.
-                                    다만 거부하는 경우 AI 문서 분석·이메일 안내 등 해당 기능의 이용이 제한되며,
+                                    다만 거부하는 경우 AI 문서 분석·이메일 안내·이용 통계 수집 등 해당 기능의 이용이 제한되며,
                                     데이터베이스 호스팅에 대한 거부는 서비스 이용 자체가 불가능해질 수 있습니다.
                                     거부 의사는 서비스 내 피드백 기능 또는 소속 기관을 통해 전달해 주세요.
                                 </p>
@@ -311,10 +336,32 @@ export default function PrivacyPage() {
                         </div>
                     </section>
 
+                    {/* 제10조 — 개인정보 보호법 제30조 제1항: 자동 수집 장치의 설치·운영 및 거부 사항 */}
+                    <section className="space-y-3">
+                        <h2 className="text-lg font-semibold text-surface-800 dark:text-surface-200">제10조 (개인정보 자동 수집 장치의 설치·운영 및 거부)</h2>
+                        <div className="text-sm text-surface-600 dark:text-surface-400 leading-relaxed space-y-2">
+                            <p>서비스는 다음 목적으로 쿠키와 브라우저 저장소를 사용합니다.</p>
+                            <ul className="list-disc list-inside space-y-1 ml-2">
+                                <li>로그인 상태 유지 (필수)</li>
+                                <li>Google Analytics를 이용한 서비스 이용 통계 분석 (선택)</li>
+                            </ul>
+                            <p>정보주체는 다음 방법으로 거부할 수 있습니다.</p>
+                            <ul className="list-disc list-inside space-y-1 ml-2">
+                                <li>브라우저 설정에서 쿠키 저장을 막거나 삭제합니다. (예: Chrome — 설정 → 개인정보 보호 및 보안 → 서드 파티 쿠키)</li>
+                                <li>이용 통계 수집만 막으려면 Google이 제공하는 &lsquo;Google 애널리틱스 차단 브라우저 부가기능&rsquo;을 설치합니다.</li>
+                            </ul>
+                            <p>
+                                로그인 상태 유지에 필요한 저장소까지 막으면 서비스를 이용할 수 없습니다.
+                                통계 수집을 거부해도 서비스 이용에는 제한이 없습니다.
+                            </p>
+                        </div>
+                    </section>
+
                     <div className="border-t border-surface-100 dark:border-surface-700 pt-4 text-center">
                         <p className="text-xs text-surface-600 dark:text-surface-400">
-                            본 개인정보 처리방침은 2026년 7월 28일부터 시행됩니다.
-                            (이전 방침 시행일: 2026년 2월 1일 — 제6조 수탁자 실명 및 국외 이전 내역, 제9조 데이터 저장 위치 개정)
+                            본 개인정보 처리방침은 2026년 10월 12일부터 시행됩니다.
+                            (이전 방침 시행일: 2026년 7월 28일 — 제1조 자동 수집 항목 추가, 제2조 이용 목적 추가,
+                            제6조 Google Analytics 국외 이전 신설 및 Sentry·Firebase·Neon 이전 항목 보완, 제10조 자동 수집 장치 신설)
                         </p>
                     </div>
                 </div>
