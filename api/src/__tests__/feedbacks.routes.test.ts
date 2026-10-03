@@ -185,6 +185,8 @@ describe('POST /api/feedbacks', () => {
   });
 
   it('imageUrls가 Firebase Storage 도메인이면 정상 생성', async () => {
+    // 허용 범위가 "이 프로젝트 버킷의 feedbacks/ 경로"로 좁아져 픽스처도 실제 업로드 경로 형태를 쓴다.
+    vi.stubEnv('FIREBASE_PROJECT_ID', 'test');
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
       name: '사용자',
       email: 'user@test.com',
@@ -194,9 +196,10 @@ describe('POST /api/feedbacks', () => {
 
     const res = await request(userApp).post('/api/feedbacks').send({
       message: '이미지',
-      imageUrls: ['https://firebasestorage.googleapis.com/v0/b/test/o/x.png?alt=media'],
+      imageUrls: ['https://firebasestorage.googleapis.com/v0/b/test.firebasestorage.app/o/feedbacks%2Fu1%2Fx.png?alt=media'],
     });
     expect(res.status).toBe(201);
+    vi.unstubAllEnvs();
   });
 
   it('organizationId가 없는 사용자(소속 대기/거절)도 피드백을 생성할 수 있다', async () => {
