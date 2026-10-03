@@ -70,6 +70,16 @@ describe('Auth Middleware', () => {
       expect((req as never).uid).toBe('user-uid');
       expect(next).toHaveBeenCalled();
     });
+
+    // verifyToken 경로(가입·초대 코드 가입·기관 신청·탈퇴)는 PG 사용자 조회를 거치지 않는다.
+    // 서명만 보면 삭제·폐기된 사용자의 남은 토큰(최대 1시간)으로 다시 가입할 수 있었다.
+    it('폐기·삭제 여부까지 확인한다(checkRevoked)', async () => {
+      req.headers = { authorization: 'Bearer valid-token' };
+      vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'user-uid' } as never);
+
+      await verifyToken(req as Request, res as Response, next);
+      expect(auth.verifyIdToken).toHaveBeenCalledWith('valid-token', true);
+    });
   });
 
   describe('authenticate', () => {
