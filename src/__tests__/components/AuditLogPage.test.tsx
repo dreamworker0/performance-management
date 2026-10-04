@@ -7,9 +7,14 @@ vi.mock('react-hot-toast', () => ({
 }));
 
 const mockGetAuditLogs = vi.fn();
+const mockGetPerformanceChanges = vi.fn();
 vi.mock('../../lib/api/auditLogs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api/auditLogs')>();
-  return { ...actual, getAuditLogs: (...a: unknown[]) => mockGetAuditLogs(...a) };
+  return {
+    ...actual,
+    getAuditLogs: (...a: unknown[]) => mockGetAuditLogs(...a),
+    getPerformanceChanges: (...a: unknown[]) => mockGetPerformanceChanges(...a),
+  };
 });
 
 const ROW = {
@@ -25,9 +30,28 @@ const ROW = {
   createdAt: '2026-09-16T01:00:00.000Z',
 };
 
+const CHANGE_ROW = {
+  id: 'c1',
+  action: 'UPDATE' as const,
+  source: 'single',
+  actorUid: 'u-2',
+  actorName: '저팔계',
+  actorEmail: null,
+  recordId: 'rec1',
+  recordCount: 1,
+  recordType: 'INDIVIDUAL',
+  recordDate: '2026-09-01',
+  categoryName: '경로식당',
+  targetName: '홍길동',
+  hasTarget: true,
+  changes: { session: { from: 1, to: 2 }, note: { changed: true } },
+  createdAt: '2026-10-05T01:00:00.000Z',
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetAuditLogs.mockResolvedValue({ total: 1, rows: [ROW] });
+  mockGetPerformanceChanges.mockResolvedValue({ total: 1, rows: [CHANGE_ROW] });
 });
 
 // 기록은 진작 쌓이고 있었는데 볼 방법이 없었다. 특히 실적 내보내기의 사유는
@@ -68,5 +92,57 @@ describe('AuditLogPage', () => {
     await screen.findByText('실적 내보내기');
 
     expect(screen.queryByRole('button', { name: /삭제|수정/ })).toBeNull();
+  });
+});
+
+// 실적 입력·수정·삭제는 하루 수십~수백 건이라 고위험 기록과 섞지 않고 탭을 나눈다.
+describe('AuditLogPage — 실적 변경 이력 탭', () => {
+  it('처음에는 고위험 행위만 불러온다', async () => {
+    render(<AuditLogPage />);
+    await screen.findByText('실적 내보내기');
+
+    expect(screen.getByRole('tab', { name: '고위험 행위' })).toHaveAttribute('aria-selected', 'true');
+    expect(mockGetPerformanceChanges).not.toHaveBeenCalled();
+  });
+
+  it('탭을 바꾸면 누가 어떤 실적을 무엇으로 고쳤는지 보여준다', async () => {
+    render(<AuditLogPage />);
+    await screen.findByText('실적 내보내기');
+
+    fireEvent.click(screen.getByRole('tab', { name: '실적 변경 이력' }));
+
+    expect(await screen.findByText('저팔계')).toBeInTheDocument();
+    expect(screen.getByText('수정', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByText('개별 · 경로식당 · 2026-09-01 · 홍길동')).toBeInTheDocument();
+    // 메모는 값 없이 바뀌었다는 사실만 보인다.
+    expect(screen.getByText('회차 1 → 2 · 메모 변경')).toBeInTheDocument();
+  });
+
+  it('일괄 작업은 경로 이름과 건수로 한 줄에 보여준다', async () => {
+    mockGetPerformanceChanges.mockResolvedValue({
+      total: 1,
+      rows: [{
+        ...CHANGE_ROW, id: 'c2', action: 'DELETE', source: 'bulk-delete', recordId: null,
+        recordCount: 37, recordType: null, recordDate: null, categoryName: null,
+        targetName: null, hasTarget: false, changes: null,
+      }],
+    });
+    render(<AuditLogPage />);
+    fireEvent.click(screen.getByRole('tab', { name: '실적 변경 이력' }));
+
+    expect(await screen.findByText('일괄 삭제')).toBeInTheDocument();
+    expect(screen.getByText('37')).toBeInTheDocument();
+  });
+
+  it('구분으로 좁힌다', async () => {
+    render(<AuditLogPage />);
+    fireEvent.click(screen.getByRole('tab', { name: '실적 변경 이력' }));
+    await screen.findByText('저팔계');
+
+    fireEvent.change(screen.getByLabelText('구분'), { target: { value: 'DELETE' } });
+
+    await waitFor(() =>
+      expect(mockGetPerformanceChanges).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'DELETE' })),
+    );
   });
 });

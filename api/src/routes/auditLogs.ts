@@ -14,6 +14,7 @@ import { requireAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
 import { DateParam } from '../lib/dateParam.js';
 import { blankToUndefined } from '../lib/dateParam.js';
 import { AuditAction, listAuditLogs } from '../services/auditLogService.js';
+import { listPerformanceChanges } from '../services/performanceChangeLogService.js';
 
 const router = Router();
 
@@ -38,6 +39,28 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const { action, from, to, limit = 50, offset = 0 } = ListQuerySchema.parse(req.query);
 
     res.json(await listAuditLogs(r.organizationId, { action, from, to, limit, offset }));
+  } catch (err) { next(err); }
+});
+
+// ── 실적 변경 이력 ──────────────────────────────────────────────
+// 실적 입력·수정·삭제 기록. 고위험 행위와 성격이 달라 테이블·목록을 따로 둔다
+// (화면에서는 같은 페이지의 다른 탭). 마찬가지로 조회만 있다.
+const ChangeListQuerySchema = z.object({
+  action: z.preprocess(blankToUndefined, z.enum(['CREATE', 'UPDATE', 'DELETE']).optional()),
+  from: z.preprocess(blankToUndefined, DateParam.optional()),
+  to: z.preprocess(blankToUndefined, DateParam.optional()),
+  limit: z.preprocess(blankToUndefined, z.coerce.number().int().min(1).max(200).optional()),
+  offset: z.preprocess(blankToUndefined, z.coerce.number().int().min(0).optional()),
+});
+
+router.get('/performance-changes', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+
+    const { action, from, to, limit = 50, offset = 0 } = ChangeListQuerySchema.parse(req.query);
+
+    res.json(await listPerformanceChanges(r.organizationId, { action, from, to, limit, offset }));
   } catch (err) { next(err); }
 });
 

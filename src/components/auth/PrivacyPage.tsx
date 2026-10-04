@@ -306,6 +306,8 @@ export default function PrivacyPage() {
                                 <li>기관 삭제 시 해당 기관의 모든 사용자 정보와 데이터가 완전히 삭제됩니다.</li>
                                 <li>실적 증빙용 임시 이미지는 AI 분석 직후 즉시 파기됩니다.</li>
                                 <li>비영리 증빙서류(고유번호증/사업자등록증) 사본은 <strong>승인 후 30일 경과 시 자동 파기</strong>됩니다.</li>
+                                <li>실적 입력·수정·삭제 이력(처리한 직원, 일시, 변경 항목)은 <strong>기록 후 3년 경과 시 자동 파기</strong>됩니다.</li>
+                                <li>개인정보 내보내기·권한 변경 등 고위험 행위의 감사 기록은 사고 경위 확인을 위해 별도 파기 기한 없이 보관하며, 내보낸 개인정보의 내용은 기록하지 않습니다.</li>
                             </ul>
                         </div>
                     </section>
@@ -361,7 +363,8 @@ export default function PrivacyPage() {
                         <p className="text-xs text-surface-600 dark:text-surface-400">
                             본 개인정보 처리방침은 2026년 10월 12일부터 시행됩니다.
                             (이전 방침 시행일: 2026년 7월 28일 — 제1조 자동 수집 항목 추가, 제2조 이용 목적 추가,
-                            제6조 Google Analytics 국외 이전 신설 및 Sentry·Firebase·Neon 이전 항목 보완, 제10조 자동 수집 장치 신설)
+                            제6조 Google Analytics 국외 이전 신설 및 Sentry·Firebase·Neon 이전 항목 보완, 제7조 실적 변경 이력·감사 기록 보관 기간 추가,
+                            제10조 자동 수집 장치 신설)
                         </p>
                     </div>
                 </div>

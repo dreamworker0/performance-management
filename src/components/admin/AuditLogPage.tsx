@@ -6,6 +6,9 @@
  * 누가 언제 무슨 사유로 내려받았는지가 여기서 보여야 의미가 있다.
  *
  * 읽기 전용이다 — 지우거나 고치는 버튼을 두지 않는다(append-only).
+ *
+ * 탭이 두 개다. 고위험 행위(이 파일)와 실적 변경 이력(PerformanceChangeLogPanel).
+ * 실적 입력·수정은 하루 수십~수백 건이라 한 목록에 섞으면 고위험 기록이 묻힌다.
  */
 import { useCallback, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -18,6 +21,7 @@ import {
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { getApiErrorMessage } from '../../lib/api/errorMessage';
 import ListStateView from '../common/ListStateView';
+import PerformanceChangeLogPanel from './PerformanceChangeLogPanel';
 
 const PAGE_SIZE = 50;
 
@@ -32,7 +36,53 @@ function describe(row: AuditLogListResult['rows'][number]): string {
   return parts.join(' · ');
 }
 
+type AuditTab = 'risk' | 'changes';
+
+const TABS: Array<{ key: AuditTab; label: string }> = [
+  { key: 'risk', label: '고위험 행위' },
+  { key: 'changes', label: '실적 변경 이력' },
+];
+
 export default function AuditLogPage() {
+  const [tab, setTab] = useState<AuditTab>('risk');
+
+  return (
+    <div className="w-full animate-fade-in">
+      <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100 mb-3">감사 로그</h1>
+
+      <div role="tablist" aria-label="감사 로그 종류" className="flex gap-1 border-b border-surface-200 dark:border-surface-700 mb-4">
+        {TABS.map((t) => {
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              id={`audit-tab-${t.key}`}
+              aria-selected={active}
+              aria-controls={`audit-panel-${t.key}`}
+              onClick={() => setTab(t.key)}
+              className={`min-h-12 px-4 text-sm font-semibold border-b-2 -mb-px transition-colors ${
+                active
+                  ? 'border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-300'
+                  : 'border-transparent text-surface-500 hover:text-surface-800 dark:text-surface-400 dark:hover:text-surface-200'
+              }`}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div role="tabpanel" id={`audit-panel-${tab}`} aria-labelledby={`audit-tab-${tab}`}>
+        {tab === 'risk' ? <HighRiskAuditPanel /> : <PerformanceChangeLogPanel />}
+      </div>
+    </div>
+  );
+}
+
+/** 고위험 행위 탭 — 내보내기·일괄 삭제·권한 변경 등. */
+function HighRiskAuditPanel() {
   const [action, setAction] = useState<AuditActionKey | ''>('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -51,9 +101,8 @@ export default function AuditLogPage() {
   const lastPage = useMemo(() => Math.max(0, Math.ceil(total / PAGE_SIZE) - 1), [total]);
 
   return (
-    <div className="w-full animate-fade-in">
-      <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100 mb-1">감사 로그</h1>
-      <p className="text-sm text-surface-500 dark:text-surface-400 mb-5">
+    <div>
+      <p className="text-sm text-surface-500 dark:text-surface-400 mb-4">
         내보내기·일괄 삭제·권한 변경처럼 되돌리기 어렵거나 개인정보가 밖으로 나가는 행위의 기록입니다.
       </p>
 

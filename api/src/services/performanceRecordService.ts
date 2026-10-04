@@ -1,3 +1,4 @@
+import { recordPerformanceChange, diffPerformanceFields } from './performanceChangeLogService.js';
 import { prisma } from '../lib/prisma.js';
 import { canEditRecord, scopeCategoriesForRole, checkCategoryAccess, isCategoryScopedRole } from '../middleware/auth.js';
 import type { Role } from '../middleware/auth.js';
@@ -517,8 +518,9 @@ export async function updatePerformanceRecord(
   const updateData: Record<string, unknown> = { ...rest };
   if (date) updateData.date = new Date(date);
 
+  let updated;
   try {
-    return await prisma.performanceRecord.update({
+    updated = await prisma.performanceRecord.update({
       where: { id },
       data: updateData as never,
       include: {
@@ -547,6 +549,21 @@ export async function updatePerformanceRecord(
     }
     throw err;
   }
+
+  // 수정 이력 — 무엇이 무엇으로 바뀌었는지. 스냅샷은 수정 전 모습이다(어떤 실적을 고쳤나).
+  const changes = diffPerformanceFields(existing as unknown as Record<string, unknown>, data as Record<string, unknown>);
+  if (Object.keys(changes).length > 0) {
+    await recordPerformanceChange({
+      organizationId,
+      action: 'UPDATE',
+      source: 'single',
+      actorUid: uid,
+      record: existing,
+      changes,
+    });
+  }
+
+  return updated;
 }
 
 export async function deletePerformanceRecord(
@@ -576,6 +593,14 @@ export async function deletePerformanceRecord(
 
   // 하드 삭제 대신 soft delete — 감사·복구 목적. 확장이 모든 조회에서 자동 제외한다.
   await prisma.performanceRecord.update({ where: { id }, data: { deletedAt: new Date() } });
+
+  await recordPerformanceChange({
+    organizationId,
+    action: 'DELETE',
+    source: 'single',
+    actorUid: uid,
+    record: existing,
+  });
 }
 
 export interface BulkDeleteResult {
