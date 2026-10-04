@@ -63,3 +63,70 @@ export function getAuditLogs(query: AuditLogQuery = {}): Promise<AuditLogListRes
   const qs = q.toString();
   return apiFetch(`/audit-logs${qs ? `?${qs}` : ''}`);
 }
+
+// ── 실적 변경 이력 ────────────────────────────────────────────────
+// 실적 입력·수정·삭제 기록. 고위험 행위(위)와 테이블·목록이 따로다 —
+// 화면에서는 감사 로그 페이지의 별도 탭으로 보여준다.
+
+export type PerformanceChangeAction = 'CREATE' | 'UPDATE' | 'DELETE';
+
+export const PERFORMANCE_CHANGE_LABEL: Record<PerformanceChangeAction, string> = {
+  CREATE: '입력',
+  UPDATE: '수정',
+  DELETE: '삭제',
+};
+
+/** 어느 경로로 바뀌었나. 서버 source 값과 1:1이다. */
+export const PERFORMANCE_CHANGE_SOURCE_LABEL: Record<string, string> = {
+  single: '단건',
+  'bulk-attendance': '출석부 일괄',
+  'bulk-aggregate': '집계 일괄',
+  'bulk-individual': '개별 일괄',
+  'bulk-partner': '단체 일괄',
+  'bulk-update': '일괄 수정',
+  'bulk-delete': '일괄 삭제',
+};
+
+export interface PerformanceChangeRow {
+  id: string;
+  action: PerformanceChangeAction;
+  source: string;
+  actorUid: string;
+  actorName: string | null;
+  actorEmail: string | null;
+  recordId: string | null;
+  recordCount: number;
+  recordType: string | null;
+  /** YYYY-MM-DD — 실적 날짜(기록 시각이 아니다) */
+  recordDate: string | null;
+  /** 원본이 지워졌으면 null */
+  categoryName: string | null;
+  /** 이용자·단체·직원 이름. 원본이 지워졌으면 null */
+  targetName: string | null;
+  hasTarget: boolean;
+  /** 단건: { 필드: { from, to } }, 일괄 수정: { 필드: { to } }, 메모: { changed: true } */
+  changes: Record<string, { from?: unknown; to?: unknown; changed?: boolean }> | null;
+  createdAt: string;
+}
+
+export interface PerformanceChangeListResult {
+  total: number;
+  rows: PerformanceChangeRow[];
+}
+
+export interface PerformanceChangeQuery {
+  action?: PerformanceChangeAction | '';
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function getPerformanceChanges(query: PerformanceChangeQuery = {}): Promise<PerformanceChangeListResult> {
+  const q = new URLSearchParams();
+  Object.entries(query).forEach(([k, v]) => {
+    if (v !== undefined && v !== '' && v !== null) q.set(k, String(v));
+  });
+  const qs = q.toString();
+  return apiFetch(`/audit-logs/performance-changes${qs ? `?${qs}` : ''}`);
+}

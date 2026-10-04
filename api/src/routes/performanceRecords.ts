@@ -5,6 +5,7 @@ import { requirePagePermission, type AuthenticatedRequest } from '../middleware/
 import { isHttpError } from '../lib/httpError.js';
 import { DateParam, blankToUndefined } from '../lib/dateParam.js';
 import { recordAudit, AuditAction } from '../services/auditLogService.js';
+import { recordPerformanceChange, describeBulkPatch } from '../services/performanceChangeLogService.js';
 import { parseBulkRows, readRowOffset } from '../lib/bulkRows.js';
 import {
   getPerformanceRecordsList,
@@ -310,6 +311,15 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       parsedBody
     );
 
+    // 실적 변경 이력 — 기록 실패는 응답을 막지 않는다(performanceChangeLogService).
+    await recordPerformanceChange({
+      organizationId: r.organizationId,
+      action: 'CREATE',
+      source: 'single',
+      actorUid: r.uid,
+      record: created,
+    });
+
     res.status(201).json(created);
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
@@ -331,6 +341,15 @@ router.post('/bulk', async (req: Request, res: Response, next: NextFunction) => 
       r.teamId,
       data
     );
+
+    await recordPerformanceChange({
+      organizationId: r.organizationId,
+      action: 'CREATE',
+      source: 'bulk-attendance',
+      actorUid: r.uid,
+      recordCount: result.added,
+      categoryId: data.categoryId,
+    });
 
     res.status(201).json(result);
   } catch (err) {
@@ -355,6 +374,10 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
+    await recordPerformanceChange({
+      organizationId: r.organizationId, action: 'CREATE', source: 'bulk-aggregate', actorUid: r.uid,
+      recordCount: result.added,
+    });
     res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
@@ -378,6 +401,10 @@ router.post('/bulk-individual', async (req: Request, res: Response, next: NextFu
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
+    await recordPerformanceChange({
+      organizationId: r.organizationId, action: 'CREATE', source: 'bulk-individual', actorUid: r.uid,
+      recordCount: result.added,
+    });
     res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
@@ -401,6 +428,10 @@ router.post('/bulk-partner', async (req: Request, res: Response, next: NextFunct
       res.status(400).json({ error: result.errors[0]!.message, errors: result.errors });
       return;
     }
+    await recordPerformanceChange({
+      organizationId: r.organizationId, action: 'CREATE', source: 'bulk-partner', actorUid: r.uid,
+      recordCount: result.added,
+    });
     res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
@@ -435,6 +466,14 @@ router.post('/bulk-delete', async (req: Request, res: Response, next: NextFuncti
       targetCount: result.deleted,
       metadata: { requested: result.requested, skipped: result.skipped.length },
     });
+    // 같은 행위를 실적 변경 이력에도 남긴다 — 탭 하나만 봐도 삭제가 빠지지 않게.
+    await recordPerformanceChange({
+      organizationId: r.organizationId,
+      action: 'DELETE',
+      source: 'bulk-delete',
+      actorUid: r.uid,
+      recordCount: result.deleted,
+    });
 
     res.json(result);
   } catch (err) {
@@ -465,6 +504,15 @@ router.post('/bulk-update', async (req: Request, res: Response, next: NextFuncti
       ids,
       patch,
     );
+
+    await recordPerformanceChange({
+      organizationId: r.organizationId,
+      action: 'UPDATE',
+      source: 'bulk-update',
+      actorUid: r.uid,
+      recordCount: result.updated,
+      changes: describeBulkPatch(patch),
+    });
 
     res.json(result);
   } catch (err) {

@@ -16,14 +16,14 @@ enum OrgStatus {
 }
 
 model Organization {
-  id                            String                @id @default(cuid())
-  name                          String                @db.VarChar(100)
-  code                          String                @unique @db.VarChar(20)
-  address                       String?               @db.VarChar(200)
-  phone                         String?               @db.VarChar(20)
-  createdAt                     DateTime              @default(now())
-  updatedAt                     DateTime              @updatedAt
-  clientNumberPolicy            ClientNumberPolicy    @default(AUTO)
+  id                            String                 @id @default(cuid())
+  name                          String                 @db.VarChar(100)
+  code                          String                 @unique @db.VarChar(20)
+  address                       String?                @db.VarChar(200)
+  phone                         String?                @db.VarChar(20)
+  createdAt                     DateTime               @default(now())
+  updatedAt                     DateTime               @updatedAt
+  clientNumberPolicy            ClientNumberPolicy     @default(AUTO)
   clientExtraFieldsDef          Json?
   // 이용자 검색 결과에 함께 보여줄 항목(최대 3개). null이면 기본 조합(성별·나이·연락처).
   clientSearchFields            Json?
@@ -32,22 +32,22 @@ model Organization {
   mobilePagePermissionTemplates Json?
   // ── 신청·승인 워크플로 (정본: PG, Firestore 문서는 서버 미러) ──
   // 기존 행은 전부 가입 가능한 기관이었으므로 default approved.
-  status                        OrgStatus             @default(approved)
-  inviteCode                    String?               @unique @db.VarChar(20)
+  status                        OrgStatus              @default(approved)
+  inviteCode                    String?                @unique @db.VarChar(20)
   applicantUid                  String?
-  applicantEmail                String?               @db.VarChar(255)
-  applicantName                 String?               @db.VarChar(50)
-  applicantPhone                String?               @db.VarChar(20)
-  message                       String?               @db.VarChar(1000)
-  representativeName            String?               @db.VarChar(50)
-  adminEmail                    String?               @db.VarChar(255)
+  applicantEmail                String?                @db.VarChar(255)
+  applicantName                 String?                @db.VarChar(50)
+  applicantPhone                String?                @db.VarChar(20)
+  message                       String?                @db.VarChar(1000)
+  representativeName            String?                @db.VarChar(50)
+  adminEmail                    String?                @db.VarChar(255)
   approvalLine                  Json?
   hideApprovalLine              Boolean?
-  uniqueNumber                  String?               @db.VarChar(20)
-  uniqueNumberImageUrl          String?               @db.VarChar(500)
+  uniqueNumber                  String?                @db.VarChar(20)
+  uniqueNumberImageUrl          String?                @db.VarChar(500)
   aiVerified                    Boolean?
   aiVerifyDetail                Json?
-  rejectReason                  String?               @db.VarChar(1000)
+  rejectReason                  String?                @db.VarChar(1000)
   approvedAt                    DateTime?
   rejectedAt                    DateTime?
   deletedAt                     DateTime?
@@ -72,6 +72,7 @@ model Organization {
   users                         User[]
   feedbacks                     Feedback[]
   auditLogs                     AuditLog[]
+  performanceChangeLogs         PerformanceChangeLog[]
 
   @@map("organizations")
 }
@@ -343,7 +344,7 @@ model PerformanceRecord {
   createdById       String
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
-  deletedAt         DateTime?            // soft delete — 채워지면 삭제된 것으로 간주(모든 조회에서 제외)
+  deletedAt         DateTime? // soft delete — 채워지면 삭제된 것으로 간주(모든 조회에서 제외)
   category          Category             @relation(fields: [categoryId], references: [id])
   // 복합 테넌트 FK — client/partner가 반드시 이 레코드의 organizationId 소속이어야 한다.
   // null 참조(집계·직원 유형)는 MATCH SIMPLE로 자동 통과. onDelete: NoAction(앱·CHECK가 삭제 차단).
@@ -499,7 +500,7 @@ model Feedback {
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
-  organization      Organization?  @relation(fields: [organizationId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
 
   // 목록은 status로 거르고 createdAt desc로 정렬한다(routes/feedbacks.ts).
   // 단독 [organizationId]는 이 복합의 접두라 따로 두지 않는다.
@@ -521,35 +522,35 @@ model Feedback {
 // updatedAt 이 없는 이유이기도 하다.
 enum AuditAction {
   PERFORMANCE_BULK_DELETE // 실적 일괄 삭제
-  CLIENT_PII_EXPORT       // 이용자 개인정보 내보내기
-  USER_ROLE_CHANGE        // 사용자 권한 변경
-  ORGANIZATION_DECISION   // 기관 승인·거절
-  CLIENT_BULK_CREATE      // 이용자 일괄 등록
-  CLIENT_MERGE            // 중복 이용자 병합
-  CLIENT_DELETE           // 이용자 영구 삭제(단건·일괄)
-  PERFORMANCE_EXPORT      // 실적 내보내기(엑셀) — 사유를 함께 남긴다
+  CLIENT_PII_EXPORT // 이용자 개인정보 내보내기
+  USER_ROLE_CHANGE // 사용자 권한 변경
+  ORGANIZATION_DECISION // 기관 승인·거절
+  CLIENT_BULK_CREATE // 이용자 일괄 등록
+  CLIENT_MERGE // 중복 이용자 병합
+  CLIENT_DELETE // 이용자 영구 삭제(단건·일괄)
+  PERFORMANCE_EXPORT // 실적 내보내기(엑셀) — 사유를 함께 남긴다
 }
 
 model AuditLog {
-  id             String       @id @default(cuid())
+  id             String      @id @default(cuid())
   // 슈퍼관리자 행위(기관 승인·거절)는 특정 기관에 속하지 않아 null 이다.
   organizationId String?
   action         AuditAction
   // 행위자 — Firebase uid 와 표시용 이름·이메일을 함께 박아 둔다.
   // User 로 join 하지 않는 이유: 사용자가 지워지거나 이름이 바뀌어도 당시 기록이 남아야 한다.
-  actorUid       String       @db.VarChar(128)
-  actorName      String?      @db.VarChar(50)
-  actorEmail     String?      @db.VarChar(255)
+  actorUid       String      @db.VarChar(128)
+  actorName      String?     @db.VarChar(50)
+  actorEmail     String?     @db.VarChar(255)
   // 대상 — 단건이면 targetId, 일괄이면 targetCount 를 쓴다.
-  targetType     String?      @db.VarChar(50)
+  targetType     String?     @db.VarChar(50)
   targetId       String?
   targetCount    Int?
   // 행위별 부가 정보(내보낸 필드 목록, 바뀐 권한 등). 스키마를 강제하지 않는다.
   // PII 원문을 넣지 않는다 — 감사 로그가 새 유출 경로가 되면 안 된다.
   metadata       Json?
-  createdAt      DateTime     @default(now())
+  createdAt      DateTime    @default(now())
 
-  organization   Organization? @relation(fields: [organizationId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
 
   // 조회는 "이 기관에서 최근에 무슨 일이 있었나"가 기본이다.
   // 단독 [organizationId]는 이 복합의 접두라 따로 두지 않는다(feedbacks 와 같은 판단).
@@ -557,4 +558,52 @@ model AuditLog {
   @@index([action, createdAt])
   @@index([actorUid])
   @@map("audit_logs")
+}
+
+// 실적 변경 이력 (2026-10-05) — 입력·수정·삭제를 "누가 언제 무엇을"로 남긴다.
+//
+// 감사 로그(AuditLog)와 테이블을 나눈 이유: 감사 로그는 고위험 행위만 좁게 담는 장치인데,
+// 실적 입력·수정은 하루 수십~수백 건이다. 섞으면 정작 봐야 할 고위험 기록이 묻힌다.
+// 화면에서는 감사 로그 페이지의 별도 탭으로 보여준다.
+//
+// 요청 1건 = 행 1개다. 출석부 50명 일괄 등록도 한 줄(recordCount=50)로 남는다 —
+// 실적 1건마다 쌓으면 실적 테이블만큼 커진다.
+//
+// append-only 로 다룬다 — 수정 경로를 만들지 않는다. 삭제는 보관 기간(3년) 경과분 파기뿐이다
+// (performanceChangeLogService.purgeExpiredPerformanceChanges).
+// 실적·사업·이용자를 FK로 묶지 않는 이유: 원본이 지워져도 이력은 남아야 한다.
+enum PerformanceChangeAction {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+model PerformanceChangeLog {
+  id                String                  @id @default(cuid())
+  organizationId    String
+  action            PerformanceChangeAction
+  // 어느 경로로 바뀌었나 — 'single' · 'bulk-attendance' · 'bulk-aggregate' · 'bulk-individual'
+  // · 'bulk-partner' · 'bulk-update' · 'bulk-delete'
+  source            String                  @db.VarChar(30)
+  actorUid          String                  @db.VarChar(128)
+  // 단건이면 대상 실적 id. 일괄이면 null 이고 recordCount 로 건수만 남긴다.
+  recordId          String?
+  recordCount       Int                     @default(1)
+  // 단건 실적의 당시 모습(스냅샷) — 화면에 "어떤 실적이었나"를 보여주는 데 쓴다.
+  recordType        RecordType?
+  categoryId        String?
+  recordDate        DateTime?               @db.Date
+  clientId          String?
+  partnerId         String?
+  participantUserId String?
+  // 수정 내용. 단건: { 필드: { from, to } }, 일괄 수정: { 필드: { to } }.
+  // 메모(note)는 자유 입력이라 개인정보가 섞일 수 있어 값 없이 { changed: true } 만 남긴다.
+  changes           Json?
+  createdAt         DateTime                @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, recordId])
+  @@map("performance_change_logs")
 }
