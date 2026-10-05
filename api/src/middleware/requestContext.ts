@@ -16,7 +16,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { logger, traceFieldFrom, type Logger } from '../lib/logger.js';
-import { resolveClientIp } from '../lib/clientIp.js';
+import { clientIpOf } from '../lib/clientIp.js';
 
 interface RequestStore {
   clientIp: string | null;
@@ -83,6 +83,6 @@ export function requestContext(req: Request, res: Response, next: NextFunction):
     );
   });
 
-  const clientIp = resolveClientIp(req.headers['x-forwarded-for'], req.socket?.remoteAddress);
+  const clientIp = clientIpOf(req);
   requestStore.run({ clientIp }, () => next());
 }

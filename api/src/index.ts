@@ -4,7 +4,6 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { createHash } from 'node:crypto';
 {
   const here = dirname(fileURLToPath(import.meta.url));
   // 개발: src/index.ts → api/.env. 빌드 후: dist/index.js → api/.env. 두 경로 모두 ../.env.
@@ -56,7 +55,7 @@ import rateLimit from 'express-rate-limit';
 import swaggerJSDoc from 'swagger-jsdoc';
 import swaggerUi from 'swagger-ui-express';
 import { errorHandler } from './middleware/errorHandler.js';
-import { createAuthFailureLimiter } from './middleware/rateLimits.js';
+import { createAuthFailureLimiter, generalRateLimitKey } from './middleware/rateLimits.js';
 import apiRouter from './routes/index.js';
 import { assertPiiKeyConfigured } from './lib/pii.js';
 import { checkReadiness } from './lib/health.js';
@@ -72,10 +71,11 @@ app.use(requestContext);
 const PORT = process.env.PORT ?? 8080;
 
 // ── 프록시 신뢰 ──────────────────────────────────────────────────
-// Cloud Run은 단일 프록시(1홉)를 거쳐 X-Forwarded-For를 설정한다.
-// 이를 신뢰해야 express-rate-limit이 실제 클라이언트 IP로 사용자를 구분한다.
-// (미설정 시 모든 요청이 프록시 IP로 묶여 분당 300 제한이 전체 합산으로 동작)
-// 'true'(전체 신뢰)가 아닌 1홉만 신뢰해 IP 스푸핑 여지를 줄인다.
+// Cloud Run 앞단이 X-Forwarded-For 맨 오른쪽에 직접 연결한 주소를 덧붙인다. 1홉만 믿어서
+// req.ip 는 위조할 수 없는 그 주소(peer)가 된다. 'true'(전체 신뢰)는 스푸핑을 그대로 받는다.
+// 주의: 브라우저 요청은 Firebase Hosting 을 거쳐 오므로 req.ip 는 **Hosting 의 IP**다
+// (2026-10-05 운영 로그). 실제 클라이언트가 필요하면 lib/clientIp.ts 의 clientIpOf 를 쓴다.
+// 2로 올리지 않는 이유는 그 파일 주석에 있다(run.app 직접 호출 시 위조 가능).
 app.set('trust proxy', 1);
 
 // ── 보안 헤더 ────────────────────────────────────────────────────
@@ -133,19 +133,14 @@ app.use((err: unknown, _req: express.Request, res: express.Response, next: expre
 //   토큰이 없는 요청(퍼블릭 피드백 등)만 IP로 떨어진다.
 // 위 토큰 해시 키는 서명 검증 전이라 요청마다 가짜 토큰을 바꾸면 새 버킷을 받는다.
 // 가짜 토큰은 401로 끝나므로 401만 IP별로 세어 그 우회를 막는다(정상 응답은 세지 않음).
-app.use('/api', createAuthFailureLimiter({ max: 60, windowMs: 60_000 }));
+// 토큰 없는 요청·401 의 IP 는 req.ip(=Firebase Hosting)가 아니라 실제 클라이언트로 센다 — middleware/rateLimits.ts.
+app.use('/api', createAuthFailureLimiter({ max: 60, peerMax: 600, windowMs: 60_000 }));
 app.use('/api', rateLimit({
   windowMs: 60_000,
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => {
-    const authHeader = req.headers.authorization;
-    if (authHeader?.startsWith('Bearer ')) {
-      return `t:${createHash('sha256').update(authHeader.slice(7)).digest('base64url').slice(0, 22)}`;
-    }
-    return `ip:${req.ip ?? 'unknown'}`;
-  },
+  keyGenerator: generalRateLimitKey,
   message: { error: '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.' },
 }));
 

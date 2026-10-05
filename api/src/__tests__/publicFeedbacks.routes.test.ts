@@ -15,14 +15,19 @@ vi.mock('../lib/discord.js', () => ({
 import router from '../routes/publicFeedbacks.js';
 import { prisma } from '../lib/prisma.js';
 
-// 레이트리미터가 모듈 레벨 MemoryStore를 공유하므로 테스트마다 고유 IP를 부여해 격리한다
+// 레이트리미터가 모듈 레벨 MemoryStore를 공유하므로 테스트마다 고유 IP를 부여해 격리한다.
+// 운영처럼 Firebase Hosting 을 거친 모양(X-Forwarded-For: "클라이언트, Hosting[, peer]")으로 넣는다.
+const HOSTING_IP = '66.249.82.97';
 let ipSeq = 1;
-function makeApp() {
+function makeApp(opts: { peer?: string } = {}) {
   const ip = `10.0.0.${ipSeq++}`;
+  const peer = opts.peer ?? HOSTING_IP;
   const app = express();
+  app.set('trust proxy', 1); // 운영(index.ts)과 같은 설정
   app.use(express.json());
   app.use((req, _res, next) => {
-    Object.defineProperty(req, 'ip', { get: () => ip });
+    // 테스트가 직접 넣은 X-Forwarded-For 가 있으면 그대로 둔다
+    req.headers['x-forwarded-for'] ??= `${ip}, ${peer}`;
     next();
   });
   app.use('/api/public-feedbacks', router);
@@ -92,5 +97,35 @@ describe('POST /api/public-feedbacks — 비로그인 공개 문의', () => {
     }
     const res = await request(app).post('/api/public-feedbacks').send(validBody);
     expect(res.status).toBe(429);
+  });
+
+  it('같은 Hosting IP 를 지나는 다른 클라이언트는 서로의 한도를 나눠 쓰지 않는다', async () => {
+    // 브라우저 요청은 전부 Hosting 을 거친다 — req.ip(=Hosting)로 세면 전국이 시간당 5건을 나눠 쓴다.
+    const app = makeApp();
+    for (let i = 0; i < 5; i++) {
+      const res = await request(app)
+        .post('/api/public-feedbacks')
+        .set('X-Forwarded-For', `175.205.123.67, ${HOSTING_IP}`)
+        .send(validBody);
+      expect(res.status).toBe(201);
+    }
+    const other = await request(app)
+      .post('/api/public-feedbacks')
+      .set('X-Forwarded-For', `211.36.140.5, ${HOSTING_IP}`)
+      .send(validBody);
+    expect(other.status).toBe(201);
+  });
+
+  it('run.app 직접 호출로 X-Forwarded-For 를 매번 바꿔도 직접 연결한 주소(peer) 상한에 막힌다', async () => {
+    const app = makeApp({ peer: '203.0.113.77' });
+    let lastStatus = 0;
+    for (let i = 0; i < 200 && lastStatus !== 429; i++) {
+      const res = await request(app)
+        .post('/api/public-feedbacks')
+        .set('X-Forwarded-For', `172.16.${Math.floor(i / 250)}.${i % 250}, 203.0.113.77`)
+        .send(validBody);
+      lastStatus = res.status;
+    }
+    expect(lastStatus).toBe(429);
   });
 });

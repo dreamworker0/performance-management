@@ -228,6 +228,34 @@ describe('Auth Middleware', () => {
       expect(next).toHaveBeenCalled();
     });
 
+    it('superAdmin 체험 모드 로그에는 Hosting 이 아니라 실제 클라이언트 IP가 남는다', async () => {
+      // 브라우저 요청은 Firebase Hosting 을 거쳐 와서 req.ip 가 Hosting IP다(2026-10-05 운영 로그).
+      const info = vi.fn();
+      req = {
+        headers: {
+          authorization: 'Bearer valid-token',
+          'x-sa-test-role': 'admin',
+          'x-forwarded-for': '175.205.123.67, 66.249.82.97',
+        },
+        ip: '66.249.82.97',
+        log: { info, error: vi.fn(), warn: vi.fn() },
+      } as unknown as Partial<Request>;
+      vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'super-uid' } as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        id: 'super-uid',
+        status: 'active',
+        role: 'superAdmin',
+        organizationId: null,
+      } as never);
+      vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-first' } as never);
+
+      await authenticate(req as Request, res as Response, next);
+
+      const call = info.mock.calls.find((c) => (c[0] as { event?: string }).event === 'sa_test_mode');
+      expect(call).toBeDefined();
+      expect((call![0] as { ip: string }).ip).toBe('175.205.123.67');
+    });
+
     it('superAdmin 체험 모드는 삭제된 기관을 건너뛰고 승인된 기관을 잡는다', async () => {
       req.headers = {
         authorization: 'Bearer valid-token',
