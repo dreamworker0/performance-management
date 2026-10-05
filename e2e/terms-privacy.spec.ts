@@ -31,6 +31,17 @@ test.describe('개인정보 처리방침 페이지', () => {
         // 제1조 (수집하는 개인정보 항목) 섹션 확인
         await expect(page.getByRole('heading', { name: /수집하는 개인정보/ })).toBeVisible({ timeout: 10000 });
     });
+
+    test('이전 처리방침(2026.7.28 시행)을 열람하고 현재 판으로 돌아올 수 있다', async ({ page }) => {
+        await page.goto('/privacy');
+        await page.getByRole('link', { name: /이전 개인정보 처리방침 보기/ }).click();
+        await expect(page).toHaveURL(/\/privacy\/2026-07-28$/);
+        await expect(page.getByText('시행일: 2026년 7월 28일')).toBeVisible({ timeout: 10000 });
+
+        await page.getByRole('link', { name: '현재 개인정보 처리방침 보기' }).click();
+        await expect(page).toHaveURL(/\/privacy$/);
+        await expect(page.getByText('시행일: 2026년 10월 12일')).toBeVisible({ timeout: 10000 });
+    });
 });
 
 test.describe('랜딩 푸터에서 약관/개인정보로 이동', () => {

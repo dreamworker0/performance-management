@@ -21,6 +21,7 @@ const LoginPage = lazyWithRetry(() => import('./components/auth/LoginPage'));
 const OrgApplicationPage = lazyWithRetry(() => import('./components/auth/OrgApplicationPage'));
 const TermsPage = lazyWithRetry(() => import('./components/auth/TermsPage'));
 const PrivacyPage = lazyWithRetry(() => import('./components/auth/PrivacyPage'));
+const Privacy20260728 = lazyWithRetry(() => import('./components/auth/privacyArchive/Privacy20260728'));
 const ReleaseNotesPage = lazyWithRetry(() => import('./components/auth/ReleaseNotesPage'));
 const FAQPage = lazyWithRetry(() => import('./components/auth/FAQPage'));
 // 토스트 렌더러는 지연 로드하지 않는다 — 렌더 전에 발생한 toast 호출을 놓친다.
@@ -65,6 +66,7 @@ export function renderLightApp() {
                             <Route path="/apply" element={<OrgApplicationPage />} />
                             <Route path="/terms" element={<TermsPage />} />
                             <Route path="/privacy" element={<PrivacyPage />} />
+                            <Route path="/privacy/2026-07-28" element={<Privacy20260728 />} />
                             <Route path="/release-notes" element={<ReleaseNotesPage />} />
                             <Route path="/faq" element={<FAQPage />} />
                             <Route path="*" element={<Navigate to="/" replace />} />

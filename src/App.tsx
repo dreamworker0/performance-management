@@ -27,6 +27,7 @@ const OrgApplicationPage = lazyWithRetry(() => import('./components/auth/OrgAppl
 const PendingApprovalPage = lazyWithRetry(() => import('./components/auth/PendingApprovalPage'));
 const TermsPage = lazyWithRetry(() => import('./components/auth/TermsPage'));
 const PrivacyPage = lazyWithRetry(() => import('./components/auth/PrivacyPage'));
+const Privacy20260728 = lazyWithRetry(() => import('./components/auth/privacyArchive/Privacy20260728'));
 const ReleaseNotesPage = lazyWithRetry(() => import('./components/auth/ReleaseNotesPage'));
 const FAQPage = lazyWithRetry(() => import('./components/auth/FAQPage'));
 const PaymentSuccess = lazyWithRetry(() => import('./components/payment/PaymentSuccess'));
@@ -75,6 +76,8 @@ function RouteFallback() {
 const legalRoutes = [
   <Route key="terms" path="/terms" element={<TermsPage />} />,
   <Route key="privacy" path="/privacy" element={<PrivacyPage />} />,
+  // 이전 처리방침(동결본) — 변경 전·후 비교용
+  <Route key="privacy-20260728" path="/privacy/2026-07-28" element={<Privacy20260728 />} />,
   <Route key="release-notes" path="/release-notes" element={<ReleaseNotesPage />} />,
   <Route key="faq" path="/faq" element={<FAQPage />} />,
   // 토스페이먼츠 결제 콜백 (인증 불필요 — 리다이렉트 URL로 사용됨)
