@@ -17,6 +17,9 @@
  * Hosting 경유 요청은 Hosting 이 실제 주소를 덧붙이므로 위조가 오른쪽 두 번째에 닿지 않는다.
  * 그래서 rate limit 은 이 값만 믿지 않고 **맨 오른쪽(peer)** 기준 상한을 함께 건다
  * (middleware/rateLimits.ts). 맨 오른쪽은 Cloud Run 앞단이 직접 덧붙이므로 위조할 수 없다.
+ * 접속기록(감사 로그·실적 변경 이력)에도 peer 를 peerIp 로 함께 남긴다 — peerIp 가 구글 대역이
+ * 아니면 직접 호출이므로 ipAddress 대신 peerIp 가 진짜 출처다. run.app 직접 접근 자체는
+ * Hosting rewrite 를 쓰는 한 막을 수 없다(기본 URL 비활성화·ingress 제한이 Hosting 도 끊는다).
  *
  * `trust proxy` 를 2로 올리지 않은 이유: req.ip 가 위조 가능한 값이 되면, 그것을 그대로 키로 쓰는
  * 곳(express-rate-limit 기본 keyGenerator 등)이 조용히 우회 가능해진다. req.ip 는 위조 불가능한

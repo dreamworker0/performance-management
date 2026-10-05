@@ -12,8 +12,8 @@ vi.mock('../lib/prisma.js', () => ({
 }));
 
 import { prisma } from '../lib/prisma.js';
-import { resolveClientIp } from '../lib/clientIp.js';
-import { requestContext, getRequestClientIp } from '../middleware/requestContext.js';
+import { resolveClientIp, resolvePeerIp } from '../lib/clientIp.js';
+import { requestContext, getRequestClientIp, getRequestPeerIp } from '../middleware/requestContext.js';
 import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import {
   recordPerformanceChange,
@@ -43,6 +43,18 @@ describe('resolveClientIp', () => {
   });
 });
 
+describe('resolvePeerIp', () => {
+  it('맨 오른쪽(Cloud Run 앞단이 덧붙인 직접 연결 주소)을 고른다', () => {
+    expect(resolvePeerIp('175.205.123.67, 66.249.82.97', '169.254.1.1')).toBe('66.249.82.97');
+    expect(resolvePeerIp('1.1.1.1, 203.0.113.9', null)).toBe('203.0.113.9');
+  });
+
+  it('헤더가 없으면 소켓 주소', () => {
+    expect(resolvePeerIp(undefined, '::ffff:10.0.0.5')).toBe('10.0.0.5');
+    expect(resolvePeerIp(undefined, undefined)).toBeNull();
+  });
+});
+
 describe('요청 → 기록까지 IP가 이어진다', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -62,7 +74,7 @@ describe('요청 → 기록까지 IP가 이어진다', () => {
       await recordPerformanceChange({
         organizationId: 'org1', action: 'DELETE', source: 'single', actorUid: 'u', record: { id: 'r' },
       });
-      res.json({ ip: getRequestClientIp() });
+      res.json({ ip: getRequestClientIp(), peerIp: getRequestPeerIp() });
     });
     return app;
   }
@@ -77,6 +89,24 @@ describe('요청 → 기록까지 IP가 이어진다', () => {
     const change = (vi.mocked(prisma.performanceChangeLog.create).mock.calls[0]![0] as { data: Record<string, unknown> }).data;
     expect(audit.ipAddress).toBe('175.205.123.67');
     expect(change.ipAddress).toBe('175.205.123.67');
+    // Hosting 경유면 peer 는 Hosting(구글 대역)이다 — ipAddress 를 믿어도 된다는 표시
+    expect(res.body.peerIp).toBe('66.249.82.97');
+    expect(audit.peerIp).toBe('66.249.82.97');
+    expect(change.peerIp).toBe('66.249.82.97');
+  });
+
+  it('run.app 직접 호출로 X-Forwarded-For 를 위조해도 peerIp 에 호출자의 진짜 주소가 남는다', async () => {
+    // 직접 호출이면 Cloud Run 앞단이 호출자 주소를 맨 오른쪽에 덧붙인다. ipAddress 는 위조값이지만
+    // peerIp 가 구글 대역이 아니라는 것으로 위조를 알아보고 진짜 출처를 찾을 수 있다.
+    await request(makeApp())
+      .post('/act')
+      .set('X-Forwarded-For', '1.2.3.4, 203.0.113.9');
+
+    const audit = (vi.mocked(prisma.auditLog.create).mock.calls[0]![0] as { data: Record<string, unknown> }).data;
+    const change = (vi.mocked(prisma.performanceChangeLog.create).mock.calls[0]![0] as { data: Record<string, unknown> }).data;
+    expect(audit.ipAddress).toBe('1.2.3.4');
+    expect(audit.peerIp).toBe('203.0.113.9');
+    expect(change.peerIp).toBe('203.0.113.9');
   });
 
   it('동시에 들어온 요청끼리 IP가 섞이지 않는다', async () => {
@@ -94,5 +124,6 @@ describe('요청 → 기록까지 IP가 이어진다', () => {
     await recordAudit({ organizationId: 'org1', action: AuditAction.PERFORMANCE_EXPORT, actorUid: 'u' });
     const audit = (vi.mocked(prisma.auditLog.create).mock.calls[0]![0] as { data: Record<string, unknown> }).data;
     expect(audit.ipAddress).toBeNull();
+    expect(audit.peerIp).toBeNull();
   });
 });
