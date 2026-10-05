@@ -1,20 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import rateLimit from 'express-rate-limit';
 import { sendDiscordAlert } from '../lib/discord.js';
 import { logger } from '../lib/logger.js';
 import { createPublicFeedback } from '../services/publicFeedbackService.js';
+import { createPublicFeedbackLimiter } from '../middleware/rateLimits.js';
 
 const router = Router();
 
-// 비로그인 공개 접수라 스팸·저장소 오염 방지로 IP당 시간당 5회 제한
-const publicFeedbackLimiter = rateLimit({
-  windowMs: 60 * 60_000,
-  max: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: '문의 접수가 너무 많습니다. 1시간 후 다시 시도해주세요.' },
-});
+// 비로그인 공개 접수라 스팸·저장소 오염 방지로 IP당 시간당 5회 제한.
+// 기본 keyGenerator(req.ip)는 Firebase Hosting IP라 전국이 5회를 나눠 썼다 — 실제 클라이언트로 센다.
+const publicFeedbackLimiter = createPublicFeedbackLimiter();
 
 const PublicFeedbackSchema = z.object({
   userName: z.string().trim().min(1, '이름은 필수입니다.').max(50, '이름은 50자 이내로 입력해주세요.'),
@@ -22,7 +17,7 @@ const PublicFeedbackSchema = z.object({
   message: z.string().trim().min(1, '문의 내용은 필수입니다.').max(2000, '문의 내용은 2000자 이내로 입력해주세요.'),
 });
 
-router.post('/', publicFeedbackLimiter, async (req, res) => {
+router.post('/', ...publicFeedbackLimiter, async (req, res) => {
   try {
     const parsed = PublicFeedbackSchema.safeParse(req.body);
     if (!parsed.success) {

@@ -3,6 +3,7 @@ import { auth } from '../lib/firebaseAdmin.js';
 import { prisma } from '../lib/prisma.js';
 import { resolveRolePermissions } from '../lib/pagePermissions.js';
 import { maskEmail } from '../lib/mask.js';
+import { clientIpOf } from '../lib/clientIp.js';
 import { getCachedAuthUser, setCachedAuthUser, type CachedAuthUser } from '../lib/authUserCache.js';
 import { getLogger } from './requestContext.js';
 import type { AdminPageKey, AdminPagePermissions, RolePermissionTemplates } from '../lib/pagePermissions.js';
@@ -149,7 +150,8 @@ export async function authenticate(
         organizationId: r.organizationId,
         method: req.method,
         path: req.originalUrl,
-        ip: req.ip ?? null,
+        // req.ip 는 Firebase Hosting 의 IP다 — 실제 클라이언트는 lib/clientIp.ts 규칙으로 고른다.
+        ip: clientIpOf(req),
       }, '슈퍼관리자 테스트 모드로 타 기관 접근');
     }
 
