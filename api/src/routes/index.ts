@@ -21,6 +21,7 @@ import platformStatsRouter from './platformStats.js';
 import holidayRouter from './holiday.js';
 import feedbacksRouter from './feedbacks.js';
 import publicFeedbacksRouter from './publicFeedbacks.js';
+import internalRouter from './internal.js';
 import superAdminsRouter from './superAdmins.js';
 import notificationsRouter from './notifications.js';
 
@@ -28,6 +29,10 @@ const router = Router();
 
 // 퍼블릭 피드백 접수는 인증 불필요
 router.use('/public-feedbacks', publicFeedbacksRouter);
+
+// 내부 작업(Cloud Scheduler 전용) — 사용자 토큰이 아니라 스케줄러 OIDC 토큰으로 인증한다.
+// authenticate 앞이어야 한다(스케줄러 서비스 계정은 앱 사용자가 아니다).
+router.use('/internal', internalRouter);
 
 // 신규 사용자 등록은 토큰만 검증한다.
 // (authenticate는 DB 사용자 조회까지 하므로 신규 가입 요청이 404로 막힌다.)
