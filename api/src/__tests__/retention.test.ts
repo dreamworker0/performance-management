@@ -142,12 +142,25 @@ describe('기본은 시험 실행이다', () => {
 });
 
 describe('runRetention', () => {
-  it('삭제 30일이 지났고 아직 파기되지 않은 기관만 고른다', async () => {
+  it('아직 파기되지 않은 기관 중 삭제 30일·반려 90일이 지난 것만 고른다', async () => {
     mockOrgs([]);
     await runRetention({ now: NOW });
 
     const where = (vi.mocked(prisma.organization.findMany).mock.calls[0]![0] as { where: Record<string, unknown> }).where;
-    expect(where).toEqual({ status: 'deleted', purgedAt: null, deletedAt: { lte: new Date('2026-09-05T00:00:00.000Z') } });
+    expect(where).toEqual({
+      purgedAt: null,
+      OR: [
+        { status: 'deleted', deletedAt: { lte: new Date('2026-09-05T00:00:00.000Z') } },
+        // 반려 신청서 — 반려 후 90일. 대기로 되돌리면 rejectedAt 이 지워져 빠진다.
+        { status: 'rejected', rejectedAt: { lte: new Date('2026-07-07T00:00:00.000Z') } },
+      ],
+    });
+  });
+
+  it('반려 신청서도 같은 파기 기능으로 지운다(파기 기능은 반려 상태를 받는다)', async () => {
+    mockOrgs(['rejected-app']);
+    await runRetention({ now: NOW, dryRun: false });
+    expect(purgeOrganizationData).toHaveBeenCalledWith('rejected-app', expect.any(Function), RETENTION_ACTOR);
   });
 
   it('한 기관이 실패해도 나머지는 계속한다', async () => {
