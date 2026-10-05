@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import type { PerformanceChangeAction, Prisma, RecordType } from '@prisma/client';
+import { getRequestClientIp } from '../middleware/requestContext.js';
 
 /**
  * 실적 변경 이력 — 입력·수정·삭제를 "누가 언제 무엇을"로 남긴다.
@@ -203,6 +204,8 @@ export async function recordPerformanceChange(entry: PerformanceChangeEntry): Pr
         partnerId: rec?.partnerId ?? null,
         participantUserId: rec?.participantUserId ?? null,
         changes: entry.changes ?? undefined,
+        // 접속지 정보 — 안전성 확보조치 기준 제8조. 요청 밖이면 null.
+        ipAddress: getRequestClientIp(),
       },
     });
   } catch (err) {
@@ -319,6 +322,7 @@ export async function listPerformanceChanges(organizationId: string, q: Performa
             : null,
       hasTarget: !!(row.clientId || row.partnerId || row.participantUserId),
       changes: isCategoryDelete ? null : row.changes,
+      ipAddress: row.ipAddress,
       createdAt: row.createdAt,
       };
     }),

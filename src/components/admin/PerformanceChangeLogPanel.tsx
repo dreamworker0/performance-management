@@ -189,7 +189,10 @@ export default function PerformanceChangeLogPanel() {
                       </span>
                     </td>
                     <td className="px-3 py-2 text-surface-700 dark:text-surface-300">
-                      {row.actorName ?? row.actorEmail ?? row.actorUid}
+                      <div>{row.actorName ?? row.actorEmail ?? row.actorUid}</div>
+                      {row.ipAddress && (
+                        <div className="text-xs text-surface-500 dark:text-surface-400 tabular-nums">{row.ipAddress}</div>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-surface-700 dark:text-surface-300">
                       {row.recordCount.toLocaleString('ko-KR')}

@@ -7,10 +7,30 @@
  *
  * 프론트가 x-request-id를 보내면 그대로 잇는다 — 브라우저 쪽 로그와 서버 로그가
  * 같은 키로 묶인다. 없으면 여기서 만든다.
+ *
+ * 접속 IP를 요청 스코프 저장소(AsyncLocalStorage)에 담는다(2026-10-05). 감사 로그·실적 변경
+ * 이력이 접속지 정보를 남겨야 하는데(안전성 확보조치 기준 제8조), 기록을 부르는 곳이 15곳이
+ * 넘어 req 를 일일이 넘기는 대신 기록 함수가 여기서 읽는다(getRequestClientIp).
  */
 import type { Request, Response, NextFunction } from 'express';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { logger, traceFieldFrom, type Logger } from '../lib/logger.js';
+import { resolveClientIp } from '../lib/clientIp.js';
+
+interface RequestStore {
+  clientIp: string | null;
+}
+
+const requestStore = new AsyncLocalStorage<RequestStore>();
+
+/**
+ * 지금 처리 중인 요청의 접속 IP. 요청 밖(배치·테스트)에서는 null.
+ * 기준은 lib/clientIp.ts — req.ip 는 Firebase Hosting 의 IP라 쓰지 않는다.
+ */
+export function getRequestClientIp(): string | null {
+  return requestStore.getStore()?.clientIp ?? null;
+}
 
 /** 외부에서 온 값을 로그 필드에 그대로 싣기 전에 자르는 상한. */
 const MAX_REQUEST_ID_LENGTH = 200;
@@ -63,5 +83,6 @@ export function requestContext(req: Request, res: Response, next: NextFunction):
     );
   });
 
-  next();
+  const clientIp = resolveClientIp(req.headers['x-forwarded-for'], req.socket?.remoteAddress);
+  requestStore.run({ clientIp }, () => next());
 }
