@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -384,6 +384,44 @@ describe('미리보기 채널 정리 계약', () => {
     // dependabot PR처럼 채널을 만든 적 없는 PR이 닫히면 "not found"가 난다.
     // 그걸로 워크플로가 빨개지면 아무도 안 보게 된다.
     expect(cleanupJob).toMatch(/[Nn]ot [Ff]ound/);
+  });
+});
+
+// 셀프호스티드 러너(이 PC의 WSL)에는 리눅스 node 가 설치돼 있지 않다. 러너 PATH 에
+// /mnt/c/Program Files/nodejs 가 들어 있어서 setup-node 없이 npx 를 부르면 **Windows 의 npx**가
+// 잡히고, cmd.exe 는 UNC 경로(\\wsl.localhost\…)를 못 써 C:\Windows 에서 돈다.
+// preview.yml 의 cleanup 잡이 이 상태로 2026-09-24 부터 PR 이 닫힐 때마다 "could not locate
+// firebase.json" 으로 실패했다(채널은 7일 만료로만 정리되고 있었다 — 2026-10-05 발견).
+describe('셀프호스티드 러너 Node 계약', () => {
+  const workflowFiles = ['ci.yml', 'deploy-api.yml', 'deploy.yml', 'pg-backup.yml', 'preview.yml'] as const;
+
+  function jobsOf(workflow: string): { name: string; body: string }[] {
+    const lines = workflow.split('\n');
+    const start = lines.findIndex((l) => /^jobs:\s*$/.test(l));
+    const jobs: { name: string; lines: string[] }[] = [];
+    for (const line of lines.slice(start + 1)) {
+      const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+      if (m) jobs.push({ name: m[1]!, lines: [] });
+      else jobs.at(-1)?.lines.push(line);
+    }
+    // 주석의 "node"·"npm" 은 명령이 아니다
+    return jobs.map((j) => ({ name: j.name, body: j.lines.filter((l) => !l.trim().startsWith('#')).join('\n') }));
+  }
+
+  it('저장소의 워크플로를 빠짐없이 본다', () => {
+    const actual = readdirSync(resolve(root, '.github/workflows')).filter((f) => f.endsWith('.yml')).sort();
+    expect(actual).toEqual([...workflowFiles].sort());
+  });
+
+  it.each(workflowFiles)('%s — npx·npm·node 를 쓰는 잡은 그보다 먼저 setup-node 를 둔다', (file) => {
+    for (const job of jobsOf(read(`.github/workflows/${file}`))) {
+      const firstUse = job.body.search(/(^|[\s"'(;&|])(npx|npm|node)\s/m);
+      if (firstUse < 0) continue;
+      const setup = job.body.indexOf('actions/setup-node');
+      expect(setup, `${file} 의 ${job.name} 잡이 setup-node 없이 node 를 쓴다 — WSL 러너에서 Windows node 로 빠진다`)
+        .toBeGreaterThanOrEqual(0);
+      expect(setup, `${file} 의 ${job.name} 잡은 setup-node 가 node 사용보다 앞에 있어야 한다`).toBeLessThan(firstUse);
+    }
   });
 });
 
