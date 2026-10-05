@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import SEOHead from '../common/SEOHead';
 
 /**
@@ -377,6 +377,12 @@ export default function PrivacyPage() {
                             제6조 Google Analytics 국외 이전 신설 및 Sentry·Firebase·Neon 이전 항목 보완, 제4조·제7조 기관 삭제 후 30일 유예 뒤 자동 파기·반려 신청서 90일 뒤 파기·백업 삭제 기한 명시, 제7조 실적 변경 이력·감사 기록 보관 기간 추가,
                             제10조 자동 수집 장치 신설)
                         </p>
+                        <Link
+                            to="/privacy/2026-07-28"
+                            className="mt-2 min-h-12 inline-flex items-center text-xs font-medium text-primary-600 underline hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+                        >
+                            이전 개인정보 처리방침 보기 (2026년 7월 28일 시행)
+                        </Link>
                     </div>
                 </div>
             </div>
