@@ -98,6 +98,30 @@ describe('Cloud Run API 배포 계약', () => {
     }
   });
 
+  it('이미지 태그·SENTRY_RELEASE는 체크아웃한 커밋과 같은 SHA로 정한다', () => {
+    // workflow_run에서 GITHUB_SHA는 "트리거 시점의 기본 브랜치 HEAD"다. CI가 도는 사이 다음
+    // 커밋이 master에 들어오면 체크아웃(head_sha)과 갈린다. 2026-10-05 run 37250803794는
+    // 8cf278c를 빌드해 놓고 리비전에 SENTRY_RELEASE=ed5df32를 새겼고, 다음 run의 가드가
+    // 그 값을 운영 커밋으로 읽어 ed5df32의 api/ 변경을 "이미 배포됨"으로 판정해 건너뛰었다.
+    const commands = deployJob
+      .split(/\r?\n/)
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .join('\n');
+    expect(commands).not.toContain('GITHUB_SHA');
+    // github.sha는 head_sha가 없을 때(workflow_dispatch)의 대체값으로만 쓴다.
+    expect(commands.replaceAll('github.event.workflow_run.head_sha || github.sha', '')).not.toContain('github.sha');
+
+    // 배포 SHA는 체크아웃 ref와 같은 식 하나에서 나온다.
+    expect(deployJob).toContain('DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}');
+    expect(commands).toContain('docker build -t "${IMAGE}:${DEPLOY_SHA}"');
+    expect(commands).toContain('docker push "${IMAGE}:${DEPLOY_SHA}"');
+    expect(commands).toContain('--image "${IMAGE}:${DEPLOY_SHA}"');
+
+    // 식이 같아도 실제로 체크아웃된 커밋과 대조해 둔다 — 어긋나면 빌드 전에 멈춘다.
+    expect(commands).toContain('git rev-parse HEAD');
+    expect(commands.indexOf('git rev-parse HEAD')).toBeLessThan(commands.indexOf('docker build'));
+  });
+
   it('새 마이그레이션이 섞이면 자동 배포를 중단시킨다 (판정 불가도 실패 처리)', () => {
     expect(guardJob).toContain(
       "if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' }}",
@@ -136,7 +160,7 @@ describe('Cloud Run API 배포 계약', () => {
   it('배포 리비전에 커밋 SHA를 SENTRY_RELEASE로 새긴다', () => {
     // 배포본이 어느 커밋인지 리비전에 남지 않아 생성 시각으로 추론해야 했다.
     // 커밋 SHA를 리비전 env에 새겨 `gcloud run revisions describe`로 직접 읽게 한다.
-    expect(deployJob).toMatch(/--update-env-vars\s+"SENTRY_RELEASE=\$\{GITHUB_SHA\}"/);
+    expect(deployJob).toMatch(/--update-env-vars\s+"SENTRY_RELEASE=\$\{DEPLOY_SHA\}"/);
 
     // 기존 평문 env(FIREBASE_PROJECT_ID·CORS_ORIGINS)를 통째로 지우는 덮어쓰기 플래그를
     // 실행문에서 쓰지 않는지 본다. 설명 주석에는 그 플래그 이름이 등장할 수 있으므로
