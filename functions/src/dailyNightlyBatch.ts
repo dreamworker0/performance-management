@@ -1,47 +1,16 @@
 /**
  * dailyNightlyBatch — 매일 04:30(KST) 통합 야간 배치 작업
  *
- * 1. autoPurgeOrgs: soft-deleted 기관 30일 후 영구 삭제
- * 2. cleanupCertificateImages: 승인 후 30일 경과 기관 인증서 스토리지 삭제
+ * - cleanupCertificateImages: 승인 후 30일 경과 기관 인증서 스토리지 삭제
+ *
+ * 예전에는 autoPurgeOrgs(삭제 30일 지난 기관의 Firestore 문서 삭제)도 여기서 했다.
+ * 그 작업은 PostgreSQL 에 닿지 않아 이용자·실적이 그대로 남았고 하위 컬렉션도 남겼다.
+ * 2026-10-05부터 Cloud Run 보관 기한 정리(api/src/services/retentionService.ts, Cloud Scheduler
+ * 가 매일 호출)가 기관 데이터 전체를 파기하면서 Firestore 문서까지 지운다 — 그래서 뺐다.
  */
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-
-async function purgeOrgs(db: FirebaseFirestore.Firestore) {
-    console.log("[Batch] Starting autoPurgeOrgs...");
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-    const deletedOrgsSnap = await db
-        .collection("organizations")
-        .where("status", "==", "deleted")
-        .where("deletedAt", "<=", thirtyDaysAgo)
-        .get();
-
-    if (deletedOrgsSnap.empty) {
-        console.log("No organizations to purge.");
-        return;
-    }
-
-    let totalPurged = 0;
-    for (const orgDoc of deletedOrgsSnap.docs) {
-        const orgId = orgDoc.id;
-        const orgName = (orgDoc.data().name as string) || orgId;
-
-        try {
-            // users 미러 제거(2026-07-06) — 사용자 정본은 PG라 여기서 지울 users 문서가 없다.
-            // PG 사용자 소속 정리는 기관 삭제 API(Phase B)가 담당한다.
-            await orgDoc.ref.delete();
-
-            totalPurged++;
-            console.log(`Purged org "${orgName}" (${orgId})`);
-        } catch (err: unknown) {
-            console.error(`Failed to purge org "${orgName}" (${orgId}):`, (err as Error).message);
-        }
-    }
-    console.log(`Auto-purge complete: ${totalPurged} organizations permanently deleted.`);
-}
 
 async function cleanupImages(db: FirebaseFirestore.Firestore, bucket: any) {
     console.log("[Batch] Starting cleanupCertificateImages...");
@@ -102,12 +71,6 @@ export const dailyNightlyBatch = onSchedule(
     async function () {
         const db = getFirestore();
         const bucket = getStorage().bucket();
-
-        try {
-            await purgeOrgs(db);
-        } catch (e: unknown) {
-            console.error("Error in purgeOrgs:", (e as Error).message);
-        }
 
         try {
             await cleanupImages(db, bucket);
