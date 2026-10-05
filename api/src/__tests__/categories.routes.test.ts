@@ -20,6 +20,7 @@ vi.mock('../lib/prisma.js', () => ({
     categoryYearPolicy: { findUnique: vi.fn() },
     programEnrollment: { findMany: vi.fn(), groupBy: vi.fn(), count: vi.fn() },
     performanceRecord: { findMany: vi.fn(), groupBy: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
+    performanceChangeLog: { create: vi.fn(), deleteMany: vi.fn() },
     $transaction: vi.fn(),
     $executeRaw: vi.fn(),
   },
@@ -98,6 +99,11 @@ beforeEach(() => {
   vi.mocked(prisma.performanceRecord.count).mockReset();
   vi.mocked(prisma.performanceRecord.deleteMany).mockReset();
   vi.mocked(computeProgress).mockReset();
+  // 사업 삭제는 영구 정리한 (이미 삭제된) 실적 수를 변경 이력에 남긴다 — 기본은 0건.
+  vi.mocked(prisma.performanceRecord.deleteMany).mockResolvedValue({ count: 0 } as never);
+  vi.mocked(prisma.performanceRecord.groupBy).mockResolvedValue([] as never);
+  vi.mocked(prisma.performanceChangeLog.create).mockReset().mockResolvedValue({} as never);
+  vi.mocked(prisma.performanceChangeLog.deleteMany).mockReset().mockResolvedValue({ count: 0 } as never);
 
   // 트랜잭션은 콜백을 동일 prisma mock으로 실행
   vi.mocked(prisma.$transaction).mockImplementation((cb: never) =>
@@ -815,5 +821,84 @@ describe('카테고리 트리 골격 변경 — 팀장 차단', () => {
   it('팀장이 사업 삭제(DELETE)를 시도하면 403', async () => {
     const res = await request(teamLeaderApp).delete('/api/categories/cat-1');
     expect(res.status).toBe(403);
+  });
+});
+
+// 사업 삭제는 그 사업의 이미 삭제된 실적을 DB에서 영구 정리한다. 활성 실적이 있으면
+// 삭제가 막히므로 정리되는 것은 삭제분뿐이지만, "사업이 언제 누구에 의해 없어졌나"와
+// 정리된 건수는 실적 변경 이력에 남아야 한다(0건이어도 남긴다).
+describe('사업 삭제 — 실적 변경 이력', () => {
+  function changeData(callIndex = 0) {
+    return (vi.mocked(prisma.performanceChangeLog.create).mock.calls[callIndex]![0] as { data: Record<string, unknown> }).data;
+  }
+
+  it('단건 삭제는 사업 이름과 영구 정리한 실적 수를 남긴다', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ id: 'cat1', name: '경로식당', organizationId: 'org1', parentId: null } as never);
+    vi.mocked(prisma.category.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.programEnrollment.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.performanceRecord.deleteMany).mockResolvedValueOnce({ count: 12 } as never);
+
+    const res = await request(adminApp).delete('/api/categories/cat1');
+
+    expect(res.status).toBe(204);
+    expect(changeData()).toMatchObject({
+      organizationId: 'org1',
+      action: 'DELETE',
+      source: 'category-delete',
+      actorUid: 'admin-uid',
+      recordId: null,
+      recordCount: 12,
+      categoryId: 'cat1',
+      changes: { categoryName: '경로식당' },
+    });
+  });
+
+  it('정리한 실적이 0건이어도 남긴다', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ id: 'cat1', name: '경로식당', organizationId: 'org1', parentId: null } as never);
+    vi.mocked(prisma.category.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.programEnrollment.count).mockResolvedValueOnce(0);
+
+    await request(adminApp).delete('/api/categories/cat1');
+
+    expect(prisma.performanceChangeLog.create).toHaveBeenCalledTimes(1);
+    expect(changeData()).toMatchObject({ recordCount: 0, source: 'category-delete' });
+  });
+
+  it('삭제가 막히면(실적 있음) 남기지 않는다', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce({ id: 'cat1', name: '경로식당', organizationId: 'org1', parentId: null } as never);
+    vi.mocked(prisma.category.count).mockResolvedValueOnce(0);
+    vi.mocked(prisma.performanceRecord.count).mockResolvedValueOnce(3);
+    vi.mocked(prisma.programEnrollment.count).mockResolvedValueOnce(0);
+
+    const res = await request(adminApp).delete('/api/categories/cat1');
+
+    expect(res.status).toBe(409);
+    expect(prisma.performanceChangeLog.create).not.toHaveBeenCalled();
+  });
+
+  it('일괄 삭제는 실제로 지운 사업마다 한 줄씩, 사업별 정리 건수로 남긴다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'a', name: '경로식당', parentId: null },
+      { id: 'b', name: '밑반찬', parentId: null },
+      { id: 'c', name: '실적있음', parentId: null },
+    ] as never);
+    vi.mocked(prisma.category.groupBy).mockResolvedValueOnce([] as never); // 자식 판정
+    vi.mocked(prisma.performanceRecord.groupBy)
+      .mockResolvedValueOnce([{ categoryId: 'c' }] as never)                         // 활성 실적 판정
+      .mockResolvedValueOnce([{ categoryId: 'a', _count: { _all: 5 } }] as never);  // 영구 정리분
+    vi.mocked(prisma.programEnrollment.groupBy).mockResolvedValueOnce([] as never);
+
+    const res = await request(adminApp).post('/api/categories/bulk-delete').send({ ids: ['a', 'b', 'c'] });
+
+    expect(res.status).toBe(200);
+    // 영구 정리분 집계는 삭제분만 센다 — deletedAt 을 명시해야 soft delete 확장이 덮어쓰지 않는다.
+    const purgeWhere = (vi.mocked(prisma.performanceRecord.groupBy).mock.calls[1]![0] as { where: Record<string, unknown> }).where;
+    expect(purgeWhere).toMatchObject({ organizationId: 'org1', deletedAt: { not: null } });
+
+    expect(prisma.performanceChangeLog.create).toHaveBeenCalledTimes(2);
+    expect(changeData(0)).toMatchObject({ categoryId: 'a', recordCount: 5, changes: { categoryName: '경로식당' } });
+    expect(changeData(1)).toMatchObject({ categoryId: 'b', recordCount: 0, changes: { categoryName: '밑반찬' } });
   });
 });

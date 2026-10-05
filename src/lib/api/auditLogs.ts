@@ -85,6 +85,7 @@ export const PERFORMANCE_CHANGE_SOURCE_LABEL: Record<string, string> = {
   'bulk-partner': '단체 일괄',
   'bulk-update': '일괄 수정',
   'bulk-delete': '일괄 삭제',
+  'category-delete': '사업 삭제',
 };
 
 export interface PerformanceChangeRow {
@@ -99,7 +100,7 @@ export interface PerformanceChangeRow {
   recordType: string | null;
   /** YYYY-MM-DD — 실적 날짜(기록 시각이 아니다) */
   recordDate: string | null;
-  /** 원본이 지워졌으면 null */
+  /** 원본이 지워졌으면 null. 사업 삭제 이력은 기록 당시 이름이다. */
   categoryName: string | null;
   /** 이용자·단체·직원 이름. 원본이 지워졌으면 null */
   targetName: string | null;

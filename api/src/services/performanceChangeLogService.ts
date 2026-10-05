@@ -33,7 +33,8 @@ export type PerformanceChangeSource =
   | 'bulk-individual'
   | 'bulk-partner'
   | 'bulk-update'
-  | 'bulk-delete';
+  | 'bulk-delete'
+  | 'category-delete';
 
 /** 단건 실적의 당시 모습. 화면에서 "어떤 실적이었나"를 보여주는 데 쓴다. */
 export interface PerformanceSnapshot {
@@ -57,6 +58,11 @@ export interface PerformanceChangeEntry {
   /** 일괄 등록처럼 사업 하나에 몰린 경우엔 사업만 남긴다. */
   categoryId?: string | null;
   changes?: Prisma.InputJsonValue | null;
+  /**
+   * 0건이어도 남긴다. 사업 삭제가 쓴다 — 정리한 실적이 없어도 "사업이 언제 누구에 의해
+   * 없어졌나"는 남아야 한다.
+   */
+  keepWhenEmpty?: boolean;
 }
 
 /** 값을 남기지 않는 필드 — 자유 입력이라 개인정보가 섞일 수 있다. */
@@ -148,11 +154,37 @@ async function maybePurge(organizationId: string): Promise<void> {
   }
 }
 
+/**
+ * 사업 삭제를 이력으로 남긴다. 사업을 지우면 그 사업의 **이미 삭제된** 실적이 DB에서
+ * 영구히 정리된다(활성 실적이 있으면 사업 삭제 자체가 막힌다 — categoryService).
+ * recordCount 는 영구 정리된 실적 수이고, 0이어도 남긴다.
+ *
+ * 사업 이름을 changes.categoryName 에 스냅숏으로 남긴다 — 사업이 지워진 뒤에는 명부에서
+ * 이름을 찾을 수 없다. 사업 이름은 개인정보가 아니다.
+ */
+export async function recordCategoryDeletion(
+  organizationId: string,
+  actorUid: string,
+  category: { id: string; name: string },
+  purgedRecordCount: number,
+): Promise<void> {
+  await recordPerformanceChange({
+    organizationId,
+    action: 'DELETE',
+    source: 'category-delete',
+    actorUid,
+    recordCount: purgedRecordCount,
+    categoryId: category.id,
+    changes: { categoryName: category.name },
+    keepWhenEmpty: true,
+  });
+}
+
 /** 변경 이력을 남긴다. **실패해도 throw 하지 않는다.** */
 export async function recordPerformanceChange(entry: PerformanceChangeEntry): Promise<void> {
   // 실제로 바뀐 것이 없으면 남기지 않는다(0건 일괄 작업·같은 값 수정).
   const count = entry.record ? 1 : (entry.recordCount ?? 0);
-  if (count <= 0) return;
+  if (count <= 0 && !entry.keepWhenEmpty) return;
 
   try {
     const rec = entry.record;
@@ -257,7 +289,14 @@ export async function listPerformanceChanges(organizationId: string, q: Performa
 
   return {
     total,
-    rows: rows.map((row) => ({
+    rows: rows.map((row) => {
+      // 사업 삭제 이력은 사업이 이미 없으므로 기록 당시 이름(스냅숏)을 쓴다.
+      const isCategoryDelete = row.source === 'category-delete';
+      const snapshotName =
+        isCategoryDelete && row.changes && typeof row.changes === 'object' && !Array.isArray(row.changes)
+          ? (row.changes as Record<string, unknown>).categoryName
+          : undefined;
+      return {
       id: row.id,
       action: row.action,
       source: row.source,
@@ -268,7 +307,9 @@ export async function listPerformanceChanges(organizationId: string, q: Performa
       recordCount: row.recordCount,
       recordType: row.recordType,
       recordDate: row.recordDate ? row.recordDate.toISOString().slice(0, 10) : null,
-      categoryName: row.categoryId ? (categoryById.get(row.categoryId) ?? null) : null,
+      categoryName:
+        (row.categoryId ? categoryById.get(row.categoryId) : undefined) ??
+        (typeof snapshotName === 'string' ? snapshotName : null),
       targetName: row.clientId
         ? (clientById.get(row.clientId) ?? null)
         : row.partnerId
@@ -277,8 +318,9 @@ export async function listPerformanceChanges(organizationId: string, q: Performa
             ? (userById.get(row.participantUserId)?.name ?? null)
             : null,
       hasTarget: !!(row.clientId || row.partnerId || row.participantUserId),
-      changes: row.changes,
+      changes: isCategoryDelete ? null : row.changes,
       createdAt: row.createdAt,
-    })),
+      };
+    }),
   };
 }
