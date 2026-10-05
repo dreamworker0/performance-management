@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { AuditAction } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
-import { getRequestClientIp } from '../middleware/requestContext.js';
+import { getRequestClientIp, getRequestPeerIp } from '../middleware/requestContext.js';
 
 /**
  * 고위험 행위 감사 로그.
@@ -61,6 +61,7 @@ export async function recordAudit(entry: AuditEntry): Promise<void> {
         targetCount: entry.targetCount ?? null,
         metadata: entry.metadata ?? undefined,
         ipAddress: entry.ipAddress ?? getRequestClientIp(),
+        peerIp: getRequestPeerIp(),
       },
     });
   } catch (err) {
