@@ -77,7 +77,7 @@ const legalRoutes = [
   <Route key="terms" path="/terms" element={<TermsPage />} />,
   <Route key="privacy" path="/privacy" element={<PrivacyPage />} />,
   // 이전 처리방침(동결본) — 변경 전·후 비교용
-  <Route key="privacy-20260728" path="/privacy/2026-07-28" element={<Privacy20260728 />} />,
+  <Route key="privacy-archive" path="/privacy/2026-07-28" element={<Privacy20260728 />} />,
   <Route key="release-notes" path="/release-notes" element={<ReleaseNotesPage />} />,
   <Route key="faq" path="/faq" element={<FAQPage />} />,
   // 토스페이먼츠 결제 콜백 (인증 불필요 — 리다이렉트 URL로 사용됨)
