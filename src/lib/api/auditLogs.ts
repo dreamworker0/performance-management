@@ -39,6 +39,8 @@ export interface AuditLogRow {
   targetCount: number | null;
   /** 행위별 부가 정보. 실적 내보내기는 여기에 reason이 들어 있다. */
   metadata: Record<string, unknown> | null;
+  /** 접속 IP. 2026-10-05 이전 기록은 null. */
+  ipAddress: string | null;
   createdAt: string;
 }
 
@@ -107,6 +109,8 @@ export interface PerformanceChangeRow {
   hasTarget: boolean;
   /** 단건: { 필드: { from, to } }, 일괄 수정: { 필드: { to } }, 메모: { changed: true } */
   changes: Record<string, { from?: unknown; to?: unknown; changed?: boolean }> | null;
+  /** 접속 IP. 기록이 시작되기 전 행은 null. */
+  ipAddress: string | null;
   createdAt: string;
 }
 

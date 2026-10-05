@@ -27,6 +27,7 @@ const ROW = {
   targetId: null,
   targetCount: 280,
   metadata: { reason: '구청 분기 보고 제출', from: '2026-01-01', to: '2026-12-31', scope: 'all' },
+  ipAddress: '175.205.123.67',
   createdAt: '2026-09-16T01:00:00.000Z',
 };
 
@@ -45,6 +46,7 @@ const CHANGE_ROW = {
   targetName: '홍길동',
   hasTarget: true,
   changes: { session: { from: 1, to: 2 }, note: { changed: true } },
+  ipAddress: '10.20.30.40',
   createdAt: '2026-10-05T01:00:00.000Z',
 };
 
@@ -64,6 +66,8 @@ describe('AuditLogPage', () => {
     expect(screen.getByText(/구청 분기 보고 제출/)).toBeInTheDocument();
     expect(screen.getByText('280')).toBeInTheDocument();
     expect(screen.getByText('손오공')).toBeInTheDocument();
+    // 접속지 정보(안전성 확보조치 기준 제8조)
+    expect(screen.getByText('175.205.123.67')).toBeInTheDocument();
   });
 
   it('행위와 기간으로 좁힌다', async () => {
@@ -116,6 +120,7 @@ describe('AuditLogPage — 실적 변경 이력 탭', () => {
     expect(screen.getByText('개별 · 경로식당 · 2026-09-01 · 홍길동')).toBeInTheDocument();
     // 메모는 값 없이 바뀌었다는 사실만 보인다.
     expect(screen.getByText('회차 1 → 2 · 메모 변경')).toBeInTheDocument();
+    expect(screen.getByText('10.20.30.40')).toBeInTheDocument();
   });
 
   it('일괄 작업은 경로 이름과 건수로 한 줄에 보여준다', async () => {

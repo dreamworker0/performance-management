@@ -548,6 +548,9 @@ model AuditLog {
   // 행위별 부가 정보(내보낸 필드 목록, 바뀐 권한 등). 스키마를 강제하지 않는다.
   // PII 원문을 넣지 않는다 — 감사 로그가 새 유출 경로가 되면 안 된다.
   metadata       Json?
+  // 접속 IP — 안전성 확보조치 기준 제8조의 접속지 정보(2026-10-05~). 그 전 기록은 null.
+  // 기준은 api/src/lib/clientIp.ts (req.ip 는 Firebase Hosting 의 IP라 쓰지 않는다).
+  ipAddress      String?     @db.VarChar(45)
   createdAt      DateTime    @default(now())
 
   organization Organization? @relation(fields: [organizationId], references: [id])
@@ -599,6 +602,8 @@ model PerformanceChangeLog {
   // 수정 내용. 단건: { 필드: { from, to } }, 일괄 수정: { 필드: { to } }.
   // 메모(note)는 자유 입력이라 개인정보가 섞일 수 있어 값 없이 { changed: true } 만 남긴다.
   changes           Json?
+  // 접속 IP — 안전성 확보조치 기준 제8조의 접속지 정보. 기준은 api/src/lib/clientIp.ts.
+  ipAddress         String?                 @db.VarChar(45)
   createdAt         DateTime                @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)

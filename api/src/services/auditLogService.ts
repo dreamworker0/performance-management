@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { AuditAction } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
+import { getRequestClientIp } from '../middleware/requestContext.js';
 
 /**
  * 고위험 행위 감사 로그.
@@ -35,6 +36,8 @@ export interface AuditEntry {
   targetCount?: number | null;
   /** 행위별 부가 정보. **PII 원문 금지** — 필드 이름·건수·바뀐 권한 정도만. */
   metadata?: Prisma.InputJsonValue | null;
+  /** 접속 IP. 생략하면 지금 요청의 IP를 쓴다(middleware/requestContext). */
+  ipAddress?: string | null;
 }
 
 /**
@@ -57,6 +60,7 @@ export async function recordAudit(entry: AuditEntry): Promise<void> {
         targetId: entry.targetId ?? null,
         targetCount: entry.targetCount ?? null,
         metadata: entry.metadata ?? undefined,
+        ipAddress: entry.ipAddress ?? getRequestClientIp(),
       },
     });
   } catch (err) {
@@ -134,6 +138,7 @@ export async function listAuditLogs(organizationId: string, q: AuditLogListQuery
       targetId: row.targetId,
       targetCount: row.targetCount,
       metadata: row.metadata,
+      ipAddress: row.ipAddress,
       createdAt: row.createdAt,
     })),
   };
