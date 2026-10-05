@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireSuperAdmin, type AuthenticatedRequest } from '../middleware/auth.js';
 import {
-  listOrganizations, createOrganization, purgeOrganization, softDeleteOrganization,
+  listOrganizations, createOrganization, softDeleteOrganization,
   restoreOrganization, reissueInviteCode, updateCoordinates, getOrganizationById, stripOrgManagerFields,
   applyOrgUpdate,
 } from '../services/organizationCrudService.js';
@@ -11,6 +11,7 @@ import {
   approveApplication, rejectApplication, restoreApplication, saveAiVerify,
 } from '../services/organizationApplicationService.js';
 import { removeUserFromOrg } from '../services/userService.js';
+import { previewOrganizationPurge, purgeOrganizationData } from '../services/organizationPurgeService.js';
 import { isHttpError } from '../lib/httpError.js';
 import { maskEmail } from '../lib/mask.js';
 import type { Request, Response, NextFunction } from 'express';
@@ -230,13 +231,23 @@ router.patch('/:id/ai-verify', requireSuperAdmin, async (req: Request, res: Resp
   } catch (err) { handle(err, res, next); }
 });
 
-// ── 삭제 (soft, 30일 내 복구 가능 — 슈퍼관리자) ──────────────────
-// 소속 직원의 API 접근은 authenticate가 기관 status로 차단한다(무소속 취급).
+// ── 영구 삭제 = 데이터 파기 (슈퍼관리자) ─────────────────────────
+// 삭제(유예)·반려 상태인 기관만 받는다. 무엇이 지워지고 남는지는 organizationPurgeService.
+router.get('/:id/purge-preview', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json(await previewOrganizationPurge(req.params.id as string));
+  } catch (err) { handle(err, res, next); }
+});
+
 router.delete('/:id/permanent', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    res.json(await purgeOrganization(req.params.id as string, removeUserFromOrg));
-  } catch (err) { next(err); }
+    const r = req as AuthenticatedRequest;
+    res.json(await purgeOrganizationData(req.params.id as string, removeUserFromOrg, r.uid));
+  } catch (err) { handle(err, res, next); }
 });
+
+// ── 삭제 (soft, 30일 내 복구 가능 — 슈퍼관리자) ──────────────────
+// 소속 직원의 API 접근은 authenticate가 기관 status로 차단한다(무소속 취급).
 
 router.delete('/:id', requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {

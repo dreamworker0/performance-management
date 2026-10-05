@@ -51,7 +51,8 @@ model Organization {
   approvedAt                    DateTime?
   rejectedAt                    DateTime?
   deletedAt                     DateTime?
-  // 영구 삭제 처리 시각 — PG 행은 FK 무결성 때문에 지우지 않고 목록에서만 제외한다
+  // 영구 삭제 처리 시각. 이 시점에 기관 데이터는 파기되고(organizationPurgeService), 이 행만
+  // 이름·id 를 남긴 묘비로 남는다 — 감사 로그·결제 기록이 어느 기관 것이었는지 잇기 위해서다.
   purgedAt                      DateTime?
   firstEmployeeRegisteredAt     DateTime?
   timeToFirstEmployeeDays       Int?
@@ -529,6 +530,7 @@ enum AuditAction {
   CLIENT_MERGE // 중복 이용자 병합
   CLIENT_DELETE // 이용자 영구 삭제(단건·일괄)
   PERFORMANCE_EXPORT // 실적 내보내기(엑셀) — 사유를 함께 남긴다
+  ORGANIZATION_PURGE // 기관 영구 삭제(데이터 파기) — 표별 지운 건수를 남긴다
 }
 
 model AuditLog {

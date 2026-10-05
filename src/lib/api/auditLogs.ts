@@ -14,7 +14,8 @@ export type AuditActionKey =
   | 'CLIENT_MERGE'
   | 'CLIENT_DELETE'
   | 'USER_ROLE_CHANGE'
-  | 'ORGANIZATION_DECISION';
+  | 'ORGANIZATION_DECISION'
+  | 'ORGANIZATION_PURGE';
 
 /** 화면에 쓰는 행위 이름. 서버 enum과 1:1이다. */
 export const AUDIT_ACTION_LABEL: Record<AuditActionKey, string> = {
@@ -26,6 +27,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditActionKey, string> = {
   CLIENT_DELETE: '이용자 영구 삭제',
   USER_ROLE_CHANGE: '권한 변경',
   ORGANIZATION_DECISION: '기관 승인·거절',
+  ORGANIZATION_PURGE: '기관 영구 삭제(파기)',
 };
 
 export interface AuditLogRow {

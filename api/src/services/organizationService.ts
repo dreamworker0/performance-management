@@ -17,10 +17,16 @@ export async function mirrorOrgUpdate(orgId: string, fields: Record<string, unkn
   await getFirestore().collection('organizations').doc(orgId).set(fields, { merge: true });
 }
 
-/** Firestore 미러 문서 삭제 (영구 삭제 시). */
+/**
+ * Firestore 기관 문서를 하위 컬렉션까지 지운다 (영구 삭제 시).
+ * 상위 문서만 delete() 하면 customHolidays·preRegistered(가입 전 직원의 이름·이메일)·stats
+ * 하위 컬렉션이 고아로 남는다 — 2026-10-05 파기 작업에서 recursiveDelete 로 바꿨다.
+ * 이미 없으면 아무 일도 하지 않는다(멱등).
+ */
 export async function mirrorOrgDelete(orgId: string): Promise<void> {
   const { getFirestore } = await import('firebase-admin/firestore');
-  await getFirestore().collection('organizations').doc(orgId).delete();
+  const db = getFirestore();
+  await db.recursiveDelete(db.collection('organizations').doc(orgId));
 }
 
 /** 초대 코드 생성 (6자리 영숫자 대문자) */
