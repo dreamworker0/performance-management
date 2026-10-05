@@ -65,6 +65,19 @@ function describeChanges(changes: PerformanceChangeRow['changes']): string {
     .join(' · ');
 }
 
+/**
+ * 사업 삭제는 그 사업의 이미 삭제된 실적을 영구 정리한다(활성 실적이 있으면 삭제가 막힌다).
+ * 건수 칸의 숫자가 무엇인지 헷갈리지 않게 문장으로 풀어 준다.
+ */
+function describeDetail(row: PerformanceChangeRow): string {
+  if (row.source === 'category-delete') {
+    return row.recordCount > 0
+      ? `이미 삭제된 실적 ${row.recordCount.toLocaleString('ko-KR')}건 영구 정리`
+      : '정리한 실적 없음';
+  }
+  return describeChanges(row.changes);
+}
+
 /** 어떤 실적이었나 — 유형·사업·실적 날짜·대상. 일괄 작업은 경로 이름만. */
 function describeTarget(row: PerformanceChangeRow): string {
   const parts: string[] = [];
@@ -164,7 +177,7 @@ export default function PerformanceChangeLogPanel() {
             </thead>
             <tbody className="divide-y divide-surface-100 dark:divide-surface-800">
               {rows.map((row) => {
-                const changeText = describeChanges(row.changes);
+                const changeText = describeDetail(row);
                 return (
                   <tr key={row.id} className="hover:bg-surface-50 dark:hover:bg-surface-800/50">
                     <td className="px-3 py-2 text-surface-700 dark:text-surface-300 tabular-nums">

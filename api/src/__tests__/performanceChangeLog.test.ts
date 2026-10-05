@@ -239,6 +239,29 @@ describe('GET /api/audit-logs/performance-changes', () => {
     });
   });
 
+  it('사업 삭제 이력은 사업이 지워졌어도 기록 당시 이름으로 보여준다', async () => {
+    vi.mocked(prisma.performanceChangeLog.findMany).mockResolvedValueOnce([
+      {
+        id: 'c9', organizationId: 'org1', action: 'DELETE', source: 'category-delete', actorUid: 'u-1',
+        recordId: null, recordCount: 12, recordType: null, categoryId: 'gone', recordDate: null,
+        clientId: null, partnerId: null, participantUserId: null,
+        changes: { categoryName: '경로식당' }, createdAt: new Date('2026-10-05T01:00:00.000Z'),
+      },
+    ] as never);
+    vi.mocked(prisma.performanceChangeLog.count).mockResolvedValueOnce(1 as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([] as never); // 사업은 이미 없다
+
+    const res = await request(adminApp).get('/api/audit-logs/performance-changes');
+
+    expect(res.body.rows[0]).toMatchObject({
+      source: 'category-delete',
+      categoryName: '경로식당',
+      recordCount: 12,
+      changes: null,
+    });
+  });
+
   it('알 수 없는 행위는 400', async () => {
     const res = await request(adminApp).get('/api/audit-logs/performance-changes?action=NOPE');
     expect(res.status).toBe(400);

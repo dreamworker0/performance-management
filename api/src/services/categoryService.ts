@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { checkCategoryAccess, scopeCategoriesForRole } from '../middleware/auth.js';
 import type { Role } from '../middleware/auth.js';
 import { computeProgress } from '../lib/computeProgress.js';
+import { recordCategoryDeletion } from './performanceChangeLogService.js';
 
 export async function getCategoryTree(
   organizationId: string,
@@ -198,7 +199,8 @@ export async function updateCategoryNode(
   }
 }
 
-export async function deleteCategoryNode(organizationId: string, id: string) {
+/** actorUid 를 넘기면 실적 변경 이력에 사업 삭제를 남긴다(routes/categories.ts). */
+export async function deleteCategoryNode(organizationId: string, id: string, actorUid?: string) {
   const existing = await prisma.category.findFirst({ where: { id, organizationId } });
   if (!existing) {
     throw Object.assign(new Error('카테고리를 찾을 수 없습니다.'), { status: 404 });
@@ -230,14 +232,16 @@ export async function deleteCategoryNode(organizationId: string, id: string) {
     });
   }
 
+  let purgedRecordCount = 0;
   try {
     await prisma.$transaction(async (tx) => {
       // soft delete된 실적은 위 count에 잡히지 않지만 행은 남아 있어 categoryId FK가 사업 삭제를 막는다.
       // 사업 자체를 하드 삭제하는 자리라 남겨도 감사 가치가 없으므로 같은 트랜잭션에서 함께 정리한다.
       // deleteMany는 soft delete 읽기 확장 대상이 아니므로 삭제분까지 실제로 지워진다.
-      await tx.performanceRecord.deleteMany({
+      const purged = await tx.performanceRecord.deleteMany({
         where: { organizationId, categoryId: id }
       });
+      purgedRecordCount = purged.count;
       await tx.category.deleteMany({
         where: { id, organizationId }
       });
@@ -262,6 +266,11 @@ export async function deleteCategoryNode(organizationId: string, id: string) {
       );
     }
     throw err;
+  }
+
+  // 삭제가 끝난 뒤에 남긴다. 기록 실패는 삭제를 막지 않는다.
+  if (actorUid) {
+    await recordCategoryDeletion(organizationId, actorUid, { id, name: existing.name }, purgedRecordCount);
   }
 }
 

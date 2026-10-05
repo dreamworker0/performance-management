@@ -405,7 +405,7 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response, next: Ne
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
     const id = req.params.id as string;
-    await deleteCategoryNode(r.organizationId, id);
+    await deleteCategoryNode(r.organizationId, id, r.uid);
     res.status(204).end();
   } catch (err) { next(err); }
 });
@@ -429,7 +429,7 @@ router.post('/bulk-delete', requireAdmin, async (req: Request, res: Response, ne
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
     const { ids } = CategoryBulkDeleteSchema.parse(req.body);
-    const result = await bulkDeleteCategories(r.organizationId, ids);
+    const result = await bulkDeleteCategories(r.organizationId, ids, r.uid);
     res.json(result);
   } catch (err) { next(err); }
 });

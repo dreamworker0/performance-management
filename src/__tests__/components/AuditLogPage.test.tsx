@@ -134,6 +134,22 @@ describe('AuditLogPage — 실적 변경 이력 탭', () => {
     expect(screen.getByText('37')).toBeInTheDocument();
   });
 
+  it('사업 삭제는 사업 이름과 영구 정리한 실적 수를 풀어서 보여준다', async () => {
+    mockGetPerformanceChanges.mockResolvedValue({
+      total: 1,
+      rows: [{
+        ...CHANGE_ROW, id: 'c3', action: 'DELETE', source: 'category-delete', recordId: null,
+        recordCount: 12, recordType: null, recordDate: null, categoryName: '경로식당',
+        targetName: null, hasTarget: false, changes: null,
+      }],
+    });
+    render(<AuditLogPage />);
+    fireEvent.click(screen.getByRole('tab', { name: '실적 변경 이력' }));
+
+    expect(await screen.findByText('사업 삭제 · 경로식당')).toBeInTheDocument();
+    expect(screen.getByText('이미 삭제된 실적 12건 영구 정리')).toBeInTheDocument();
+  });
+
   it('구분으로 좁힌다', async () => {
     render(<AuditLogPage />);
     fireEvent.click(screen.getByRole('tab', { name: '실적 변경 이력' }));

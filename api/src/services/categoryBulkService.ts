@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { createId } from '@paralleldrive/cuid2';
 import type { Prisma } from '@prisma/client';
 import { assertBulkRowLimit, BULK_TX_OPTIONS } from '../lib/bulkLimits.js';
+import { recordCategoryDeletion } from './performanceChangeLogService.js';
 
 export interface BulkRow {
   names: string[];
@@ -253,7 +254,9 @@ export interface BulkDeleteResult {
  */
 export async function bulkDeleteCategories(
   organizationId: string,
-  ids: string[]
+  ids: string[],
+  /** 넘기면 실적 변경 이력에 사업마다 한 줄씩 삭제를 남긴다(routes/categories.ts). */
+  actorUid?: string,
 ): Promise<BulkDeleteResult> {
   const uniqueIds = Array.from(new Set(ids));
   if (uniqueIds.length === 0) {
@@ -327,7 +330,18 @@ export async function bulkDeleteCategories(
       )
     );
 
+    // 사업별로 영구 정리될 (이미 삭제된) 실적 수 — 변경 이력에 사업마다 건수를 남긴다.
+    const purgedByCategory = new Map<string, number>();
+
     await prisma.$transaction(async (tx) => {
+      // deletedAt 을 명시하면 soft delete 확장이 덮어쓰지 않는다(lib/prisma.ts escape hatch).
+      const purgeGroups = await tx.performanceRecord.groupBy({
+        by: ['categoryId'],
+        where: { organizationId, categoryId: { in: deletable }, deletedAt: { not: null } },
+        _count: { _all: true },
+      });
+      for (const g of purgeGroups) purgedByCategory.set(g.categoryId, g._count._all);
+
       // soft delete된 실적은 위 groupBy(deletedAt: null 자동 주입)에 잡히지 않지만 행은 남아 있어
       // categoryId FK가 사업 삭제를 막는다. 단일 삭제(categoryService)와 같이 함께 하드 삭제한다.
       await tx.performanceRecord.deleteMany({
@@ -354,6 +368,18 @@ export async function bulkDeleteCategories(
         }
       }
     }, BULK_TX_OPTIONS);
+
+    // 삭제가 끝난 뒤에 사업마다 한 줄씩 남긴다(사업 이름으로 찾을 수 있게). 실패는 삼킨다.
+    if (actorUid) {
+      for (const id of deletable) {
+        await recordCategoryDeletion(
+          organizationId,
+          actorUid,
+          { id, name: foundMap.get(id)?.name ?? id },
+          purgedByCategory.get(id) ?? 0,
+        );
+      }
+    }
   }
 
   return {
