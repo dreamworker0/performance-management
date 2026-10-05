@@ -8,6 +8,9 @@ import { removeUserFromOrg } from './userService.js';
  *
  * 1. 삭제(유예) 30일이 지난 기관을 파기한다(organizationPurgeService 재사용).
  *    처리방침에 "삭제 30일 뒤 파기"를 약속하려면 사람이 누르는 것에 기대면 안 된다.
+ *    반려된 신청서도 반려 후 90일이 지나면 같은 방식으로 파기한다(2026-10-05 추가) —
+ *    승인되지 않은 신청자의 이름·연락처·이메일·고유번호증 사본이 기한 없이 남던 문제.
+ *    반려를 "대기로 되돌리기" 하면 rejectedAt 이 지워지므로 대상에서 빠진다.
  * 2. 파기된 기관의 감사 로그는 파기 후 2년이 지나면 지운다(결정 D3 — 접속기록 법정 보관 2년).
  * 3. 파기된 기관의 결제 기록은 결제 후 5년이 지나면 지운다(결정 D1 — 세법상 증빙 보관).
  *
@@ -18,6 +21,7 @@ import { removeUserFromOrg } from './userService.js';
  */
 
 export const ORG_PURGE_GRACE_DAYS = 30;
+export const REJECTED_APPLICATION_RETENTION_DAYS = 90;
 export const PURGED_ORG_AUDIT_RETENTION_YEARS = 2;
 export const PURGED_ORG_PAYMENT_RETENTION_YEARS = 5;
 
@@ -45,11 +49,18 @@ export async function runRetention(opts: { dryRun?: boolean; now?: Date } = {}):
   const now = opts.now ?? new Date();
   const dryRun = opts.dryRun === true;
 
-  // 1. 유예 30일이 지난 삭제 기관. (Organization 은 테넌트 루트라 organizationId 가 없다)
+  // 1. 유예 30일이 지난 삭제 기관 + 반려 90일이 지난 신청서.
+  //    (Organization 은 테넌트 루트라 organizationId 가 없다)
   const expiredOrgs = await prisma.organization.findMany({
-    where: { status: 'deleted', purgedAt: null, deletedAt: { lte: daysAgo(now, ORG_PURGE_GRACE_DAYS) } },
+    where: {
+      purgedAt: null,
+      OR: [
+        { status: 'deleted', deletedAt: { lte: daysAgo(now, ORG_PURGE_GRACE_DAYS) } },
+        { status: 'rejected', rejectedAt: { lte: daysAgo(now, REJECTED_APPLICATION_RETENTION_DAYS) } },
+      ],
+    },
     select: { id: true },
-    orderBy: { deletedAt: 'asc' },
+    orderBy: { createdAt: 'asc' },
   });
 
   const purgedOrganizations: RetentionResult['purgedOrganizations'] = [];
