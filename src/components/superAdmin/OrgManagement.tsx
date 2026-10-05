@@ -7,8 +7,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { updateUserRole, getUsers, removeUserFromOrg, restoreUserAccount } from '../../lib/api/users';
 import {
     getOrganizations, deleteOrganization, restoreOrganization, permanentDeleteOrganization,
-    updateOrganizationById,
+    updateOrganizationById, getOrganizationPurgePreview,
 } from '../../lib/api/organizations';
+import { getApiErrorMessage } from '../../lib/api/errorMessage';
+import { describePurgePreview } from './orgPurgeText';
 import { useConfirm } from '../../hooks/useConfirm';
 import OrgCard from './OrgCard';
 import DeletedOrgCard from './DeletedOrgCard';
@@ -133,17 +135,42 @@ export default function OrgManagement() {
         }
     }, [confirm, fetchOrganizations]);
 
+    // 영구 삭제 = 데이터 파기. 되돌릴 수 없으므로 지워질 건수를 보여주고 기관 이름을 직접 입력받는다.
     const handlePermanentDelete = useCallback(async (org: Organization) => {
-        if (!await confirm({ title: '⚠️ 영구 삭제', message: `${org.name} 기관을 영구 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다.\n소속된 모든 사용자 계정도 함께 삭제됩니다.`, confirmText: '영구 삭제', confirmColor: 'danger' })) return;
-        if (!await confirm({ message: '정말로 영구 삭제를 진행하시겠습니까? 마지막 확인입니다.', confirmText: '확인', confirmColor: 'danger' })) return;
+        let preview;
+        try {
+            preview = await getOrganizationPurgePreview(org.id);
+        } catch (err) {
+            toast.error(getApiErrorMessage(err, '영구 삭제 대상을 확인하지 못했습니다.'));
+            return;
+        }
+        const typed = await confirm({
+            type: 'input',
+            title: '⚠️ 영구 삭제 (데이터 파기)',
+            message: describePurgePreview(preview),
+            inputLabel: `확인을 위해 기관 이름 "${org.name}"을(를) 그대로 입력하세요.`,
+            inputPlaceholder: org.name,
+            confirmText: '영구 삭제',
+            confirmColor: 'danger',
+        });
+        if (typed === null || typed === false) return;
+        if (typeof typed !== 'string' || typed.trim() !== org.name.trim()) {
+            toast.error('기관 이름이 일치하지 않아 영구 삭제를 취소했습니다.');
+            return;
+        }
         setDeletingOrgId(org.id);
         try {
-            await permanentDeleteOrganization(org.id);
-            toast.success('기관이 영구 삭제되었습니다.');
+            const res = await permanentDeleteOrganization(org.id);
+            if (res.ok) {
+                toast.success('기관 데이터를 파기했습니다.');
+            } else {
+                // DB 파기는 끝났고 Firestore·Storage 일부가 남았다 — 다시 실행하면 남은 것만 지운다.
+                toast('기관 데이터는 파기했지만 일부 파일·문서 정리가 실패했습니다. 영구 삭제를 한 번 더 실행해 주세요.', { icon: '⚠️' });
+            }
             await fetchOrganizations();
         } catch (err) {
             console.error('영구 삭제 실패:', err);
-            toast.error('영구 삭제에 실패했습니다.');
+            toast.error(getApiErrorMessage(err, '영구 삭제에 실패했습니다.'));
         } finally {
             setDeletingOrgId(null);
         }

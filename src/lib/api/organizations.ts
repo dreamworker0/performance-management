@@ -179,8 +179,48 @@ export function restoreOrganization(orgId: string): Promise<ApiOrganization> {
   return apiFetch(`/organizations/${orgId}/restore`, { method: 'POST' });
 }
 
-// 영구 삭제 — 멤버 전원 소속 해제, 목록에서 제외 (PG 행은 FK 무결성 때문에 잔존)
-export function permanentDeleteOrganization(orgId: string): Promise<{ ok: boolean; removedMembers: number }> {
+/** 영구 삭제(파기) 시 지워지는 표별 건수. 서버 organizationPurgeService.PurgeCounts 와 1:1. */
+export interface OrganizationPurgeCounts {
+  performanceRecords: number;
+  counselingRecords: number;
+  programEnrollments: number;
+  clientStatusChanges: number;
+  clients: number;
+  categories: number;
+  categoryYearPolicies: number;
+  partnerOrganizations: number;
+  partnerTypes: number;
+  adminDistricts: number;
+  incomeBrackets: number;
+  teams: number;
+  performanceChangeLogs: number;
+}
+
+export interface OrganizationPurgePreview {
+  id: string;
+  name: string;
+  status: string;
+  alreadyPurged: boolean;
+  members: number;
+  counts: OrganizationPurgeCounts;
+}
+
+export interface OrganizationPurgeResult {
+  /** Firestore·Storage 정리까지 전부 끝났으면 true. false면 다시 실행하면 남은 것만 지운다. */
+  ok: boolean;
+  removedMembers: number;
+  deleted?: OrganizationPurgeCounts;
+  externalFailures?: string[];
+}
+
+// 영구 삭제 미리보기 — 무엇이 몇 건 사라지는지. 지우지 않는다(삭제·반려 상태 기관만).
+export function getOrganizationPurgePreview(orgId: string): Promise<OrganizationPurgePreview> {
+  return apiFetch(`/organizations/${orgId}/purge-preview`);
+}
+
+// 영구 삭제 = 데이터 파기. 이용자·실적·상담·사업 등 기관 데이터를 지우고, 기관은 이름만 남긴다.
+// 직원 계정은 지우지 않고 소속만 푼다. 결제 기록·감사 로그는 법정 보관 기간 동안 남는다.
+export function permanentDeleteOrganization(orgId: string): Promise<OrganizationPurgeResult> {
   return apiFetch(`/organizations/${orgId}/permanent`, { method: 'DELETE' });
 }
 

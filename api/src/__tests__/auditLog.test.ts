@@ -51,7 +51,7 @@ describe('recordAudit — 5개 고위험 행위', () => {
     expect(arg.data.organizationId).toBe('org-1');
   });
 
-  it('AuditAction 은 8개뿐이다 — 범위를 좁게 유지한다', () => {
+  it('AuditAction 은 9개뿐이다 — 범위를 좁게 유지한다', () => {
     // 늘리려면 의도적으로 이 테스트를 고쳐야 한다. 무심코 넓히면 노이즈가 늘고
     // 정작 봐야 할 행위가 묻힌다.
     //
@@ -67,12 +67,17 @@ describe('recordAudit — 5개 고위험 행위', () => {
     // PERFORMANCE_EXPORT 는 2026-09-16 에 늘렸다. 실적 엑셀에는 이용자 이름·이용자번호가
     // 줄줄이 들어가는데, 덜 위험한 이용자 목록 내보내기(CLIENT_PII_EXPORT)는 남기면서
     // 이쪽은 아무 기록이 없었다. 여기에는 **사유**도 함께 받는다.
+    //
+    // ORGANIZATION_PURGE 는 2026-10-05 에 늘렸다. 기관 영구 삭제가 purgedAt 표시만 하던 것을
+    // 실제 데이터 파기로 바꾸면서 되돌릴 수 없는 행위가 됐다 — 누가 어느 기관을 파기했고
+    // 표별로 몇 건이 사라졌는지 남긴다(organizationPurgeService).
     expect(Object.keys(AuditAction).sort()).toEqual([
       'CLIENT_BULK_CREATE',
       'CLIENT_DELETE',
       'CLIENT_MERGE',
       'CLIENT_PII_EXPORT',
       'ORGANIZATION_DECISION',
+      'ORGANIZATION_PURGE',
       'PERFORMANCE_BULK_DELETE',
       'PERFORMANCE_EXPORT',
       'USER_ROLE_CHANGE',

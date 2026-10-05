@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import {
-  mirrorOrgUpdate, mirrorOrgDelete, assignUniqueInviteCode, generateInviteCode,
+  mirrorOrgUpdate, assignUniqueInviteCode, generateInviteCode,
 } from './organizationService.js';
 
 /**
@@ -65,28 +65,7 @@ export async function createOrganization(data: Record<string, unknown> & { code?
   return { ...org, inviteCode };
 }
 
-/**
- * 영구 삭제 — 소속 직원을 전부 무소속으로 돌린 뒤 purgedAt 을 찍는다.
- * PG 행은 FK 무결성(실적·이용자 등) 때문에 지우지 않고 목록에서만 제외한다.
- */
-export async function purgeOrganization(
-  orgId: string,
-  removeMember: (userId: string) => Promise<unknown>,
-) {
-  const members = await prisma.user.findMany({
-    where: { organizationId: orgId },
-    select: { id: true },
-  });
-  for (const m of members) {
-    await removeMember(m.id);
-  }
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { status: 'deleted', deletedAt: new Date(), purgedAt: new Date(), inviteCode: null },
-  });
-  await mirrorOrgDelete(orgId);
-  return { ok: true, removedMembers: members.length };
-}
+// 영구 삭제(데이터 파기)는 organizationPurgeService.purgeOrganizationData 로 옮겼다(2026-10-05).
 
 /** 삭제(soft) — 30일 내 복구 가능. 소속 직원 접근은 authenticate 가 status 로 막는다. */
 export async function softDeleteOrganization(orgId: string) {

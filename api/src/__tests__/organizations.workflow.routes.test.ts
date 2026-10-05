@@ -9,6 +9,15 @@ vi.mock('../lib/prisma.js', () => ({
       create: vi.fn(), update: vi.fn(), delete: vi.fn(),
     },
     user: { findMany: vi.fn() },
+    // 영구 삭제(파기)가 지우는 표들 — 자세한 검증은 organizationPurge.test.ts
+    ...Object.fromEntries(
+      ['performanceRecord', 'counselingRecord', 'programEnrollment', 'clientStatusChange', 'client',
+        'category', 'categoryYearPolicy', 'partnerOrganization', 'partnerType', 'adminDistrict',
+        'incomeBracket', 'team', 'performanceChangeLog']
+        .map((m) => [m, { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) }]),
+    ),
+    auditLog: { create: vi.fn().mockResolvedValue({}) },
+    $transaction: vi.fn(),
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
@@ -34,12 +43,17 @@ vi.mock('firebase-admin/storage', () => ({
     bucket: () => ({
       name: 'test-bucket',
       file: () => ({ save: storageSave }),
+      deleteFiles: vi.fn().mockResolvedValue(undefined),
     }),
   }),
 }));
 
 vi.mock('firebase-admin/firestore', () => ({
-  getFirestore: () => ({ collection: () => ({}) }),
+  getFirestore: () => ({
+    collection: () => ({
+      where: () => ({ limit: () => ({ get: async () => ({ empty: true, docs: [] }) }) }),
+    }),
+  }),
 }));
 
 import organizationsRouter, { createApplicationHandler, myApplicationHandler } from '../routes/organizations.js';
@@ -219,6 +233,10 @@ describe('기관 삭제·복구·영구삭제 (슈퍼관리자)', () => {
   });
 
   it('영구삭제: 멤버 전원 소속 해제 + purgedAt + 미러 문서 삭제', async () => {
+    // 파기는 삭제(유예) 상태인 기관만 받는다.
+    vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'o1', name: '기관', status: 'deleted', purgedAt: null } as never);
+    vi.mocked(prisma.$transaction).mockImplementationOnce((cb: never) =>
+      (cb as unknown as (tx: typeof prisma) => unknown)(prisma) as never);
     vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u1' }, { id: 'u2' }] as never);
     vi.mocked(prisma.organization.update).mockResolvedValueOnce({ id: 'o1' } as never);
 
