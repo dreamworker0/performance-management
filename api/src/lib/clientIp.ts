@@ -15,20 +15,57 @@
  *
  * 한계: run.app 주소로 직접 부르면서 X-Forwarded-For 를 위조하면 그 값이 남는다.
  * Hosting 경유 요청은 Hosting 이 실제 주소를 덧붙이므로 위조가 오른쪽 두 번째에 닿지 않는다.
+ * 그래서 rate limit 은 이 값만 믿지 않고 **맨 오른쪽(peer)** 기준 상한을 함께 건다
+ * (middleware/rateLimits.ts). 맨 오른쪽은 Cloud Run 앞단이 직접 덧붙이므로 위조할 수 없다.
+ *
+ * `trust proxy` 를 2로 올리지 않은 이유: req.ip 가 위조 가능한 값이 되면, 그것을 그대로 키로 쓰는
+ * 곳(express-rate-limit 기본 keyGenerator 등)이 조용히 우회 가능해진다. req.ip 는 위조 불가능한
+ * peer 로 두고, 실제 클라이언트가 필요한 곳은 이 파일의 함수로 명시적으로 고른다.
  */
+import type { IncomingMessage } from 'node:http';
 
 /** IPv6 최대 길이(45)에 맞춘다 — 컬럼이 VARCHAR(45)다. */
 const MAX_IP_LENGTH = 45;
+
+function splitHops(forwardedFor: string | string[] | undefined): string[] {
+  const raw = Array.isArray(forwardedFor) ? forwardedFor.join(',') : (forwardedFor ?? '');
+  return raw.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function normalize(ip: string | undefined | null): string | null {
+  if (!ip) return null;
+  // IPv4-mapped IPv6(::ffff:1.2.3.4)는 읽기 쉬운 IPv4로 줄인다.
+  const normalized = ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+  return normalized.slice(0, MAX_IP_LENGTH);
+}
 
 export function resolveClientIp(
   forwardedFor: string | string[] | undefined,
   fallback: string | undefined | null,
 ): string | null {
-  const raw = Array.isArray(forwardedFor) ? forwardedFor.join(',') : (forwardedFor ?? '');
-  const hops = raw.split(',').map((s) => s.trim()).filter(Boolean);
-  const picked = hops.length >= 2 ? hops[hops.length - 2] : (hops[0] ?? fallback ?? null);
-  if (!picked) return null;
-  // IPv4-mapped IPv6(::ffff:1.2.3.4)는 읽기 쉬운 IPv4로 줄인다.
-  const normalized = picked.startsWith('::ffff:') ? picked.slice(7) : picked;
-  return normalized.slice(0, MAX_IP_LENGTH);
+  const hops = splitHops(forwardedFor);
+  return normalize(hops.length >= 2 ? hops[hops.length - 2] : (hops[0] ?? fallback));
+}
+
+/**
+ * 직접 연결한 상대(peer) — X-Forwarded-For 의 맨 오른쪽(Cloud Run 앞단이 덧붙인 값).
+ * 브라우저 요청이면 Firebase Hosting, run.app 직접 호출이면 호출자 자신이다.
+ * 위조할 수 없으므로 rate limit 의 위조 방어선으로 쓴다(trust proxy=1 의 req.ip 와 같은 값).
+ */
+export function resolvePeerIp(
+  forwardedFor: string | string[] | undefined,
+  fallback: string | undefined | null,
+): string | null {
+  const hops = splitHops(forwardedFor);
+  return normalize(hops[hops.length - 1] ?? fallback);
+}
+
+/** 요청의 실제 클라이언트 IP(위 규칙). */
+export function clientIpOf(req: IncomingMessage): string | null {
+  return resolveClientIp(req.headers['x-forwarded-for'], req.socket?.remoteAddress);
+}
+
+/** 요청의 peer IP(resolvePeerIp). */
+export function peerIpOf(req: IncomingMessage): string | null {
+  return resolvePeerIp(req.headers['x-forwarded-for'], req.socket?.remoteAddress);
 }
