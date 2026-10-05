@@ -5,7 +5,7 @@
 | 단계 | 상태 |
 |---|---|
 | 1단계 — 수동 영구 삭제가 실제로 파기 | 2026-10-05 구현 (`organizationPurgeService.ts`) |
-| 2단계 — 30일 뒤 자동 파기 | 대기 (GCP 스케줄러 설정 필요) |
+| 2단계 — 30일 뒤 자동 파기 | 2026-10-05 구현 (`retentionService.ts`). **GCP 설정 전까지 꺼져 있다** — §5 |
 | 3단계 — 백업 보관 기한·처리방침 | 대기 |
 
 ---
@@ -141,3 +141,35 @@
 | 큰 기관에서 트랜잭션이 길어짐 | 타임아웃을 넉넉히 주고, 운영 데이터 기준으로 행 수를 미리 측정한다 |
 | PostgreSQL은 지웠는데 Firestore 정리가 실패함 | 멱등 재실행, 실패한 단계를 감사 로그 metadata에 남긴다 |
 | 배포 사슬 막힘 | 착수 전에 작은 커밋으로 CI → Deploy → Deploy API가 끝까지 초록인지 본다(CLAUDE.md). 2026-10-05에 세 번 연속 초록으로 확인했다 |
+
+---
+
+## 5. 2단계 켜는 법 — GCP 설정 (사람이 직접)
+
+서버 코드는 배포돼 있어도 **아래 설정 전까지 엔드포인트가 503으로 닫혀 있다**(fail-closed).
+서비스 계정·스케줄러 생성은 보안 설정이라 사람이 직접 실행한다.
+
+동작 요약: Cloud Scheduler가 매일 04:40(KST)에 `POST /api/internal/retention/run`을 부른다. 이 요청에는 전용 서비스 계정이 서명한 OIDC 토큰이 실린다. 서버는 토큰의 audience와 서명한 계정을 확인한다([schedulerAuth.ts](../../api/src/middleware/schedulerAuth.ts)). **본문에 `{"dryRun": false}`가 없으면 시험 실행**이라 아무것도 지우지 않는다.
+
+```bash
+# 1) 스케줄러 전용 서비스 계정
+gcloud iam service-accounts create retention-scheduler --project performance-management-e52ed --display-name "보관 기한 정리 스케줄러"
+
+# 2) Cloud Run에 검증 기준 등록 (비민감 값, 새 리비전이 생긴다 — 이후 자동 배포도 --update-env-vars라 유지된다)
+gcloud run services update performance-management-api --region asia-northeast3 --project performance-management-e52ed --update-env-vars "RETENTION_JOB_SA_EMAIL=retention-scheduler@performance-management-e52ed.iam.gserviceaccount.com,RETENTION_JOB_AUDIENCE=https://performance-management-api-909413375963.asia-northeast3.run.app"
+
+# 3) 스케줄러 잡 — 처음에는 시험 실행으로 만든다
+gcloud scheduler jobs create http data-retention-daily --project performance-management-e52ed --location asia-northeast3 --schedule "40 4 * * *" --time-zone "Asia/Seoul" --uri "https://performance-management-api-909413375963.asia-northeast3.run.app/api/internal/retention/run" --http-method POST --headers "Content-Type=application/json" --message-body "{\"dryRun\":true}" --oidc-service-account-email retention-scheduler@performance-management-e52ed.iam.gserviceaccount.com --oidc-token-audience "https://performance-management-api-909413375963.asia-northeast3.run.app" --attempt-deadline 600s
+
+# 4) 바로 한 번 돌려 보고, 무엇이 대상인지 로그로 확인한다
+gcloud scheduler jobs run data-retention-daily --project performance-management-e52ed --location asia-northeast3
+gcloud run services logs read performance-management-api --region asia-northeast3 --project performance-management-e52ed --limit 50 | grep retention
+
+# 5) 대상이 맞으면 실제 실행으로 바꾼다
+gcloud scheduler jobs update http data-retention-daily --project performance-management-e52ed --location asia-northeast3 --message-body "{\"dryRun\":false}"
+```
+
+- 4)의 로그에 `보관 기한 정리 완료`와 `dryRun: true`, 대상 기관 id(`organizationIds`)가 보이면 정상이다. 401/403이면 2)의 값과 3)의 서비스 계정·audience가 같은지 본다. 503이면 2)가 아직 반영되지 않은 것이다.
+- 3)을 실행하는 계정에는 그 서비스 계정에 대한 `iam.serviceAccounts.actAs` 권한이 있어야 한다(프로젝트 소유자는 이미 있다).
+- 파기는 기관마다 감사 로그 `ORGANIZATION_PURGE`(행위자 `system:retention`)로 남는다.
+- 알려진 한계: 자동 파기 중 Firestore·Storage 정리가 일부 실패한 기관은 다음 날 다시 시도하지 않는다(이미 `purgedAt`이 찍힌다). 감사 로그 metadata의 `externalFailures`를 보고 슈퍼관리자 화면에서 영구 삭제를 다시 실행한다.
