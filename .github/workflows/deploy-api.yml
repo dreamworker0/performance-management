@@ -203,6 +203,11 @@ jobs:
     timeout-minutes: 20
     env:
       TZ: "Asia/Seoul"
+      # 빌드·이미지 태그·SENTRY_RELEASE·로그가 모두 이 값 하나를 쓴다. GITHUB_SHA를 쓰면 안 된다 —
+      # workflow_run에서 GITHUB_SHA는 트리거 시점의 기본 브랜치 HEAD라, CI가 도는 사이 다음 커밋이
+      # 들어오면 체크아웃(head_sha)과 갈린다. 2026-10-05 run 37250803794가 8cf278c를 빌드하고
+      # SENTRY_RELEASE=ed5df32를 새겨, 다음 가드가 ed5df32의 api/ 변경을 배포된 것으로 오판했다.
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     defaults:
       run:
         working-directory: api
@@ -213,6 +218,19 @@ jobs:
           # CI가 검증한 커밋을 배포한다 — workflow_run의 기본 체크아웃은 기본 브랜치
           # 최신이라 검증한 것과 배포한 것이 어긋날 수 있다.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # ref와 DEPLOY_SHA는 같은 식이지만, 실제로 체크아웃된 커밋과 대조해 둔다.
+      # 어긋나면 리비전 마커가 거짓이 되므로 빌드 전에 멈춘다.
+      - name: 체크아웃 커밋 = 배포 SHA 확인
+        shell: bash
+        run: |
+          set -euo pipefail
+          head="$(git rev-parse HEAD)"
+          if [ "${head}" != "${DEPLOY_SHA}" ]; then
+            echo "::error::체크아웃된 커밋(${head})이 배포 SHA(${DEPLOY_SHA})와 다릅니다."
+            exit 1
+          fi
+          echo "배포 커밋: ${DEPLOY_SHA}"
 
       - name: Setup Node 22
         uses: actions/setup-node@v7
@@ -257,8 +275,8 @@ jobs:
           IMAGE: asia-northeast3-docker.pkg.dev/performance-management-e52ed/cloud-run-source-deploy/performance-management-api
         run: |
           set -euo pipefail
-          docker build -t "${IMAGE}:${GITHUB_SHA}" -t "${IMAGE}:latest" .
-          docker push "${IMAGE}:${GITHUB_SHA}"
+          docker build -t "${IMAGE}:${DEPLOY_SHA}" -t "${IMAGE}:latest" .
+          docker push "${IMAGE}:${DEPLOY_SHA}"
           docker push "${IMAGE}:latest"
 
       # SENTRY_RELEASE에 커밋 SHA를 새긴다 — 리비전만 보고 배포본을 특정할 수 있게.
@@ -283,10 +301,10 @@ jobs:
           IMAGE: asia-northeast3-docker.pkg.dev/performance-management-e52ed/cloud-run-source-deploy/performance-management-api
         run: |
           gcloud run deploy performance-management-api \
-            --image "${IMAGE}:${GITHUB_SHA}" \
+            --image "${IMAGE}:${DEPLOY_SHA}" \
             --region asia-northeast3 \
             --project performance-management-e52ed \
-            --update-env-vars "SENTRY_RELEASE=${GITHUB_SHA}" \
+            --update-env-vars "SENTRY_RELEASE=${DEPLOY_SHA}" \
             --quiet
 
       - name: Verify readiness and latest revision traffic
