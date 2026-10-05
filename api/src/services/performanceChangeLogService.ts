@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import type { PerformanceChangeAction, Prisma, RecordType } from '@prisma/client';
-import { getRequestClientIp } from '../middleware/requestContext.js';
+import { getRequestClientIp, getRequestPeerIp } from '../middleware/requestContext.js';
 
 /**
  * 실적 변경 이력 — 입력·수정·삭제를 "누가 언제 무엇을"로 남긴다.
@@ -206,6 +206,8 @@ export async function recordPerformanceChange(entry: PerformanceChangeEntry): Pr
         changes: entry.changes ?? undefined,
         // 접속지 정보 — 안전성 확보조치 기준 제8조. 요청 밖이면 null.
         ipAddress: getRequestClientIp(),
+        // 위조 불가능한 직접 연결 주소 — ipAddress 가 위조됐는지 가려 준다(schema.prisma 주석)
+        peerIp: getRequestPeerIp(),
       },
     });
   } catch (err) {

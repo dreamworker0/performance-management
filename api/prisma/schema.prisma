@@ -553,6 +553,9 @@ model AuditLog {
   // 접속 IP — 안전성 확보조치 기준 제8조의 접속지 정보(2026-10-05~). 그 전 기록은 null.
   // 기준은 api/src/lib/clientIp.ts (req.ip 는 Firebase Hosting 의 IP라 쓰지 않는다).
   ipAddress      String?     @db.VarChar(45)
+  // 직접 연결한 주소(X-Forwarded-For 맨 오른쪽, 위조 불가). 구글 대역이면 Hosting 경유라 ipAddress 를
+  // 믿고, 아니면 run.app 직접 호출이라 이 값이 진짜 출처다(ipAddress 는 위조됐을 수 있다).
+  peerIp         String?     @db.VarChar(45)
   createdAt      DateTime    @default(now())
 
   organization Organization? @relation(fields: [organizationId], references: [id])
@@ -606,6 +609,8 @@ model PerformanceChangeLog {
   changes           Json?
   // 접속 IP — 안전성 확보조치 기준 제8조의 접속지 정보. 기준은 api/src/lib/clientIp.ts.
   ipAddress         String?                 @db.VarChar(45)
+  // 직접 연결한 주소(위조 불가). 읽는 법은 AuditLog.peerIp 와 같다.
+  peerIp            String?                 @db.VarChar(45)
   createdAt         DateTime                @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)

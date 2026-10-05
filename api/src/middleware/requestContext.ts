@@ -16,10 +16,11 @@ import type { Request, Response, NextFunction } from 'express';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { logger, traceFieldFrom, type Logger } from '../lib/logger.js';
-import { clientIpOf } from '../lib/clientIp.js';
+import { clientIpOf, peerIpOf } from '../lib/clientIp.js';
 
 interface RequestStore {
   clientIp: string | null;
+  peerIp: string | null;
 }
 
 const requestStore = new AsyncLocalStorage<RequestStore>();
@@ -30,6 +31,14 @@ const requestStore = new AsyncLocalStorage<RequestStore>();
  */
 export function getRequestClientIp(): string | null {
   return requestStore.getStore()?.clientIp ?? null;
+}
+
+/**
+ * 지금 처리 중인 요청의 peer IP(직접 연결한 주소, 위조 불가). 요청 밖에서는 null.
+ * clientIp 는 run.app 직접 호출로 위조될 수 있어 접속기록에 이 값을 함께 남긴다.
+ */
+export function getRequestPeerIp(): string | null {
+  return requestStore.getStore()?.peerIp ?? null;
 }
 
 /** 외부에서 온 값을 로그 필드에 그대로 싣기 전에 자르는 상한. */
@@ -83,6 +92,5 @@ export function requestContext(req: Request, res: Response, next: NextFunction):
     );
   });
 
-  const clientIp = clientIpOf(req);
-  requestStore.run({ clientIp }, () => next());
+  requestStore.run({ clientIp: clientIpOf(req), peerIp: peerIpOf(req) }, () => next());
 }
