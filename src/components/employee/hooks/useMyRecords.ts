@@ -5,6 +5,7 @@ import { getPerformanceRecords, deletePerformanceRecord } from '../../../lib/api
 import type { PerformanceRecord } from '../../../types/performance';
 import { useConfirm } from '../../../hooks/useConfirm';
 import toast from 'react-hot-toast';
+import { matchesSearch } from '../../../lib/searchMatch';
 
 const EMPTY_RECORDS: PerformanceRecord[] = [];
 
@@ -60,13 +61,15 @@ export function useMyRecords() {
 
     const filteredRecords = useMemo(() => {
         if (!searchQuery.trim()) return records;
-        const q = searchQuery.trim().toLowerCase();
         return records.filter(rec =>
-            (rec.category?.name || '').toLowerCase().includes(q) ||
-            (rec.client?.name || '').toLowerCase().includes(q) ||
-            (rec.partner?.name || '').toLowerCase().includes(q) ||
-            (rec.participant?.name || '').toLowerCase().includes(q) ||
-            (rec.note || '').toLowerCase().includes(q)
+            matchesSearch(
+                searchQuery,
+                rec.category?.name,
+                rec.client?.name,
+                rec.partner?.name,
+                rec.participant?.name,
+                rec.note,
+            ),
         );
     }, [records, searchQuery]);
 

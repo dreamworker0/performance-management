@@ -15,6 +15,7 @@ import {
   StaffSingleRecordPanel,
   RecordEntryPanel,
 } from './RecordEntryModalViews';
+import { matchesSearch } from '../../lib/searchMatch';
 
 // 실적 입력 패널 — 좌측 목록 옆 우측 sticky 패널로 동작.
 // 통합 검색: 사업·이용자·단체·직원을 한 검색창에서 동시에 찾는다.
@@ -48,10 +49,9 @@ export default function RecordCreatePanel({
       .catch(() => setAllStaff([]));
   }, []);
   const staffResults = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return [];
+    if (!search.trim()) return [];
     return allStaff
-      .filter((u) => u.name.toLowerCase().includes(q))
+      .filter((u) => matchesSearch(search, u.name))
       .slice(0, 20);
   }, [allStaff, search]);
 
@@ -111,11 +111,8 @@ export default function RecordCreatePanel({
   }, [search, stage]);
 
   const filteredCategories = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return categories;
-    return categories.filter(
-      (c) => c.path.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
-    );
+    if (!search.trim()) return categories;
+    return categories.filter((c) => matchesSearch(search, c.path, c.name));
   }, [categories, search]);
 
   function back() {

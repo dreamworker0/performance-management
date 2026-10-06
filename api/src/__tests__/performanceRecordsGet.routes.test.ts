@@ -6,6 +6,7 @@ vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findMany: vi.fn() },
     performanceRecord: { findMany: vi.fn(), groupBy: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
@@ -55,6 +56,8 @@ beforeEach(() => {
   vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([] as never);
   vi.mocked(prisma.performanceRecord.groupBy).mockReset();
   vi.mocked(prisma.performanceRecord.groupBy).mockResolvedValue([] as never);
+  vi.mocked(prisma.$queryRaw).mockReset();
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([] as never);
 });
 
 describe('GET /api/performance-records — 조회', () => {
@@ -237,6 +240,13 @@ describe('GET /api/performance-records — 검색', () => {
   type SearchArg = { where: { OR?: Array<Record<string, unknown>> } };
 
   it('검색어를 주면 이름·사업명·메모를 DB에서 찾는다', async () => {
+    // 공백을 지운 이름으로 먼저 찾은 id들 — 이용자·단체·직원·사업 하나씩 걸렸다고 본다.
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+      { kind: 'client', id: 'client-1' },
+      { kind: 'partner', id: 'partner-1' },
+      { kind: 'user', id: 'user-1' },
+      { kind: 'category', id: 'cat-1' },
+    ] as never);
     await request(adminApp).get('/api/performance-records').query({ search: '박창우' });
 
     const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as SearchArg;
@@ -248,6 +258,24 @@ describe('GET /api/performance-records — 검색', () => {
     expect(json).toContain('participant');
     expect(json).toContain('category');
     expect(json).toContain('note');
+  });
+
+  // 현장 요청(2026-10): 사업 관리는 띄어쓰기 없이 찾히는데 실적 입력은 띄어써야만 찾혔다.
+  it('이름은 띄어쓰기와 상관없이 찾는다 — 공백을 지운 검색어로 id를 먼저 찾는다', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ kind: 'category', id: 'cat-1' }] as never);
+
+    await request(adminApp).get('/api/performance-records').query({ search: '1인가구 커뮤니티' });
+
+    const raw = vi.mocked(prisma.$queryRaw).mock.calls[0] as unknown[];
+    // 태그드 템플릿 인자: [strings, ...values] — 값에 기관 id와 공백 없는 패턴이 들어간다.
+    expect(raw).toContain('org1');
+    expect(raw).toContain('%1인가구커뮤니티%');
+
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as SearchArg;
+    expect(arg.where.OR).toContainEqual({ categoryId: { in: ['cat-1'] } });
+    // 메모는 검색어 그대로와 공백을 지운 것 둘 다로 찾는다.
+    expect(arg.where.OR).toContainEqual({ note: { contains: '1인가구 커뮤니티', mode: 'insensitive' } });
+    expect(arg.where.OR).toContainEqual({ note: { contains: '1인가구커뮤니티', mode: 'insensitive' } });
   });
 
   it('검색어가 없으면 OR 조건을 붙이지 않는다', async () => {

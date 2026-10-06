@@ -15,6 +15,7 @@ import { createBulkPartner } from '../../lib/api/performance';
 import type { Partner } from '../../types/partner';
 import { EditField } from './RecordEntryFormHelpers';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
+import { matchesSearch } from '../../lib/searchMatch';
 
 export function PartnerForm({
   categoryId,
@@ -47,11 +48,8 @@ export function PartnerForm({
   }, [categoryId]);
 
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return partners;
-    return partners.filter(
-      (p) => p.name.toLowerCase().includes(q) || p.partnerType.name.toLowerCase().includes(q),
-    );
+    if (!search.trim()) return partners;
+    return partners.filter((p) => matchesSearch(search, p.name, p.partnerType.name));
   }, [partners, search]);
 
   const totalHead = useMemo(

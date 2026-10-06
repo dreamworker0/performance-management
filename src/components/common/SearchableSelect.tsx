@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { matchesSearch } from '../../lib/searchMatch';
 
 export interface SearchableOption {
   id: string;
@@ -69,12 +70,8 @@ export default function SearchableSelect({
   );
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return allOptions;
-    return allOptions.filter(
-      (o) =>
-        o.label.toLowerCase().includes(q) || (o.sublabel ?? '').toLowerCase().includes(q),
-    );
+    if (!query.trim()) return allOptions;
+    return allOptions.filter((o) => matchesSearch(query, o.label, o.sublabel));
   }, [allOptions, query]);
 
   const selected = allOptions.find((o) => o.id === value);

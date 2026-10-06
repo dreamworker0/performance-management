@@ -4,6 +4,7 @@ import { FAQ_ITEMS } from '../../lib/faqData';
 import useForceLightMode from '../../hooks/useForceLightMode';
 import SEOHead from '../common/SEOHead';
 import PublicNav from '../common/PublicNav';
+import { matchesSearch } from '../../lib/searchMatch';
 
 /** #faqId 형태의 해시에서 인덱스를 추출 (0-based) */
 function parseQHash(hash: string): number | null {
@@ -99,14 +100,9 @@ export default function FAQPage() {
     }), []);
 
     const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        if (!q) return FAQ_ITEMS.map((item, idx) => ({ item, idx }));
         return FAQ_ITEMS
             .map((item, idx) => ({ item, idx }))
-            .filter(({ item }) =>
-                item.question.toLowerCase().includes(q) ||
-                item.answer.some(a => a.toLowerCase().includes(q)),
-            );
+            .filter(({ item }) => matchesSearch(search, item.question, ...item.answer));
     }, [search]);
 
     return (

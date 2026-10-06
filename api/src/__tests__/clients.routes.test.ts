@@ -23,6 +23,7 @@ vi.mock('../lib/prisma.js', () => ({
     clientStatusChange: { create: vi.fn() },
     adminDistrict: { findFirst: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
   },
 }));
 
@@ -63,6 +64,7 @@ const unauthApp = makeApp({ role: 'instructor', uid: 'inst-uid', organizationId:
 describe('clients routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([] as never);
   });
 
   describe('GET /', () => {
@@ -85,6 +87,23 @@ describe('clients routes', () => {
       await request(adminApp).get('/api/clients').query({ search: '김' });
       const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as { take: number };
       expect(arg.take).toBe(50);
+    });
+
+    // 현장 요청(2026-10): 검색은 메뉴와 상관없이 띄어쓰기를 무시한다.
+    it('이름 검색은 띄어쓰기와 상관없이 찾는다 — 공백을 지운 값으로 찾은 id로 좁힌다', async () => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ id: 'c1' }] as never);
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      await request(adminApp).get('/api/clients').query({ search: '홍 길동' });
+
+      const raw = vi.mocked(prisma.$queryRaw).mock.calls[0] as unknown[];
+      expect(raw).toContain('org1');
+      expect(raw).toContain('%홍길동%');
+      const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as {
+        where: { organizationId: string; OR?: unknown };
+      };
+      expect(arg.where.organizationId).toBe('org1');
+      expect(arg.where.OR).toEqual([{ id: { in: ['c1'] } }]);
     });
 
     it('admin은 필터 없이 전체 이용자를 조회한다', async () => {

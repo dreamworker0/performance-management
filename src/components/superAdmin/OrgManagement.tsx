@@ -17,6 +17,7 @@ import DeletedOrgCard from './DeletedOrgCard';
 import { parseTimestampToDate } from '../../lib/dateUtils';
 import type { Organization } from '../../types';
 import toast from 'react-hot-toast';
+import { matchesSearch } from '../../lib/searchMatch';
 
 interface OrgMember {
     id: string;
@@ -274,19 +275,18 @@ export default function OrgManagement() {
     const baseOrgs = activeTab === 'active' ? activeOrgs : activeTab === 'inactive' ? inactiveOrgs : organizations;
 
     // 검색 필터
-    const filteredOrgs = baseOrgs.filter(org => {
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.toLowerCase();
-        return (
-            org.name?.toLowerCase().includes(q) ||
-            org.uniqueNumber?.toLowerCase().includes(q) ||
-            org.address?.toLowerCase().includes(q) ||
-            org.applicantName?.toLowerCase().includes(q) ||
-            org.applicantEmail?.toLowerCase().includes(q) ||
-            org.applicantPhone?.includes(q) ||
-            org.inviteCode?.toLowerCase().includes(q)
-        );
-    });
+    const filteredOrgs = baseOrgs.filter(org =>
+        matchesSearch(
+            searchQuery,
+            org.name,
+            org.uniqueNumber,
+            org.address,
+            org.applicantName,
+            org.applicantEmail,
+            org.applicantPhone,
+            org.inviteCode,
+        ),
+    );
 
     return (
         <div className="max-w-4xl mx-auto animate-fade-in">

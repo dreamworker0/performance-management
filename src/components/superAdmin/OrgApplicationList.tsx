@@ -9,6 +9,7 @@ import OrgAppCard from './OrgAppCard';
 import { useConfirm } from '../../hooks/useConfirm';
 import type { Organization } from '../../types';
 import toast from 'react-hot-toast';
+import { matchesSearch } from '../../lib/searchMatch';
 
 interface OrgApplicationListProps {
     onCountChange?: () => void;
@@ -246,18 +247,17 @@ export default function OrgApplicationList({ onCountChange }: OrgApplicationList
     }, []);
 
     const rawList = tab === 'pending' ? applications : rejectedApps;
-    const currentList = rawList.filter(app => {
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.toLowerCase();
-        return (
-            app.name?.toLowerCase().includes(q) ||
-            app.applicantName?.toLowerCase().includes(q) ||
-            app.applicantEmail?.toLowerCase().includes(q) ||
-            app.applicantPhone?.includes(q) ||
-            app.uniqueNumber?.toLowerCase().includes(q) ||
-            app.address?.toLowerCase().includes(q)
-        );
-    });
+    const currentList = rawList.filter(app =>
+        matchesSearch(
+            searchQuery,
+            app.name,
+            app.applicantName,
+            app.applicantEmail,
+            app.applicantPhone,
+            app.uniqueNumber,
+            app.address,
+        ),
+    );
 
     if (loading) {
         return (

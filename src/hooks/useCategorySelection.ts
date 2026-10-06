@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CategoryNode, CategoryTreeItem } from '../types/category';
+import { matchesSearch } from '../lib/searchMatch';
 
 interface Params {
   year: number;
@@ -42,11 +43,6 @@ function findInTree(items: CategoryTreeItem[], id: string): CategoryTreeItem | n
   return null;
 }
 
-// 검색 비교용 정규화 — 공백을 모두 지워 "1인가구커뮤니티"와 "1인가구 커뮤니티"를 같게 본다
-function normalizeForSearch(s: string): string {
-  return s.replace(/\s+/g, '').toLowerCase();
-}
-
 export function useCategorySelection({ year, flatNodes, tree, nodeIdByPath }: Params): UseCategorySelectionResult {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -60,9 +56,8 @@ export function useCategorySelection({ year, flatNodes, tree, nodeIdByPath }: Pa
 
   const filteredLeafs = useMemo<CategoryNode[]>(() => {
     const leafs = flatNodes.filter((n) => n.isLeaf);
-    const q = normalizeForSearch(search);
-    if (!q) return leafs;
-    return leafs.filter((n) => normalizeForSearch(n.name).includes(q) || normalizeForSearch(n.path).includes(q));
+    // 띄어쓰기와 상관없이 찾는다 — 모든 메뉴 검색이 같은 규칙(lib/searchMatch.ts)을 쓴다
+    return leafs.filter((n) => matchesSearch(search, n.name, n.path));
   }, [flatNodes, search]);
 
   const selectedNode = useMemo(() => (selectedId ? findInTree(tree, selectedId) : null), [tree, selectedId]);
