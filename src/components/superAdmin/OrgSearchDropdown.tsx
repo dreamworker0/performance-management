@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { matchesSearch } from '../../lib/searchMatch';
 
 interface Org {
     id: string;
@@ -22,9 +23,7 @@ export default function OrgSearchDropdown({ selectedOrgId, onChange, orgs }: Org
     const options = [allOption, ...sortedOrgs];
 
     // 검색어로 필터링
-    const filteredOptions = options.filter(org => 
-        org.name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredOptions = options.filter(org => matchesSearch(searchTerm, org.name));
 
     // 현재 선택된 기관 찾기
     const selectedOrg = options.find(org => org.id === selectedOrgId) || allOption;

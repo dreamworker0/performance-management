@@ -7,6 +7,7 @@ import type { CategoryNode } from '../../types/category';
 import { Section, EditField } from './RecordEntryForms';
 import { capCategoryList, CategoryListMoreHint } from './RecordEntryFormHelpers';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
+import { matchesSearch } from '../../lib/searchMatch';
 
 // 직원이 먼저 선택된 상태에서 사업을 고르는 단계.
 export function StaffCategoryPickView({
@@ -20,11 +21,8 @@ export function StaffCategoryPickView({
 }) {
   const [search, setSearch] = useState('');
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return categories;
-    return categories.filter(
-      (c) => c.path.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
-    );
+    if (!search.trim()) return categories;
+    return categories.filter((c) => matchesSearch(search, c.path, c.name));
   }, [categories, search]);
 
   return (

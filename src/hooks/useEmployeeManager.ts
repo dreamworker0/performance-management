@@ -20,6 +20,7 @@ import type { Organization } from '../types/organization';
 import { captureError } from '../lib/sentry';
 import { getApiErrorMessage } from '../lib/api/errorMessage';
 import toast from 'react-hot-toast';
+import { matchesSearch } from '../lib/searchMatch';
 
 /** 한 번의 조회로 함께 채워지는 것들. 각각을 따로 setState 하던 것을 한 덩어리로 모았다. */
 interface EmployeeSnapshot {
@@ -354,11 +355,10 @@ export default function useEmployeeManager() {
         }, { errorMessage: '삭제에 실패했습니다.' });
     }, [resolvedOrgId, confirm, runWithRetry, fetchData]);
 
-    const filteredEmployees = useMemo(() => employees.filter(emp => {
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.toLowerCase();
-        return emp.name?.toLowerCase().includes(q) || emp.email?.toLowerCase().includes(q);
-    }), [employees, searchQuery]);
+    const filteredEmployees = useMemo(
+        () => employees.filter(emp => matchesSearch(searchQuery, emp.name, emp.email)),
+        [employees, searchQuery],
+    );
 
     const admins = useMemo(() => employees.filter(e => e.role === 'admin'), [employees]);
     const regularEmployees = useMemo(() => employees.filter(e => e.role === 'employee'), [employees]);
@@ -397,11 +397,10 @@ export default function useEmployeeManager() {
     ], [employees, preRegisteredEmployees, disabledEmployees]);
 
     // 통합 검색
-    const filteredUnifiedList = useMemo(() => unifiedList.filter(m => {
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.toLowerCase();
-        return m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q);
-    }), [unifiedList, searchQuery]);
+    const filteredUnifiedList = useMemo(
+        () => unifiedList.filter(m => matchesSearch(searchQuery, m.name, m.email)),
+        [unifiedList, searchQuery],
+    );
 
     // 상태별 통계
     const stats = useMemo(() => ({

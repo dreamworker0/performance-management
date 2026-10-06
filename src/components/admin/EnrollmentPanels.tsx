@@ -11,6 +11,7 @@ import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { GENDER_LABEL, computeAge } from '../../types/client';
 import type { Enrollment } from '../../types/performance';
+import { matchesSearch } from '../../lib/searchMatch';
 
 // 후보 목록은 서버 페이지 단위로만 가져온다 — 기관 이용자가 수천 명이어도
 // 응답 크기와 렌더 노드 수를 한 페이지 분량으로 일정하게 유지한다.
@@ -552,11 +553,10 @@ export function InstructorAddPanel({
 
   const candidates = useMemo(() => {
     const assignedSet = new Set(category?.instructorUserIds ?? []);
-    const s = search.trim().toLowerCase();
     return members
       .filter((m) => !assignedSet.has(m.id))
       .filter((m) => m.role === 'instructor')
-      .filter((m) => !s || m.name.toLowerCase().includes(s));
+      .filter((m) => matchesSearch(search, m.name));
   }, [members, category, search]);
 
   return (

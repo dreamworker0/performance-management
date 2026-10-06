@@ -6,6 +6,7 @@ import type { CategoryNode } from '../../types/category';
 import type { ApiUser } from '../../lib/api/users';
 import type { MasterItem } from '../../types/master';
 import { categoryRowGridTemplate } from './CategoryTreeShared';
+import { matchesSearch } from '../../lib/searchMatch';
 
 // ─── FlatRow ───
 
@@ -131,11 +132,7 @@ export const AssigneePicker = memo(function AssigneePicker({
 
   const suggestions = useMemo(() => {
     const sorted = [...availableUsers].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-    const q = query.trim().toLowerCase();
-    if (!q) return sorted;
-    return sorted.filter(
-      (u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
-    );
+    return sorted.filter((u) => matchesSearch(query, u.name, u.email));
   }, [availableUsers, query]);
 
   function addUser(userId: string) {

@@ -5,6 +5,7 @@ import type { ClientListItem } from '../../types/client';
 import { Section, EditField, IndividualForm } from './RecordEntryForms';
 import { capCategoryList, CategoryListMoreHint } from './RecordEntryFormHelpers';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
+import { matchesSearch } from '../../lib/searchMatch';
 
 // 이용자가 먼저 선택된 상태에서 사업을 고르는 단계.
 // 직원 전용 사업은 INDIVIDUAL 대상이 아니므로 숨긴다.
@@ -20,11 +21,8 @@ export function ClientCategoryPickView({
   const [search, setSearch] = useState('');
   const filtered = useMemo(() => {
     const list = categories;
-    const q = search.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (c) => c.path.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
-    );
+    if (!search.trim()) return list;
+    return list.filter((c) => matchesSearch(search, c.path, c.name));
   }, [categories, search]);
 
   return (

@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { compactSearchTerm, findSpacelessClientIds } from '../lib/spacelessSearch.js';
 import { generateClientNumber } from '../lib/clientNumber.js';
 import { birthDateToISO, nameKey, normalizePhone, parseBirthDate } from '../lib/clientMatch.js';
 import { isClientInTeamScope, teamScopedClientIds } from './clientScope.js';
@@ -46,6 +47,8 @@ export async function getClientsList(
   filters?: ClientListFilters
 ) {
   const scopedClientIds = await teamScopedClientIds(organizationId, role, uid, teamId);
+  const compactSearch = compactSearchTerm(search);
+  const searchIds = compactSearch ? await findSpacelessClientIds(organizationId, compactSearch) : null;
 
   // 연령대는 생년월일 범위로 바꾼다. 범위 조건이라 생년월일이 없는 이용자는
   // 자연히 빠진다 — 나이를 모르는 사람을 특정 연령대에 넣을 수는 없다.
@@ -81,14 +84,9 @@ export async function getClientsList(
     ...(wantsMissingBirthDate
       ? { AND: [{ OR: [{ profile: { is: null } }, { profile: { birthDate: null } }] }] }
       : {}),
-    ...(search
-      ? {
-          OR: [
-            { name: { contains: search, mode: 'insensitive' as const } },
-            { clientNumber: { contains: search, mode: 'insensitive' as const } },
-          ],
-        }
-      : {}),
+    // 이름·이용자번호는 띄어쓰기와 상관없이 찾는다 — 공백을 지운 값으로 id를 먼저 찾는다.
+    // 위 스코프가 이미 id 키를 쓰므로 OR 안에 넣어 서로 덮어쓰지 않게 한다.
+    ...(searchIds !== null ? { OR: [{ id: { in: searchIds } }] } : {}),
   };
 
   const select = {

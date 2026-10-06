@@ -3,6 +3,7 @@ import { useAsyncData } from './useAsyncData';
 import { getAllFeedbacks, updateFeedback, deleteFeedback, sendFeedbackReply, regenerateFeedbackDraft } from '../lib/api/feedback';
 import type { Feedback } from '../types';
 import toast from 'react-hot-toast';
+import { matchesSearch } from '../lib/searchMatch';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function getTime(fb: Feedback | any) {
@@ -91,15 +92,7 @@ export default function useFeedbackManagement() {
         if (filter === 'unread' && (fb.status === 'read' || fb.status === 'resolved')) return false;
         if (filter === 'resolved' && fb.status === 'unread') return false;
 
-        if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase();
-            return (
-                fb.userName?.toLowerCase().includes(q) ||
-                fb.userEmail?.toLowerCase().includes(q) ||
-                fb.message?.toLowerCase().includes(q)
-            );
-        }
-        return true;
+        return matchesSearch(searchQuery, fb.userName, fb.userEmail, fb.message);
     });
 
     // 정렬/그룹핑

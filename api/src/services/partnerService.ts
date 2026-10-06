@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { compactSearchTerm, findSpacelessPartnerIds } from '../lib/spacelessSearch.js';
 
 /**
  * 단체(협력기관) 도메인 서비스.
@@ -22,13 +23,15 @@ export async function listPartners(
   organizationId: string,
   opts: { isActive?: string; search?: string },
 ) {
-  const search = opts.search?.trim();
+  // 이름은 띄어쓰기와 상관없이 찾는다 — 공백을 지운 값으로 id를 먼저 찾는다.
+  const compactSearch = compactSearchTerm(opts.search);
+  const searchIds = compactSearch ? await findSpacelessPartnerIds(organizationId, compactSearch) : null;
   return prisma.partnerOrganization.findMany({
     where: {
       organizationId,
       ...(opts.isActive === 'true' ? { isActive: true } : {}),
       ...(opts.isActive === 'false' ? { isActive: false } : {}),
-      ...(search ? { name: { contains: search, mode: 'insensitive' } } : {}),
+      ...(searchIds !== null ? { id: { in: searchIds } } : {}),
     },
     include: withType,
     orderBy: [{ isActive: 'desc' }, { name: 'asc' }],

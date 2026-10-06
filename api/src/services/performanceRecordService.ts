@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma.js';
 import { canEditRecord, scopeCategoriesForRole, checkCategoryAccess, isCategoryScopedRole } from '../middleware/auth.js';
 import type { Role } from '../middleware/auth.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
+import { compactSearchTerm, findSpacelessNameMatches } from '../lib/spacelessSearch.js';
 import { assertBulkRowLimit } from '../lib/bulkLimits.js';
 import { resolveLeafCategories } from './statisticsPerformanceService.js';
 import {
@@ -67,18 +68,27 @@ function buildScopedCategoryFilter(
  * 목록은 1000건에서 잘린다. 화면이 받아 온 배열 안에서만 검색하면 그 상한 밖에 있는
  * 실적은 아예 찾을 수 없다 — 같은 사람 실적 2건 중 1건만 나오는 일이 실제로 있었다.
  * 이름(이용자·단체·직원)·사업명·메모를 DB에서 찾는다.
+ *
+ * 이름은 띄어쓰기와 상관없이 찾는다("1인가구커뮤니티" ↔ "1인가구 커뮤니티") —
+ * 공백을 지운 이름으로 id를 먼저 찾는다(lib/spacelessSearch.ts). 메모는 자유 문장이라
+ * 같은 방식으로 실적 id를 모으면 상한이 없어서, 검색어 그대로와 공백을 지운 검색어
+ * 둘 중 하나를 포함하면 걸리게 한다.
  */
-function buildSearchFilter(search?: string): Record<string, unknown> {
+async function buildSearchFilter(organizationId: string, search?: string): Promise<Record<string, unknown>> {
   const q = search?.trim();
-  if (!q) return {};
-  const like = { contains: q, mode: 'insensitive' as const };
+  const compact = compactSearchTerm(q);
+  if (!q || !compact) return {};
+  const m = await findSpacelessNameMatches(organizationId, compact);
+  const noteLikes = Array.from(new Set([q, compact])).map((v) => ({
+    note: { contains: v, mode: 'insensitive' as const },
+  }));
   return {
     OR: [
-      { client: { name: like } },
-      { partner: { name: like } },
-      { participant: { name: like } },
-      { category: { name: like } },
-      { note: like },
+      ...(m.clientIds.length ? [{ clientId: { in: m.clientIds } }] : []),
+      ...(m.partnerIds.length ? [{ partnerId: { in: m.partnerIds } }] : []),
+      ...(m.userIds.length ? [{ participantUserId: { in: m.userIds } }] : []),
+      ...(m.categoryIds.length ? [{ categoryId: { in: m.categoryIds } }] : []),
+      ...noteLikes,
     ],
   };
 }
@@ -141,7 +151,7 @@ export async function getPerformanceRecordsList(
       // 한 이용자만 보는 화면(통계의 이용자별 서비스 현황)이 그 사람 것만 내보낼 때 쓴다.
       ...(clientId && { clientId }),
       ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
-      ...buildSearchFilter(search),
+      ...(await buildSearchFilter(organizationId, search)),
     },
     orderBy: [{ date: opts.sort ?? 'desc' }, { session: 'asc' }],
     take: takeVal,
@@ -255,7 +265,7 @@ export async function getPerformanceRecordCounts(
     ...scopedCategoryFilter,
     ...(query.clientId && { clientId: query.clientId }),
     ...(query.from && query.to && { date: { gte: new Date(query.from), lte: new Date(query.to) } }),
-    ...buildSearchFilter(query.search),
+    ...(await buildSearchFilter(organizationId, query.search)),
   };
 
   const rows = (await prisma.performanceRecord.groupBy({
