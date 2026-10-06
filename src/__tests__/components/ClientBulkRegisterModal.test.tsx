@@ -11,11 +11,50 @@ vi.mock('react-hot-toast', () => {
   return { default: fn };
 });
 
-// 이용자 API 모킹 — 이 컴포넌트는 bulkCreateClients만 사용한다(xlsx·previewBulkClients 미사용).
+// 이용자 API 모킹 — 저장 전 중복 확인(previewBulkClients) + 등록(bulkCreateClients).
 const mockBulkCreate = vi.fn();
+const mockPreview = vi.fn();
 vi.mock('../../lib/api/clients', () => ({
   bulkCreateClients: (...args: unknown[]) => mockBulkCreate(...args),
+  previewBulkClients: (...args: unknown[]) => mockPreview(...args),
 }));
+
+const mockConfirm = vi.fn();
+vi.mock('../../hooks/useConfirm', () => ({
+  useConfirm: () => ({ confirm: mockConfirm }),
+}));
+
+/** 미리보기 결과 — 주어진 payload 인덱스에 기존 이용자 매칭을 붙인다. */
+function previewWith(count: number, matches: Record<number, { name: string; birthDate: string }> = {}) {
+  return {
+    totalRows: count,
+    newCount: 0,
+    intraGroupCount: 0,
+    dbMatchCount: 0,
+    intraGroups: [],
+    rows: Array.from({ length: count }, (_, index) => ({
+      index,
+      rowNo: index + 1,
+      name: '',
+      birthDate: null,
+      phone: null,
+      ...(matches[index]
+        ? {
+            dbMatch: {
+              kind: 'similar' as const,
+              reason: '이름·생년월일 일치 (연락처 다름)',
+              clientId: `existing-${index}`,
+              clientNumber: `C-00${index}`,
+              name: matches[index]!.name,
+              status: 'active',
+              birthDate: matches[index]!.birthDate,
+              phone: null,
+            },
+          }
+        : {}),
+    })),
+  };
+}
 
 const INCOMES: IncomeBracket[] = [
   { id: 'i1', organizationId: 'o1', name: '기초수급', order: 1 },
@@ -63,6 +102,7 @@ function fillRow(idx: number, name: string, birthDate?: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mockBulkCreate.mockResolvedValue(okResult);
+  mockPreview.mockImplementation((rows: unknown[]) => Promise.resolve(previewWith(rows.length)));
 });
 
 describe('ClientBulkRegisterModal — 렌더 게이트', () => {
@@ -316,6 +356,90 @@ describe('ClientBulkRegisterModal — 저장', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('일괄 등록에 실패했습니다.'));
     expect(onClose).not.toHaveBeenCalled();
     expect(onCreated).not.toHaveBeenCalled();
+  });
+});
+
+// 현장 제보(2026-10): 신규 등록은 이름+생년월일이 겹치면 경고하는데, 일괄 등록은 그대로 저장됐다.
+describe('ClientBulkRegisterModal — 중복 확인', () => {
+  it('기존 이용자와 이름·생년월일이 같으면 묻고, 동의하면 그 행만 건너뛴다', async () => {
+    mockPreview.mockResolvedValue(previewWith(2, { 0: { name: '홍길동', birthDate: '1950-01-01' } }));
+    mockConfirm.mockResolvedValue(true);
+    renderModal();
+    fillRow(0, '홍길동', '1950-01-01');
+    fillRow(1, '김철수', '1960-02-02');
+
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() => expect(mockBulkCreate).toHaveBeenCalledTimes(1));
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+    const opts = mockConfirm.mock.calls[0]![0] as { title: string; message: string; confirmText: string };
+    expect(opts.title).toContain('1명');
+    expect(opts.message).toContain('1행 홍길동');
+    expect(opts.message).toContain('C-000');
+    expect(opts.confirmText).toBe('중복 빼고 1명 등록');
+
+    const sent = mockBulkCreate.mock.calls[0]![0] as Array<{ name: string; action?: string }>;
+    expect(sent[0]).toMatchObject({ name: '홍길동', action: 'skip' });
+    expect(sent[1]!.action).toBeUndefined();
+  });
+
+  it('확인창에서 돌아가면 저장하지 않고 중복 행을 표에 표시한다', async () => {
+    mockPreview.mockResolvedValue(previewWith(2, { 0: { name: '홍길동', birthDate: '1950-01-01' } }));
+    mockConfirm.mockResolvedValue(false);
+    const { onClose } = renderModal();
+    fillRow(0, '홍길동', '1950-01-01');
+    fillRow(1, '김철수', '1960-02-02');
+
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
+    expect(mockBulkCreate).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await screen.findByText('중복 1건')).toBeInTheDocument();
+    expect(screen.getByText(/중복 · 이미 등록된 이용자 홍길동/)).toBeInTheDocument();
+
+    // 이름을 고치면 표시가 풀린다.
+    fillRow(0, '홍길순');
+    expect(screen.queryByText('중복 1건')).not.toBeInTheDocument();
+  });
+
+  it('표 안에서 이름·생년월일이 같은 행은 두 번째부터 건너뛴다', async () => {
+    mockConfirm.mockResolvedValue(true);
+    renderModal();
+    fillRow(0, '홍길동', '1950-01-01');
+    fillRow(1, '홍 길동', '1950-01-01');
+
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() => expect(mockBulkCreate).toHaveBeenCalledTimes(1));
+    const opts = mockConfirm.mock.calls[0]![0] as { message: string };
+    expect(opts.message).toContain('표의 1행과');
+    const sent = mockBulkCreate.mock.calls[0]![0] as Array<{ action?: string }>;
+    expect(sent[0]!.action).toBeUndefined();
+    expect(sent[1]!.action).toBe('skip');
+  });
+
+  it('모두 중복이면 묻지 않고 저장을 멈춘다', async () => {
+    mockPreview.mockResolvedValue(previewWith(1, { 0: { name: '홍길동', birthDate: '1950-01-01' } }));
+    renderModal();
+    fillRow(0, '홍길동', '1950-01-01');
+
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('모두 이미 등록된')));
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(mockBulkCreate).not.toHaveBeenCalled();
+  });
+
+  it('중복 확인 조회가 실패해도 등록은 진행한다 — 신규 등록과 같은 판단', async () => {
+    mockPreview.mockRejectedValue(new Error('network'));
+    renderModal();
+    fillRow(0, '홍길동', '1950-01-01');
+
+    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+
+    await waitFor(() => expect(mockBulkCreate).toHaveBeenCalledTimes(1));
+    expect(mockConfirm).not.toHaveBeenCalled();
   });
 });
 

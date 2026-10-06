@@ -8,12 +8,22 @@
  * - 이름·생년월일 필수. 나머지는 비워도 됨. 이름이 비면 저장 대상에서 자동 제외한다.
  * - 생년월일은 자동 제외하지 않고 저장을 막는다 — 조용히 빼면 "저장했는데 안 들어갔다"가 된다.
  *   신규 등록 모달과 같은 기준이다(types/client.ts의 birthDateError).
- * - 서버 호출은 bulkCreateClients(/api/clients/bulk) 1회. 중복은 서버 결과로 안내.
+ * - 저장 전에 이름+생년월일 중복을 확인한다(신규 등록 모달과 같은 기준). 기존 이용자·표 안의
+ *   중복 행을 표시하고, 직원이 동의하면 그 행만 건너뛰고 나머지를 등록한다(2026-10 현장 제보:
+ *   신규 등록은 경고하는데 일괄 등록은 그대로 저장됐다).
+ * - 서버 호출은 미리보기(/api/clients/bulk/preview) 1회 + 등록(/api/clients/bulk) 1회.
  */
 import { useMemo, useState } from 'react';
 import { useUnsavedGuard, confirmDiscardInput } from '../../hooks/useUnsavedGuard';
 import toast from 'react-hot-toast';
-import { bulkCreateClients, type BulkClientRow, type BulkCreateResult } from '../../lib/api/clients';
+import {
+  bulkCreateClients,
+  previewBulkClients,
+  type BulkClientRow,
+  type BulkCreateResult,
+} from '../../lib/api/clients';
+import { findBulkRegisterDuplicates } from '../../hooks/utils/clientBulkDuplicates';
+import { useConfirm } from '../../hooks/useConfirm';
 import type { IncomeBracket } from '../../types/master';
 import { useDialog } from '../../hooks/useDialog';
 import { birthDateError } from '../../types/client';
@@ -115,6 +125,9 @@ function normalizePhone(raw: string): string {
 export default function ClientBulkRegisterModal({ open, onClose, incomes, onCreated }: Props) {
   const [rows, setRows] = useState<Row[]>(() => makeRows(DEFAULT_ROW_COUNT));
   const [saving, setSaving] = useState(false);
+  // 저장 전 확인에서 중복으로 판정된 행(row.id → 사유). 이름·생년월일을 고치면 풀린다.
+  const [dupReasons, setDupReasons] = useState<Map<string, string>>(() => new Map());
+  const { confirm } = useConfirm();
 
   // 이름이 채워진 행 = 사용자가 입력했다고 여기는 행. 그중 생년월일까지 갖춘 행만 저장된다.
   const namedRows = useMemo(() => rows.filter((r) => r.name.trim()), [rows]);
@@ -152,6 +165,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
 
   const discard = () => {
     setRows(makeRows(DEFAULT_ROW_COUNT));
+    setDupReasons(new Map());
     onClose();
   };
   const requestClose = () => {
@@ -172,6 +186,13 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
 
   const updateCell = (rowId: string, key: ColumnKey, value: string) => {
     setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, [key]: value } : r)));
+    if ((key === 'name' || key === 'birthDate') && dupReasons.has(rowId)) {
+      setDupReasons((prev) => {
+        const next = new Map(prev);
+        next.delete(rowId);
+        return next;
+      });
+    }
   };
 
   const deleteRow = (rowId: string) => {
@@ -266,7 +287,55 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
 
     setSaving(true);
     try {
-      const result = await bulkCreateClients(payload);
+      // ── 중복 확인 (이름 + 생년월일) ────────────────────────────
+      // 신규 등록 모달과 같은 기준이다. 확인 조회가 실패해도 등록 자체는 막지 않는다 —
+      // 신규 등록과 같은 판단이다(조회가 아니라 등록이 본 작업).
+      let dups = new Map<number, string>();
+      try {
+        const preview = await previewBulkClients(payload);
+        dups = findBulkRegisterDuplicates(
+          namedRows.map((r, i) => ({
+            name: payload[i]!.name,
+            birthDate: payload[i]!.birthDate ?? null,
+            rowNo: rows.indexOf(r) + 1,
+          })),
+          preview,
+        );
+      } catch {
+        dups = new Map();
+      }
+
+      if (dups.size > 0) {
+        setDupReasons(new Map([...dups].map(([i, reason]) => [namedRows[i]!.id, reason])));
+        const newCount = payload.length - dups.size;
+        const lines = [...dups].slice(0, 5).map(([i, reason]) => {
+          return `· ${rows.indexOf(namedRows[i]!) + 1}행 ${payload[i]!.name} — ${reason}`;
+        });
+        if (dups.size > 5) lines.push(`· 외 ${dups.size - 5}명`);
+        if (newCount === 0) {
+          toast.error('입력한 이용자가 모두 이미 등록된 이용자와 겹칩니다. 표에 표시된 행을 확인해 주세요.');
+          return;
+        }
+        setSaving(false);
+        const ok = await confirm({
+          title: `같은 이름·생년월일의 이용자가 ${dups.size}명 있습니다`,
+          message: [
+            ...lines,
+            '',
+            `겹치는 행은 빼고 나머지 ${newCount}명만 등록합니다.`,
+            `동명이인이라 꼭 등록해야 하면 '신규 등록'으로 한 명씩 등록해 주세요.`,
+          ].join('\n'),
+          confirmText: `중복 빼고 ${newCount}명 등록`,
+          cancelText: '표로 돌아가기',
+          confirmColor: 'warning',
+        });
+        if (ok !== true) return;
+        setSaving(true);
+      }
+
+      const result = await bulkCreateClients(
+        payload.map((row, i) => (dups.has(i) ? { ...row, action: 'skip' as const } : row)),
+      );
       const { successCount, failedCount, skippedCount } = result;
       if (failedCount === 0 && skippedCount === 0) {
         toast.success(`${successCount}명 일괄 등록 완료`);
@@ -284,6 +353,7 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
       }
       onCreated(result);
       setRows(makeRows(DEFAULT_ROW_COUNT));
+      setDupReasons(new Map());
       onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : '일괄 등록에 실패했습니다.';
@@ -370,8 +440,18 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
                       onChange={(e) => updateCell(row.id, 'name', e.target.value)}
                       onPaste={(e) => handlePaste(e, idx, 'name')}
                       placeholder="이름"
-                      className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
+                      title={dupReasons.get(row.id)}
+                      className={`w-full px-2 py-1 border rounded text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 ${
+                        dupReasons.has(row.id)
+                          ? 'border-amber-500 dark:border-amber-400 bg-amber-50 dark:bg-amber-900/20'
+                          : 'border-surface-300 dark:border-surface-600 bg-white dark:bg-surface-800'
+                      }`}
                     />
+                    {dupReasons.has(row.id) && (
+                      <p className="mt-0.5 text-[11px] leading-tight text-amber-700 dark:text-amber-300">
+                        중복 · {dupReasons.get(row.id)}
+                      </p>
+                    )}
                   </td>
                   <td className="px-1 py-1">
                     {/* 이름은 적혔는데 생년월일이 빈 칸은 붉게 표시한다 — 저장을 멈추는 칸이 어디인지 보여야 한다. */}
@@ -474,6 +554,11 @@ export default function ClientBulkRegisterModal({ open, onClose, incomes, onCrea
           <p className="text-xs text-surface-600 dark:text-surface-400">
             저장 가능 <span className="font-semibold text-surface-900 dark:text-surface-100">{savableCount}건</span>
             <span className="text-surface-400 dark:text-surface-500"> · 이름·생년월일 필수</span>
+            {dupReasons.size > 0 && (
+              <span className="ml-1.5 font-medium text-amber-700 dark:text-amber-300">
+                중복 {dupReasons.size}건
+              </span>
+            )}
             {badBirthRowNumbers.length > 0 && (
               <span className="ml-1.5 font-medium text-red-600 dark:text-red-400">
                 생년월일 확인 필요 {badBirthRowNumbers.length}건
