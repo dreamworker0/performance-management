@@ -15,6 +15,7 @@ import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { useConfirm } from '../../hooks/useConfirm';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import { useDialog } from '../../hooks/useDialog';
+import PhoneContact from '../common/PhoneContact';
 
 
 export default function ClientDetailPage() {
@@ -249,7 +250,8 @@ export default function ClientDetailPage() {
                 className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm"
               />
             ) : (
-              <Value>{client.profile?.phone ?? '-'}</Value>
+              // Value는 <p>라 버튼 묶음(div)을 담을 수 없어 같은 글자 스타일의 div로 감싼다
+              <div className="text-sm text-surface-900 dark:text-surface-100"><PhoneContact phone={client.profile?.phone} /></div>
             )}
           </Field>
 

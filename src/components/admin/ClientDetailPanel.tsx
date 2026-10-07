@@ -5,6 +5,7 @@ import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import type { IncomeBracket } from '../../types/master';
 import { Section, InfoRow, EditField, StatusHistory } from './ClientDetailHelpers';
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
+import PhoneContact from '../common/PhoneContact';
 import type { EditMode } from './hooks/useClientManager';
 
 interface ClientDetailPanelProps {
@@ -173,7 +174,7 @@ export default function ClientDetailPanel({
               <InfoRow label="생년월일" value={detail.profile?.birthDate ? detail.profile.birthDate.slice(0, 10) : '-'} />
               <InfoRow label="성별" value={detail.profile?.gender ? GENDER_LABEL[detail.profile.gender] : '-'} />
               <InfoRow label="만 나이" value={computeAge(detail.profile?.birthDate) ?? '-'} />
-              <InfoRow label="연락처" value={detail.profile?.phone ?? '-'} />
+              <InfoRow label="연락처" value={<PhoneContact phone={detail.profile?.phone} />} />
             </div>
           )}
         </Section>
