@@ -5,6 +5,7 @@ import { Section, InfoRow, EditField } from './PartnerManagerHelpers';
 import { PartnerCreateModal } from './PartnerCreateModal';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import ListStateView from '../common/ListStateView';
+import PhoneContact from '../common/PhoneContact';
 
 type ActiveFilter = 'all' | 'active' | 'inactive';
 
@@ -290,7 +291,7 @@ export default function PartnerManager() {
                   ) : (
                     <div className="grid grid-cols-2 gap-3">
                       <InfoRow label="담당자명" value={detail.contactName ?? '-'} />
-                      <InfoRow label="연락처" value={detail.phone ?? '-'} />
+                      <InfoRow label="연락처" value={<PhoneContact phone={detail.phone} />} />
                     </div>
                   )}
                 </Section>

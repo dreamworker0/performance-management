@@ -16,6 +16,7 @@ import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import { EmpSection, EmpInfoRow, EmpEditField, PermissionsPanel } from './EmployeeManagerHelpers';
 import { EmployeeAddModal, TeamManageModal } from './EmployeeManagerModals';
 import ListStateView from '../common/ListStateView';
+import PhoneContact from '../common/PhoneContact';
 
 
 export default function EmployeeManager() {
@@ -497,7 +498,7 @@ export default function EmployeeManager() {
                                         </div>
                                     ) : (
                                         <div className="grid grid-cols-2 gap-3">
-                                            <EmpInfoRow label="연락처" value={selectedEmployee.phone || '-'} />
+                                            <EmpInfoRow label="연락처" value={<PhoneContact phone={selectedEmployee.phone} />} />
                                             <EmpInfoRow label="소속 부서/팀" value={selectedEmployee.teamName || '-'} />
                                         </div>
                                     )}
