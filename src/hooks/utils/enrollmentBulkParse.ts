@@ -31,6 +31,8 @@ export interface ParsedLine {
   matchCount?: number;
   /** ambiguous일 때 고를 수 있는 후보 — 화면에서 그 자리에서 고르게 한다 */
   candidates?: RosterMatchClient[];
+  /** 동명이인 중 적은 생년월일과 맞는 사람이 없어 후보를 넓혀 보여주는 줄 */
+  birthMismatch?: boolean;
 }
 
 export const STATUS_LABEL: Record<RowStatus, string> = {
@@ -96,6 +98,7 @@ export function matchEnrollmentLines(
     let found: RosterMatchClient | undefined;
     let matchCount = 0;
     let candidates: RosterMatchClient[] = [];
+    let birthMismatch = false;
 
     if (clientNumber) {
       found = byNumber.get(clientNumber);
@@ -113,14 +116,28 @@ export function matchEnrollmentLines(
           const bd = c.profile?.birthDate?.slice(0, 10) ?? '';
           return birthDate ? bd === birthDate : bd.startsWith(birthYear);
         });
-        matchCount = narrowed.length;
-        candidates = narrowed;
-        if (narrowed.length === 1) found = narrowed[0];
+        if (narrowed.length > 0) {
+          matchCount = narrowed.length;
+          candidates = narrowed;
+          if (narrowed.length === 1) found = narrowed[0];
+        } else {
+          // 생년월일이 맞는 사람이 없다 — 잘못 적었거나 명부 값이 하루 밀려 있다
+          // (2026-07-24 이전 엑셀 업로드는 생년월일을 하루 앞당겨 저장했다).
+          // "찾을 수 없음"으로 막지 않고, 같은 해 사람(없으면 동명이인 전부)을 보여주고 고르게 한다.
+          // 저절로 맞추지는 않는다 — 날짜가 다른 사람을 누구인지 모르는 채 올리지 않는다.
+          const year = (birthDate || birthYear).slice(0, 4);
+          const sameYear = matches.filter((c) => (c.profile?.birthDate ?? '').startsWith(year));
+          candidates = sameYear.length > 0 ? sameYear : matches;
+          matchCount = candidates.length;
+          birthMismatch = true;
+        }
       }
     }
 
     if (!found) {
-      if (matchCount > 1) {
+      if (birthMismatch) {
+        out.push({ ...base, status: 'ambiguous', matchCount, candidates, birthMismatch });
+      } else if (matchCount > 1) {
         out.push({ ...base, status: 'ambiguous', matchCount, candidates });
       } else {
         out.push({ ...base, status: 'notFound', matchCount });

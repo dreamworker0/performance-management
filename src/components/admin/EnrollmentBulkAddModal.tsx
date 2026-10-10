@@ -67,12 +67,28 @@ export default function EnrollmentBulkAddModal({
     [text, clients, enrolledIds],
   );
 
-  // 동명이인 줄에서 고른 사람 — 줄 번호 → 이용자 id. 명단을 고치면 줄이 바뀌므로 비운다.
-  const [picks, setPicks] = useState<Record<number, string>>({});
-  function changeText(value: string) {
-    setText(value);
-    setPicks({});
-  }
+  // 동명이인 줄에서 고른 사람 — 줄 키 → 이용자 id.
+  //
+  // 예전에는 줄 번호로 기억하고 글을 고칠 때마다 통째로 비웠다. 그래서 동명이인을 고른 뒤
+  // 다음 사람을 이어 적으면 고른 것이 풀렸다(2026-10-10 현장 제보). 이제는 **줄 내용**으로
+  // 기억한다 — 손대지 않은 줄은 위아래에 줄이 늘어도 선택이 따라가고, 고친 줄은 키가 달라져
+  // 선택이 저절로 떨어진다. 같은 내용이 여러 줄이면 몇 번째인지로 구별한다.
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  const pickKeyOf = useMemo(() => {
+    const keys = new Map<number, string>();
+    const seenRaw = new Map<string, number>();
+    for (const r of rows) {
+      const n = seenRaw.get(r.raw) ?? 0;
+      seenRaw.set(r.raw, n + 1);
+      keys.set(r.lineNo, `${r.raw}#${n}`);
+    }
+    return keys;
+  }, [rows]);
+  // 지금 후보에 없는 사람은 고른 것으로 치지 않는다(줄은 같아도 명부가 바뀌었을 수 있다).
+  const pickOf = useCallback((r: (typeof rows)[number]): string | undefined => {
+    const id = picks[pickKeyOf.get(r.lineNo) ?? ''];
+    return id && r.candidates?.some((c) => c.id === id) ? id : undefined;
+  }, [picks, pickKeyOf]);
 
   const okRows = rows.filter((r) => r.status === 'ok');
   const enrolledRows = rows.filter((r) => r.status === 'enrolled');
@@ -82,15 +98,15 @@ export default function EnrollmentBulkAddModal({
     const ids: string[] = okRows.map((r) => r.client!.id);
     const seen = new Set([...ids, ...enrolledIds]);
     for (const r of rows) {
-      const id = r.status === 'ambiguous' ? picks[r.lineNo] : undefined;
+      const id = r.status === 'ambiguous' ? pickOf(r) : undefined;
       if (!id || seen.has(id)) continue;
       seen.add(id);
       ids.push(id);
     }
     return ids;
-  }, [rows, okRows, picks, enrolledIds]);
+  }, [rows, okRows, pickOf, enrolledIds]);
   const problemRows = rows.filter(
-    (r) => r.status === 'notFound' || (r.status === 'ambiguous' && !picks[r.lineNo]),
+    (r) => r.status === 'notFound' || (r.status === 'ambiguous' && !pickOf(r)),
   );
 
   // 붙여넣은 명단이 배경 클릭·메뉴 이동으로 조용히 사라지지 않게 한다.
@@ -122,7 +138,8 @@ export default function EnrollmentBulkAddModal({
         added += res.added;
       }
       toast.success(`${added}명 명단에 등록`);
-      changeText('');
+      setText('');
+      setPicks({});
       await onSaved();
       onClose();
     } catch (err) {
@@ -155,7 +172,7 @@ export default function EnrollmentBulkAddModal({
 
         <textarea
           value={text}
-          onChange={(e) => changeText(e.target.value)}
+          onChange={(e) => setText(e.target.value)}
           rows={8}
           disabled={saving || clientsLoading}
           placeholder={'홍길동\n김철수, A1B2-C3D4\n이영희, 1950-01-01'}
@@ -216,18 +233,18 @@ export default function EnrollmentBulkAddModal({
                               : 'text-red-600 dark:text-red-400'
                         }`}
                       >
-                        {r.status === 'ambiguous' && picks[r.lineNo] ? (
+                        {r.status === 'ambiguous' && pickOf(r) ? (
                           <span className="text-green-600 dark:text-green-400">등록 대상 (직접 고름)</span>
                         ) : (
                           <>
-                            {STATUS_LABEL[r.status]}
+                            {r.birthMismatch ? '생년월일이 맞는 사람 없음 — 아래에서 골라 주세요' : STATUS_LABEL[r.status]}
                             {r.status === 'ambiguous' && r.matchCount ? ` (${r.matchCount}명)` : ''}
                           </>
                         )}
                         {r.status === 'ambiguous' && r.candidates && (
                           <select
-                            value={picks[r.lineNo] ?? ''}
-                            onChange={(e) => setPicks((prev) => ({ ...prev, [r.lineNo]: e.target.value }))}
+                            value={pickOf(r) ?? ''}
+                            onChange={(e) => setPicks((prev) => ({ ...prev, [pickKeyOf.get(r.lineNo) ?? '']: e.target.value }))}
                             aria-label={`${r.lineNo}번째 줄 ${r.name} — 누구인지 고르기`}
                             className="mt-1 block w-full min-h-[32px] px-1.5 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-xs text-surface-900 dark:text-surface-100"
                           >
