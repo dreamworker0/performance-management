@@ -341,7 +341,7 @@ describe('bulkCreatePartner — 단체 식별', () => {
 
   it('partnerId로 보내면 그 단체로 등록한다', async () => {
     vi.mocked(prisma.partnerOrganization.findMany).mockResolvedValueOnce([
-      { id: 'p-1', name: '미누플레르', partnerType: { name: '상가' } },
+      { id: 'p-1', name: '미누플레르', types: [{ partnerType: { name: '상가' } }] },
     ] as never);
 
     const result = await bulkCreatePartner(adminCtx, [{ ...row, partnerId: 'p-1' }]);
@@ -363,8 +363,8 @@ describe('bulkCreatePartner — 단체 식별', () => {
 
   it('같은 이름의 단체가 둘이면 유형을 알려주며 거절한다', async () => {
     vi.mocked(prisma.partnerOrganization.findMany).mockResolvedValueOnce([
-      { id: 'p-1', name: '미누플레르', partnerType: { name: '상가' } },
-      { id: 'p-2', name: '미누플레르', partnerType: { name: '후원처' } },
+      { id: 'p-1', name: '미누플레르', types: [{ partnerType: { name: '상가' } }] },
+      { id: 'p-2', name: '미누플레르', types: [{ partnerType: { name: '후원처' } }] },
     ] as never);
 
     const result = await bulkCreatePartner(adminCtx, [{ ...row, partnerName: '미누플레르' }]);
@@ -379,7 +379,7 @@ describe('bulkCreatePartner — 단체 식별', () => {
 
   it('이름이 하나뿐이면 예전처럼 이름으로 찾는다', async () => {
     vi.mocked(prisma.partnerOrganization.findMany).mockResolvedValueOnce([
-      { id: 'p-9', name: '방화초등학교', partnerType: { name: '상가' } },
+      { id: 'p-9', name: '방화초등학교', types: [{ partnerType: { name: '상가' } }] },
     ] as never);
 
     const result = await bulkCreatePartner(adminCtx, [{ ...row, partnerName: '방화초등학교' }]);

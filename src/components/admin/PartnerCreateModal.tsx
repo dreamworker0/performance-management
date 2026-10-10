@@ -3,6 +3,7 @@ import type { CreatePartnerInput } from '../../types/partner';
 import type { PartnerType } from '../../types/master';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import Modal from '../common/Modal';
+import { PartnerTypePicker } from './PartnerTypePicker';
 
 interface PartnerCreateModalProps {
   form: CreatePartnerInput;
@@ -30,19 +31,14 @@ export function PartnerCreateModal({ form, setForm, types, onSubmit, onClose }: 
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
-              단체유형 *
-            </label>
-            <select
-              value={form.partnerTypeId}
-              onChange={(e) => setForm({ ...form, partnerTypeId: e.target.value })}
-              className="w-full px-3 py-2 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-            >
-              <option value="">선택...</option>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </select>
+            <p className="block text-xs font-medium text-surface-600 dark:text-surface-400 mb-1">
+              단체유형 * <span className="font-normal text-surface-500">— 여러 개 고를 수 있습니다</span>
+            </p>
+            <PartnerTypePicker
+              types={types}
+              value={form.partnerTypeIds}
+              onChange={(ids) => setForm({ ...form, partnerTypeIds: ids })}
+            />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>

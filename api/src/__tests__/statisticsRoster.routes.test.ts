@@ -187,7 +187,7 @@ describe('GET /api/statistics/category-roster', () => {
       date: new Date(`${date}T00:00:00Z`),
       categoryId: 'leaf1',
       headCount,
-      partner: { id: partnerId, name, partnerType: { name: '상가' } },
+      partner: { id: partnerId, name, types: [{ partnerType: { name: '상가' } }] },
     });
     vi.mocked(prisma.performanceRecord.findMany)
       .mockResolvedValueOnce([rec('c1', '강태희', '2026-03-02')] as never) // 이용자
