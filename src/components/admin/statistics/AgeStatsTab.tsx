@@ -7,6 +7,7 @@ import { useCategorySelection } from './shared/useCategorySelection';
 import type { CategoryTreeItem } from '../../../types/category';
 import { getAgeStats, type AgeStatRow } from '../../../lib/api/statistics';
 import { useAuth } from '../../../hooks/useAuth';
+import { useMyOrganization } from '../../../hooks/useMyOrganization';
 import type { AgeTableEntry, AgeTableGroupedRow } from '../../../lib/excelExport';
 import { useStatsTab } from './shared/useStatsTab';
 
@@ -24,6 +25,9 @@ interface Props {
 
 export default function AgeStatsTab({ tree, startDate, endDate, expanded, onToggle, levelLabels, onExportScopeChange }: Props) {
   const { user } = useAuth();
+  // "기관별" 행의 기관 칸에 적을 이름. 아직 못 받았거나 실패하면 서버가 붙인 '기관 전체'를 그대로 쓴다.
+  const { organization } = useMyOrganization();
+  const orgName = organization?.name?.trim() || null;
   const {
     checkedIds, onlyMine, setOnlyMine, groupDepth, setGroupDepth,
     isLeafLevel, headerCols, myLeafIds, checkedIdsKey, requestCategoryIds,
@@ -87,10 +91,15 @@ export default function AgeStatsTab({ tree, startDate, endDate, expanded, onTogg
     const picked = withNames((fromServer ?? rows) as AgeStatRow[]);
     // "기관별"(0단계) 행의 경로는 서버가 처음 만난 세부사업 것을 그대로 둔다 —
     // 그 첫 단계(부서명)가 '기관' 칸에 찍혔다. 기관 칸에는 행 이름('기관 전체')을 쓴다.
-    return groupDepth <= 0 && fromServer
-      ? picked.map((r) => ({ ...r, categoryPath: `/${r.categoryName}` }))
-      : picked;
-  }, [rows, groupsByDepth, groupDepth, isLeafLevel]);
+    // 기관 이름을 알면 그것으로 바꾼다 — 보고서에는 "기관 전체"보다 기관 이름이 맞다(2026-10-10 현장 요청).
+    if (groupDepth <= 0 && fromServer) {
+      return picked.map((r) => {
+        const label = orgName ?? r.categoryName;
+        return { ...r, categoryName: label, categoryPath: `/${label}` };
+      });
+    }
+    return picked;
+  }, [rows, groupsByDepth, groupDepth, isLeafLevel, orgName]);
 
 
   const showGroups = useMemo(() => isLeafLevel && checkedIds.size > 1, [isLeafLevel, checkedIds]);

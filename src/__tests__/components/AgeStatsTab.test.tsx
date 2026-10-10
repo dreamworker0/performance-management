@@ -7,6 +7,12 @@ vi.mock('react-hot-toast', () => ({
 }));
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { uid: 'u1' } }) }));
 
+// 기관 이름을 아직 못 받았거나 못 불러온 상태가 기본이다(null) — 그때는 '기관 전체'로 둔다.
+let mockOrganization: { name: string } | null = null;
+vi.mock('../../hooks/useMyOrganization', () => ({
+  useMyOrganization: () => ({ organization: mockOrganization, loading: false, refresh: vi.fn() }),
+}));
+
 const mockGetAgeStats = vi.fn();
 vi.mock('../../lib/api/statistics', () => ({
   getAgeStats: (...a: unknown[]) => mockGetAgeStats(...a),
@@ -47,6 +53,7 @@ function renderTab() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockOrganization = null;
   mockGetAgeStats.mockResolvedValue({
     rows: [row({ name: '등록', path: '/곁에있기과/사례관리/등록' })],
     groupsByDepth: { 0: [ORG_ROW] },
@@ -80,5 +87,23 @@ describe('AgeStatsTab — 기관별 집계', () => {
     await waitFor(() => expect(mockDownloadAgeStatsExcel).toHaveBeenCalled());
     const entries = mockDownloadAgeStatsExcel.mock.calls[0]![0] as Array<{ row: { categoryPath: string } }>;
     expect(entries[0]!.row.categoryPath.split('/').filter(Boolean)[0]).toBe('기관 전체');
+  });
+
+  // 2026-10-10 현장 요청 — "기관 전체"보다 우리 기관 이름(예: 방화11종합사회복지관)이 보고서에 맞다.
+  it('기관 이름을 알면 기관 칸에 "기관 전체" 대신 기관 이름을 적는다 — 화면과 엑셀 모두', async () => {
+    mockOrganization = { name: '방화11종합사회복지관' };
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: '기관별' }));
+
+    const cells = await waitFor(() => {
+      const tr = screen.getByText('70대').closest('tr')!;
+      return Array.from(tr.querySelectorAll('td')).map((td) => td.textContent);
+    });
+    expect(cells[0]).toBe('방화11종합사회복지관');
+
+    fireEvent.click(screen.getByRole('button', { name: /엑셀 집계표 내보내기/ }));
+    await waitFor(() => expect(mockDownloadAgeStatsExcel).toHaveBeenCalled());
+    const entries = mockDownloadAgeStatsExcel.mock.calls[0]![0] as Array<{ row: { categoryPath: string } }>;
+    expect(entries[0]!.row.categoryPath.split('/').filter(Boolean)[0]).toBe('방화11종합사회복지관');
   });
 });
