@@ -6,6 +6,9 @@ import { PartnerCreateModal } from './PartnerCreateModal';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import ListStateView from '../common/ListStateView';
 import PhoneContact from '../common/PhoneContact';
+import { PartnerTypePicker } from './PartnerTypePicker';
+import { PartnerMergeModal } from './PartnerMergeModal';
+import { partnerTypeNames } from '../../types/partner';
 
 type ActiveFilter = 'all' | 'active' | 'inactive';
 
@@ -38,7 +41,11 @@ export default function PartnerManager() {
     enterEdit,
     cancelEdit,
     handleSaveEdit,
-    handleDelete
+    handleDelete,
+    showMerge,
+    openMerge,
+    closeMerge,
+    handleMerged,
   } = usePartnerManager();
 
   return (
@@ -138,11 +145,13 @@ export default function PartnerManager() {
                       {p.name.slice(0, 1)}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <p className="text-sm font-semibold text-surface-900 dark:text-surface-100">{p.name}</p>
-                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-accent-50 text-accent-700 dark:bg-accent-950/40 dark:text-accent-300 border border-accent-100/50 dark:border-accent-900/30 select-none">
-                          {p.partnerType.name}
-                        </span>
+                        {p.partnerTypes.map((t) => (
+                          <span key={t.id} className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-accent-50 text-accent-700 dark:bg-accent-950/40 dark:text-accent-300 border border-accent-100/50 dark:border-accent-900/30 select-none">
+                            {t.name}
+                          </span>
+                        ))}
                       </div>
                       <p className="text-xs text-surface-500 mt-0.5 truncate">
                         {p.contactName ? `담당자: ${p.contactName}` : '담당자 없음'}
@@ -200,7 +209,7 @@ export default function PartnerManager() {
                   <p className="text-base font-semibold text-surface-900 dark:text-surface-100 mt-2">
                     {detail.name}
                   </p>
-                  <p className="font-mono text-xs text-surface-500 mt-0.5">{detail.partnerType.name}</p>
+                  <p className="font-mono text-xs text-surface-500 mt-0.5">{partnerTypeNames(detail) || '유형 없음'}</p>
 
                   {/* 통합 편집 버튼 */}
                   <div className="mt-3 w-full flex justify-end">
@@ -246,23 +255,18 @@ export default function PartnerManager() {
                           className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
                         />
                       </EditField>
-                      <EditField label="단체유형" colSpan>
-                        <select
-                          value={editForm.partnerTypeId}
-                          onChange={(e) => setEditForm({ ...editForm, partnerTypeId: e.target.value })}
-                          className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-                        >
-                          <option value="">선택...</option>
-                          {types.map((t) => (
-                            <option key={t.id} value={t.id}>{t.name}</option>
-                          ))}
-                        </select>
+                      <EditField label="단체유형 (여러 개 고를 수 있습니다)" colSpan>
+                        <PartnerTypePicker
+                          types={types}
+                          value={editForm.partnerTypeIds}
+                          onChange={(ids) => setEditForm({ ...editForm, partnerTypeIds: ids })}
+                        />
                       </EditField>
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-3">
                       <InfoRow label="단체명" value={detail.name} />
-                      <InfoRow label="단체유형" value={detail.partnerType.name} />
+                      <InfoRow label="단체유형" value={partnerTypeNames(detail) || '-'} />
                     </div>
                   )}
                 </Section>
@@ -326,6 +330,17 @@ export default function PartnerManager() {
                   )}
                 </Section>
 
+                {/* 같은 단체를 유형마다 따로 등록해 둔 것을 하나로 합친다 */}
+                {editMode !== 'edit' && (
+                  <button
+                    type="button"
+                    onClick={openMerge}
+                    className="w-full mt-4 min-h-12 px-3 text-sm font-medium rounded border border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-200 hover:bg-surface-50 dark:hover:bg-surface-800 transition-all"
+                  >
+                    다른 단체와 합치기
+                  </button>
+                )}
+
                 {/* 위험 액션: 삭제 버튼 */}
                 {editMode !== 'edit' && (
                   <button
@@ -351,6 +366,11 @@ export default function PartnerManager() {
           onSubmit={handleCreateSubmit}
           onClose={closeForm}
         />
+      )}
+
+      {/* 다른 단체와 합치기 — 지금 보고 있는 단체가 남는다 */}
+      {showMerge && detail && (
+        <PartnerMergeModal keep={detail} onClose={closeMerge} onMerged={handleMerged} />
       )}
     </div>
   );

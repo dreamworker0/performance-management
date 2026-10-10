@@ -17,6 +17,7 @@ import { prisma } from '../lib/prisma.js';
 import { scopeCategoriesForRole, type Role } from '../middleware/auth.js';
 import { assertStatsScope, MAX_STATS_RECORDS } from '../lib/statsGuard.js';
 import { resolveLeafCategories } from './statisticsPerformanceService.js';
+import { joinPartnerTypeNames } from '../lib/partnerTypes.js';
 
 export interface CategoryRosterRow {
   clientId: string;
@@ -150,7 +151,7 @@ export async function getCategoryRoster(
         date: true,
         categoryId: true,
         headCount: true,
-        partner: { select: { id: true, name: true, partnerType: { select: { name: true } } } },
+        partner: { select: { id: true, name: true, types: { select: { partnerType: { select: { name: true } } } } } },
       },
       orderBy: { date: 'asc' },
       take: MAX_STATS_RECORDS,
@@ -218,7 +219,8 @@ export async function getCategoryRoster(
     byPartner.set(p.id, {
       partnerId: p.id,
       name: p.name,
-      partnerType: p.partnerType?.name ?? null,
+      // 유형이 여러 개면 한 칸에 "상가(공항동) · 후원처"로 적는다(화면·엑셀이 문자열 한 칸을 쓴다).
+      partnerType: joinPartnerTypeNames(p.types),
       visits: 1,
       headCount: head,
       firstDate: day,

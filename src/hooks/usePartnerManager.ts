@@ -10,7 +10,7 @@ import { getApiErrorMessage } from '../lib/api/errorMessage';
 
 type ActiveFilter = 'all' | 'active' | 'inactive';
 
-export const EMPTY_FORM: CreatePartnerInput = { name: '', partnerTypeId: '', contactName: '', phone: '', isActive: true };
+export const EMPTY_FORM: CreatePartnerInput = { name: '', partnerTypeIds: [], contactName: '', phone: '', isActive: true };
 
 export function usePartnerManager() {
   const [types, setTypes] = useState<PartnerType[]>([]);
@@ -28,6 +28,8 @@ export function usePartnerManager() {
   const [editMode, setEditMode] = useState<'none' | 'edit'>('none');
   const [editForm, setEditForm] = useState<CreatePartnerInput>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  // 다른 단체와 합치기 창
+  const [showMerge, setShowMerge] = useState(false);
 
   // 검색어는 의존성이 아니다 — 입력할 때마다 조회하지 않고, 제출·포커스아웃에서
   // load()가 불릴 때 그 시점 값을 쓴다(예전 loadPartners가 매 렌더 새로 만들어지며
@@ -84,7 +86,7 @@ export function usePartnerManager() {
   }, []);
 
   function openCreate() {
-    setForm({ ...EMPTY_FORM, partnerTypeId: types[0]?.id ?? '' });
+    setForm({ ...EMPTY_FORM, partnerTypeIds: types[0] ? [types[0].id] : [] });
     setShowForm(true);
   }
 
@@ -97,11 +99,11 @@ export function usePartnerManager() {
     e.preventDefault();
     const name = form.name.trim();
     if (!name) { toast.error('단체명을 입력해주세요.'); return; }
-    if (!form.partnerTypeId) { toast.error('단체유형을 선택해주세요.'); return; }
+    if (form.partnerTypeIds.length === 0) { toast.error('단체유형을 하나 이상 골라주세요.'); return; }
     try {
       await createPartner({
         name,
-        partnerTypeId: form.partnerTypeId,
+        partnerTypeIds: form.partnerTypeIds,
         contactName: form.contactName || null,
         phone: form.phone || null,
         isActive: form.isActive ?? true,
@@ -119,7 +121,7 @@ export function usePartnerManager() {
     if (!detail) return;
     setEditForm({
       name: detail.name,
-      partnerTypeId: detail.partnerTypeId,
+      partnerTypeIds: detail.partnerTypes.map((t) => t.id),
       contactName: detail.contactName ?? '',
       phone: detail.phone ?? '',
       isActive: detail.isActive,
@@ -137,12 +139,12 @@ export function usePartnerManager() {
     if (!selectedId || !detail) return;
     const name = editForm.name.trim();
     if (!name) { toast.error('단체명을 입력해주세요.'); return; }
-    if (!editForm.partnerTypeId) { toast.error('단체유형을 선택해주세요.'); return; }
+    if (editForm.partnerTypeIds.length === 0) { toast.error('단체유형을 하나 이상 골라주세요.'); return; }
     setSaving(true);
     try {
       await updatePartner(selectedId, {
         name,
-        partnerTypeId: editForm.partnerTypeId,
+        partnerTypeIds: editForm.partnerTypeIds,
         contactName: editForm.contactName || null,
         phone: editForm.phone || null,
         isActive: editForm.isActive,
@@ -174,6 +176,12 @@ export function usePartnerManager() {
     }
   }
 
+  // 합친 뒤 — 흡수된 단체는 지워졌고 남긴 단체의 유형·실적이 늘었다. 목록을 다시 읽는다.
+  async function handleMerged() {
+    setEditMode('none');
+    await load();
+  }
+
   return {
     partners,
     types,
@@ -202,6 +210,10 @@ export function usePartnerManager() {
     enterEdit,
     cancelEdit,
     handleSaveEdit,
-    handleDelete
+    handleDelete,
+    showMerge,
+    openMerge: () => setShowMerge(true),
+    closeMerge: () => setShowMerge(false),
+    handleMerged,
   };
 }

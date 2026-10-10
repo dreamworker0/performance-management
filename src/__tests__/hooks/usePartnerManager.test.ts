@@ -42,8 +42,7 @@ const MOCK_PARTNERS = [
   {
     id: 'p-1',
     name: '서울봉사단',
-    partnerTypeId: 'type-1',
-    partnerTypeName: '봉사단체',
+    partnerTypes: [{ id: 'type-1', name: '봉사단체' }],
     contactName: '김담당',
     phone: '010-1234-5678',
     isActive: true,
@@ -53,8 +52,7 @@ const MOCK_PARTNERS = [
   {
     id: 'p-2',
     name: '행복기업',
-    partnerTypeId: 'type-2',
-    partnerTypeName: '기업',
+    partnerTypes: [{ id: 'type-2', name: '기업' }],
     contactName: null,
     phone: null,
     isActive: false,
@@ -90,7 +88,7 @@ describe('usePartnerManager', () => {
   it('EMPTY_FORM 상수가 올바른 초기값을 가진다', () => {
     expect(EMPTY_FORM).toEqual({
       name: '',
-      partnerTypeId: '',
+      partnerTypeIds: [],
       contactName: '',
       phone: '',
       isActive: true,
@@ -122,7 +120,7 @@ describe('usePartnerManager', () => {
     });
 
     expect(result.current.showForm).toBe(true);
-    expect(result.current.form.partnerTypeId).toBe('type-1');
+    expect(result.current.form.partnerTypeIds).toEqual(['type-1']);
   });
 
   it('closeForm이 폼을 닫고 초기화한다', async () => {
@@ -280,5 +278,59 @@ describe('목록 페칭 실패 표면화', () => {
 
     await waitFor(() => expect(result.current.error).toBeNull());
     expect(result.current.partners).toHaveLength(MOCK_PARTNERS.length);
+  });
+});
+
+// 한 단체에 유형을 여러 개 붙인다(2026-10-10 현장 요청).
+describe('다중 유형', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetPartners.mockResolvedValue(MOCK_PARTNERS);
+    mockGetMasterItems.mockResolvedValue(MOCK_TYPES);
+    mockCreatePartner.mockResolvedValue({ id: 'p-new' });
+    mockUpdatePartner.mockResolvedValue({ id: 'p-1' });
+  });
+
+  const submitEvent = { preventDefault: () => {} } as React.FormEvent;
+
+  it('고른 유형을 모두 실어 등록한다', async () => {
+    const { result } = renderHook(() => usePartnerManager());
+    await waitFor(() => expect(result.current.types).toHaveLength(2));
+
+    act(() => { result.current.openCreate(); });
+    act(() => { result.current.setForm({ ...result.current.form, name: '미누플레르', partnerTypeIds: ['type-1', 'type-2'] }); });
+    await act(async () => { await result.current.handleCreateSubmit(submitEvent); });
+
+    expect(mockCreatePartner).toHaveBeenCalledWith(expect.objectContaining({
+      name: '미누플레르', partnerTypeIds: ['type-1', 'type-2'],
+    }));
+  });
+
+  it('유형을 하나도 고르지 않으면 등록하지 않는다', async () => {
+    const { result } = renderHook(() => usePartnerManager());
+    await waitFor(() => expect(result.current.types).toHaveLength(2));
+
+    act(() => { result.current.openCreate(); });
+    act(() => { result.current.setForm({ ...result.current.form, name: '미누플레르', partnerTypeIds: [] }); });
+    await act(async () => { await result.current.handleCreateSubmit(submitEvent); });
+
+    expect(mockCreatePartner).not.toHaveBeenCalled();
+  });
+
+  it('수정 폼은 지금 붙은 유형을 모두 채우고, 저장하면 유형 목록을 보낸다', async () => {
+    mockGetPartners.mockResolvedValue([
+      { ...MOCK_PARTNERS[0]!, partnerTypes: [{ id: 'type-1', name: '봉사단체' }, { id: 'type-2', name: '기업' }] },
+    ]);
+    const { result } = renderHook(() => usePartnerManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => { result.current.setSelectedId('p-1'); });
+    act(() => { result.current.enterEdit(); });
+    expect(result.current.editForm.partnerTypeIds).toEqual(['type-1', 'type-2']);
+
+    act(() => { result.current.setEditForm({ ...result.current.editForm, partnerTypeIds: ['type-2'] }); });
+    await act(async () => { await result.current.handleSaveEdit(submitEvent); });
+
+    expect(mockUpdatePartner).toHaveBeenCalledWith('p-1', expect.objectContaining({ partnerTypeIds: ['type-2'] }));
   });
 });

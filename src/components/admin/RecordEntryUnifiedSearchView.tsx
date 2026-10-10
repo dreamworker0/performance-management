@@ -5,7 +5,7 @@ import type { CategoryNode } from '../../types/category';
 import type { ClientListItem } from '../../types/client';
 import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { formatClientSearchHint, normalizeClientSearchFields } from '../../lib/clientSearchFields';
-import type { Partner } from '../../types/partner';
+import { partnerTypeNames, type Partner } from '../../types/partner';
 
 // 사업·이용자·단체 통합 검색 뷰
 export function UnifiedSearchView({
@@ -187,7 +187,7 @@ export function UnifiedSearchView({
                         {p.name}
                       </p>
                       <p className="text-xs text-surface-500 mt-0.5 truncate">
-                        {p.partnerType.name}
+                        {partnerTypeNames(p)}
                       </p>
                     </div>
                   </div>

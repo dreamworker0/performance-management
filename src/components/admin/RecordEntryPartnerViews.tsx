@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { createPerformanceRecord } from '../../lib/api/performance';
 import { dateInFiscalYear } from '../../lib/dateUtils';
 import type { CategoryNode } from '../../types/category';
-import type { Partner } from '../../types/partner';
+import { partnerTypeNames, type Partner } from '../../types/partner';
 import { Section, EditField } from './RecordEntryForms';
 import { capCategoryList, CategoryListMoreHint } from './RecordEntryFormHelpers';
 import { NoAssignedCategoriesNotice } from './NoAssignedCategoriesNotice';
@@ -137,7 +137,7 @@ export function PartnerRecordPanel({
           <p className="text-sm font-semibold text-amber-700 dark:text-amber-400 truncate">
             {partner.name}
           </p>
-          <p className="text-[11px] text-surface-500 mt-0.5 truncate">{partner.partnerType.name}</p>
+          <p className="text-[11px] text-surface-500 mt-0.5 truncate">{partnerTypeNames(partner)}</p>
         </div>
       </div>
 

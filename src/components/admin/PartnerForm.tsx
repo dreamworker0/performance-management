@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getPartners } from '../../lib/api/partners';
 import { createBulkPartner } from '../../lib/api/performance';
-import type { Partner } from '../../types/partner';
+import { partnerTypeNames, type Partner } from '../../types/partner';
 import { EditField } from './RecordEntryFormHelpers';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 import { matchesSearch } from '../../lib/searchMatch';
@@ -49,7 +49,7 @@ export function PartnerForm({
 
   const visible = useMemo(() => {
     if (!search.trim()) return partners;
-    return partners.filter((p) => matchesSearch(search, p.name, p.partnerType.name));
+    return partners.filter((p) => matchesSearch(search, p.name, partnerTypeNames(p)));
   }, [partners, search]);
 
   const totalHead = useMemo(
@@ -91,7 +91,7 @@ export function PartnerForm({
     }
     setSaving(true);
     try {
-      // 이름이 아니라 id로 보낸다 — 같은 이름의 단체가 유형을 달리해 있을 수 있다.
+      // 이름이 아니라 id로 보낸다 — 같은 이름의 단체가 여럿 있을 수 있다(동네가 다른 같은 이름의 가게 등).
       const result = await createBulkPartner(
         Array.from(picked.entries()).map(([partnerId, headCount]) => ({
           categoryId,
@@ -174,7 +174,7 @@ export function PartnerForm({
                 <span className="text-sm text-surface-900 dark:text-surface-100 truncate">
                   {p.name}
                 </span>
-                <span className="text-xs text-surface-500 shrink-0">{p.partnerType.name}</span>
+                <span className="text-xs text-surface-500 shrink-0">{partnerTypeNames(p)}</span>
               </label>
               <div className="flex items-center gap-1 shrink-0">
                 <input

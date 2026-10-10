@@ -71,6 +71,10 @@ describe('recordAudit — 5개 고위험 행위', () => {
     // ORGANIZATION_PURGE 는 2026-10-05 에 늘렸다. 기관 영구 삭제가 purgedAt 표시만 하던 것을
     // 실제 데이터 파기로 바꾸면서 되돌릴 수 없는 행위가 됐다 — 누가 어느 기관을 파기했고
     // 표별로 몇 건이 사라졌는지 남긴다(organizationPurgeService).
+    //
+    // PARTNER_MERGE 는 2026-10-10 에 늘렸다(사용자 확정). 단체에 유형을 여러 개 붙이게 되면서
+    // 유형마다 따로 등록해 둔 같은 단체를 합치는 기능이 생겼다. 실적을 다른 단체로 옮기고 원본을
+    // 지우는 되돌리기 어려운 행위라 이용자 병합(CLIENT_MERGE)과 같은 기준으로 남긴다.
     expect(Object.keys(AuditAction).sort()).toEqual([
       'CLIENT_BULK_CREATE',
       'CLIENT_DELETE',
@@ -78,6 +82,7 @@ describe('recordAudit — 5개 고위험 행위', () => {
       'CLIENT_PII_EXPORT',
       'ORGANIZATION_DECISION',
       'ORGANIZATION_PURGE',
+      'PARTNER_MERGE',
       'PERFORMANCE_BULK_DELETE',
       'PERFORMANCE_EXPORT',
       'USER_ROLE_CHANGE',
