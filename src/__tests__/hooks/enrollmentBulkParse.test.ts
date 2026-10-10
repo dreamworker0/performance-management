@@ -118,6 +118,20 @@ describe('matchEnrollmentLines', () => {
     expect(rows[0]!.candidates?.map((c) => c.id)).toEqual(['c-1', 'c-5']);
   });
 
+  // 생년월일을 잘못 적었거나 명부 값이 하루 밀려 있으면(7/24 이전 엑셀 업로드) 아무도 안 걸린다.
+  // "찾을 수 없음"으로 끝내지 않고 후보를 남긴다 — 같은 해에 태어난 사람이 있으면 그들로 좁힌다.
+  it('동명이인 중 생년월일이 맞는 사람이 없으면 같은 해 후보를 담아 고르게 한다', () => {
+    const rows = matchEnrollmentLines('권민지, 1986-12-16', CLIENTS, none);
+    expect(rows[0]).toMatchObject({ status: 'ambiguous', birthMismatch: true, matchCount: 1 });
+    expect(rows[0]!.candidates?.map((c) => c.id)).toEqual(['c-1']);
+  });
+
+  it('같은 해 후보도 없으면 이름이 같은 사람 전부를 담는다', () => {
+    const rows = matchEnrollmentLines('권민지, 1970-01-01', CLIENTS, none);
+    expect(rows[0]).toMatchObject({ status: 'ambiguous', birthMismatch: true, matchCount: 2 });
+    expect(rows[0]!.candidates?.map((c) => c.id)).toEqual(['c-1', 'c-2']);
+  });
+
   it('명부에 없는 이름은 찾을 수 없다고 남긴다', () => {
     const rows = matchEnrollmentLines('홍길동', CLIENTS, none);
     expect(rows[0]).toMatchObject({ status: 'notFound' });
