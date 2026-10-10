@@ -129,14 +129,55 @@ describe('EnrollmentBulkAddModal', () => {
     expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
   });
 
-  it('명단을 고쳐 붙여넣으면 앞서 고른 것은 지운다', async () => {
+  // 2026-10-10 현장 제보 — 동명이인을 고르고 다음 사람을 적으면 고른 것이 풀려 있었다.
+  // 글을 한 글자만 고쳐도 선택을 통째로 비웠기 때문이다. 손대지 않은 줄의 선택은 남긴다.
+  it('다음 줄을 이어 적어도 앞 줄에서 고른 사람은 그대로 남는다', async () => {
+    renderModal();
+    await paste('권민지');
+    fireEvent.change(await screen.findByLabelText('1번째 줄 권민지 — 누구인지 고르기'), { target: { value: 'c-2' } });
+
+    await paste('권민지\n김유빈');
+
+    expect(screen.getByLabelText('1번째 줄 권민지 — 누구인지 고르기')).toHaveValue('c-2');
+    fireEvent.click(screen.getByRole('button', { name: '2명 등록' }));
+    await waitFor(() => expect(mockAddEnrollments).toHaveBeenCalledWith({
+      categoryId: 'cat-1',
+      clientIds: ['c-3', 'c-2'],
+    }));
+  });
+
+  it('위에 줄을 끼워 넣어 줄 번호가 밀려도 고른 사람은 따라간다', async () => {
+    renderModal();
+    await paste('권민지');
+    fireEvent.change(await screen.findByLabelText('1번째 줄 권민지 — 누구인지 고르기'), { target: { value: 'c-2' } });
+
+    await paste('김유빈\n권민지');
+
+    expect(screen.getByLabelText('2번째 줄 권민지 — 누구인지 고르기')).toHaveValue('c-2');
+  });
+
+  // 고친 줄의 선택까지 남기면 다른 사람으로 잘못 올라갈 수 있다.
+  it('고른 줄 자체를 고치면 그 줄의 선택은 지운다', async () => {
     renderModal();
     await paste('권민지');
     fireEvent.change(await screen.findByLabelText('1번째 줄 권민지 — 누구인지 고르기'), { target: { value: 'c-1' } });
     expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
 
-    await paste('권민지\n');
+    await paste('권민지, ZZZZ-9999');
+    expect(screen.getByLabelText('1번째 줄 권민지 — 누구인지 고르기')).toHaveValue('');
     expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
+  });
+
+  // 2026-10-10 현장 제보 — "권민지, 1986"은 맞춰지는데 "권민지, 1986-12-16"은 찾을 수 없다고 나왔다.
+  // 동명이인 중 생년월일이 맞는 사람이 없으면 막다른 길 대신 후보를 보여주고 고르게 한다.
+  it('생년월일이 맞는 동명이인이 없으면 이유를 적고 후보에서 고르게 한다', async () => {
+    renderModal();
+    await paste('권민지, 1986-12-16');
+
+    expect(await screen.findByText(/생년월일이 맞는 사람 없음/)).toBeInTheDocument();
+    const pick = screen.getByLabelText('1번째 줄 권민지 — 누구인지 고르기');
+    fireEvent.change(pick, { target: { value: 'c-1' } });
+    expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
   });
 
   // 실무자는 이용자번호보다 생년월일로 "그 사람이 맞는지"를 가늠한다.
