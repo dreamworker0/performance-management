@@ -18,9 +18,9 @@ vi.mock('../../lib/api/performance', () => ({
 }));
 
 const PARTNERS = [
-  { id: 'p-1', name: '방화초등학교', partnerType: { id: 't1', name: '상가' } },
-  { id: 'p-2', name: '미누플레르', partnerType: { id: 't1', name: '상가' } },
-  { id: 'p-3', name: '미누플레르', partnerType: { id: 't2', name: '후원처' } },
+  { id: 'p-1', name: '방화초등학교', partnerTypes: [{ id: 't1', name: '상가' }] },
+  { id: 'p-2', name: '미누플레르', partnerTypes: [{ id: 't1', name: '상가' }] },
+  { id: 'p-3', name: '미누플레르', partnerTypes: [{ id: 't2', name: '후원처' }] },
 ];
 
 // 목록이 그려진 뒤의 체크박스들. "계속해서 실적 입력"이 먼저 그려져 있어

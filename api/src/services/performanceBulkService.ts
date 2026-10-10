@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { joinPartnerTypeNames } from '../lib/partnerTypes.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
 import { assertBulkRowLimit, chunk } from '../lib/bulkLimits.js';
 import { isCategoryScopedRole, type Role } from '../middleware/auth.js';
@@ -396,10 +397,10 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
         ...(partnerIds.length > 0 ? [{ id: { in: partnerIds } }] : []),
       ],
     },
-    select: { id: true, name: true, partnerType: { select: { name: true } } },
+    select: { id: true, name: true, types: { select: { partnerType: { select: { name: true } } } } },
   });
   const partnerById = new Map(partners.map((p) => [p.id, p]));
-  // 이름은 유형별로만 유일하다 — 같은 이름이 둘 이상일 수 있어 배열로 모은다.
+  // 이름은 유일하지 않다(동네가 다른 같은 이름의 가게 등) — 같은 이름이 둘 이상일 수 있어 배열로 모은다.
   const partnersByName = new Map<string, typeof partners>();
   for (const p of partners) {
     const list = partnersByName.get(p.name);
@@ -434,7 +435,7 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
       return;
     }
     if (matches.length > 1) {
-      const types = matches.map((m) => m.partnerType?.name ?? '유형 없음').join(' · ');
+      const types = matches.map((m) => joinPartnerTypeNames(m.types) ?? '유형 없음').join(' / ');
       errors.push({
         index: i,
         message: `${rowNo}행: 단체 "${row.partnerName}"가 ${matches.length}개입니다(${types}). 실적 입력 화면에서 골라 등록해주세요.`,

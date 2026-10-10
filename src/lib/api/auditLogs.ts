@@ -13,6 +13,7 @@ export type AuditActionKey =
   | 'CLIENT_BULK_CREATE'
   | 'CLIENT_MERGE'
   | 'CLIENT_DELETE'
+  | 'PARTNER_MERGE'
   | 'USER_ROLE_CHANGE'
   | 'ORGANIZATION_DECISION'
   | 'ORGANIZATION_PURGE';
@@ -25,6 +26,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditActionKey, string> = {
   CLIENT_BULK_CREATE: '이용자 일괄 등록',
   CLIENT_MERGE: '이용자 병합',
   CLIENT_DELETE: '이용자 영구 삭제',
+  PARTNER_MERGE: '단체 병합',
   USER_ROLE_CHANGE: '권한 변경',
   ORGANIZATION_DECISION: '기관 승인·거절',
   ORGANIZATION_PURGE: '기관 영구 삭제(파기)',

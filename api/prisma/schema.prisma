@@ -160,38 +160,57 @@ model IncomeBracket {
 }
 
 model PartnerType {
-  id             String                @id @default(cuid())
+  id             String                    @id @default(cuid())
   organizationId String
-  name           String                @db.VarChar(50)
+  name           String                    @db.VarChar(50)
   partners       PartnerOrganization[]
-  organization   Organization          @relation(fields: [organizationId], references: [id])
+  partnerLinks   PartnerOrganizationType[]
+  organization   Organization              @relation(fields: [organizationId], references: [id])
 
   @@unique([organizationId, name])
   @@map("partner_types")
 }
 
 model PartnerOrganization {
-  id                 String              @id @default(cuid())
+  id                 String                    @id @default(cuid())
   organizationId     String
-  partnerTypeId      String
-  name               String              @db.VarChar(100)
-  contactName        String?             @db.VarChar(50)
-  phone              String?             @db.VarChar(20)
-  isActive           Boolean             @default(true)
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
-  organization       Organization        @relation(fields: [organizationId], references: [id])
-  partnerType        PartnerType         @relation(fields: [partnerTypeId], references: [id])
+  // 레거시 단일 유형 — 정본은 types(PartnerOrganizationType)다(2026-10-10~).
+  // 옛 코드로 되돌려도 깨지지 않도록 첫 유형을 계속 비춰 적는다. 후속 마이그레이션에서 지운다.
+  partnerTypeId      String?
+  name               String                    @db.VarChar(100)
+  contactName        String?                   @db.VarChar(50)
+  phone              String?                   @db.VarChar(20)
+  isActive           Boolean                   @default(true)
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  organization       Organization              @relation(fields: [organizationId], references: [id])
+  partnerType        PartnerType?              @relation(fields: [partnerTypeId], references: [id])
+  types              PartnerOrganizationType[]
   performanceRecords PerformanceRecord[]
 
-  // 이름은 유형별로만 유일하다. 같은 이름이 유형을 달리해 존재하는 경우가 실제로 있다
-  // (예: "미누플레르"가 상가이면서 후원처). 기관+이름으로 묶어 두면 둘째를 등록할 수 없었다.
-  @@unique([organizationId, partnerTypeId, name])
+  // 이름은 유일하지 않다. 한 단체가 상가이면서 후원처일 수 있어(예: "미누플레르") 유형을 여러 개
+  // 붙인다(types). 같은 이름·같은 유형의 중복 등록은 서비스(partnerService)가 409로 막는다.
   // 복합 테넌트 FK(performance_records의 (organizationId, partnerId) → (organizationId, id)) 참조 대상.
   @@unique([organizationId, id])
   @@index([organizationId, isActive])
   @@index([organizationId, name])
   @@map("partner_organizations")
+}
+
+/// 단체 ↔ 단체유형 (다대다). 한 단체가 상가·후원처·자원봉사단체를 겸할 수 있다.
+model PartnerOrganizationType {
+  organizationId String
+  partnerId      String
+  partnerTypeId  String
+  // 복합 테넌트 FK — 단체가 반드시 같은 기관 소속이어야 한다. 단체를 지우면 연결도 지워진다.
+  partner        PartnerOrganization @relation(fields: [organizationId, partnerId], references: [organizationId, id], onDelete: Cascade)
+  // 쓰이는 유형은 지울 수 없다(예전 단일 FK의 RESTRICT와 같다).
+  partnerType    PartnerType         @relation(fields: [partnerTypeId], references: [id], onDelete: Restrict)
+
+  @@id([partnerId, partnerTypeId])
+  @@index([organizationId])
+  @@index([partnerTypeId])
+  @@map("partner_organization_types")
 }
 
 model Category {
@@ -531,6 +550,7 @@ enum AuditAction {
   CLIENT_DELETE // 이용자 영구 삭제(단건·일괄)
   PERFORMANCE_EXPORT // 실적 내보내기(엑셀) — 사유를 함께 남긴다
   ORGANIZATION_PURGE // 기관 영구 삭제(데이터 파기) — 표별 지운 건수를 남긴다
+  PARTNER_MERGE // 중복 단체 병합 — 실적을 다른 단체로 옮기고 원본을 지운다
 }
 
 model AuditLog {
