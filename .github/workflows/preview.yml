@@ -28,10 +28,10 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
@@ -117,7 +117,7 @@ jobs:
       # 미리보기 URL을 PR에 sticky 코멘트로 게시(재실행 시 새 코멘트 대신 기존 코멘트 갱신)
       - name: PR 미리보기 URL 코멘트
         if: github.actor != 'dependabot[bot]' && steps.preview.outputs.url != ''
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const url = '${{ steps.preview.outputs.url }}';
@@ -157,13 +157,13 @@ jobs:
 
     steps:
       # firebase.json이 있어야 hosting 명령이 대상 사이트를 찾는다.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # WSL 셀프호스티드 러너에는 리눅스 node 가 없고 PATH 에 Windows 의 nodejs 가 있다. 이 단계가
       # 없으면 아래 npx 가 Windows npx 로 빠져 C:\Windows 에서 돌고 "could not locate firebase.json"
       # 으로 실패한다(2026-09-24~10-05 내내 그랬다). 계약 테스트가 모든 잡에 강제한다.
       - name: Setup Node 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
