@@ -262,7 +262,7 @@ firebase deploy --only firestore:rules,storage
 | 종류 | 위치 | 도구 |
 |------|------|------|
 | 프론트엔드 단위 | `src/__tests__/` (~19개) | Vitest + RTL |
-| Functions 단위 | `functions/src/__tests__/` (9개 파일) | **Jest** (루트는 Vitest — 워크스페이스마다 다르다) |
+| Functions 단위 | `functions/src/__tests__/` (11개 파일) | Vitest (루트·api와 같다. 2026-10-14 Jest에서 전환) |
 | E2E | `e2e/` (~16 spec) | Playwright |
 | 보안 규칙 | `firestore-rules.test.ts` (산재) | `@firebase/rules-unit-testing` |
 

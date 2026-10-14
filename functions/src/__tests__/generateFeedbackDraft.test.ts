@@ -6,24 +6,24 @@
  */
 
 // ── 외부 의존성 Mock ──
-jest.mock('@google/genai', () => ({ GoogleGenAI: jest.fn() }));
-jest.mock('firebase-admin/firestore', () => ({
-    getFirestore: jest.fn(() => ({
-        collection: jest.fn(() => ({
-            where: jest.fn().mockReturnThis(),
-            orderBy: jest.fn().mockReturnThis(),
-            limit: jest.fn().mockReturnThis(),
-            get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+vi.mock('@google/genai', () => ({ GoogleGenAI: vi.fn() }));
+vi.mock('firebase-admin/firestore', () => ({
+    getFirestore: vi.fn(() => ({
+        collection: vi.fn(() => ({
+            where: vi.fn().mockReturnThis(),
+            orderBy: vi.fn().mockReturnThis(),
+            limit: vi.fn().mockReturnThis(),
+            get: vi.fn().mockResolvedValue({ empty: true, docs: [] }),
         })),
     })),
 }));
-jest.mock('../faqData', () => ({ buildFaqPromptText: jest.fn(() => '가짜 FAQ 텍스트') }));
-jest.mock('../discord', () => ({ sendDiscordAlert: jest.fn().mockResolvedValue(undefined) }));
-jest.mock('firebase-functions/params', () => ({
-    defineString: jest.fn(() => ({ value: jest.fn(() => 'mock-key') })),
+vi.mock('../faqData', () => ({ buildFaqPromptText: vi.fn(() => '가짜 FAQ 텍스트') }));
+vi.mock('../discord', () => ({ sendDiscordAlert: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('firebase-functions/params', () => ({
+    defineString: vi.fn(() => ({ value: vi.fn(() => 'mock-key') })),
 }));
-jest.mock('firebase-functions/v2/firestore', () => ({
-    onDocumentCreated: jest.fn(),
+vi.mock('firebase-functions/v2/firestore', () => ({
+    onDocumentCreated: vi.fn(),
 }));
 
 // ── parseAiResponse 순수 함수 재현 ──

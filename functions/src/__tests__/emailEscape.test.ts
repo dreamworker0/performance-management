@@ -5,10 +5,10 @@
  * 그대로 보간됐다. 수신자 메일 클라이언트에서 임의 마크업이 렌더된다
  * (2026-09-03 전수 감사). 로그도 이메일 원문을 그대로 남기는 곳이 섞여 있었다.
  */
-const sendMailMock = jest.fn().mockResolvedValue({ messageId: 'x' });
+const sendMailMock = vi.fn().mockResolvedValue({ messageId: 'x' });
 
-jest.mock('nodemailer', () => ({
-    createTransport: jest.fn(() => ({ sendMail: sendMailMock })),
+vi.mock('nodemailer', () => ({
+    createTransport: vi.fn(() => ({ sendMail: sendMailMock })),
 }));
 
 import { escapeHtml } from '../escapeHtml';
@@ -81,7 +81,7 @@ describe('승인 이메일 본문', () => {
 
 describe('메일 발송 로그 마스킹', () => {
     it('성공 로그에 수신자 이메일 원문을 남기지 않는다', async () => {
-        const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 
         await sendRejectionEmail('hong.gildong@example.com', '기관', '사유');
 

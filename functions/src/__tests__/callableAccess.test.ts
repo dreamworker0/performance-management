@@ -6,19 +6,19 @@
  * - askAI: 기관 소속자(orgId 클레임)와 슈퍼관리자만. 화면은 관리자·직원 레이아웃 안에만 있다.
  * - ocrDocument: 슈퍼관리자만. 유일한 호출부가 슈퍼관리자 기관 신청 심사 화면이다.
  */
-jest.mock('firebase-functions/v2/https', () => ({
-    ...jest.requireActual('firebase-functions/v2/https'),
+vi.mock('firebase-functions/v2/https', async () => ({
+    ...await vi.importActual('firebase-functions/v2/https'),
     onCall: (_opts: unknown, handler: unknown) => handler,
 }));
-jest.mock('firebase-functions/params', () => ({ defineString: () => ({ value: () => 'test-key' }) }));
-const rateLimit = jest.fn().mockResolvedValue(undefined);
-jest.mock('../rateLimit', () => ({ checkRateLimitByUid: (...a: unknown[]) => rateLimit(...a) }));
-jest.mock('@google/genai', () => ({
-    GoogleGenAI: jest.fn(() => ({ models: { generateContent: jest.fn().mockRejectedValue(new Error('gemini 호출 안 함')) } })),
+vi.mock('firebase-functions/params', () => ({ defineString: () => ({ value: () => 'test-key' }) }));
+const rateLimit = vi.fn().mockResolvedValue(undefined);
+vi.mock('../rateLimit', () => ({ checkRateLimitByUid: (...a: unknown[]) => rateLimit(...a) }));
+vi.mock('@google/genai', () => ({
+    GoogleGenAI: vi.fn(() => ({ models: { generateContent: vi.fn().mockRejectedValue(new Error('gemini 호출 안 함')) } })),
 }));
-const getUser = jest.fn();
-jest.mock('firebase-admin/auth', () => ({ getAuth: () => ({ getUser }) }));
-jest.mock('firebase-admin/storage', () => ({ getStorage: jest.fn() }));
+const getUser = vi.fn();
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ getUser }) }));
+vi.mock('firebase-admin/storage', () => ({ getStorage: vi.fn() }));
 
 import { askAI } from '../askAI';
 import { ocrDocument } from '../ocrDocument';

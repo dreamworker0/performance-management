@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 /**
  * discordScheduler.test.ts — 주간 브리핑이 **읽을 수 있는 것만 읽는지** 고정한다.
  *
@@ -13,22 +14,22 @@
  */
 
 // ── 외부 의존성 Mock ──
-jest.mock('firebase-functions/v2/scheduler', () => ({
+vi.mock('firebase-functions/v2/scheduler', () => ({
     onSchedule: (_opts: unknown, handler: unknown) => handler,
 }));
 
-jest.mock('../discord', () => ({
-    sendDiscordAlert: jest.fn().mockResolvedValue(undefined),
+vi.mock('../discord', () => ({
+    sendDiscordAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../helpers', () => ({
-    recordHeartbeat: jest.fn().mockResolvedValue(undefined),
+vi.mock('../helpers', () => ({
+    recordHeartbeat: vi.fn().mockResolvedValue(undefined),
 }));
 
 /** 어느 컬렉션이 조회됐는지 기록하는 가짜 Firestore. */
 const queriedCollections: string[] = [];
 
-jest.mock('firebase-admin/firestore', () => ({
+vi.mock('firebase-admin/firestore', () => ({
     getFirestore: () => ({
         collection: (name: string) => {
             queriedCollections.push(name);
@@ -51,7 +52,7 @@ function runBriefing() {
 }
 
 function weeklyReportPayload() {
-    const mock = sendDiscordAlert as jest.Mock;
+    const mock = sendDiscordAlert as Mock;
     const call = mock.mock.calls.find((c) => String(c[0]?.title).includes('주간 리포트'));
     return call?.[0] as { fields?: { name: string; value: string }[] } | undefined;
 }
@@ -59,13 +60,13 @@ function weeklyReportPayload() {
 describe('scheduledDiscordBriefing — 주간 리포트', () => {
     beforeEach(() => {
         queriedCollections.length = 0;
-        (sendDiscordAlert as jest.Mock).mockClear();
+        (sendDiscordAlert as Mock).mockClear();
         // 2026-09-14(월) 00:00 UTC → KST 09:00 월요일. 주간 브리핑 분기가 켜진다.
-        jest.useFakeTimers().setSystemTime(new Date('2026-09-14T00:00:00Z'));
+        vi.useFakeTimers().setSystemTime(new Date('2026-09-14T00:00:00Z'));
     });
 
     afterEach(() => {
-        jest.useRealTimers();
+        vi.useRealTimers();
     });
 
     it('월요일에는 주간 리포트를 보낸다', async () => {
@@ -95,13 +96,13 @@ describe('scheduledDiscordBriefing — 주간 리포트', () => {
 describe('scheduledDiscordBriefing — 월요일이 아닌 날', () => {
     beforeEach(() => {
         queriedCollections.length = 0;
-        (sendDiscordAlert as jest.Mock).mockClear();
+        (sendDiscordAlert as Mock).mockClear();
         // 2026-09-15(화) 00:00 UTC → KST 09:00 화요일.
-        jest.useFakeTimers().setSystemTime(new Date('2026-09-15T00:00:00Z'));
+        vi.useFakeTimers().setSystemTime(new Date('2026-09-15T00:00:00Z'));
     });
 
     afterEach(() => {
-        jest.useRealTimers();
+        vi.useRealTimers();
     });
 
     it('주간 리포트를 보내지 않는다', async () => {

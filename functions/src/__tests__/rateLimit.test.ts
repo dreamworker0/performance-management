@@ -1,17 +1,17 @@
 import { cleanupExpiredRateLimits } from '../rateLimit';
 
 // Firestore mock
-const mockGet = jest.fn();
-const mockSet = jest.fn();
-const mockDelete = jest.fn();
-const mockRunTransaction = jest.fn();
-const mockBatchCommit = jest.fn();
-const mockBatchDelete = jest.fn();
+const mockGet = vi.fn();
+const mockSet = vi.fn();
+const mockDelete = vi.fn();
+const mockRunTransaction = vi.fn();
+const mockBatchCommit = vi.fn();
+const mockBatchDelete = vi.fn();
 
 const mockDocRef = { id: 'test-doc' };
 const mockBatch = { delete: mockBatchDelete, commit: mockBatchCommit };
 
-jest.mock('firebase-admin/firestore', () => ({
+vi.mock('firebase-admin/firestore', () => ({
     getFirestore: () => ({
         collection: () => ({
             doc: () => mockDocRef,
@@ -30,7 +30,7 @@ jest.mock('firebase-admin/firestore', () => ({
     },
 }));
 
-jest.mock('firebase-functions/https', () => ({
+vi.mock('firebase-functions/https', () => ({
     HttpsError: class HttpsError extends Error {
         code: string;
         constructor(code: string, message: string) {
@@ -43,13 +43,13 @@ jest.mock('firebase-functions/https', () => ({
 
 describe('rateLimit — Rate Limiting 유틸리티', () => {
     beforeEach(() => {
-        jest.clearAllMocks();
-        jest.spyOn(console, 'log').mockImplementation();
-        jest.spyOn(console, 'warn').mockImplementation();
+        vi.clearAllMocks();
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
     });
 
     afterEach(() => {
-        jest.restoreAllMocks();
+        vi.restoreAllMocks();
     });
 
     describe('cleanupExpiredRateLimits()', () => {
@@ -84,8 +84,8 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
             // 현재 count=2, max=5이므로 통과
             mockRunTransaction.mockImplementationOnce(async (fn: any) =>
                 fn({
-                    get: jest.fn().mockResolvedValue({ exists: true, data: () => ({ count: 2 }) }),
-                    set: jest.fn(),
+                    get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ count: 2 }) }),
+                    set: vi.fn(),
                 })
             );
 
@@ -98,8 +98,8 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
             // 현재 count=5, max=5이므로 초과
             mockRunTransaction.mockImplementationOnce(async (fn: any) =>
                 fn({
-                    get: jest.fn().mockResolvedValue({ exists: true, data: () => ({ count: 5 }) }),
-                    set: jest.fn(),
+                    get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ count: 5 }) }),
+                    set: vi.fn(),
                 })
             );
 
@@ -111,8 +111,8 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
         it('첫 번째 요청 (문서 없음) → false 반환 (통과)', async () => {
             mockRunTransaction.mockImplementationOnce(async (fn: any) =>
                 fn({
-                    get: jest.fn().mockResolvedValue({ exists: false, data: () => null }),
-                    set: jest.fn(),
+                    get: vi.fn().mockResolvedValue({ exists: false, data: () => null }),
+                    set: vi.fn(),
                 })
             );
 
@@ -124,8 +124,8 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
         it('IPv4 점(.)이 포함된 IP → 안전한 문자로 치환 후 동작', async () => {
             mockRunTransaction.mockImplementationOnce(async (fn: any) =>
                 fn({
-                    get: jest.fn().mockResolvedValue({ exists: false }),
-                    set: jest.fn(),
+                    get: vi.fn().mockResolvedValue({ exists: false }),
+                    set: vi.fn(),
                 })
             );
 
@@ -139,8 +139,8 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
         it('IPv6 콜론(:)이 포함된 IP → 안전한 문자로 치환 후 동작', async () => {
             mockRunTransaction.mockImplementationOnce(async (fn: any) =>
                 fn({
-                    get: jest.fn().mockResolvedValue({ exists: false }),
-                    set: jest.fn(),
+                    get: vi.fn().mockResolvedValue({ exists: false }),
+                    set: vi.fn(),
                 })
             );
 
@@ -163,8 +163,8 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
         it('허용 범위 내 → 정상 통과 (에러 없음)', async () => {
             mockRunTransaction.mockImplementationOnce(async (fn: any) =>
                 fn({
-                    get: jest.fn().mockResolvedValue({ exists: true, data: () => ({ count: 3 }) }),
-                    set: jest.fn(),
+                    get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ count: 3 }) }),
+                    set: vi.fn(),
                 })
             );
 
@@ -177,8 +177,8 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
         it('한도 초과 → HttpsError("resource-exhausted") throw', async () => {
             mockRunTransaction.mockImplementationOnce(async (fn: any) =>
                 fn({
-                    get: jest.fn().mockResolvedValue({ exists: true, data: () => ({ count: 10 }) }),
-                    set: jest.fn(),
+                    get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ count: 10 }) }),
+                    set: vi.fn(),
                 })
             );
 
