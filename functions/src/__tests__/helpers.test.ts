@@ -1,5 +1,6 @@
-﻿jest.mock('firebase-admin/auth', () => ({
-    getAuth: jest.fn(),
+import type { Mock } from 'vitest';
+vi.mock('firebase-admin/auth', () => ({
+    getAuth: vi.fn(),
 }));
 
 import { getAuth } from 'firebase-admin/auth';
@@ -8,19 +9,19 @@ import { log, wrapHttps, wrapHandler, assertSuperAdmin } from '../helpers';
 describe('helpers — 공통 유틸리티', () => {
     describe('log()', () => {
         beforeEach(() => {
-            jest.spyOn(console, 'log').mockImplementation();
-            jest.spyOn(console, 'warn').mockImplementation();
-            jest.spyOn(console, 'error').mockImplementation();
+            vi.spyOn(console, 'log').mockImplementation(() => {});
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            vi.spyOn(console, 'error').mockImplementation(() => {});
         });
 
         afterEach(() => {
-            jest.restoreAllMocks();
+            vi.restoreAllMocks();
         });
 
         it('INFO → console.log 호출', () => {
             log('INFO', 'testFn', 'info message');
             expect(console.log).toHaveBeenCalledTimes(1);
-            const parsed = JSON.parse((console.log as jest.Mock).mock.calls[0][0]);
+            const parsed = JSON.parse((console.log as Mock).mock.calls[0][0]);
             expect(parsed.severity).toBe('INFO');
             expect(parsed.function).toBe('testFn');
             expect(parsed.message).toBe('info message');
@@ -30,20 +31,20 @@ describe('helpers — 공통 유틸리티', () => {
         it('WARNING → console.warn 호출', () => {
             log('WARNING', 'testFn', 'warn message');
             expect(console.warn).toHaveBeenCalledTimes(1);
-            const parsed = JSON.parse((console.warn as jest.Mock).mock.calls[0][0]);
+            const parsed = JSON.parse((console.warn as Mock).mock.calls[0][0]);
             expect(parsed.severity).toBe('WARNING');
         });
 
         it('ERROR → console.error 호출', () => {
             log('ERROR', 'testFn', 'error message');
             expect(console.error).toHaveBeenCalledTimes(1);
-            const parsed = JSON.parse((console.error as jest.Mock).mock.calls[0][0]);
+            const parsed = JSON.parse((console.error as Mock).mock.calls[0][0]);
             expect(parsed.severity).toBe('ERROR');
         });
 
         it('extra 메타데이터가 포함된다', () => {
             log('INFO', 'testFn', 'msg', { userId: 'u1', orgId: 'org1' });
-            const parsed = JSON.parse((console.log as jest.Mock).mock.calls[0][0]);
+            const parsed = JSON.parse((console.log as Mock).mock.calls[0][0]);
             expect(parsed.userId).toBe('u1');
             expect(parsed.orgId).toBe('org1');
         });
@@ -51,12 +52,12 @@ describe('helpers — 공통 유틸리티', () => {
 
     describe('wrapHttps()', () => {
         it('핸들러를 정상 실행한다', async () => {
-            const handler = jest.fn(async (_req: any, res: any) => {
+            const handler = vi.fn(async (_req: any, res: any) => {
                 res.json({ ok: true });
             });
             const wrapped = wrapHttps('testFn', handler);
             const req = { method: 'GET', path: '/' } as any;
-            const res = { json: jest.fn(), status: jest.fn().mockReturnThis(), headersSent: false } as any;
+            const res = { json: vi.fn(), status: vi.fn().mockReturnThis(), headersSent: false } as any;
 
             await wrapped(req, res);
 
@@ -65,11 +66,11 @@ describe('helpers — 공통 유틸리티', () => {
         });
 
         it('에러 발생 시 500 응답과 구조화 로그를 남긴다', async () => {
-            jest.spyOn(console, 'error').mockImplementation();
-            const handler = jest.fn(async () => { throw new Error('test error'); });
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            const handler = vi.fn(async () => { throw new Error('test error'); });
             const wrapped = wrapHttps('testFn', handler);
             const req = { method: 'POST', path: '/test' } as any;
-            const res = { json: jest.fn(), status: jest.fn().mockReturnThis(), headersSent: false } as any;
+            const res = { json: vi.fn(), status: vi.fn().mockReturnThis(), headersSent: false } as any;
 
             await wrapped(req, res);
 
@@ -77,33 +78,33 @@ describe('helpers — 공통 유틸리티', () => {
             expect(res.json).toHaveBeenCalledWith(
                 expect.objectContaining({ error: expect.any(String) })
             );
-            const logEntry = JSON.parse((console.error as jest.Mock).mock.calls[0][0]);
+            const logEntry = JSON.parse((console.error as Mock).mock.calls[0][0]);
             expect(logEntry.severity).toBe('ERROR');
             expect(logEntry.method).toBe('POST');
-            jest.restoreAllMocks();
+            vi.restoreAllMocks();
         });
 
         it('이미 헤더가 전송된 경우 추가 응답을 보내지 않는다', async () => {
-            jest.spyOn(console, 'error').mockImplementation();
-            const handler = jest.fn(async () => { throw new Error('test'); });
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            const handler = vi.fn(async () => { throw new Error('test'); });
             const wrapped = wrapHttps('testFn', handler);
             const req = { method: 'GET', path: '/' } as any;
-            const res = { json: jest.fn(), status: jest.fn().mockReturnThis(), headersSent: true } as any;
+            const res = { json: vi.fn(), status: vi.fn().mockReturnThis(), headersSent: true } as any;
 
             await wrapped(req, res);
 
             expect(res.status).not.toHaveBeenCalled();
             expect(res.json).not.toHaveBeenCalled();
-            jest.restoreAllMocks();
+            vi.restoreAllMocks();
         });
     });
 
     describe('assertSuperAdmin()', () => {
-        const mockGetUser = jest.fn();
+        const mockGetUser = vi.fn();
 
         beforeEach(() => {
             mockGetUser.mockReset();
-            (getAuth as jest.Mock).mockReturnValue({ getUser: mockGetUser });
+            (getAuth as Mock).mockReturnValue({ getUser: mockGetUser });
         });
 
         const saRequest = (overrides: Record<string, unknown> = {}) => ({
@@ -144,7 +145,7 @@ describe('helpers — 공통 유틸리티', () => {
 
     describe('wrapHandler()', () => {
         it('핸들러 반환값을 그대로 반환한다', async () => {
-            const handler = jest.fn(async () => ({ result: 'ok' }));
+            const handler = vi.fn(async () => ({ result: 'ok' }));
             const wrapped = wrapHandler('testFn', handler);
 
             const result = await wrapped('arg1', 'arg2');
@@ -154,13 +155,13 @@ describe('helpers — 공통 유틸리티', () => {
         });
 
         it('에러 발생 시 로깅 후 에러를 재전파한다', async () => {
-            jest.spyOn(console, 'error').mockImplementation();
-            const handler = jest.fn(async () => { throw new Error('fail'); });
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            const handler = vi.fn(async () => { throw new Error('fail'); });
             const wrapped = wrapHandler('testFn', handler);
 
             await expect(wrapped()).rejects.toThrow('fail');
             expect(console.error).toHaveBeenCalled();
-            jest.restoreAllMocks();
+            vi.restoreAllMocks();
         });
     });
 });
