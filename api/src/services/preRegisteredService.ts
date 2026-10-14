@@ -71,6 +71,28 @@ export async function deletePreRegistered(organizationId: string, id: string, lo
   await deleteLegacyByEmail(organizationId, row.email, log);
 }
 
+/**
+ * 직원 CSV 일괄 등록(routes/imports.ts). 같은 (기관, 이메일)이 이미 있거나 CSV 안에서 겹치면
+ * 건너뛴다 — 예전(Firestore)에는 막는 것이 없어 같은 사람이 여러 번 쌓였다.
+ * teamId 는 호출부가 이 기관의 팀만 넘긴다(이름으로 찾거나 그 자리에서 만든다).
+ */
+export async function createPreRegisteredBatch(
+  organizationId: string,
+  rows: Array<{ name: string; email: string; teamId: string | null }>,
+): Promise<{ inserted: number; skippedDuplicates: number }> {
+  if (rows.length === 0) return { inserted: 0, skippedDuplicates: 0 };
+  const res = await prisma.preRegisteredEmployee.createMany({
+    data: rows.map((r) => ({
+      organizationId,
+      name: r.name.trim(),
+      email: normalizeEmail(r.email),
+      teamId: r.teamId,
+    })),
+    skipDuplicates: true,
+  });
+  return { inserted: res.count, skippedDuplicates: rows.length - res.count };
+}
+
 /** 가입 매칭 결과. inPg=false 면 [LEGACY] Firestore 에서 찾은 것이다. */
 export interface PreRegisteredMatch {
   name: string;

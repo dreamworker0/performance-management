@@ -16,7 +16,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import EmployeeListItem from '../../components/admin/EmployeeListItem';
 import type { UnifiedMember } from '../../components/admin/EmployeeListItem';
 import type { User } from '../../types';
-import type { PreRegisteredEmployee } from '../../lib/firestore';
+import type { PreRegisteredEmployee } from '../../lib/api/users';
 
 type MemberStatus = 'active' | 'pending' | 'disabled';
 
@@ -122,7 +122,7 @@ describe('EmployeeListItem — 가입 대기 행 편집 차단', () => {
 describe('UnifiedMember 타입 계약', () => {
     it('가입 대기 항목의 original은 PreRegisteredEmployee를 담는다', () => {
         const pre: PreRegisteredEmployee = {
-            id: 'p1', name: '초대예정', email: 'p1@test.com', createdAt: null,
+            id: 'p1', name: '초대예정', email: 'p1@test.com', teamId: null, createdAt: '2026-10-14T00:00:00Z',
         };
         // 유니온이 아니면(original: User) 이 대입이 컴파일되지 않는다.
         const pending: UnifiedMember = {
@@ -133,7 +133,7 @@ describe('UnifiedMember 타입 계약', () => {
 
     it('가입 대기 항목의 original을 User 자리에 넣을 수 없다', () => {
         const pre: PreRegisteredEmployee = {
-            id: 'p2', name: '초대예정', email: 'p2@test.com', createdAt: null,
+            id: 'p2', name: '초대예정', email: 'p2@test.com', teamId: null, createdAt: '2026-10-14T00:00:00Z',
         };
         const pending: UnifiedMember = {
             id: pre.id, memberStatus: 'pending', name: pre.name, email: pre.email, original: pre,

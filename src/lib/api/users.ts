@@ -159,3 +159,32 @@ export function updatePagePermissions(
     body: JSON.stringify({ permissions }),
   });
 }
+
+/**
+ * 가입 전 직원 사전 등록 — 가입하면 이름·팀을 승계한다.
+ * 2026-10-14 Firestore organizations/{orgId}/preRegistered 에서 PG로 옮겼다.
+ * 기관은 서버가 토큰으로 정한다(슈퍼관리자 체험 모드 보정 포함) — 인자로 넘기지 않는다.
+ */
+export interface PreRegisteredEmployee {
+  id: string;
+  name: string;
+  email: string;
+  teamId: string | null;
+  createdAt: string;
+}
+
+export function getPreRegisteredEmployees(): Promise<PreRegisteredEmployee[]> {
+  return apiFetch('/users/pre-registered');
+}
+
+export function addPreRegisteredEmployee(data: {
+  name: string;
+  email: string;
+  teamId?: string | null;
+}): Promise<PreRegisteredEmployee> {
+  return apiFetch('/users/pre-registered', { method: 'POST', body: JSON.stringify(data) });
+}
+
+export function deletePreRegisteredEmployee(id: string): Promise<void> {
+  return apiFetch(`/users/pre-registered/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}

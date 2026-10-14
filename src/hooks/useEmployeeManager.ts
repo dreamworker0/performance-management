@@ -7,12 +7,14 @@ import { useAsyncData } from './useAsyncData';
 import { useAuth } from './useAuth';
 import { useConfirm } from './useConfirm';
 import useRetry from './useRetry';
-import { getPreRegisteredEmployees, addPreRegisteredEmployee, deletePreRegisteredEmployee } from '../lib/firestore';
-import type { PreRegisteredEmployee } from '../lib/firestore';
 import type { UnifiedMember } from '../components/admin/EmployeeListItem';
 import type { User, UserRole, EmploymentStatus, AdminPagePermissions } from '../types/user';
 import { getMasterItems } from '../lib/api/master';
-import { getUsers, updateEmployee, updatePagePermissions } from '../lib/api/users';
+import {
+    getUsers, updateEmployee, updatePagePermissions,
+    getPreRegisteredEmployees, addPreRegisteredEmployee, deletePreRegisteredEmployee,
+} from '../lib/api/users';
+import type { PreRegisteredEmployee } from '../lib/api/users';
 import { ApiError } from '../lib/api';
 import { getMyOrganization, regenerateInviteCode } from '../lib/api/organizations';
 import type { MasterItem } from '../types/master';
@@ -70,7 +72,7 @@ export default function useEmployeeManager() {
         // 2단계: 보정된 진짜 기관 ID를 사용하여 데이터 병렬 조회
         const [members, preRegList, teamList] = await Promise.all([
             getUsers() as unknown as User[],
-            getPreRegisteredEmployees(realOrgId),
+            getPreRegisteredEmployees(),
             getMasterItems<MasterItem>('teams').catch(() => [] as MasterItem[]),
         ]);
 
@@ -99,7 +101,7 @@ export default function useEmployeeManager() {
                 return {
                     ...pre,
                     teamName: team ? team.name : undefined,
-                } as { id: string; name: string; email: string; teamId?: string | null; teamName?: string; createdAt: unknown };
+                } as PreRegisteredEmployee & { teamName?: string };
             }).sort((a, b) => (a.name || '').localeCompare(b.name || '')),
             allMembers: [...activeMembers, ...disabledMembers] as User[],
         };
@@ -152,7 +154,7 @@ export default function useEmployeeManager() {
         e.preventDefault();
         if (!newEmployee.name.trim() || !resolvedOrgId) return;
         await runWithRetry('add-emp', async () => {
-            await addPreRegisteredEmployee(resolvedOrgId, {
+            await addPreRegisteredEmployee({
                 name: newEmployee.name.trim(),
                 email: newEmployee.email.trim().toLowerCase(),
                 teamId: newEmployee.teamId || null,
@@ -349,7 +351,7 @@ export default function useEmployeeManager() {
         if (!resolvedOrgId) return;
         if (!await confirm({ message: '사전 등록을 취소하시겠습니까?', confirmColor: 'warning' })) return;
         await runWithRetry(`del-prereg-${preRegId}`, async () => {
-            await deletePreRegisteredEmployee(resolvedOrgId, preRegId);
+            await deletePreRegisteredEmployee(preRegId);
             toast.success('사전 등록이 취소되었습니다.');
             await fetchData(true);
         }, { errorMessage: '삭제에 실패했습니다.' });
@@ -377,7 +379,7 @@ export default function useEmployeeManager() {
             memberStatus: 'active',
             original: emp,
         })),
-        // 2) 가입 대기 — Firestore preRegistered 문서다. 캐스팅 없이 그대로 담는다.
+        // 2) 가입 대기 — 사전 등록 행이다(PG 사용자가 아니다). 캐스팅 없이 그대로 담는다.
         ...preRegisteredEmployees.map((pre): UnifiedMember => ({
             id: pre.id,
             name: pre.name || '',
