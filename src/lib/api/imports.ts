@@ -12,6 +12,8 @@ export interface ImportExecuteResult {
   success: boolean;
   createdCount?: number;
   preRegisteredCount?: number;
+  /** 직원 임포트 — 이미 사전 등록됐거나 CSV 안에서 겹쳐 건너뛴 이메일 수 */
+  skippedDuplicateCount?: number;
 }
 
 /**
