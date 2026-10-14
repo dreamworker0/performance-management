@@ -49,6 +49,8 @@ export interface PurgeCounts {
   incomeBrackets: number;
   teams: number;
   performanceChangeLogs: number;
+  /** 가입 전 직원 사전 등록 — 아직 가입하지 않은 사람의 이름·이메일이다. */
+  preRegisteredEmployees: number;
 }
 
 /** 기관 행에서 비우는 개인정보·증빙 칸. 이름(name)·code 는 묘비로 남긴다. */
@@ -97,7 +99,7 @@ export async function previewOrganizationPurge(orgId: string) {
   const [
     activeRecords, deletedRecords, counselingRecords, programEnrollments, clientStatusChanges, clients,
     categories, categoryYearPolicies, partnerOrganizations, partnerTypes, adminDistricts, incomeBrackets,
-    teams, performanceChangeLogs, members,
+    teams, performanceChangeLogs, preRegisteredEmployees, members,
   ] = await Promise.all([
     prisma.performanceRecord.count({ where }),
     // deletedAt 을 명시하면 soft delete 확장이 덮어쓰지 않는다(lib/prisma.ts escape hatch).
@@ -114,13 +116,14 @@ export async function previewOrganizationPurge(orgId: string) {
     prisma.incomeBracket.count({ where }),
     prisma.team.count({ where }),
     prisma.performanceChangeLog.count({ where }),
+    prisma.preRegisteredEmployee.count({ where }),
     prisma.user.count({ where }),
   ]);
   const counts: PurgeCounts = {
     performanceRecords: activeRecords + deletedRecords,
     counselingRecords, programEnrollments, clientStatusChanges, clients, categories,
     categoryYearPolicies, partnerOrganizations, partnerTypes, adminDistricts, incomeBrackets,
-    teams, performanceChangeLogs,
+    teams, performanceChangeLogs, preRegisteredEmployees,
   };
   return { id: org.id, name: org.name, status: org.status, alreadyPurged: !!org.purgedAt, members, counts };
 }
@@ -146,6 +149,8 @@ async function purgePostgres(orgId: string): Promise<PurgeCounts> {
     const partnerTypes = (await tx.partnerType.deleteMany({ where })).count;
     const adminDistricts = (await tx.adminDistrict.deleteMany({ where })).count;
     const incomeBrackets = (await tx.incomeBracket.deleteMany({ where })).count;
+    // 사전 등록 → 팀 복합 FK 가 NO ACTION 이라 팀보다 먼저.
+    const preRegisteredEmployees = (await tx.preRegisteredEmployee.deleteMany({ where })).count;
     // 직원의 teamId 는 소속 해제(removeUserFromOrg)에서 이미 비웠다. 남아 있어도 FK 는 SET NULL.
     const teams = (await tx.team.deleteMany({ where })).count;
     const performanceChangeLogs = (await tx.performanceChangeLog.deleteMany({ where })).count;
@@ -162,7 +167,7 @@ async function purgePostgres(orgId: string): Promise<PurgeCounts> {
     return {
       performanceRecords, counselingRecords, programEnrollments, clientStatusChanges, clients, categories,
       categoryYearPolicies, partnerOrganizations, partnerTypes, adminDistricts, incomeBrackets, teams,
-      performanceChangeLogs,
+      performanceChangeLogs, preRegisteredEmployees,
     };
   }, BULK_TX_OPTIONS);
 }
