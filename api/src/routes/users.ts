@@ -15,6 +15,7 @@ import {
   deleteUserCompletely,
   updateUserProfile,
 } from '../services/userService.js';
+import { listPreRegistered, createPreRegistered, deletePreRegistered } from '../services/preRegisteredService.js';
 import { registerPermissionRoutes } from './usersPermissionRoutes.js';
 import type { Request, Response, NextFunction } from 'express';
 import { getLogger } from '../middleware/requestContext.js';
@@ -97,6 +98,41 @@ router.get('/', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Re
       teamId: r.teamId,
       uid: r.uid,
     }));
+  } catch (err) { next(err); }
+});
+
+// ── 직원 사전 등록 (가입 전 명단) ─────────────────────────────────
+// Firestore rules(preRegistered)와 같은 기준: 읽기는 관리자·팀장(직원 관리 화면이
+// FULL_ACCESS_ONLY_PAGES 라 다른 역할은 화면이 없다), 쓰기는 관리자만.
+// 가입하지 않은 사람의 이름·이메일이라 일반 직원에게 열지 않는다.
+const PreRegisteredCreateSchema = z.object({
+  name: z.string().trim().min(1).max(50),
+  email: z.string().trim().email().max(255),
+  teamId: z.string().min(1).nullable().optional(),
+});
+
+router.get('/pre-registered', requireRole('superAdmin', 'admin', 'teamLeader'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    res.json(await listPreRegistered(r.organizationId));
+  } catch (err) { next(err); }
+});
+
+router.post('/pre-registered', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    res.status(201).json(await createPreRegistered(r.organizationId, PreRegisteredCreateSchema.parse(req.body)));
+  } catch (err) { next(err); }
+});
+
+router.delete('/pre-registered/:id', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    await deletePreRegistered(r.organizationId, req.params.id as string, getLogger(req));
+    res.status(204).end();
   } catch (err) { next(err); }
 });
 
