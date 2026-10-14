@@ -15,13 +15,15 @@ name: CI — 린트 · 테스트 · 빌드
 # 전체 체감 시간이 가장 느린 잡 하나로 수렴한다.
 # 워크플로 전체가 성공해야 deploy.yml이 도는 계약은 그대로다(잡 하나만 실패해도 배포 차단).
 #
-# 후속 과제 — 액션 SHA 고정:
-#   gitleaks는 커밋 SHA로 고정돼 있지만 actions/*·google-github-actions/*는 태그 참조다.
-#   태그는 옮겨질 수 있어 공급망 관점에서는 SHA가 낫다. 다만 잘못된 SHA는 CI 전체를
-#   멈추므로, 각 액션의 릴리스 SHA를 확인한 뒤 한 번에 바꿀 것.
-#     예) gh api repos/actions/checkout/git/ref/tags/v4 --jq .object.sha
-#   dependabot이 SHA 참조도 갱신해 주므로(package-ecosystem: github-actions 추가 필요)
-#   유지 부담은 크지 않다.
+# 액션 SHA 고정 (2026-10-14 완료):
+#   모든 워크플로의 외부 액션은 `owner/repo@<40자 커밋 SHA> # vX.Y.Z` 로 쓴다. 태그는 옮겨질
+#   수 있다. operationsContracts.test.ts 가 형식을 강제하고, dependabot(github-actions,
+#   monthly)이 SHA와 버전 주석을 함께 갱신한다.
+#   새 액션을 붙일 때 SHA 찾기 — **annotated 태그 주의**:
+#     gh api repos/OWNER/REPO/git/ref/tags/vX.Y.Z --jq '.object.type+" "+.object.sha'
+#   type 이 tag 면 그 SHA는 태그 객체다(커밋 아님 → CI 전체가 멈춘다). 한 번 더 따라간다:
+#     gh api repos/OWNER/REPO/git/tags/<그 SHA> --jq .object.sha
+#   (actions/github-script 가 annotated 태그였다)
 
 on:
   push:
@@ -160,7 +162,7 @@ jobs:
       run-functions: ${{ steps.detect.outputs.run_functions }}
       run-rules: ${{ steps.detect.outputs.run_rules }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # 기준 커밋과 diff 하려면 이력이 필요하다(기본 depth 1 이면 못 찾는다).
           fetch-depth: 0
@@ -251,14 +253,14 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # gitleaks가 push 범위(여러 커밋)를 스캔하려면 전체 이력이 필요 —
           # shallow clone(기본 depth 1)이면 다중 커밋 push에서 fatal
           fetch-depth: 0
 
       - name: Setup Node 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
@@ -342,10 +344,10 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
@@ -418,7 +420,7 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Docker 가 잡아 준 호스트 포트를 읽어 접속 문자열을 조립한다.
       # 잡 수준 env 에서는 job 컨텍스트를 못 쓰므로 스텝으로 둔다.
@@ -439,7 +441,7 @@ jobs:
           echo "TEST_DATABASE_URL=${scheme}://${user}:${pass}@${host}:${PGPORT}/${dbname}" >> "$GITHUB_ENV"
 
       - name: Setup Node 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
@@ -518,10 +520,10 @@ jobs:
       run:
         working-directory: functions
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
@@ -555,10 +557,10 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
@@ -568,7 +570,7 @@ jobs:
       # Firestore 에뮬레이터는 최신 firebase-tools 기준 JDK 21+ 필요.
       # ubuntu-latest 기본 Java는 21 미만이라 명시적으로 설치한다.
       - name: Setup Java (Firestore 에뮬레이터용)
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: '21'
@@ -621,10 +623,10 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
@@ -780,7 +782,7 @@ jobs:
 
       - name: Lighthouse 리포트 보관
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lighthouse-report
           path: lhci-report/
@@ -813,10 +815,10 @@ jobs:
     # 취소는 실패로 보이지만 원인이 로그에 남지 않아 진단이 더 어렵다.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 

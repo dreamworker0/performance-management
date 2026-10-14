@@ -732,4 +732,28 @@ describe('배포 워크플로 공급망·출처 계약', () => {
       for (const ref of refs) expect(ref, name).toMatch(/^[0-9a-f]{40}$/);
     }
   });
+
+  it('모든 워크플로의 외부 액션은 40자 커밋 SHA로 고정한다', () => {
+    // 2026-10-14 actions/* 까지 전부 고정했다(ci.yml 상단 주석의 후속 과제).
+    // 목록을 하드코딩하지 않고 디렉터리를 읽는다 — 새 워크플로도 자동으로 걸린다.
+    // 로컬 액션(./)·docker:// 는 태그가 없어 대상이 아니다. 주석 줄은 매칭하지 않는다.
+    // 주의: 형식만 본다. SHA가 실제로 있는지는 CI가 돌아야 드러난다. annotated 태그는
+    // git/ref 의 object.sha 가 태그 객체 SHA이므로 커밋까지 역참조해야 한다.
+    const files = readdirSync(resolve(root, '.github/workflows')).filter((f) => /\.ya?ml$/.test(f));
+    let total = 0;
+    for (const name of files) {
+      const wf = read(`.github/workflows/${name}`);
+      const refs = [...wf.matchAll(/^\s*(?:-\s+)?uses:\s*['"]?([^\s'"#]+)/gm)]
+        .map((m) => m[1]!)
+        .filter((ref) => !ref.startsWith('./') && !ref.startsWith('docker://'));
+      total += refs.length;
+      for (const ref of refs) expect(ref, `${name}: ${ref}`).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+    }
+    expect(total).toBeGreaterThan(0);
+  });
+
+  it('dependabot이 고정된 액션 SHA를 갱신한다', () => {
+    // SHA 고정의 유지 부담은 dependabot이 진다. 이 항목이 빠지면 SHA가 그대로 굳는다.
+    expect(read('.github/dependabot.yml')).toMatch(/package-ecosystem:\s*github-actions/);
+  });
 });
