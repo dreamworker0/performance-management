@@ -90,10 +90,17 @@ const mockGetUsers = vi.fn().mockResolvedValue(mockMembers);
 const mockGetMyOrganization = vi.fn().mockResolvedValue(mockOrg);
 const mockGetMasterItems = vi.fn().mockResolvedValue([]);
 const mockUpdateEmployee = vi.fn().mockResolvedValue({});
+// 사전 등록은 2026-10-14 PG로 옮겼다 — Firestore 모듈이 아니라 API 클라이언트다.
+const mockGetPreRegistered = vi.fn().mockResolvedValue([]);
+const mockAddPreRegistered = vi.fn().mockResolvedValue({ id: 'pre-id-1' });
+const mockDeletePreRegistered = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('../../lib/api/users', () => ({
     getUsers: (...args: unknown[]) => mockGetUsers(...args),
     updateEmployee: (...args: unknown[]) => mockUpdateEmployee(...args),
+    getPreRegisteredEmployees: (...args: unknown[]) => mockGetPreRegistered(...args),
+    addPreRegisteredEmployee: (...args: unknown[]) => mockAddPreRegistered(...args),
+    deletePreRegisteredEmployee: (...args: unknown[]) => mockDeletePreRegistered(...args),
 }));
 
 vi.mock('../../lib/api/organizations', () => ({
@@ -104,12 +111,9 @@ vi.mock('../../lib/api/master', () => ({
     getMasterItems: (...args: unknown[]) => mockGetMasterItems(...args),
 }));
 
-// 레거시 Firestore — preRegistered 서브컬렉션 조회와 초대 코드 재발급용
+// 레거시 Firestore — 초대 코드 재발급용
 vi.mock('../../lib/firestore', () => ({
     regenerateInviteCode: vi.fn().mockResolvedValue('NEW123'),
-    getPreRegisteredEmployees: vi.fn().mockResolvedValue([]),
-    addPreRegisteredEmployee: vi.fn().mockResolvedValue('pre-id-1'),
-    deletePreRegisteredEmployee: vi.fn().mockResolvedValue(undefined),
 }));
 
 
@@ -184,6 +188,50 @@ describe('useEmployeeManager', () => {
         expect(result.current.stats.active).toBe(4);
         expect(result.current.stats.pending).toBe(0);
         expect(result.current.stats.disabled).toBe(0);
+    });
+});
+
+describe('useEmployeeManager — 사전 등록 (PG API)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockGetUsers.mockResolvedValue(mockMembers);
+        mockGetMyOrganization.mockResolvedValue(mockOrg);
+        mockGetMasterItems.mockResolvedValue([{ id: 't1', name: '복지팀' }]);
+        mockGetPreRegistered.mockResolvedValue([
+            { id: 'p1', name: '가입전', email: 'pre@x.com', teamId: 't1', createdAt: '2026-10-14T00:00:00Z' },
+        ]);
+    });
+
+    it('가입 대기를 API에서 받아 팀 이름을 붙이고 통합 목록·통계에 넣는다', async () => {
+        const { result } = renderHook(() => useEmployeeManager());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        // 기관은 서버가 토큰으로 정한다 — 인자를 넘기지 않는다
+        expect(mockGetPreRegistered).toHaveBeenCalledWith();
+        expect(result.current.preRegisteredEmployees[0]).toMatchObject({ id: 'p1', teamName: '복지팀' });
+        expect(result.current.unifiedList.find((m) => m.id === 'p1')?.memberStatus).toBe('pending');
+        expect(result.current.stats.pending).toBe(1);
+    });
+
+    it('추가는 이름·이메일을 다듬어 API로 보낸다', async () => {
+        const { result } = renderHook(() => useEmployeeManager());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        act(() => { result.current.setNewEmployee({ name: ' 홍길동 ', email: ' Hong@X.com ', teamId: 't1' }); });
+        await act(async () => {
+            await result.current.handleAddEmployee({ preventDefault: () => {} } as never);
+        });
+
+        expect(mockAddPreRegistered).toHaveBeenCalledWith({ name: '홍길동', email: 'hong@x.com', teamId: 't1' });
+    });
+
+    it('삭제는 사전 등록 id 하나로 API를 부른다', async () => {
+        const { result } = renderHook(() => useEmployeeManager());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => { await result.current.handleDeletePreRegistered('p1'); });
+
+        expect(mockDeletePreRegistered).toHaveBeenCalledWith('p1');
     });
 });
 

@@ -194,6 +194,7 @@ export interface OrganizationPurgeCounts {
   incomeBrackets: number;
   teams: number;
   performanceChangeLogs: number;
+  preRegisteredEmployees: number;
 }
 
 export interface OrganizationPurgePreview {

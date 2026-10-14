@@ -5,7 +5,7 @@ import { prisma } from '../lib/prisma.js';
  *
  * 라우트(routes/imports.ts)는 게이트·파싱(CSV·행 검증)·호출·응답만 하고 DB 접근은
  * 여기 모인다. 2026-09-25 라우터 계층 정리에서 옮겼고 쿼리는 무변경이다.
- * 직원 임포트의 Firestore preRegistered 기록은 Prisma 가 아니라 라우트에 그대로 있다.
+ * 직원 임포트의 사전 등록 쓰기는 preRegisteredService.createPreRegisteredBatch 가 한다.
  *
  * organizationId 는 모든 쿼리의 첫 조건이다(절대 규칙 1).
  */

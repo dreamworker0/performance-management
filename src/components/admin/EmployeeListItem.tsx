@@ -4,7 +4,7 @@
  */
 
 import type { UserRole, User } from '../../types';
-import type { PreRegisteredEmployee } from '../../lib/firestore';
+import type { PreRegisteredEmployee } from '../../lib/api/users';
 
 interface UnifiedMemberBase {
     id: string;
@@ -22,8 +22,8 @@ export interface UnifiedUserMember extends UnifiedMemberBase {
 }
 
 /**
- * 가입 대기 — Firestore preRegistered 문서다. **PG 사용자가 아니다.**
- * id가 Firestore 문서 id이므로 PATCH /api/users/:id 에 넘기면 404가 난다
+ * 가입 대기 — 사전 등록 행(pre_registered_employees)이다. **PG 사용자가 아니다.**
+ * id가 사전 등록 id이므로 PATCH /api/users/:id 에 넘기면 404가 난다
  * (Sentry JAVASCRIPT-REACT-67). 삭제는 전용 액션(onDeletePreRegistered)을 쓴다.
  */
 export interface UnifiedPendingMember extends UnifiedMemberBase {

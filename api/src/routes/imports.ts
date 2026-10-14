@@ -8,6 +8,7 @@ import {
   createTeamForImport,
   type CategoryImportRow,
 } from '../services/importService.js';
+import { createPreRegisteredBatch } from '../services/preRegisteredService.js';
 
 const router = Router();
 
@@ -189,6 +190,15 @@ router.post('/users', requireAdmin, async (req: Request, res: Response, next: Ne
         errors.push({ row: rowNo, reason: '유효한 이메일이 아닙니다.' });
         continue;
       }
+      // PG 칸 길이(name 50·email 255) — Firestore 때는 제한이 없어 넘쳐도 들어갔다.
+      if (name.length > 50) {
+        errors.push({ row: rowNo, reason: '이름은 50자 이내여야 합니다.' });
+        continue;
+      }
+      if (email.length > 255) {
+        errors.push({ row: rowNo, reason: '이메일이 너무 깁니다.' });
+        continue;
+      }
 
       let role: 'admin' | 'teamLeader' | 'employee' | 'instructor' = 'employee';
       if (roleStr === 'admin' || roleStr === '관리자') role = 'admin';
@@ -216,11 +226,9 @@ router.post('/users', requireAdmin, async (req: Request, res: Response, next: Ne
       return;
     }
 
-    // 실제 등록 (PreRegistered 컬렉션 + 부서/팀 생성 포함)
-    const { getFirestore } = await import('firebase-admin/firestore');
-    const db = getFirestore();
-
-    let preRegisteredCount = 0;
+    // 실제 등록 — 사전 등록(PG, 2026-10-14 Firestore에서 이관) + 없는 부서/팀은 만든다.
+    // 역할 칸은 저장하지 않는다: 가입 때 역할은 신청자 여부로 정해져 예전에도 아무도 읽지 않았다.
+    const toInsert: Array<{ name: string; email: string; teamId: string | null }> = [];
     for (const item of validRows) {
       let teamId: string | null = null;
       if (item.teamName) {
@@ -234,20 +242,16 @@ router.post('/users', requireAdmin, async (req: Request, res: Response, next: Ne
         teamId = tid;
       }
 
-      // Firestore preRegistered에 등록
-      await db.collection('organizations').doc(r.organizationId).collection('preRegistered').add({
-        name: item.name,
-        email: item.email,
-        teamId,
-        role: item.role,
-        createdAt: new Date(),
-      });
-      preRegisteredCount++;
+      toInsert.push({ name: item.name, email: item.email, teamId });
     }
+
+    const { inserted, skippedDuplicates } = await createPreRegisteredBatch(r.organizationId, toInsert);
 
     res.json({
       success: true,
-      preRegisteredCount,
+      preRegisteredCount: inserted,
+      // 이미 사전 등록됐거나 CSV 안에서 겹친 이메일
+      skippedDuplicateCount: skippedDuplicates,
     });
 
   } catch (err) { next(err); }
