@@ -757,3 +757,35 @@ describe('배포 워크플로 공급망·출처 계약', () => {
     expect(read('.github/dependabot.yml')).toMatch(/package-ecosystem:\s*github-actions/);
   });
 });
+
+// 셀프호스티드 러너는 사용자 PC(가정 Wi-Fi·WSL)에서 돈다. 2026-10-14 하루에 네트워크로만 두 번 깨졌다:
+//   ① migrate_only 의 prisma migrate deploy 가 Neon 에 P1001 — 절전 복귀 3분 뒤였다.
+//      이어서 걸려 있던 deploy_only 가 그대로 돌아 테이블 없는 API 가 나갔다.
+//   ② Deploy 의 Functions·Rules 가 "Failed to make request to firebasestorage.googleapis.com".
+// 코드는 맞았고 네트워크만 흔들렸다. 그 두 지점만 네트워크에 덜 기대게 고정한다.
+describe('셀프호스티드 네트워크 내성 계약', () => {
+  const deployApi = read('.github/workflows/deploy-api.yml');
+  const deployWeb = read('.github/workflows/deploy.yml');
+
+  it('운영 DB 마이그레이션 잡은 항상 GitHub 호스티드 러너에서 돈다', () => {
+    // 드물게 손으로 거는 작업이라 분 비용이 거의 없고, 실패하면 뒤따르는 배포까지 위험해진다.
+    const migrateJob = extractJob(deployApi, 'migrate-api');
+    expect(migrateJob).toMatch(/runs-on:\s*ubuntu-latest\s*$/m);
+    expect(migrateJob).not.toContain('DEPLOY_RUNNER');
+  });
+
+  it('Functions·Rules 배포는 네트워크 오류일 때만 한 번 다시 시도한다', () => {
+    const start = deployWeb.indexOf('- name: Deploy Functions & Rules');
+    const step = deployWeb.slice(start, deployWeb.indexOf('- name: Deploy Hosting', start));
+    expect(start).toBeGreaterThan(-1);
+    // 오늘 실제로 난 문구를 반드시 잡는다
+    expect(step).toContain('Failed to make request');
+    expect(step).toMatch(/ETIMEDOUT/);
+    // 재시도는 한 번뿐이고, 네트워크 오류가 아니면 곧바로 실패시킨다
+    expect(step.match(/deploy_functions_once/g)?.length).toBe(3); // 정의 1 + 호출 2
+    expect(step).toMatch(/else\s+exit 1/);
+    // Hosting 을 막지 않는 기존 구조(continue-on-error + 마지막에 실패 반영)는 그대로다
+    expect(step).toContain('continue-on-error: true');
+    expect(deployWeb).toContain("if: steps.deploy_functions.outcome == 'failure'");
+  });
+});
