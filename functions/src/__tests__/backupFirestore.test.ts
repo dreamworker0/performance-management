@@ -1,6 +1,7 @@
+import type { Mock } from 'vitest';
 // backupFirestore — 백업 실패 시 경보 발송 및 에러 재던지기 검증
-jest.mock("../discord", () => ({ sendDiscordAlert: jest.fn().mockResolvedValue(undefined) }));
-jest.mock("../sentry", () => ({ captureError: jest.fn() }));
+vi.mock("../discord", () => ({ sendDiscordAlert: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../sentry", () => ({ captureError: vi.fn() }));
 
 import { runFirestoreBackup, runBackupWithAlerting, resolveBackupBucket } from "../backupFirestore";
 import { sendDiscordAlert } from "../discord";
@@ -9,8 +10,8 @@ import { captureError } from "../sentry";
 const fixedNow = () => new Date("2026-07-03T00:00:00.000Z");
 
 beforeEach(() => {
-    (sendDiscordAlert as jest.Mock).mockClear();
-    (captureError as jest.Mock).mockClear();
+    (sendDiscordAlert as Mock).mockClear();
+    (captureError as Mock).mockClear();
 });
 
 describe("resolveBackupBucket", () => {
@@ -27,7 +28,7 @@ describe("resolveBackupBucket", () => {
 
 describe("runFirestoreBackup", () => {
     it("성공하면 export를 호출하고 경보를 보내지 않는다", async () => {
-        const exportDocuments = jest.fn().mockResolvedValue([{ name: "op1" }]);
+        const exportDocuments = vi.fn().mockResolvedValue([{ name: "op1" }]);
         const createClient = () => ({ databasePath: () => "db", exportDocuments });
 
         await runFirestoreBackup({ createClient, now: fixedNow });
@@ -42,7 +43,7 @@ describe("runFirestoreBackup", () => {
     it("실패하면 예외를 던지되 경보는 보내지 않는다(경보는 오케스트레이터 담당)", async () => {
         const createClient = () => ({
             databasePath: () => "db",
-            exportDocuments: jest.fn().mockRejectedValue(new Error("boom")),
+            exportDocuments: vi.fn().mockRejectedValue(new Error("boom")),
         });
 
         await expect(runFirestoreBackup({ createClient, now: fixedNow })).rejects.toThrow("boom");
@@ -53,7 +54,7 @@ describe("runFirestoreBackup", () => {
 
 describe("runBackupWithAlerting", () => {
     it("첫 시도 성공 시 재시도·경보 없음", async () => {
-        const exportDocuments = jest.fn().mockResolvedValue([{ name: "op1" }]);
+        const exportDocuments = vi.fn().mockResolvedValue([{ name: "op1" }]);
         const createClient = () => ({ databasePath: () => "db", exportDocuments });
 
         await runBackupWithAlerting({ createClient, now: fixedNow });
@@ -63,7 +64,7 @@ describe("runBackupWithAlerting", () => {
     });
 
     it("첫 시도 실패 후 재시도 성공 시 경보를 보내지 않는다", async () => {
-        const exportDocuments = jest
+        const exportDocuments = vi
             .fn()
             .mockRejectedValueOnce(new Error("transient"))
             .mockResolvedValueOnce([{ name: "op2" }]);
@@ -77,7 +78,7 @@ describe("runBackupWithAlerting", () => {
 
     it("모든 시도 실패 시 Sentry 캡처 + Discord 경보를 '1회만' 보내고 에러를 재던진다", async () => {
         const boom = new Error("export permission denied");
-        const exportDocuments = jest.fn().mockRejectedValue(boom);
+        const exportDocuments = vi.fn().mockRejectedValue(boom);
         const createClient = () => ({ databasePath: () => "db", exportDocuments });
 
         await expect(runBackupWithAlerting({ createClient, now: fixedNow })).rejects.toThrow(
@@ -93,7 +94,7 @@ describe("runBackupWithAlerting", () => {
             { discord: false },
         );
         expect(sendDiscordAlert).toHaveBeenCalledTimes(1);
-        const alertArg = (sendDiscordAlert as jest.Mock).mock.calls[0][0];
+        const alertArg = (sendDiscordAlert as Mock).mock.calls[0][0];
         expect(alertArg.title).toContain("백업 실패");
         expect(alertArg.description).toContain("export permission denied");
     });

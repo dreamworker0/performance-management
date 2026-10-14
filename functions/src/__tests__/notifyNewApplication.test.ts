@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 /**
  * notifyNewApplication.test.ts
  * - 신규 신청 / 승인 / 거절 상태 변화 감지 분기 로직 테스트
@@ -5,17 +6,17 @@
  */
 
 // ── 외부 의존성 Mock ──
-jest.mock('nodemailer', () => ({
-    createTransport: jest.fn(() => ({
-        sendMail: jest.fn().mockResolvedValue({ messageId: 'mock-id' }),
+vi.mock('nodemailer', () => ({
+    createTransport: vi.fn(() => ({
+        sendMail: vi.fn().mockResolvedValue({ messageId: 'mock-id' }),
     })),
 }));
 
-jest.mock('../discord', () => ({
-    sendDiscordAlert: jest.fn().mockResolvedValue(undefined),
+vi.mock('../discord', () => ({
+    sendDiscordAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('firebase-functions/v2/firestore', () => ({
+vi.mock('firebase-functions/v2/firestore', () => ({
     onDocumentWritten: (_doc: string, handler: any) => handler,
 }));
 
@@ -34,7 +35,7 @@ function fireEvent(before: Record<string, any> | null, after: Record<string, any
 }
 
 function lastDiscordPayload() {
-    const mock = sendDiscordAlert as jest.Mock;
+    const mock = sendDiscordAlert as Mock;
     return JSON.stringify(mock.mock.calls[mock.mock.calls.length - 1][0]);
 }
 
@@ -129,7 +130,7 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
 
     describe('sendDiscordAlert mock 동작 확인', () => {
         beforeEach(() => {
-            jest.clearAllMocks();
+            vi.clearAllMocks();
         });
 
         it('sendDiscordAlert가 mock으로 동작한다', async () => {
@@ -152,7 +153,7 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
         };
 
         beforeEach(() => {
-            jest.clearAllMocks();
+            vi.clearAllMocks();
         });
 
         it('신규 신청 알림에 평문 연락처·이메일·이름이 포함되지 않는다', async () => {

@@ -5,8 +5,8 @@
     "build": "tsc",
     "gcp-build": "",
     "build:watch": "tsc --watch",
-    "test": "jest --verbose --testPathIgnorePatterns=emulator",
-    "test:emulator": "jest --verbose --runInBand --testPathPattern=\"emulator\\.test\"",
+    "test": "vitest run --mode unit",
+    "test:emulator": "vitest run --mode emulator --no-file-parallelism",
     "serve": "npm run build && firebase emulators:start --only functions",
     "shell": "npm run build && firebase functions:shell",
     "start": "npm run shell",
@@ -26,27 +26,10 @@
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
-    "@types/jest": "^30.0.0",
     "@types/node": "^22.0.0",
     "@types/nodemailer": "^8.0.1",
-    "jest": "^30.4.2",
-    "ts-jest": "^29.4.14",
-    "typescript": "^6.0.3"
-  },
-  "jest": {
-    "preset": "ts-jest",
-    "testEnvironment": "node",
-    "roots": [
-      "<rootDir>/src"
-    ],
-    "globals": {
-      "ts-jest": {
-        "diagnostics": false
-      }
-    },
-    "moduleNameMapper": {
-      "^jose$": "<rootDir>/jest/jose-stub.cjs"
-    }
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.4"
   },
   "private": true,
   "overrides": {
