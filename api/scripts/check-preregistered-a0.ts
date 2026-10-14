@@ -32,6 +32,22 @@ initializeApp({
 });
 const db = getFirestore();
 
+/**
+ * 어느 DB·프로젝트를 보는지 먼저 찍는다(비밀번호는 찍지 않는다).
+ * api/.env 의 DATABASE_URL 은 **개발 브랜치**다(ep-broad-sea-…). 운영은 ep-summer-sun-… —
+ * 운영에 돌리려면 셸에서 DATABASE_URL 을 운영 값으로 먼저 설정한다(dotenv 는 이미 있는 값을 덮지 않는다).
+ */
+function describeTargets(): string {
+  let host = '(DATABASE_URL 없음)';
+  try {
+    if (process.env.DATABASE_URL) host = new URL(process.env.DATABASE_URL).host;
+  } catch {
+    host = '(DATABASE_URL 해석 불가)';
+  }
+  const project = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT || '(자격증명 기본값)';
+  return `대상 PG: ${host} · Firestore 프로젝트: ${project}`;
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** hong.gildong@x.com → ho***@x.com */
@@ -50,6 +66,7 @@ interface Row {
 }
 
 async function main() {
+  console.log(describeTargets());
   const snap = await db.collectionGroup('preRegistered').get();
   const rows: Row[] = [];
   for (const d of snap.docs) {
