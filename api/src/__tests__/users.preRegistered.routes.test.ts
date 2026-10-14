@@ -8,25 +8,15 @@ import request from 'supertest';
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    preRegisteredEmployee: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
+    preRegisteredEmployee: { findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
     team: { findFirst: vi.fn() },
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
 
-// [LEGACY] 과도기 Firestore — 삭제 시 같은 이메일 문서를 지운다.
-const legacyGet = vi.fn();
-const legacyDelete = vi.fn();
-const legacyWhere = vi.fn((..._args: unknown[]) => ({ get: legacyGet }));
-const legacyDoc = vi.fn((..._args: unknown[]) => ({ delete: legacyDelete }));
+// Firestore 는 더 쓰지 않는다(rules 전면 차단) — 건드리면 바로 드러나게 한다.
 vi.mock('firebase-admin/firestore', () => ({
-  getFirestore: () => ({
-    collection: () => ({
-      doc: () => ({
-        collection: () => ({ where: legacyWhere, doc: legacyDoc }),
-      }),
-    }),
-  }),
+  getFirestore: () => { throw new Error('사전 등록이 Firestore 를 건드렸다'); },
 }));
 
 import router from '../routes/users.js';
@@ -47,15 +37,9 @@ const pre = prisma.preRegisteredEmployee;
 
 beforeEach(() => {
   vi.mocked(pre.findMany).mockReset();
-  vi.mocked(pre.findFirst).mockReset();
   vi.mocked(pre.create).mockReset();
   vi.mocked(pre.deleteMany).mockReset();
   vi.mocked(prisma.team.findFirst).mockReset();
-  legacyGet.mockReset();
-  legacyGet.mockResolvedValue({ docs: [] });
-  legacyDelete.mockReset();
-  legacyWhere.mockClear();
-  legacyDoc.mockClear();
 });
 
 describe('GET /api/users/pre-registered', () => {
@@ -144,44 +128,26 @@ describe('POST /api/users/pre-registered', () => {
 });
 
 describe('DELETE /api/users/pre-registered/:id', () => {
-  it('자기 기관 행을 지우고, 같은 이메일의 과도기 Firestore 문서도 지운다', async () => {
-    vi.mocked(pre.findFirst).mockResolvedValueOnce({ email: 'hong@x.com' } as never);
+  it('자기 기관 행만 지운다', async () => {
     vi.mocked(pre.deleteMany).mockResolvedValueOnce({ count: 1 } as never);
-    legacyGet.mockResolvedValueOnce({ docs: [{ id: 'fs1' }, { id: 'fs2' }] });
 
     const res = await request(makeApp('admin')).delete('/api/users/pre-registered/p1');
 
     expect(res.status).toBe(204);
-    expect(vi.mocked(pre.findFirst).mock.calls[0]![0]!.where).toEqual({ id: 'p1', organizationId: 'org1' });
     expect(vi.mocked(pre.deleteMany).mock.calls[0]![0]!.where).toEqual({ id: 'p1', organizationId: 'org1' });
-    // 백필을 다시 돌려도 되살아나지 않게
-    expect(legacyWhere).toHaveBeenCalledWith('email', '==', 'hong@x.com');
-    expect(legacyDoc.mock.calls.map((c) => c[0])).toEqual(['fs1', 'fs2']);
-    expect(legacyDelete).toHaveBeenCalledTimes(2);
   });
 
-  it('다른 기관 행이면 404 — 지우지 않는다', async () => {
-    vi.mocked(pre.findFirst).mockResolvedValueOnce(null);
+  it('다른 기관 행이면 지워지는 것이 없어 404', async () => {
+    vi.mocked(pre.deleteMany).mockResolvedValueOnce({ count: 0 } as never);
 
     const res = await request(makeApp('admin')).delete('/api/users/pre-registered/p-of-org2');
 
     expect(res.status).toBe(404);
-    expect(pre.deleteMany).not.toHaveBeenCalled();
-  });
-
-  it('Firestore 정리가 실패해도 삭제는 성공한다 (best-effort)', async () => {
-    vi.mocked(pre.findFirst).mockResolvedValueOnce({ email: 'hong@x.com' } as never);
-    vi.mocked(pre.deleteMany).mockResolvedValueOnce({ count: 1 } as never);
-    legacyGet.mockRejectedValueOnce(new Error('firestore down'));
-
-    const res = await request(makeApp('admin')).delete('/api/users/pre-registered/p1');
-
-    expect(res.status).toBe(204);
   });
 
   it('팀장은 지울 수 없다', async () => {
     const res = await request(makeApp('teamLeader')).delete('/api/users/pre-registered/p1');
     expect(res.status).toBe(403);
-    expect(pre.findFirst).not.toHaveBeenCalled();
+    expect(pre.deleteMany).not.toHaveBeenCalled();
   });
 });

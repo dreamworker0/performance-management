@@ -26,20 +26,9 @@ vi.mock('../services/organizationService.js', () => ({
   mirrorOrgUpdate: (...args: unknown[]) => mirrorOrgUpdate(...args),
 }));
 
-// [LEGACY] 과도기 Firestore preRegistered — PG 에 없을 때의 폴백 조회와 정리.
-const preRegGet = vi.fn();
-const preRegDelete = vi.fn();
+// 가입은 Firestore 를 읽지도 쓰지도 않는다 — 사전 등록까지 PG 로 옮겼다(2026-10-14).
 vi.mock('firebase-admin/firestore', () => ({
-  getFirestore: () => ({
-    collection: () => ({
-      doc: () => ({
-        collection: () => ({
-          where: () => ({ get: preRegGet }),
-          doc: () => ({ delete: preRegDelete }),
-        }),
-      }),
-    }),
-  }),
+  getFirestore: () => { throw new Error('가입 흐름이 Firestore 를 건드렸다'); },
 }));
 
 import { joinOrgHandler } from '../routes/users.js';
@@ -85,9 +74,6 @@ beforeEach(() => {
   setCustomUserClaims.mockResolvedValue(undefined);
   mirrorOrgUpdate.mockReset();
   mirrorOrgUpdate.mockResolvedValue(undefined);
-  preRegGet.mockReset();
-  preRegGet.mockResolvedValue({ empty: true, docs: [] });
-  preRegDelete.mockReset();
   vi.mocked(prisma.preRegisteredEmployee.findFirst).mockReset();
   vi.mocked(prisma.preRegisteredEmployee.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.preRegisteredEmployee.deleteMany).mockReset();
@@ -197,29 +183,6 @@ describe('POST /api/users/join — 초대 코드 가입 (기관 정본 = PG)', (
     expect(mirrorOrgUpdate).not.toHaveBeenCalled();
   });
 
-  it('preRegistered 매칭 시 이름·팀을 승계하고 매칭 문서를 삭제한다', async () => {
-    vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce(pgOrg({ firstEmployeeRegisteredAt: new Date() }) as never);
-    preRegGet.mockReset();
-    preRegGet.mockResolvedValueOnce({
-      empty: false,
-      docs: [{ id: 'pre1', data: () => ({ name: '사전등록김', teamId: 't1', email: 'kim@test.or.kr' }) }],
-    });
-    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
-    vi.mocked(prisma.user.count).mockResolvedValueOnce(1);
-    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({ id: 'admin1' } as never);
-    vi.mocked(prisma.team.findFirst).mockResolvedValueOnce({ id: 't1', organizationId: 'org1' } as never);
-    vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
-    preRegDelete.mockResolvedValueOnce(undefined);
-
-    const res = await request(makeApp(googleUser)).post('/api/users/join').send({ code: 'ABC123' });
-
-    expect(res.status).toBe(201);
-    const created = vi.mocked(prisma.user.create).mock.calls[0][0].data as Record<string, unknown>;
-    expect(created.name).toBe('사전등록김');
-    expect(created.teamId).toBe('t1');
-    expect(preRegDelete).toHaveBeenCalledOnce();
-  });
-
   it('PG 사전 등록 매칭 시 이름·팀을 승계하고, 사용자 생성과 같은 트랜잭션에서 그 행을 지운다', async () => {
     vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce(pgOrg({ firstEmployeeRegisteredAt: new Date() }) as never);
     vi.mocked(prisma.preRegisteredEmployee.findFirst).mockResolvedValueOnce({ name: 'PG등록김', teamId: 't1' } as never);
@@ -229,8 +192,6 @@ describe('POST /api/users/join — 초대 코드 가입 (기관 정본 = PG)', (
     vi.mocked(prisma.team.findFirst).mockResolvedValueOnce({ id: 't1', organizationId: 'org1' } as never);
     vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
     vi.mocked(prisma.preRegisteredEmployee.deleteMany).mockResolvedValueOnce({ count: 1 } as never);
-    // 과도기: 같은 이메일의 Firestore 문서도 정리한다(백필 재실행이 되살리지 않게)
-    preRegGet.mockResolvedValueOnce({ empty: false, docs: [{ id: 'fs-old' }] });
 
     const res = await request(makeApp({ ...googleUser, authEmail: 'Kim@Test.or.kr' })).post('/api/users/join').send({ code: 'ABC123' });
 
@@ -244,15 +205,10 @@ describe('POST /api/users/join — 초대 코드 가입 (기관 정본 = PG)', (
     expect(prisma.$transaction).toHaveBeenCalledOnce();
     expect(vi.mocked(prisma.preRegisteredEmployee.deleteMany).mock.calls[0]![0]!.where)
       .toEqual({ organizationId: 'org1', email: 'kim@test.or.kr' });
-    expect(preRegDelete).toHaveBeenCalledOnce();
   });
 
-  it('PG 에 없으면 Firestore 문서를 쓰고, PG 행은 지우지 않는다', async () => {
+  it('사전 등록이 없으면 표시 이름으로 가입하고 지울 행도 없다', async () => {
     vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce(pgOrg({ firstEmployeeRegisteredAt: new Date() }) as never);
-    preRegGet.mockResolvedValueOnce({
-      empty: false,
-      docs: [{ id: 'pre1', data: () => ({ name: '사전등록김', teamId: null, email: 'kim@test.or.kr' }) }],
-    });
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
     vi.mocked(prisma.user.count).mockResolvedValueOnce(1);
     vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({ id: 'admin1' } as never);
@@ -261,8 +217,8 @@ describe('POST /api/users/join — 초대 코드 가입 (기관 정본 = PG)', (
     const res = await request(makeApp(googleUser)).post('/api/users/join').send({ code: 'ABC123' });
 
     expect(res.status).toBe(201);
+    expect((vi.mocked(prisma.user.create).mock.calls[0]![0].data as Record<string, unknown>).name).toBe('김구글');
     expect(prisma.preRegisteredEmployee.deleteMany).not.toHaveBeenCalled();
-    expect(preRegDelete).toHaveBeenCalledOnce();
   });
 
   it('같은 기관 재시도는 멱등 성공 + 클레임 보정', async () => {

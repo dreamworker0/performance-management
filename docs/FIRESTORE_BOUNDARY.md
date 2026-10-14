@@ -34,7 +34,7 @@
 | 공휴일 캐시 | `system/holidays`, `organizations/{id}/customHolidays/*` | [src/lib/firestore/holidays.ts](../src/lib/firestore/holidays.ts), [src/lib/holidayApi.ts](../src/lib/holidayApi.ts) | `syncHolidaysScheduled` 함수가 매월 1일 06:00 KST에 갱신. 외부 API 폴백 캐시 역할. |
 | ~~슈퍼관리자 대시보드 캐시~~ | ~~`system/dashboardStats*` 등~~ | (모듈 삭제됨) | **PG 이관 완료** — 크로스-기관 집계는 `/api/platform-stats`([src/lib/api/platformStats.ts](../src/lib/api/platformStats.ts), 서버 [api/src/routes/platformStats.ts](../api/src/routes/platformStats.ts))가 실시간으로 계산한다. Firestore 캐시 문서·집계 스케줄 함수 모두 폐기. |
 | ~~기관 좌표 (지도)~~ | ~~`organizations/{id}.{lat,lng}`~~ | (모듈 삭제됨) | **PG 이관 완료** — 좌표는 PG `Organization.lat/lng`이 정본이고 갱신은 [src/lib/api/organizations.ts](../src/lib/api/organizations.ts)의 `updateOrgCoordinates()`가 한다. `src/lib/firestore/organizations.ts`는 삭제됐다. (2026-09-12 W6 확인) |
-| ~~사전 등록 직원 명단~~ | `organizations/{orgId}/preRegistered/*` | (모듈 삭제됨) | **PG 이관 중 (2026-10-14, Firestore 종결 A2)** — 정본은 PostgreSQL `PreRegisteredEmployee`. 조회·추가·삭제는 `/api/users/pre-registered`([src/lib/api/users.ts](../src/lib/api/users.ts)), 직원 CSV 일괄 등록도 PG에 쓴다. **과도기**: 옛 프론트(PWA 캐시)가 쓸 수 있도록 rules는 아직 열려 있고, 가입 매칭은 PG 다음 Firestore를 본다([api/src/services/preRegisteredService.ts](../api/src/services/preRegisteredService.ts)의 [LEGACY]). 기존 문서는 [api/scripts/migrate-pre-registered.ts](../api/scripts/migrate-pre-registered.ts)로 옮긴다. rules 차단·과도기 코드 제거는 후속 PR. |
+| ~~사전 등록 직원 명단~~ | `organizations/{orgId}/preRegistered/*` | (모듈 삭제됨) | **PG 이관 완료 (2026-10-14, Firestore 종결 A2)** — 정본은 PostgreSQL `PreRegisteredEmployee`. 조회·추가·삭제는 `/api/users/pre-registered`([src/lib/api/users.ts](../src/lib/api/users.ts)), 직원 CSV 일괄 등록과 가입 승계도 PG만 본다([api/src/services/preRegisteredService.ts](../api/src/services/preRegisteredService.ts)). rules는 전면 차단. 기존 문서는 [api/scripts/migrate-pre-registered.ts](../api/scripts/migrate-pre-registered.ts)로 옮겼고, 남은 문서는 정리 대상이다. |
 
 ---
 
@@ -118,7 +118,7 @@
 
 | 이관된 흐름 | 새 창구 |
 |---|---|
-| 초대 코드 가입 (Functions `joinOrganization`) | `POST /api/users/join` — 기관 검증(FS)·역할 결정(PG)·PG 등록·클레임 설정·preRegistered 승계·첫직원 스탬프를 서버 1회 처리 |
+| 초대 코드 가입 (Functions `joinOrganization`) | `POST /api/users/join` — 기관 검증(FS)·역할 결정(PG)·PG 등록·클레임 설정·사전 등록 승계(2026-10-14부터 PG)·첫직원 스탬프를 서버 1회 처리 |
 | 클레임 동기화 (`setCustomClaims` 트리거) | 폐기 — join·역할변경·탈퇴·제거·복원·슈퍼관리자 승격/강등 시 API가 직접 설정 |
 | 계정 복원 (Functions `restoreUser`) | `POST /api/users/restore` |
 | 기관 공지 (Functions `sendAdminNotice`) | `POST /api/notifications/admin-notice` (PG 멤버 fan-out) |
@@ -135,7 +135,7 @@
 정본 = PG `Organization`(status·inviteCode·신청 메타·좌표 등 전체 워크플로 필드).
 **Firestore 문서는 API가 유지하는 서버 미러** — `notifyNewApplication`(신청·승인·거절 알림
 트리거), `sendManualApprovalAlimtalk`, 배치 스케줄러가 읽는 호환층이며 클라이언트
-접근은 rules로 전면 차단(서브컬렉션 customHolidays·preRegistered는 클레임 기반으로 유지).
+접근은 rules로 전면 차단(서브컬렉션 customHolidays는 클레임 기반으로 유지, preRegistered는 2026-10-14 PG 이관으로 전면 차단).
 
 | 이관된 흐름 | 새 창구 |
 |---|---|
