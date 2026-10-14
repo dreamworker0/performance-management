@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { auth } from '../lib/firebaseAdmin.js';
 import { mirrorOrgUpdate } from './organizationService.js';
+import { findPreRegisteredForJoin, cleanupLegacyAfterJoin, normalizeEmail } from './preRegisteredService.js';
 import type { Logger } from '../lib/logger.js';
 import { logger as rootLogger } from '../lib/logger.js';
 
@@ -241,7 +242,8 @@ export async function registerUser(params: { uid: string; email: string; fallbac
 /**
  * 초대 코드 가입 (Functions joinOrganization 이관, 2026-07-06).
  *
- * 정본 배치: 멤버십·역할 판단 = PG, 초대 코드·사전 등록 = Firestore.
+ * 정본 배치: 초대 코드·멤버십·역할 판단·사전 등록 = PG.
+ * (사전 등록은 2026-10-14에 Firestore에서 옮겼다 — 과도기에는 Firestore 도 본다)
  * 클레임은 트리거 없이 여기서 직접 설정한다(setCustomClaims 트리거 대체).
  */
 export async function joinOrganizationByCode(params: {
@@ -254,9 +256,6 @@ export async function joinOrganizationByCode(params: {
   const { uid, email, displayName, code } = params;
   const log = params.log ?? rootLogger;
   const upperCode = code.toUpperCase();
-
-  const { getFirestore } = await import('firebase-admin/firestore');
-  const dbFs = getFirestore();
 
   // 1) 초대 코드로 기관 검색 (승인된 기관만) — 정본: PG
   const org = await prisma.organization.findFirst({
@@ -277,22 +276,10 @@ export async function joinOrganizationByCode(params: {
     throw httpError(409, '이미 기관에 소속되어 있습니다.');
   }
 
-  // 3) preRegistered 매칭 — 사전 등록된 이름·팀 승계
-  let preRegName = '';
-  let preRegTeamId = '';
-  let preRegDocId = '';
-  const preSnap = await dbFs
-    .collection('organizations').doc(orgId)
-    .collection('preRegistered')
-    .where('email', '==', email.toLowerCase())
-    .get();
-  if (!preSnap.empty) {
-    const preDoc = preSnap.docs[0]!;
-    const preData = (preDoc.data() ?? {}) as Record<string, unknown>;
-    preRegName = (preData.name as string) || '';
-    preRegTeamId = (preData.teamId as string) || '';
-    preRegDocId = preDoc.id;
-  }
+  // 3) 사전 등록 매칭 — 이름·팀 승계. 정본 PG, 과도기에는 Firestore 도 본다(preRegisteredService).
+  const preReg = await findPreRegisteredForJoin(orgId, email);
+  const preRegName = preReg?.name ?? '';
+  const preRegTeamId = preReg?.teamId ?? '';
 
   // 4) 역할 결정 (정본: PG) — admin(또는 superAdmin)이 없을 때만 admin 후보가 된다.
   //    예전에는 admin이 없으면 누구든 admin이 됐다(신청자보다 먼저 가입하거나, admin이 모두
@@ -312,39 +299,41 @@ export async function joinOrganizationByCode(params: {
   const teamId = await resolveTeamId(preRegTeamId, orgId);
   const name = (preRegName || displayName || email.split('@')[0] || '사용자').slice(0, 50);
 
-  // 5) PG 반영 — 신규 생성 또는 무소속 사용자(탈퇴 후 재가입) 갱신
-  if (!existing) {
-    await prisma.user.create({
-      data: { id: uid, email, name, role, organizationId: orgId, teamId },
-    });
-  } else {
-    // 이전 기관 기준 차단은 해제, superAdmin은 강등하지 않는다
-    await prisma.user.update({
-      where: { id: uid },
-      data: {
-        organizationId: orgId,
-        teamId,
-        name,
-        ...(existing.role !== 'superAdmin' && { role }),
-        status: 'active',
-        disabledAt: null,
-      },
-    });
-  }
+  // 5) PG 반영 — 신규 생성 또는 무소속 사용자(탈퇴 후 재가입) 갱신.
+  //    승계한 사전 등록 행은 같은 트랜잭션에서 지운다 — 예전(Firestore)에는 best-effort 삭제라
+  //    실패하면 가입한 사람이 "가입 대기"로 계속 남았다.
+  await prisma.$transaction(async (tx) => {
+    if (!existing) {
+      await tx.user.create({
+        data: { id: uid, email, name, role, organizationId: orgId, teamId },
+      });
+    } else {
+      // 이전 기관 기준 차단은 해제, superAdmin은 강등하지 않는다
+      await tx.user.update({
+        where: { id: uid },
+        data: {
+          organizationId: orgId,
+          teamId,
+          name,
+          ...(existing.role !== 'superAdmin' && { role }),
+          status: 'active',
+          disabledAt: null,
+        },
+      });
+    }
+    if (preReg?.inPg) {
+      await tx.preRegisteredEmployee.deleteMany({
+        where: { organizationId: orgId, email: normalizeEmail(email) },
+      });
+    }
+  });
 
   // 6) 클레임 직접 설정
   const claimRole = existing?.role === 'superAdmin' ? 'superAdmin' : role;
   await auth.setCustomUserClaims(uid, { role: claimRole, orgId });
 
-  // 7) 매칭된 preRegistered 문서 삭제 (best-effort)
-  if (preRegDocId) {
-    try {
-      await dbFs.collection('organizations').doc(orgId)
-        .collection('preRegistered').doc(preRegDocId).delete();
-    } catch (err) {
-      log.warn({ err }, '가입 — 사전 등록 문서 삭제 실패');
-    }
-  }
+  // 7) [LEGACY] 과도기 Firestore 사전 등록 문서 정리 (best-effort)
+  if (preReg) await cleanupLegacyAfterJoin(orgId, email, preReg, log);
 
   // 8) 첫 멤버면 기관에 스탬프 (trackFirstEmployee 대체 — PG 정본 + FS 미러, best-effort)
   if (memberCountBefore === 0 && claimRole !== 'superAdmin' && !org.firstEmployeeRegisteredAt) {

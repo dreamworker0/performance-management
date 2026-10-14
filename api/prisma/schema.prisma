@@ -16,14 +16,14 @@ enum OrgStatus {
 }
 
 model Organization {
-  id                            String                 @id @default(cuid())
-  name                          String                 @db.VarChar(100)
-  code                          String                 @unique @db.VarChar(20)
-  address                       String?                @db.VarChar(200)
-  phone                         String?                @db.VarChar(20)
-  createdAt                     DateTime               @default(now())
-  updatedAt                     DateTime               @updatedAt
-  clientNumberPolicy            ClientNumberPolicy     @default(AUTO)
+  id                            String                  @id @default(cuid())
+  name                          String                  @db.VarChar(100)
+  code                          String                  @unique @db.VarChar(20)
+  address                       String?                 @db.VarChar(200)
+  phone                         String?                 @db.VarChar(20)
+  createdAt                     DateTime                @default(now())
+  updatedAt                     DateTime                @updatedAt
+  clientNumberPolicy            ClientNumberPolicy      @default(AUTO)
   clientExtraFieldsDef          Json?
   // 이용자 검색 결과에 함께 보여줄 항목(최대 3개). null이면 기본 조합(성별·나이·연락처).
   clientSearchFields            Json?
@@ -32,22 +32,22 @@ model Organization {
   mobilePagePermissionTemplates Json?
   // ── 신청·승인 워크플로 (정본: PG, Firestore 문서는 서버 미러) ──
   // 기존 행은 전부 가입 가능한 기관이었으므로 default approved.
-  status                        OrgStatus              @default(approved)
-  inviteCode                    String?                @unique @db.VarChar(20)
+  status                        OrgStatus               @default(approved)
+  inviteCode                    String?                 @unique @db.VarChar(20)
   applicantUid                  String?
-  applicantEmail                String?                @db.VarChar(255)
-  applicantName                 String?                @db.VarChar(50)
-  applicantPhone                String?                @db.VarChar(20)
-  message                       String?                @db.VarChar(1000)
-  representativeName            String?                @db.VarChar(50)
-  adminEmail                    String?                @db.VarChar(255)
+  applicantEmail                String?                 @db.VarChar(255)
+  applicantName                 String?                 @db.VarChar(50)
+  applicantPhone                String?                 @db.VarChar(20)
+  message                       String?                 @db.VarChar(1000)
+  representativeName            String?                 @db.VarChar(50)
+  adminEmail                    String?                 @db.VarChar(255)
   approvalLine                  Json?
   hideApprovalLine              Boolean?
-  uniqueNumber                  String?                @db.VarChar(20)
-  uniqueNumberImageUrl          String?                @db.VarChar(500)
+  uniqueNumber                  String?                 @db.VarChar(20)
+  uniqueNumberImageUrl          String?                 @db.VarChar(500)
   aiVerified                    Boolean?
   aiVerifyDetail                Json?
-  rejectReason                  String?                @db.VarChar(1000)
+  rejectReason                  String?                 @db.VarChar(1000)
   approvedAt                    DateTime?
   rejectedAt                    DateTime?
   deletedAt                     DateTime?
@@ -74,6 +74,7 @@ model Organization {
   feedbacks                     Feedback[]
   auditLogs                     AuditLog[]
   performanceChangeLogs         PerformanceChangeLog[]
+  preRegisteredEmployees        PreRegisteredEmployee[]
 
   @@map("organizations")
 }
@@ -122,18 +123,40 @@ model User {
 }
 
 model Team {
+  id                     String                  @id @default(cuid())
+  organizationId         String
+  name                   String                  @db.VarChar(50)
+  leaderId               String?                 @unique
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  leader                 User?                   @relation("TeamLeader", fields: [leaderId], references: [id])
+  organization           Organization            @relation(fields: [organizationId], references: [id])
+  members                User[]                  @relation("TeamMembers")
+  preRegisteredEmployees PreRegisteredEmployee[]
+
+  @@unique([organizationId, name])
+  // 사전 등록 직원의 복합 테넌트 FK 대상 — 다른 기관의 팀을 가리키지 못하게 한다.
+  @@unique([organizationId, id])
+  @@map("teams")
+}
+
+/// 가입 전 직원 사전 등록 — 가입하면 이름·팀을 승계하고 행은 지워진다.
+/// Firestore organizations/{orgId}/preRegistered/* 에서 옮겼다(2026-10-14, Firestore 종결 A2).
+/// email 은 소문자·trim 으로만 저장한다 — 가입 매칭이 소문자로 찾는다.
+model PreRegisteredEmployee {
   id             String       @id @default(cuid())
   organizationId String
   name           String       @db.VarChar(50)
-  leaderId       String?      @unique
+  email          String       @db.VarChar(255)
+  teamId         String?
   createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  leader         User?        @relation("TeamLeader", fields: [leaderId], references: [id])
   organization   Organization @relation(fields: [organizationId], references: [id])
-  members        User[]       @relation("TeamMembers")
+  // 복합 FK: 같은 기관의 팀만. 팀은 기관 파기 때만 지워지고, 그때 이 행이 먼저 지워진다.
+  team           Team?        @relation(fields: [organizationId, teamId], references: [organizationId, id], onDelete: NoAction)
 
-  @@unique([organizationId, name])
-  @@map("teams")
+  // 같은 이메일 중복 사전등록 방지 — Firestore 시절에는 막는 것이 없었다.
+  @@unique([organizationId, email])
+  @@map("pre_registered_employees")
 }
 
 model AdminDistrict {

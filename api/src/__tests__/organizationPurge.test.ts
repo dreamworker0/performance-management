@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const TABLES = [
   'performanceRecord', 'counselingRecord', 'programEnrollment', 'clientStatusChange', 'client',
   'category', 'categoryYearPolicy', 'partnerOrganization', 'partnerType', 'adminDistrict',
-  'incomeBracket', 'team', 'performanceChangeLog',
+  'incomeBracket', 'preRegisteredEmployee', 'team', 'performanceChangeLog',
 ] as const;
 
 const callOrder: string[] = [];
@@ -21,7 +21,7 @@ vi.mock('../lib/prisma.js', () => {
       ...Object.fromEntries(
         ['performanceRecord', 'counselingRecord', 'programEnrollment', 'clientStatusChange', 'client',
           'category', 'categoryYearPolicy', 'partnerOrganization', 'partnerType', 'adminDistrict',
-          'incomeBracket', 'team', 'performanceChangeLog'].map((m) => [m, model(m)]),
+          'incomeBracket', 'preRegisteredEmployee', 'team', 'performanceChangeLog'].map((m) => [m, model(m)]),
       ),
       organization: { findUnique: vi.fn(), update: vi.fn() },
       user: { findMany: vi.fn(), count: vi.fn(async () => 2) },
@@ -118,6 +118,8 @@ describe('PostgreSQL 파기', () => {
     before('programEnrollment', 'client');
     before('partnerOrganization', 'partnerType');
     before('performanceRecord', 'partnerOrganization');
+    // 사전 등록 → 팀 복합 FK 가 NO ACTION
+    before('preRegisteredEmployee', 'team');
   });
 
   it('기관 행은 이름만 남긴 묘비가 된다 — 신청자·대표자 개인정보 칸을 비운다', async () => {
