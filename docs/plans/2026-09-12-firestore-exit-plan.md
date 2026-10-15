@@ -269,6 +269,8 @@ model CustomHoliday {                // 기관 휴일 — organizations/{id}/cus
 
 ### 2-4. 사전 등록 직원 `organizations/{orgId}/preRegistered/*`
 
+> **진행 (2026-10-14)**: A2 구현 — PR 3개(API·마이그레이션 / 프론트·CSV 일괄 등록 / rules 차단·과도기 제거). 아래 초안과 다른 점: 팀 FK는 `(organizationId, teamId)` 복합 FK, `role` 필드는 옮기지 않음(가입 때 아무도 읽지 않았다).
+
 | 항목 | 내용 |
 |---|---|
 | **읽는 곳** | 프론트 [useEmployeeManager.ts:9](../../src/hooks/useEmployeeManager.ts) — `getPreRegisteredEmployees`. 서버 [userService.ts:275](../../api/src/services/userService.ts) — 가입 시 이름·팀 승계 매칭 |
