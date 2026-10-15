@@ -76,6 +76,7 @@ model Organization {
   performanceChangeLogs         PerformanceChangeLog[]
   preRegisteredEmployees        PreRegisteredEmployee[]
   mealServiceLogs               MealServiceLog[]
+  customHolidays                CustomHoliday[]
 
   @@map("organizations")
 }
@@ -694,4 +695,42 @@ model MealServiceLog {
   /// 목록은 본인 일지를 최신 날짜순으로 본다
   @@index([organizationId, createdById, date(sort: Desc)])
   @@map("meal_service_logs")
+}
+
+/// 전국 공휴일 — 공공데이터 포털(한국천문연구원 특일 정보) 값의 캐시. 기관과 무관한 전역 데이터.
+/// Firestore system/holidays 를 대체한다(2026-10-16, Firestore 종결 A3). 스케줄러 없이
+/// /api/holidays 가 요청 때 연도별로 오래됐으면(holiday_years.fetchedAt) 다시 받아 채운다.
+model Holiday {
+  /// YYYY-MM-DD
+  date String @id @db.VarChar(10)
+  name String @db.VarChar(50)
+  year Int
+
+  @@index([year])
+  @@map("holidays")
+}
+
+/// 연도별로 공휴일을 마지막에 받아 온 시각 — lazy 캐시의 신선도 기준. 공휴일이 0건인 연도
+/// (아직 발표 전인 내년 등)도 "받아 봤다"를 남겨야 매 요청마다 외부 API 를 부르지 않는다.
+model HolidayYear {
+  year      Int      @id
+  fetchedAt DateTime
+
+  @@map("holiday_years")
+}
+
+/// 기관 휴일 — 기관이 따로 정한 쉬는 날(창립기념일 등). Firestore organizations/{id}/customHolidays 를
+/// 대체한다(2026-10-16, Firestore 종결 A3).
+model CustomHoliday {
+  id             String       @id @default(cuid())
+  organizationId String
+  /// YYYY-MM-DD
+  date           String       @db.VarChar(10)
+  name           String       @db.VarChar(50)
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  /// 같은 기관에 같은 날짜를 두 번 넣지 않는다
+  @@unique([organizationId, date])
+  @@map("custom_holidays")
 }

@@ -196,6 +196,7 @@ export interface OrganizationPurgeCounts {
   performanceChangeLogs: number;
   preRegisteredEmployees: number;
   mealServiceLogs: number;
+  customHolidays: number;
 }
 
 export interface OrganizationPurgePreview {
