@@ -47,14 +47,14 @@ service cloud.firestore {
     // === 기관 ===
     // 기관 워크플로 정본은 PostgreSQL(2026-07-06 이관). organizations 문서는 API가
     // 유지하는 서버 미러라 클라이언트 접근을 전면 차단한다 — 조회·수정은 REST 경유.
-    // 서브컬렉션(커스텀 휴일·사전 등록)은 클라이언트가 계속 직접 쓴다(클레임 기반).
+    // 서브컬렉션(기관 휴일·사전 등록)도 PG 로 옮겨 전면 차단했다(2026-10-14·16).
     match /organizations/{orgId} {
       allow read, write: if false;
 
-      // 커스텀 휴일 (서브컬렉션)
+      // 기관 휴일 (서브컬렉션) — 전면 차단 (2026-10-16, Firestore 종결 A3).
+      // 정본은 PostgreSQL custom_holidays, 접근은 /api/holidays/custom 뿐이다(읽기 직원·쓰기 관리자).
       match /customHolidays/{holidayId} {
-        allow read: if isOrgMember(orgId);
-        allow write: if isOrgAdmin(orgId) || isSuperAdmin();
+        allow read, write: if false;
       }
 
       // 직원 사전 등록 (서브컬렉션) — 전면 차단 (2026-10-14, Firestore 종결 A2).
@@ -117,9 +117,12 @@ service cloud.firestore {
     }
 
     // === 시스템 ===
+    // 서버 전용 문서(알림톡 발송 기록 등) — superAdmin 만 읽는다.
+    // holidays 문서는 2026-10-16 PG 로 옮겨(Firestore 종결 A3) 로그인 사용자 읽기 예외를 지웠다.
+    // 전국 공휴일은 /api/holidays 가 PG 캐시로 답한다.
     match /system/{document} {
-      allow read: if isSuperAdmin() || (document == 'holidays' && isSignedIn());
-      allow write: if false; // Cloud Functions에서만 쓰기
+      allow read: if isSuperAdmin();
+      allow write: if false; // 서버(Admin SDK)에서만 쓰기
     }
   }
 }

@@ -176,9 +176,9 @@ interface SchedulerHealthResult {
     expectedIntervalMs: number;
 }
 
-const SCHEDULER_CONFIG: { name: string; displayName: string; expectedIntervalMs: number }[] = [
-    { name: "syncHolidays", displayName: "공휴일 동기화", expectedIntervalMs: 32 * 24 * 60 * 60 * 1000 },    // 한달마다, 32일 여유
-];
+// 하트비트로 감시할 스케줄러. 유일했던 syncHolidays(공휴일 동기화)는 2026-10-16 폐기했다 —
+// 남겨 두면 32일 뒤 "동기화 멈춤" 경보가 난다. 새 스케줄러를 붙일 때 여기에 넣는다.
+const SCHEDULER_CONFIG: { name: string; displayName: string; expectedIntervalMs: number }[] = [];
 
 async function checkSchedulerHealth(): Promise<SchedulerHealthResult[]> {
     const db = getFirestore();

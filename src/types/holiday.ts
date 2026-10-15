@@ -1,10 +1,10 @@
 /**
- * 커스텀 휴일 (Custom Holidays) 타입 정의
+ * 기관 휴일 (Custom Holidays) 타입 정의
+ * 정본: PG custom_holidays (2026-10-16 Firestore 에서 이관) — API 응답 모양이다
  */
-import type { FirestoreDoc, TimestampField } from './common';
-
-export interface CustomHoliday extends FirestoreDoc {
+export interface CustomHoliday {
+    id: string;
     date: string;              // 'YYYY-MM-DD'
     name: string;
-    createdAt?: TimestampField;
+    createdAt?: string;
 }

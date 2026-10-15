@@ -87,7 +87,7 @@ export const deleteItem = async (itemId: string) => {
 };
 ```
 
-> 기관 하위 서브컬렉션(예: 커스텀 공휴일)은 `collection(db, 'organizations', orgId, 'customHolidays')`처럼 상위 문서 경로를 낀다. `holidays.ts`의 기존 함수를 참고.
+> 기관 하위 서브컬렉션은 `collection(db, 'organizations', orgId, '<이름>')`처럼 상위 문서 경로를 낀다. (예시였던 기관 휴일·사전 등록은 PG로 옮겼다)
 
 ### 실시간 구독 함수
 

@@ -31,7 +31,7 @@
 | ~~피드백~~ | ~~`feedbacks/*`~~ | (모듈 삭제됨) | **PG 이관 완료** — 정본은 PostgreSQL `Feedback`. 조회·작성은 `/api/feedbacks`([src/lib/api/feedback.ts](../src/lib/api/feedback.ts)). 이관 후에도 rules에 `allow create: if isSignedIn()`이 남아 있어 아무도 읽지 않는 문서를 계속 쓸 수 있었다 — 2026-08-22 전면 차단. |
 | ~~급식 운영일지~~ | `mealServiceLogs/*` | (모듈 삭제됨) | **PG 이관 완료 (2026-10-15, Firestore 종결 A1)** — 정본은 PostgreSQL `MealServiceLog`. 조회·작성·수정·삭제는 `/api/meal-service-logs`([src/lib/api/mealServiceLogs.ts](../src/lib/api/mealServiceLogs.ts)). 작성자·사업명은 서버가 정하고, 목록은 본인 일지만 준다. 사진은 Storage `mealServicePhotos/{기관}/` 그대로. rules는 전면 차단. 기존 문서는 [api/scripts/migrate-meal-service-logs.ts](../api/scripts/migrate-meal-service-logs.ts)로 옮긴다. |
 | 알림 (FCM 이력 + 토큰) | `notifications/*` | [src/lib/firestore/notifications.ts](../src/lib/firestore/notifications.ts) | FCM 토큰·발송 이력. 이벤트성·캐시성. |
-| 공휴일 캐시 | `system/holidays`, `organizations/{id}/customHolidays/*` | [src/lib/firestore/holidays.ts](../src/lib/firestore/holidays.ts), [src/lib/holidayApi.ts](../src/lib/holidayApi.ts) | `syncHolidaysScheduled` 함수가 매월 1일 06:00 KST에 갱신. 외부 API 폴백 캐시 역할. |
+| ~~공휴일 캐시~~ | `system/holidays`, `organizations/{id}/customHolidays/*` | (모듈 삭제됨) | **PG 이관 완료 (2026-10-16, Firestore 종결 A3)** — 전국 공휴일은 PG `holidays`(전역 캐시)를 `/api/holidays`가 요청 때 7일마다 공공데이터에서 새로 받는다(스케줄러 `syncHolidaysScheduled` 폐기). 기관 휴일은 PG `custom_holidays`, `/api/holidays/custom`([src/lib/api/holidays.ts](../src/lib/api/holidays.ts)). rules는 전면 차단. 기관 휴일은 [api/scripts/migrate-custom-holidays.ts](../api/scripts/migrate-custom-holidays.ts)로 옮긴다. |
 | ~~슈퍼관리자 대시보드 캐시~~ | ~~`system/dashboardStats*` 등~~ | (모듈 삭제됨) | **PG 이관 완료** — 크로스-기관 집계는 `/api/platform-stats`([src/lib/api/platformStats.ts](../src/lib/api/platformStats.ts), 서버 [api/src/routes/platformStats.ts](../api/src/routes/platformStats.ts))가 실시간으로 계산한다. Firestore 캐시 문서·집계 스케줄 함수 모두 폐기. |
 | ~~기관 좌표 (지도)~~ | ~~`organizations/{id}.{lat,lng}`~~ | (모듈 삭제됨) | **PG 이관 완료** — 좌표는 PG `Organization.lat/lng`이 정본이고 갱신은 [src/lib/api/organizations.ts](../src/lib/api/organizations.ts)의 `updateOrgCoordinates()`가 한다. `src/lib/firestore/organizations.ts`는 삭제됐다. (2026-09-12 W6 확인) |
 | ~~사전 등록 직원 명단~~ | `organizations/{orgId}/preRegistered/*` | (모듈 삭제됨) | **PG 이관 완료 (2026-10-14, Firestore 종결 A2)** — 정본은 PostgreSQL `PreRegisteredEmployee`. 조회·추가·삭제는 `/api/users/pre-registered`([src/lib/api/users.ts](../src/lib/api/users.ts)), 직원 CSV 일괄 등록과 가입 승계도 PG만 본다([api/src/services/preRegisteredService.ts](../api/src/services/preRegisteredService.ts)). rules는 전면 차단. 기존 문서는 [api/scripts/migrate-pre-registered.ts](../api/scripts/migrate-pre-registered.ts)로 옮겼고, 남은 문서는 정리 대상이다. |
@@ -49,7 +49,7 @@
 | OrgApplicationList.tsx (users 쿼리) | ~~`src/lib/firestore/users.ts`~~ → 그 모듈도 이후 삭제(users 컬렉션 제거, §7-1) |
 | OrgMapView.tsx, DashboardOrgTable.tsx (좌표 updateDoc) | ~~`src/lib/firestore/organizations.ts`~~ → 그 모듈도 이후 삭제. 지금은 `src/lib/api/organizations.ts`의 `updateOrgCoordinates()` |
 
-2026-09-12 재확인: `src/lib/firestore/`에 남은 모듈은 **4개**다 — `holidays.ts`·`mealServiceLogs.ts`·`notifications.ts`·`preRegistered.ts`(+ `cache.ts`·`index.ts`). (2026-10-14 `preRegistered.ts`, 2026-10-15 `mealServiceLogs.ts` 삭제로 **2개**) 소비처는 6개 파일이고, 프론트 전체에서 `onSnapshot`은 [notifications.ts:54](../src/lib/firestore/notifications.ts) 하나뿐이다.
+2026-09-12 재확인: `src/lib/firestore/`에 남은 모듈은 **4개**다 — `holidays.ts`·`mealServiceLogs.ts`·`notifications.ts`·`preRegistered.ts`(+ `cache.ts`·`index.ts`). (2026-10-14 `preRegistered.ts`, 2026-10-15 `mealServiceLogs.ts`, 2026-10-16 `holidays.ts` 삭제로 **1개** — `notifications.ts`) 소비처는 6개 파일이고, 프론트 전체에서 `onSnapshot`은 [notifications.ts:54](../src/lib/firestore/notifications.ts) 하나뿐이다.
 
 새 코드가 이 규칙을 어기지 않는지 확인: `grep -rln "from 'firebase/firestore'" src/components/ src/hooks/`
 
@@ -135,7 +135,7 @@
 정본 = PG `Organization`(status·inviteCode·신청 메타·좌표 등 전체 워크플로 필드).
 **Firestore 문서는 API가 유지하는 서버 미러** — `notifyNewApplication`(신청·승인·거절 알림
 트리거), `sendManualApprovalAlimtalk`, 배치 스케줄러가 읽는 호환층이며 클라이언트
-접근은 rules로 전면 차단(서브컬렉션 customHolidays는 클레임 기반으로 유지, preRegistered는 2026-10-14 PG 이관으로 전면 차단).
+접근은 rules로 전면 차단(서브컬렉션 customHolidays·preRegistered도 2026-10-14·16 PG 이관으로 전면 차단).
 
 | 이관된 흐름 | 새 창구 |
 |---|---|

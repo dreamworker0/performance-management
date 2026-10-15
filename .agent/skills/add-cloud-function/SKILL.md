@@ -23,7 +23,6 @@ functions/
 │   ├── constants.ts                 ← 공용 상수
 │   ├── rateLimit.ts                 ← Firestore 기반 레이트리밋 (_rateLimits)
 │   ├── verifyHelpers.ts             ← 검증 헬퍼
-│   ├── createAuthenticatedProxy.ts  ← 인증 프록시 생성기 (holidayProxy가 쓴다)
 │   ├── discord.ts                   ← 디스코드 웹훅 전송
 │   ├── sendAlimtalk.ts              ← 알림톡 전송 + 이름·번호 마스킹
 │   ├── escapeHtml.ts                ← 이메일 본문 이스케이프
@@ -38,9 +37,7 @@ functions/
 │   ├── sendBulkReminder.ts          ← onCall (미활성 기관 일괄 알림톡)
 │   │
 │   ├── notifyNewApplication.ts      ← onDocumentWritten (organizations/{orgId} → 신청 알림)
-│   ├── holidayProxy.ts              ← HTTP 프록시 (공휴일 조회)
 │   │
-│   ├── syncHolidays.ts              ← 스케줄 "0 6 1 * *" (매월 1일 06:00 KST)
 │   ├── backupFirestore.ts           ← 스케줄 "0 18 * * *" (KST 03:00, Firestore 백업)
 │   ├── dailyNightlyBatch.ts         ← 스케줄 "30 19 * * *" (KST 04:30, 자동 퍼지·증빙 이미지 정리)
 │   ├── sendInactiveOrgAlimtalkScheduled.ts ← 스케줄 "0 14 * * 1-5" (주 1회 발송, 중복 방지 로그)

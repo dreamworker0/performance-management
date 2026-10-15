@@ -34,7 +34,7 @@
 ### Cloud Logging 필터 — Cloud Functions
 ```
 resource.type="cloud_function"
-resource.labels.function_name=("backupFirestore" OR "dailyNightlyBatch" OR "syncHolidaysScheduled")
+resource.labels.function_name=("backupFirestore" OR "dailyNightlyBatch" OR "sendInactiveOrgAlimtalkScheduled")
 severity>=WARNING
 ```
 
@@ -144,7 +144,7 @@ API는 5xx만 캡처하고(`errorHandler`), 검증 에러(`ZodError`)는 `before
 #### (2) 높은 지연 시간
 - **조건**: p95 `execution_times` > **10초** (5분 윈도우)
 - **심각도**: Warning
-- **대상 함수**: `backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`
+- **대상 함수**: `backupFirestore`, `dailyNightlyBatch`, `sendInactiveOrgAlimtalkScheduled`
 
 #### (3) 함수 크래시
 - **조건**: `execution_count(status=crash)` > **0** (1분 윈도우)

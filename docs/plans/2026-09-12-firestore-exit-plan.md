@@ -220,6 +220,8 @@ model InAppNotification {
 
 ### 2-3. 공휴일 캐시 `system/holidays` · `organizations/{id}/customHolidays/*`
 
+> **진행 (2026-10-16)**: A3 구현 — PR 2개(API·마이그레이션 / 화면 전환+rules 차단+Functions 정리). 아래 초안대로 lazy-write 캐시를 택했고 스케줄러를 폐기했다. 다른 점: 연도별 신선도 테이블(`holiday_years`)을 따로 둬 7일 주기로 다시 받는다(0건 연도는 1일). 알림톡 스케줄러는 Cloud Run 호출 대신 공공데이터에 직접 묻는다(서비스 간 인증을 새로 만들지 않으려고). 쓰이지 않던 `holidayProxy`(Hosting이 `/api/**`를 전부 Cloud Run으로 보냄)도 폐기. 기관 휴일 1건.
+
 | 항목 | 내용 |
 |---|---|
 | **읽는 곳 (전국 공휴일)** | 프론트 [holidayApi.ts:14](../../src/lib/holidayApi.ts) → `getSystemHolidays`. 조회 순서는 메모리 캐시 → Firestore → 공공데이터 API |

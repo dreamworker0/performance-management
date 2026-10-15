@@ -143,10 +143,13 @@ describe('기관 문서 — 전면 차단 (정본은 PostgreSQL, 서버 미러�
     await assertFails(setDoc(ref, { name: '새기관', applicantUid: 'applicant' }));
   });
 
-  it('서브컬렉션(커스텀 휴일)은 부모 차단과 무관하게 동작한다', async () => {
-    const ref = doc(db('admA', orgAAdmin), 'organizations/orgA/customHolidays/h1');
-    await assertSucceeds(setDoc(ref, { date: '2026-08-15', name: '광복절' }));
-    await assertSucceeds(getDoc(doc(db('ua', orgAMember), 'organizations/orgA/customHolidays/h1')));
+  // 기관 휴일 — 전면 차단 (2026-10-16, Firestore 종결 A3). 예전에는 직원이 읽고 관리자가 썼다.
+  // 그 기준은 이제 API 가 지킨다(api/src/__tests__/holidays.routes.test.ts).
+  it('서브컬렉션(기관 휴일)도 막힌다 — 관리자도 쓰지 못하고 직원도 읽지 못한다', async () => {
+    await seed('organizations/orgA/customHolidays/h1', { date: '2026-08-15', name: '광복절' });
+    await assertFails(setDoc(doc(db('admA', orgAAdmin), 'organizations/orgA/customHolidays/h2'), { date: '2026-08-16', name: 'x' }));
+    await assertFails(getDoc(doc(db('ua', orgAMember), 'organizations/orgA/customHolidays/h1')));
+    await assertFails(getDoc(doc(db('admA', orgAAdmin), 'organizations/orgA/customHolidays/h1')));
   });
 });
 
@@ -212,10 +215,17 @@ describe('알림 — 교차기관 피싱 차단', () => {
 });
 
 describe('시스템 컬렉션 & 기본 거부', () => {
-  it('공휴일(system/holidays)은 로그인 사용자가 읽을 수 있으나 쓰기는 금지', async () => {
+  // 전국 공휴일은 2026-10-16 PG 로 옮겼다(Firestore 종결 A3) — 로그인 사용자 읽기 예외를 지웠다.
+  it('공휴일(system/holidays)도 이제 일반 사용자가 읽거나 쓸 수 없다', async () => {
     await seed('system/holidays', { '2026': [] });
-    await assertSucceeds(getDoc(doc(db('ua', orgAMember), 'system/holidays')));
+    await assertFails(getDoc(doc(db('ua', orgAMember), 'system/holidays')));
     await assertFails(setDoc(doc(db('ua', orgAMember), 'system/holidays'), { hacked: true }));
+  });
+
+  it('시스템 문서는 superAdmin 만 읽는다', async () => {
+    await seed('system/alimtalkLogs', { last: 1 });
+    await assertSucceeds(getDoc(doc(db('sa', superAdmin), 'system/alimtalkLogs')));
+    await assertFails(getDoc(doc(db('admA', orgAAdmin), 'system/alimtalkLogs')));
   });
 
   it('규칙에 없는 컬렉션은 기본 거부된다', async () => {

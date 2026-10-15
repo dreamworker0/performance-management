@@ -1,15 +1,14 @@
 # Cloud Functions 레퍼런스
 
 > **자동 생성 문서** — `scripts/generate-functions-doc.ts`로 생성됨  
-> 마지막 업데이트: 2026. 9. 5. AM 10:49:10  
-> 총 함수 수: **14개**
+> 마지막 업데이트: 2026. 10. 16. 오전 7:45:09  
+> 총 함수 수: **12개**
 
 ---
 
 ## 목차
 
 - [📞 onCall (클라이언트 직접 호출)](#oncall)
-- [🌐 onRequest (HTTP 요청)](#onrequest)
 - [⏰ onSchedule (스케줄)](#onschedule)
 - [✏️ Firestore onWrite](#ondocumentwritten)
 
@@ -83,32 +82,9 @@
 
 ---
 
-## 🌐 onRequest (HTTP 요청)
-
-> 총 1개
-
-### `holidayProxy`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/holidayProxy.ts` |
-| **설명** | 공공데이터포털 공휴일 API 프록시. API 키를 서버에서 관리. |
-| **인증** | 없음 (공개 API) |
-
----
-
 ## ⏰ onSchedule (스케줄)
 
-> 총 5개
-
-### `syncHolidaysScheduled`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/syncHolidays.ts` |
-| **설명** | 공휴일 데이터를 공공데이터포털에서 주기적으로 동기화하여 Firestore에 저장 |
-| **인증** | 시스템 자동 실행 |
-| **비고** | schedule: "0 6 1 * *" (매월 1일 06:00 KST) |
+> 총 4개
 
 ### `backupFirestore`
 

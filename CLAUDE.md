@@ -20,9 +20,9 @@
    - **가입·승인 워크플로와 Custom Claims 설정은 Cloud Run에 있다**(2026-07-06 이관). **FCM 발송도 Cloud Run**이다(`api/src/lib/notification.ts`) — `functions/`에는 messaging 코드가 한 줄도 없다. 실제 목록은 항상 `functions/src/index.ts`가 정본이다
 3. **저장소**
    - PostgreSQL (Neon, ap-southeast-1): 신규 도메인(실적·이용자·사업·단체)
-   - Firestore: 기관 신청서·승인 워크플로(서버 미러), 공휴일 캐시, 인앱 알림 이력
-     — 피드백·슈퍼관리자 대시보드 집계·FCM 토큰(`users.fcmToken`)·직원 사전 등록(2026-10-14)·급식 운영일지(2026-10-15)는 PG로 이관 완료([docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md))
-     — 남은 2개를 끊는 데 무엇이 드는지는 [docs/plans/2026-09-12-firestore-exit-plan.md](docs/plans/2026-09-12-firestore-exit-plan.md). **`firebase-db` 청크에는 `firebase/storage`가 같이 들어 있어 Firestore를 다 걷어내도 통째로 사라지지 않는다**(실측)
+   - Firestore: 기관 신청서·승인 워크플로(서버 미러), 인앱 알림 이력
+     — 피드백·슈퍼관리자 대시보드 집계·FCM 토큰(`users.fcmToken`)·직원 사전 등록(2026-10-14)·급식 운영일지(2026-10-15)·공휴일 캐시(2026-10-16)는 PG로 이관 완료([docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md))
+     — 남은 1개를 끊는 데 무엇이 드는지는 [docs/plans/2026-09-12-firestore-exit-plan.md](docs/plans/2026-09-12-firestore-exit-plan.md). **`firebase-db` 청크에는 `firebase/storage`가 같이 들어 있어 Firestore를 다 걷어내도 통째로 사라지지 않는다**(실측)
 
 **배포**
 - Firebase Hosting → `/api/*` 요청은 Cloud Run `performance-management-api` 서비스로 rewrite
@@ -32,7 +32,7 @@
 **환경 제약**
 - **Node 22 LTS 권장** (Functions·Cloud Run 런타임과 일치). `fnm use 22` 후 작업. 과거 Node 24에서 발생하던 Rollup 빌드 실패는 Vite 8 전환으로 해소됨(Node 24 빌드 가능).
 - API 환경변수: 민감값(`DATABASE_URL`, `KAKAO_REST_API_KEY`, `SENTRY_DSN_API`, `PII_ENCRYPTION_KEY`, `HOLIDAY_API_KEY`)은 Secret Manager 시크릿 참조, 비민감값(`FIREBASE_PROJECT_ID`, `CORS_ORIGINS`)은 평문 env-vars
-  - `HOLIDAY_API_KEY`는 `/api/holiday` 라우트가 사용. Functions·Cloud Run 양쪽에 모두 필요(공휴일 동기화 함수는 Functions, 폴백 라우트는 Cloud Run).
+  - `HOLIDAY_API_KEY`는 `/api/holiday` (옛 중계)와 `/api/holidays`(PG 공휴일 캐시)가 사용. Functions·Cloud Run 양쪽에 모두 필요(알림톡 공휴일 판단은 Functions, 공휴일 캐시는 Cloud Run).
 - `PII_ENCRYPTION_KEY`: 이용자 연락처·주소 AES-256-GCM 암호화 키 (`api/src/lib/pii.ts`). **분실 시 암호문 복구 불가** — Secret Manager가 원본.
 - Functions 환경변수: `GEMINI_API_KEY`, `EMAILJS_*`, `HOLIDAY_API_KEY`, `ALIMTALK_PROXY_*`
 
@@ -65,7 +65,7 @@
 **프론트엔드**
 - `src/components/` — 역할별 분리: `auth/`, `superAdmin/`, `admin/`, `employee/`, `common/`
 - `src/lib/api/` — Cloud Run API 클라이언트. `index.ts`를 통해 export. 신규 도메인(실적·이용자·사업)은 **반드시 여기**를 통한다.
-- `src/lib/firestore/` — Firestore 직접 접근 모듈. **레거시 도메인 전용**(공휴일, 알림). 신규 도메인 코드에서는 import 금지.
+- `src/lib/firestore/` — Firestore 직접 접근 모듈. **레거시 도메인 전용**(알림). 신규 도메인 코드에서는 import 금지.
 - `src/types/` — 도메인별 타입. 신규 5유형 실적은 `types/performance.ts`, 상담은 `types/records.ts`. (Program/Meal/Visit 타입과 그 API 클라이언트는 M3에서 모델이 삭제되며 함께 제거됐다.)
 - `src/hooks/` — 비즈니스 로직을 컴포넌트에서 분리
   - 조회 훅의 `loading`·`error`·`refresh` 뼈대는 [src/hooks/useAsyncData.ts](src/hooks/useAsyncData.ts)를 쓴다. 언마운트 뒤 setState 없음 · 경쟁 응답은 마지막 요청만 반영 · `refresh()`가 옛 값을 되살리지 않음 세 가지를 보장한다. **캐시가 아니다** — 캐시와 무효화는 `apiFetch`의 `invalidateApiPath()` 한 곳이 정본이다.
@@ -81,7 +81,7 @@
 
 **백엔드 — Cloud Functions (`functions/`)**
 - `functions/src/index.ts` — 모든 함수 export 진입점. 신규 함수는 여기 등록 필수.
-- 사이드이펙트성 작업 전용: OCR(`ocrDocument`), 신청 알림(`notifyNewApplication`), 알림(`sendApprovalEmail`, `sendRejectionEmail`, `sendManualApprovalAlimtalk`, `sendBulkReminder`, `sendInactiveOrgAlimtalkScheduled`), 배치(`backupFirestore`, `dailyNightlyBatch`, `syncHolidaysScheduled`, `scheduledDiscordBriefing`), 기타(`askAI`, `apiHealthCheck`, `holidayProxy`). 총 14개.
+- 사이드이펙트성 작업 전용: OCR(`ocrDocument`), 신청 알림(`notifyNewApplication`), 알림(`sendApprovalEmail`, `sendRejectionEmail`, `sendManualApprovalAlimtalk`, `sendBulkReminder`, `sendInactiveOrgAlimtalkScheduled`), 배치(`backupFirestore`, `dailyNightlyBatch`, `scheduledDiscordBriefing`), 기타(`askAI`, `apiHealthCheck`). 총 12개. (`syncHolidaysScheduled`·`holidayProxy`는 2026-10-16 폐기 — 공휴일은 Cloud Run `/api/holidays`)
 - 가입 흐름은 Cloud Run으로 이관됐다 — `joinOrganization`·`setCustomClaims`·`autoVerifyDocument` 함수는 존재하지 않는다(클레임은 API가 쓰기 시점에 직접 설정). 실제 목록은 항상 `functions/src/index.ts`가 정본.
 - 비즈니스 CRUD는 Cloud Run으로 보낸다. 새 도메인 데이터를 Functions에서 직접 다루지 않는다.
 

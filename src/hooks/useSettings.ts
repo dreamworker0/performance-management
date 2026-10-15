@@ -5,7 +5,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from './useAuth';
 import { useConfirm } from './useConfirm';
-import { getCustomHolidays, addCustomHoliday, deleteCustomHoliday } from '../lib/firestore';
+import { getCustomHolidays, addCustomHoliday, deleteCustomHoliday } from '../lib/api/holidays';
 import { getMyOrganization, updateMyOrganization, regenerateInviteCode } from '../lib/api/organizations';
 import { fetchPublicHolidays, groupHolidaysByMonth } from '../lib/holidayApi';
 import { formatDateKr } from '../lib/dateUtils';
@@ -60,10 +60,10 @@ export default function useSettings() {
         }
         const fetch = async () => {
             try {
-                // 기관 정보 정본은 PG(REST) — 공휴일 서브컬렉션만 Firestore 유지 (2026-07-06 이관)
+                // 기관 정보·기관 휴일 모두 PG(REST) — 기관 휴일은 2026-10-16 Firestore 에서 이관
                 const [data, holidays] = await Promise.all([
                     getMyOrganization(),
-                    getCustomHolidays(orgId),
+                    getCustomHolidays(),
                 ]);
                 if (data) {
                     const orgData = data as unknown as Organization;
@@ -161,11 +161,11 @@ export default function useSettings() {
         if (!holidayForm.date || !holidayForm.name.trim() || !orgId) return;
         setAddingHoliday(true);
         try {
-            const id = await addCustomHoliday(orgId, {
+            const created = await addCustomHoliday({
                 date: holidayForm.date,
                 name: holidayForm.name.trim(),
             });
-            setCustomHolidays(prev => [...prev, { id, date: holidayForm.date, name: holidayForm.name.trim() }]);
+            setCustomHolidays(prev => [...prev, created]);
             setHolidayForm({ date: '', name: '' });
         } catch (err) {
             console.error('휴일 추가 실패:', err);
@@ -179,7 +179,7 @@ export default function useSettings() {
         if (!orgId) return;
         if (!await confirm({ message: '이 휴일을 삭제하시겠습니까?', confirmColor: 'danger' })) return;
         try {
-            await deleteCustomHoliday(orgId, holidayId);
+            await deleteCustomHoliday(holidayId);
             setCustomHolidays(prev => prev.filter(h => h.id !== holidayId));
         } catch (err) {
             console.error('휴일 삭제 실패:', err);

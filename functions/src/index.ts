@@ -38,11 +38,10 @@ import "./sentry";
 // 자동심사 대신 전건 수동 심사 + 슈퍼관리자 화면의 AI 재분석(ocrDocument)로 보조)
 export { ocrDocument } from "./ocrDocument";
 
-// Holiday Proxy
-export { holidayProxy } from "./holidayProxy";
-
-// Holiday Sync Scheduler (매월 1일 06:00 KST 실행)
-export { syncHolidaysScheduled } from "./syncHolidays";
+// 공휴일 프록시(holidayProxy)·동기화 스케줄러(syncHolidaysScheduled)는 2026-10-16 폐기했다
+// (Firestore 종결 A3). 전국 공휴일은 Cloud Run /api/holidays 가 PG 에 캐시하고, 알림톡
+// 스케줄러는 publicHoliday.ts 로 공공데이터에 직접 묻는다. holidayProxy 는 Hosting 이
+// /api/** 를 전부 Cloud Run 으로 보내 원래 아무도 부르지 않았다.
 
 
 
