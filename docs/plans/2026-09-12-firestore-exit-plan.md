@@ -116,6 +116,8 @@ import 위치 문제가 아니라 공유 코어가 어느 청크에 배정되느
 
 ### 2-1. 급식 운영일지 `mealServiceLogs/*`
 
+> **진행 (2026-10-15)**: A1 구현 — PR 2개(API·마이그레이션 / 프론트 전환+rules 차단). 운영 문서는 1건이었다. 아래 초안과 다른 점: `menu`·`personnel`은 Json이 아니라 문자열, 스냅샷 칸(`categoryName`·`createdByName`) 추가, `categoryId`·`createdById`는 FK 없이 쓸 때 검증, 목록은 본인 일지만, 작성자·사업명은 서버가 정한다.
+
 | 항목 | 내용 |
 |---|---|
 | **읽는 곳** | 프론트만. [NutritionistLogListPage.tsx:10](../../src/components/employee/NutritionistLogListPage.tsx) (`getMealServiceLogs`), [useNutritionistDailyLog.ts:9](../../src/components/employee/hooks/useNutritionistDailyLog.ts) (`findExistingLog`) |

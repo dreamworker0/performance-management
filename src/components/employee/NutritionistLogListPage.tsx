@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../hooks/useAuth';
 import { useConfirm } from '../../hooks/useConfirm';
-import { getMealServiceLogs, deleteMealServiceLog } from '../../lib/firestore/mealServiceLogs';
+import { getMyMealServiceLogs, deleteMealServiceLog } from '../../lib/api/mealServiceLogs';
 import { SkeletonBox, SkeletonList } from '../common/Skeleton';
 import type { MealServiceLog } from '../../types/mealServiceLog';
 import { useDialog } from '../../hooks/useDialog';
@@ -37,8 +37,8 @@ export default function NutritionistLogListPage() {
         (async () => {
             try {
                 setLoading(true);
-                const data = await getMealServiceLogs(userData.organizationId!);
-                setLogs(data.filter(l => l.createdById === user.uid));
+                // 서버가 본인 일지만 돌려준다(예전엔 기관 전체를 받아 여기서 걸렀다)
+                setLogs(await getMyMealServiceLogs());
             } catch {
                 toast.error('일지 목록을 불러오지 못했습니다.');
             } finally {

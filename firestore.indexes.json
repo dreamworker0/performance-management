@@ -95,24 +95,6 @@
       ]
     },
     {
-      "collectionGroup": "mealServiceLogs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "organizationId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "date",
-          "order": "DESCENDING"
-        },
-        {
-          "fieldPath": "__name__",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "organizations",
       "queryScope": "COLLECTION",
       "fields": [
