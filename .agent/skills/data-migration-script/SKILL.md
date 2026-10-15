@@ -1,6 +1,6 @@
 ---
 name: "data-migration-script"
-description: "레거시 Firestore 컬렉션(organizations·users·holidays·mealServiceLogs 등)의 기존 문서를 새 형식으로 일괄 갱신하는 일회성 배치 마이그레이션 스크립트 패턴. 신규 도메인(실적·이용자·사업) 스키마 변경은 여기가 아니라 Prisma 마이그레이션."
+description: "레거시 Firestore 컬렉션(organizations·users·holidays 등)의 기존 문서를 새 형식으로 일괄 갱신하는 일회성 배치 마이그레이션 스크립트 패턴. 신규 도메인(실적·이용자·사업) 스키마 변경은 여기가 아니라 Prisma 마이그레이션."
 ---
 
 # data-migration-script 가이드
@@ -13,7 +13,7 @@ description: "레거시 Firestore 컬렉션(organizations·users·holidays·meal
 | 대상 | 저장소 | 데이터 구조 변경 방법 |
 |---|---|---|
 | **신규 도메인** — 실적(PerformanceRecord)·이용자(Client)·사업(Category)·단체(Partner)·출석부(ProgramEnrollment)·상담(Counseling) | PostgreSQL (Neon) + Cloud Run | **Prisma 마이그레이션.** 이 스킬 아님. |
-| **레거시 도메인** — 기관 신청·승인(organizations), 사용자(users), 공휴일(holidays), 알림(notifications), 급식일지(mealServiceLogs), 슈퍼관리자(superAdmin), 캐시(cache) | Firestore | **이 스킬의 배치 스크립트.** |
+| **레거시 도메인** — 기관 신청·승인(organizations), 사용자(users), 공휴일(holidays), 알림(notifications), 슈퍼관리자(superAdmin), 캐시(cache) | Firestore | **이 스킬의 배치 스크립트.** |
 
 > **신규 도메인 스키마·데이터 변경이면 이 스킬을 쓰지 말 것.**
 > [api/prisma/schema.prisma](../../../api/prisma/schema.prisma) 를 고치고 `npm run api:db:migrate` 로 마이그레이션을 생성한다.
@@ -35,6 +35,7 @@ description: "레거시 Firestore 컬렉션(organizations·users·holidays·meal
 ```typescript
 // scripts/backfill-meal-personnel.ts
 // 급식일지(mealServiceLogs) 레거시 문서에 personnel 필드가 없으면 기본값을 채운다.
+// (패턴 예시다 — 이 컬렉션은 2026-10-15 PG로 옮겼다. 이관 백필 예는 api/scripts/migrate-meal-service-logs.ts)
 import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 

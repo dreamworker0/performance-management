@@ -56,81 +56,43 @@ const orgAMember = { role: 'employee', orgId: 'orgA' };
 const orgBMember = { role: 'employee', orgId: 'orgB' };
 const superAdmin = { role: 'superAdmin', orgId: 'orgHQ' };
 
-describe('멀티테넌트 격리 — mealServiceLogs', () => {
+/**
+ * 급식 운영일지 — 전면 차단 (2026-10-15, Firestore 종결 A1).
+ *
+ * 정본은 PostgreSQL meal_service_logs, 접근은 /api/meal-service-logs 뿐이다.
+ * 예전에 지키던 것(같은 기관만 읽기, 작성자·관리자만 수정, 교차 기관 이동 차단)은 이제 API 가
+ * 지킨다(api/src/__tests__/mealServiceLogs.routes.test.ts). 여기서는 "누구도 클라이언트로 직접
+ * 읽고 쓰지 못한다"만 고정한다 — 예전에 열려 있던 경로를 하나씩 확인해 규칙이 다시 열리면 드러난다.
+ */
+describe('급식 운영일지 — 전면 차단 (정본은 PostgreSQL)', () => {
   beforeEach(async () => {
     await seed('mealServiceLogs/logA', { organizationId: 'orgA', createdById: 'ua', count: 10 });
   });
 
-  it('같은 기관 멤버는 읽을 수 있다', async () => {
-    await assertSucceeds(getDoc(doc(db('ua', orgAMember), 'mealServiceLogs/logA')));
+  it('같은 기관 작성자 본인도 읽을 수 없다 — 예전에 열려 있던 경로', async () => {
+    await assertFails(getDoc(doc(db('ua', orgAMember), 'mealServiceLogs/logA')));
   });
 
-  it('타 기관 멤버는 읽을 수 없다 (격리)', async () => {
-    await assertFails(getDoc(doc(db('ub', orgBMember), 'mealServiceLogs/logA')));
+  it('같은 기관 관리자·superAdmin 도 읽을 수 없다', async () => {
+    await assertFails(getDoc(doc(db('admA', orgAAdmin), 'mealServiceLogs/logA')));
+    await assertFails(getDoc(doc(db('sa', superAdmin), 'mealServiceLogs/logA')));
   });
 
-  it('생성 시 organizationId가 본인 기관과 다르면 거부된다', async () => {
-    const ref = doc(db('ub', orgBMember), 'mealServiceLogs/logNew');
-    await assertFails(setDoc(ref, { organizationId: 'orgA', createdById: 'ub' }));
-  });
-
-  it('생성 시 createdById가 본인 uid여야 한다', async () => {
-    const ref = doc(db('ua', orgAMember), 'mealServiceLogs/logNew');
-    await assertFails(setDoc(ref, { organizationId: 'orgA', createdById: '남의uid' }));
-    await assertSucceeds(setDoc(ref, { organizationId: 'orgA', createdById: 'ua' }));
-  });
-
-  /**
-   * 2026-09-12 보안 감사에서 찾은 구멍. 생성은 request.resource(들어오는 문서)를 봤는데
-   * 수정은 세 분기 전부 resource(기존 문서)만 봤다. "문서가 어디에 있었는가"로 허가하고
-   * "문서가 어디로 가는가"는 아무도 안 본 것이다 — 수정 한 번으로 테넌트를 넘겼다.
-   *
-   * 에뮬레이터로 재현했을 때 네 가지가 전부 통과했다: 타 기관으로 이동, 이동된 문서를
-   * 그 기관이 읽기, 작성자 위조, 없는 기관으로 보내 고아 만들기(사전 지식 불필요).
-   *
-   * 생성 쪽 계약(위 두 테스트)과 짝이 맞는 수정 쪽 계약을 여기에 고정한다.
-   */
-  it('수정으로 organizationId를 타 기관으로 옮길 수 없다', async () => {
+  it('본인 기관·본인 uid 로도 새로 쓸 수 없다', async () => {
     await assertFails(
-      updateDoc(doc(db('ua', orgAMember), 'mealServiceLogs/logA'), { organizationId: 'orgB' }),
+      setDoc(doc(db('ua', orgAMember), 'mealServiceLogs/logNew'), { organizationId: 'orgA', createdById: 'ua' }),
     );
   });
 
-  it('수정으로 없는 기관에 보내 고아로 만들 수 없다', async () => {
-    // 타 기관 ID를 몰라도 되는 변형이라 더 쉽다 — 원 소유 기관도 못 읽게 된다.
-    await assertFails(
-      updateDoc(doc(db('ua', orgAMember), 'mealServiceLogs/logA'), { organizationId: '없는기관' }),
-    );
+  it('작성자·관리자도 고치거나 지울 수 없다', async () => {
+    await assertFails(updateDoc(doc(db('ua', orgAMember), 'mealServiceLogs/logA'), { issues: '수정' }));
+    await assertFails(updateDoc(doc(db('admA', orgAAdmin), 'mealServiceLogs/logA'), { issues: '수정' }));
+    await assertFails(deleteDoc(doc(db('ua', orgAMember), 'mealServiceLogs/logA')));
+    await assertFails(deleteDoc(doc(db('admA', orgAAdmin), 'mealServiceLogs/logA')));
   });
 
-  it('수정으로 작성자(createdById)를 위조할 수 없다', async () => {
-    await assertFails(
-      updateDoc(doc(db('ua', orgAMember), 'mealServiceLogs/logA'), { createdById: '남의uid' }),
-    );
-  });
-
-  it('기관 관리자도 타 기관으로 옮길 수 없다', async () => {
-    // update 의 두 번째 분기(isOrgAdmin)도 같은 제약을 받아야 한다.
-    await assertFails(
-      updateDoc(doc(db('admA', orgAAdmin), 'mealServiceLogs/logA'), { organizationId: 'orgB' }),
-    );
-  });
-
-  it('정상 수정은 그대로 된다 — 화면이 보내는 필드만 바꾸는 경우', async () => {
-    // 회귀 방지. 앱의 updateMealServiceLog 는 organizationId·createdById 를 보내지 않는다.
-    // 부분 수정에서 request.resource.data 는 기존 값과 병합된 결과이므로 새 조건을 통과한다.
-    await assertSucceeds(
-      updateDoc(doc(db('ua', orgAMember), 'mealServiceLogs/logA'), {
-        menu: '수정된 식단',
-        personnel: '조리사 2명',
-      }),
-    );
-  });
-
-  it('같은 기관 관리자의 정상 수정도 그대로 된다', async () => {
-    await assertSucceeds(
-      updateDoc(doc(db('admA', orgAAdmin), 'mealServiceLogs/logA'), { issues: '특이사항 없음' }),
-    );
+  it('superAdmin 도 쓸 수 없다', async () => {
+    await assertFails(setDoc(doc(db('sa', superAdmin), 'mealServiceLogs/logA'), { issues: '운영자' }));
   });
 });
 

@@ -37,18 +37,6 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function userOrgId() {
-      return request.auth.token.orgId;
-    }
-
-    function belongsToMyOrg() {
-      return isSignedIn() && resource.data.organizationId == userOrgId();
-    }
-
-    function newBelongsToMyOrg() {
-      return isSignedIn() && request.resource.data.organizationId == userOrgId();
-    }
-
     // === 사용자 ===
     // users 컬렉션은 제거됨(2026-07-06) — 사용자 정본은 PostgreSQL(Cloud Run API).
     // 클레임은 API가 쓰기 시점에 직접 설정한다. 잔존 문서 접근을 전면 차단한다.
@@ -101,38 +89,13 @@ service cloud.firestore {
       allow delete: if resource.data.targetUid == request.auth.uid || isSuperAdmin();
     }
 
-    // === 급식 운영일지 ===
-    //
-    // ⚠️ update 는 "누가 고칠 수 있나"와 "무엇으로 고칠 수 있나"를 **둘 다** 봐야 한다.
-    // 예전에는 앞만 봤다 — 세 분기가 전부 resource(기존 문서)만 검사해서, 문서가
-    // 어디에 있었는지로 허가하고 어디로 가는지는 아무도 보지 않았다. 그래서 소속
-    // 직원이 수정 한 번으로 자기 일지를 다른 기관 장부에 밀어 넣거나(작성자·날짜까지
-    // 위조), 없는 기관으로 보내 원 소유 기관도 못 읽는 고아로 만들 수 있었다.
-    // (2026-09-12 보안 감사. 에뮬레이터로 네 가지 변형을 모두 재현했다.)
-    //
-    // create 에는 newBelongsToMyOrg() 가 처음부터 있었다. 그 짝을 update 에도 맞춘다.
-    // 부분 수정에서 request.resource.data 는 기존 값과 병합된 결과라, 화면이 보내는
-    // 필드(menu·photoUrls·personnel·issues·notes)만 바꾸는 정상 수정은 그대로 통과한다.
-    //
-    // isSuperAdmin() 은 이 파일의 다른 규칙과 같이 예외로 남긴다 — 좁히는 것은 별개
-    // 판단이라 이 수정에 섞지 않는다.
+    // === 급식 운영일지 === — 전면 차단 (2026-10-15, Firestore 종결 A1).
+    // 정본은 PostgreSQL meal_service_logs 이고 /api/meal-service-logs 를 거친다.
+    // 예전 규칙(같은 기관 읽기, 작성자·관리자 수정·삭제, 2026-09-12 감사의 교차 기관 이동 차단)은
+    // 이제 API 가 지킨다(api/src/__tests__/mealServiceLogs.routes.test.ts). 사진은 Storage 그대로.
+    // 이 규칙만 쓰던 belongsToMyOrg()·newBelongsToMyOrg()·userOrgId() 도우미도 함께 지웠다.
     match /mealServiceLogs/{logId} {
-      allow read: if belongsToMyOrg() || isSuperAdmin();
-      allow create: if isSignedIn()
-                    && newBelongsToMyOrg()
-                    && request.resource.data.createdById == request.auth.uid;
-      allow update: if isSuperAdmin()
-                    || (
-                         (
-                           (isSignedIn() && resource.data.createdById == request.auth.uid && belongsToMyOrg())
-                           || isOrgAdmin(resource.data.organizationId)
-                         )
-                         && newBelongsToMyOrg()
-                         && request.resource.data.createdById == resource.data.createdById
-                       );
-      allow delete: if (isSignedIn() && resource.data.createdById == request.auth.uid && belongsToMyOrg())
-                    || isOrgAdmin(resource.data.organizationId)
-                    || isSuperAdmin();
+      allow read, write: if false;
     }
 
     // === 피드백 ===
