@@ -75,6 +75,15 @@ const SUPER_ADMIN_ONLY = new Map<string, string>([
 const TENANT_ROOT_MODELS = new Set(['organization']);
 
 /**
+ * 모델 단위 면제 — 기관과 무관한 전역 데이터라 organizationId 컬럼이 없다.
+ * 새 모델을 넣으려면 "모든 기관이 같은 값을 봐야 한다"가 참인지 먼저 확인한다.
+ */
+const GLOBAL_MODELS = new Map<string, string>([
+  ['holiday', '전국 공휴일 — 공공데이터 포털 값의 캐시. 모든 기관이 같은 달력을 본다(2026-10-16 Firestore system/holidays 이관)'],
+  ['holidayYear', '전국 공휴일을 연도별로 마지막에 받아 온 시각 — holiday 와 같은 전역 캐시'],
+]);
+
+/**
  * 호출부에서 이미 좁혀진 조건을 받아 쓰는 곳 — 이 파일 안에서는 격리를 확인할 수 없다.
  * 값으로 추적하려면 타입 검사기가 필요하고, 그건 이 게이트의 목적을 넘는다.
  * 대신 **호출자 전부를 눈으로 확인했다**(2026-09-05): exports.ts:50(2026-09-25 services/exportService.ts 로 이동), statisticsClientService.ts:58,
@@ -215,6 +224,7 @@ function scan(): { total: number; violations: Violation[] } {
       if (SUPER_ADMIN_ONLY.has(rel)) continue;
       if (SCOPED_BY_CALLER.has(rel)) continue;
       if (TENANT_ROOT_MODELS.has(model)) continue;
+      if (GLOBAL_MODELS.has(model)) continue;
       if (TRANSITIVELY_SCOPED.has(`${rel}::${model}`)) continue;
 
       const open = src.indexOf('(', m.index!);
@@ -409,7 +419,7 @@ describe('D10 — organizationId 격리 (정적 검사)', () => {
         ? ''
         : `organizationId 조건 없는 Prisma 호출 ${violations.length}건 (전체 ${total}건):\n${report}\n\n` +
             'CLAUDE.md 절대 규칙 1 / agents.md D10 — 모든 DB 쿼리는 organizationId 조건을 포함한다.\n' +
-            '정당한 예외라면 이 파일의 SUPER_ADMIN_ONLY·TENANT_ROOT_MODELS 에 **사유와 함께** 넣는다.\n' +
+            '정당한 예외라면 이 파일의 SUPER_ADMIN_ONLY·TENANT_ROOT_MODELS·GLOBAL_MODELS 에 **사유와 함께** 넣는다.\n' +
             '사유 없이 목록을 늘려 통과시키지 않는다.',
     ).toEqual([]);
   });
