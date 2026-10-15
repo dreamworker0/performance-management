@@ -58,24 +58,8 @@ const FUNCTIONS: FunctionEntry[] = [
     returns: '{ orgName: string, bizNumber: string, address: string }',
   },
 
-  // ── 프록시 ──
-  {
-    name: 'holidayProxy',
-    type: 'onRequest',
-    file: 'holidayProxy.ts',
-    description: '공공데이터포털 공휴일 API 프록시. API 키를 서버에서 관리.',
-    auth: '없음 (공개 API)',
-  },
-
   // ── 스케줄러 ──
-  {
-    name: 'syncHolidaysScheduled',
-    type: 'onSchedule',
-    file: 'syncHolidays.ts',
-    description: '공휴일 데이터를 공공데이터포털에서 주기적으로 동기화하여 Firestore에 저장',
-    auth: '시스템 자동 실행',
-    note: 'schedule: "0 6 1 * *" (매월 1일 06:00 KST)',
-  },
+  // (holidayProxy·syncHolidaysScheduled 는 2026-10-16 폐기 — 공휴일은 Cloud Run /api/holidays)
   {
     name: 'backupFirestore',
     type: 'onSchedule',

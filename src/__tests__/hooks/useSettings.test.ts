@@ -24,10 +24,10 @@ vi.mock('../../hooks/useConfirm', () => ({
     useConfirm: () => ({ confirm: vi.fn().mockResolvedValue(true) }),
 }));
 
-// 기관 정보는 REST(PG 정본), 공휴일 서브컬렉션만 Firestore (2026-07-06 이관)
-vi.mock('../../lib/firestore', () => ({
+// 기관 휴일은 2026-10-16 PG 로 옮겼다 — Firestore 모듈이 아니라 API 클라이언트다.
+vi.mock('../../lib/api/holidays', () => ({
     getCustomHolidays: vi.fn().mockResolvedValue([]),
-    addCustomHoliday: vi.fn().mockResolvedValue('holiday-1'),
+    addCustomHoliday: vi.fn().mockResolvedValue({ id: 'holiday-1', date: '2026-11-02', name: '창립기념일' }),
     deleteCustomHoliday: vi.fn().mockResolvedValue(undefined),
 }));
 

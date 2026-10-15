@@ -7,8 +7,8 @@
 import { execSync } from 'child_process';
 
 const FUNCTIONS = [
-    'ocrDocument', 'autoVerifyDocument', 'holidayProxy',
-    'syncHolidaysScheduled', 'backupFirestore', 'dailyNightlyBatch',
+    'ocrDocument', 'autoVerifyDocument',
+    'backupFirestore', 'dailyNightlyBatch',
     'sendAdminNotice', 'notifyNewApplication', 'sendApprovalEmail',
     'sendRejectionEmail', 'sendManualApprovalAlimtalk', 'disableUser',
     'restoreUser', 'setCustomClaims', 'joinOrganization',
