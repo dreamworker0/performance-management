@@ -655,30 +655,6 @@ describe('운영 문서 계약', () => {
   });
 });
 
-describe('공휴일 동기화 일정 계약', () => {
-  it('문서와 Functions 주석이 실제 매월 1일 06:00 KST 일정과 일치한다', () => {
-    const syncHolidays = read('functions/src/syncHolidays.ts');
-    expect(syncHolidays).toContain('schedule: "0 6 1 * *"');
-    expect(syncHolidays).toContain('timeZone: "Asia/Seoul"');
-
-    const scheduleSources = [
-      'README.md',
-      'docs/API_FALLBACK.md',
-      'docs/FIRESTORE_BOUNDARY.md',
-      'docs/FUNCTIONS_REFERENCE.md',
-      'functions/src/index.ts',
-      'functions/src/syncHolidays.ts',
-      'scripts/generate-functions-doc.ts',
-    ].map(read);
-
-    for (const source of scheduleSources) {
-      expect(source).toContain('매월 1일 06:00 KST');
-      expect(source).not.toMatch(/매일(?: 오전)? 6시|오전 6시마다/);
-      expect(source).not.toContain('schedule: "0 6 * * *"');
-    }
-  });
-});
-
 // 2026-09-25 — JSON 키 → WIF 이중 모드. 변수 GCP_WIF_PROVIDER 로 고르고, 지우면 즉시 키로 돌아간다.
 // 한쪽 경로만 남거나(키 경로가 사라지면 되돌리기 불가) 둘 다 동시에 돌면(인증 충돌) 안 된다.
 describe('GitHub Actions 인증 이중 모드 계약', () => {

@@ -20,12 +20,7 @@ export {
     deleteNotification,
 } from './notifications';
 
-// 커스텀 휴일 (Custom Holidays)
-export {
-    getCustomHolidays,
-    addCustomHoliday,
-    deleteCustomHoliday,
-} from './holidays';
+// 기관 휴일·전국 공휴일은 2026-10-16 PG로 옮겼다 — src/lib/api/holidays.ts
 
 
 

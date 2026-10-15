@@ -22,5 +22,5 @@ gcloud functions list --project performance-management-e52ed --regions asia-nort
 firebase functions:log --only apiHealthCheck
 ```
 
-- 스케줄/배치 함수(`syncHolidaysScheduled`, `dailyNightlyBatch`, `backupFirestore` 등)는 최근 실행 로그로 성공 여부 확인.
+- 스케줄/배치 함수(`dailyNightlyBatch`, `backupFirestore`, `sendInactiveOrgAlimtalkScheduled` 등)는 최근 실행 로그로 성공 여부 확인.
 - Functions 로그 상세는 [logs.md](logs.md) 워크플로 참고.

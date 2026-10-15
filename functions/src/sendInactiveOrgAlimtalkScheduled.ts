@@ -2,6 +2,11 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { getFirestore } from "firebase-admin/firestore";
 import { sendReminderAlimtalk } from "./sendAlimtalk";
 import { sendDiscordAlert } from "./discord";
+import { defineString } from "firebase-functions/params";
+import { findPublicHolidayName } from "./publicHoliday";
+
+// 값은 functions/.env(배포 때 채움) — 예전 syncHolidays·holidayProxy 와 같은 파라미터다
+const holidayApiKey = defineString("HOLIDAY_API_KEY");
 
 export const sendInactiveOrgAlimtalkScheduled = onSchedule(
     {
@@ -23,16 +28,17 @@ export const sendInactiveOrgAlimtalkScheduled = onSchedule(
         const todayStr = `${y}-${m}-${d}`;
         const dayOfWeek = kstDateObj.getUTCDay(); // 0(Sun) ~ 6(Sat)
 
-        // 1. 공휴일 체크
-        // system/holidays 문서 구조: { "2026": { "2026-03-01": "삼일절", ... } }
-        const holidayDoc = await db.collection("system").doc("holidays").get();
-        if (holidayDoc.exists) {
-            const holidaysData = holidayDoc.data();
-            if (holidaysData && holidaysData[y] && holidaysData[y][todayStr]) {
-                const holidayName = holidaysData[y][todayStr];
+        // 1. 공휴일 체크 — 공공데이터에 직접 묻는다(2026-10-16 Firestore system/holidays 이관).
+        //    조회가 실패하면 예전에 문서가 없을 때처럼 발송을 진행한다(공휴일 하루 잘못 보내는 것보다
+        //    평일에 못 보내는 쪽이 낫다).
+        try {
+            const holidayName = await findPublicHolidayName(todayStr, holidayApiKey.value());
+            if (holidayName) {
                 console.log(`[Scheduled Alimtalk] 오늘(${todayStr})은 공휴일(${holidayName})이므로 발송을 스킵합니다.`);
                 return;
             }
+        } catch (err) {
+            console.warn(`[Scheduled Alimtalk] 공휴일 조회 실패 — 발송을 진행합니다(${todayStr})`, err);
         }
 
         // 2. 이번 주 발송 이력 우선 확인

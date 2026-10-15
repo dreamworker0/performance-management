@@ -47,12 +47,8 @@ export default defineConfig({
       'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
     },
     proxy: {
-      '/api/holiday': {
-        target: 'https://apis.data.go.kr',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/holiday/, '/B090041/openapi/service/SpcdeInfoService'),
-      },
-
+      // 공휴일도 로컬 API(/api/holidays)로 간다 — 예전 '/api/holiday' → data.go.kr 직통 프록시는
+      // 2026-10-16 지웠다. 접두어 매칭이라 남겨 두면 '/api/holidays' 까지 data.go.kr 로 새 나간다.
       // 백엔드 API (api/ 디렉토리, Cloud Run으로 배포 예정) — 개발용 프록시
       '/api': {
         target: 'http://localhost:8080',

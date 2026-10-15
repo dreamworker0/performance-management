@@ -248,9 +248,8 @@ firebase deploy --only firestore:rules,storage
 - **정본**: [`functions/src/index.ts`](functions/src/index.ts) — 여기 export되지 않으면 배포되지 않는다
 - **읽기용 목록**: [docs/FUNCTIONS_REFERENCE.md](docs/FUNCTIONS_REFERENCE.md) — `scripts/generate-functions-doc.ts`가 생성하고 CI가 코드와 대조한다
 
-스케줄 함수 중 하나는 여기 못 박아 둔다 — `syncHolidaysScheduled`는 **매월 1일 06:00 KST**다.
-과거에 일 단위로 잘못 적혀 있었고, 지금은 `operationsContracts.test.ts`의 계약이
-코드의 cron 식과 이 문서를 함께 검사한다 — 틀린 주기 표현은 문자열째로 막는다.
+공휴일 동기화 스케줄러(`syncHolidaysScheduled`)와 공휴일 프록시(`holidayProxy`)는 2026-10-16 폐기했다
+(Firestore 종결 A3). 전국 공휴일은 Cloud Run `/api/holidays`가 PG에 캐시하고 요청 때 7일마다 새로 받는다.
 
 가입·승인 워크플로, Custom Claims 설정, FCM 발송, 관리자 공지는 **Functions에 없다** —
 2026-07-06에 Cloud Run으로 이관됐다.
