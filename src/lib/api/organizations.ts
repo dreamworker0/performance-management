@@ -195,6 +195,7 @@ export interface OrganizationPurgeCounts {
   teams: number;
   performanceChangeLogs: number;
   preRegisteredEmployees: number;
+  mealServiceLogs: number;
 }
 
 export interface OrganizationPurgePreview {
