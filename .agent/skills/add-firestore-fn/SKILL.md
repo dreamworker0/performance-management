@@ -21,7 +21,6 @@ src/lib/firestore/
 ├── superAdmin.ts         ← 슈퍼관리자 지정/해제
 ├── holidays.ts           ← 기관별 커스텀 공휴일 (기관 하위)
 ├── notifications.ts      ← 인앱 알림 CRUD·실시간 구독
-├── mealServiceLogs.ts    ← 급식 실적 기록 (레거시)
 └── cache.ts              ← 읽기 캐시 유틸 (cachedQuery / invalidateCache)
 ```
 
@@ -31,7 +30,7 @@ src/lib/firestore/
 import { getNotifications, createNotification } from '../../lib/firestore';
 ```
 
-> `index.ts`에 re-export된 모듈: `users`, `organizations`, `notifications`, `holidays`, `superAdmin`. `mealServiceLogs`·`cache`는 아직 진입점에 노출되지 않아 **해당 파일에서 직접 import**한다 (예: `import { getMealServiceLogs } from '../../lib/firestore/mealServiceLogs'`). 새 함수를 진입점에 노출하려면 아래 "index.ts에 등록" 절차를 따른다.
+> `index.ts`에 re-export된 모듈: `users`, `organizations`, `notifications`, `holidays`, `superAdmin`. `cache`는 아직 진입점에 노출되지 않아 **해당 파일에서 직접 import**한다. (급식 운영일지는 2026-10-15 PG로 옮겼다 — `src/lib/api/mealServiceLogs.ts`) 새 함수를 진입점에 노출하려면 아래 "index.ts에 등록" 절차를 따른다.
 
 ## 함수 추가 패턴
 
@@ -44,7 +43,6 @@ import { getNotifications, createNotification } from '../../lib/firestore';
 | 슈퍼관리자 | `superAdmin.ts` | `getSuperAdmins`, `getUserByEmail`, `addSuperAdmin`, `removeSuperAdmin` |
 | 커스텀 공휴일 | `holidays.ts` | `getCustomHolidays`, `addCustomHoliday`, `deleteCustomHoliday` |
 | 알림 | `notifications.ts` | `createNotification`, `getNotifications`, `markNotificationRead`, `subscribeNotifications`, `deleteNotification` |
-| 급식(레거시) | `mealServiceLogs.ts` | `createMealServiceLog`, `updateMealServiceLog`, `deleteMealServiceLog`, `getMealServiceLogs`, `findExistingLog` |
 | 읽기 캐시 | `cache.ts` | `cachedQuery`, `invalidateCache` |
 
 > 여기에 없는 도메인(실적·이용자·사업 등)이면 애초에 이 디렉터리 대상이 아니다 → [add-api-route 스킬](../add-api-route/SKILL.md)로 이동.

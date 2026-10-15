@@ -20,9 +20,9 @@
    - **가입·승인 워크플로와 Custom Claims 설정은 Cloud Run에 있다**(2026-07-06 이관). **FCM 발송도 Cloud Run**이다(`api/src/lib/notification.ts`) — `functions/`에는 messaging 코드가 한 줄도 없다. 실제 목록은 항상 `functions/src/index.ts`가 정본이다
 3. **저장소**
    - PostgreSQL (Neon, ap-southeast-1): 신규 도메인(실적·이용자·사업·단체)
-   - Firestore: 기관 신청서·승인 워크플로(서버 미러), 공휴일 캐시, 인앱 알림 이력, 급식 운영일지(`mealServiceLogs`)
-     — 피드백·슈퍼관리자 대시보드 집계·FCM 토큰(`users.fcmToken`)·직원 사전 등록(2026-10-14)은 PG로 이관 완료([docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md))
-     — 남은 3개를 끊는 데 무엇이 드는지는 [docs/plans/2026-09-12-firestore-exit-plan.md](docs/plans/2026-09-12-firestore-exit-plan.md). **`firebase-db` 청크에는 `firebase/storage`가 같이 들어 있어 Firestore를 다 걷어내도 통째로 사라지지 않는다**(실측)
+   - Firestore: 기관 신청서·승인 워크플로(서버 미러), 공휴일 캐시, 인앱 알림 이력
+     — 피드백·슈퍼관리자 대시보드 집계·FCM 토큰(`users.fcmToken`)·직원 사전 등록(2026-10-14)·급식 운영일지(2026-10-15)는 PG로 이관 완료([docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md))
+     — 남은 2개를 끊는 데 무엇이 드는지는 [docs/plans/2026-09-12-firestore-exit-plan.md](docs/plans/2026-09-12-firestore-exit-plan.md). **`firebase-db` 청크에는 `firebase/storage`가 같이 들어 있어 Firestore를 다 걷어내도 통째로 사라지지 않는다**(실측)
 
 **배포**
 - Firebase Hosting → `/api/*` 요청은 Cloud Run `performance-management-api` 서비스로 rewrite
@@ -65,7 +65,7 @@
 **프론트엔드**
 - `src/components/` — 역할별 분리: `auth/`, `superAdmin/`, `admin/`, `employee/`, `common/`
 - `src/lib/api/` — Cloud Run API 클라이언트. `index.ts`를 통해 export. 신규 도메인(실적·이용자·사업)은 **반드시 여기**를 통한다.
-- `src/lib/firestore/` — Firestore 직접 접근 모듈. **레거시 도메인 전용**(공휴일, 알림, 급식 운영일지). 신규 도메인 코드에서는 import 금지.
+- `src/lib/firestore/` — Firestore 직접 접근 모듈. **레거시 도메인 전용**(공휴일, 알림). 신규 도메인 코드에서는 import 금지.
 - `src/types/` — 도메인별 타입. 신규 5유형 실적은 `types/performance.ts`, 상담은 `types/records.ts`. (Program/Meal/Visit 타입과 그 API 클라이언트는 M3에서 모델이 삭제되며 함께 제거됐다.)
 - `src/hooks/` — 비즈니스 로직을 컴포넌트에서 분리
   - 조회 훅의 `loading`·`error`·`refresh` 뼈대는 [src/hooks/useAsyncData.ts](src/hooks/useAsyncData.ts)를 쓴다. 언마운트 뒤 setState 없음 · 경쟁 응답은 마지막 요청만 반영 · `refresh()`가 옛 값을 되살리지 않음 세 가지를 보장한다. **캐시가 아니다** — 캐시와 무효화는 `apiFetch`의 `invalidateApiPath()` 한 곳이 정본이다.

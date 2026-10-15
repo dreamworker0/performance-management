@@ -1,6 +1,7 @@
 /**
  * 식단 운영일지 (MealServiceLog) 타입 정의
  * 영양사가 스마트폰으로 입력하는 일일 급식 운영 기록
+ * 정본: PG meal_service_logs (2026-10-15 Firestore 에서 이관) — API 응답 모양이다
  */
 import type { FirestoreDoc } from './common';
 
@@ -25,4 +26,3 @@ export interface MealServiceLog extends FirestoreDoc {
     updatedAt: string;
 }
 
-export type CreateMealServiceLogData = Omit<MealServiceLog, 'id' | 'createdAt' | 'updatedAt'>;

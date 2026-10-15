@@ -6,7 +6,7 @@ import imageCompression from 'browser-image-compression';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../../hooks/useAuth';
 import { useFiscalYear } from '../../../hooks/useFiscalYear';
-import { createMealServiceLog, updateMealServiceLog, findExistingLog } from '../../../lib/firestore/mealServiceLogs';
+import { createMealServiceLog, updateMealServiceLog, findMyExistingMealServiceLog } from '../../../lib/api/mealServiceLogs';
 import { getCategories } from '../../../lib/api/categories';
 import { toLocalDateStr } from '../../../lib/dateUtils';
 import type { CategoryNode } from '../../../types/category';
@@ -59,20 +59,21 @@ export function useNutritionistDailyLog() {
 
     useEffect(() => {
         if (isEditMode) return;
-        if (!form.date || !form.categoryId || !user?.uid || !userData?.organizationId) {
+        if (!form.date || !form.categoryId) {
             setDuplicateExists(false);
             return;
         }
 
         let cancelled = false;
-        findExistingLog(userData.organizationId, form.categoryId, form.date, user.uid)
+        // 본인·기관은 서버가 토큰으로 정한다
+        findMyExistingMealServiceLog(form.categoryId, form.date)
             .then(existing => {
                 if (!cancelled) setDuplicateExists(existing !== null);
             })
             .catch(() => { /* ignore */ });
 
         return () => { cancelled = true; };
-    }, [form.date, form.categoryId, user?.uid, userData?.organizationId, isEditMode]);
+    }, [form.date, form.categoryId, isEditMode]);
 
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -134,11 +135,9 @@ export function useNutritionistDailyLog() {
                 });
                 toast.success('운영일지가 수정되었습니다.');
             } else {
-                const selectedCat = categories.find(c => c.id === form.categoryId);
+                // 기관·작성자·사업명은 서버가 정한다(2026-10-15 PG 이관 — 예전엔 여기서 채웠다)
                 await createMealServiceLog({
-                    organizationId: userData.organizationId || '',
                     categoryId: form.categoryId,
-                    categoryName: selectedCat?.name || '',
                     date: form.date,
                     menu: form.menu.trim(),
                     photoUrls,
@@ -146,8 +145,6 @@ export function useNutritionistDailyLog() {
                     issues: form.issues.trim(),
                     unreceivedReason: form.unreceivedReason.trim(),
                     notes: form.notes.trim(),
-                    createdById: user.uid,
-                    createdByName: userData.name || '',
                 });
                 toast.success('운영일지가 저장되었습니다.');
             }
