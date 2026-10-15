@@ -75,6 +75,7 @@ model Organization {
   auditLogs                     AuditLog[]
   performanceChangeLogs         PerformanceChangeLog[]
   preRegisteredEmployees        PreRegisteredEmployee[]
+  mealServiceLogs               MealServiceLog[]
 
   @@map("organizations")
 }
@@ -661,4 +662,36 @@ model PerformanceChangeLog {
   @@index([organizationId, createdAt])
   @@index([organizationId, recordId])
   @@map("performance_change_logs")
+}
+
+/// 급식 운영일지 — 영양사가 급식 사업의 하루 운영(메뉴·사진·인력·건의사항)을 남긴다.
+/// Firestore mealServiceLogs/* 에서 옮겼다(2026-10-15, Firestore 종결 A1). 사진은 Storage
+/// mealServicePhotos/{기관}/ 에 그대로 있고 여기에는 URL 만 둔다.
+model MealServiceLog {
+  id               String       @id @default(cuid())
+  organizationId   String
+  /// FK 를 걸지 않는다 — 사업이 지워지거나 연도가 바뀌어도 지난 일지는 남아야 한다.
+  /// 쓸 때 같은 기관의 급식 사업인지 서버가 검증하고, 이름은 categoryName 에 스냅샷으로 둔다.
+  categoryId       String
+  categoryName     String       @db.VarChar(200)
+  /// 'YYYY-MM-DD' (Firestore 시절 형식 그대로)
+  date             String       @db.VarChar(10)
+  menu             String       @default("") @db.VarChar(1000)
+  photoUrls        String[]
+  personnel        String       @default("") @db.VarChar(500)
+  issues           String       @default("") @db.VarChar(1000)
+  unreceivedReason String       @default("") @db.VarChar(500)
+  notes            String       @default("") @db.VarChar(1000)
+  /// FK 를 걸지 않는다 — 직원이 지워져도 일지는 남는다. 이름은 스냅샷.
+  createdById      String
+  createdByName    String       @db.VarChar(50)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  organization     Organization @relation(fields: [organizationId], references: [id])
+
+  /// 같은 사업·날짜에 한 사람이 일지를 두 번 쓰지 않는다(화면의 중복 확인과 같은 키)
+  @@unique([organizationId, categoryId, date, createdById])
+  /// 목록은 본인 일지를 최신 날짜순으로 본다
+  @@index([organizationId, createdById, date(sort: Desc)])
+  @@map("meal_service_logs")
 }

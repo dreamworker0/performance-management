@@ -24,6 +24,7 @@ import publicFeedbacksRouter from './publicFeedbacks.js';
 import internalRouter from './internal.js';
 import superAdminsRouter from './superAdmins.js';
 import notificationsRouter from './notifications.js';
+import mealServiceLogsRouter from './mealServiceLogs.js';
 
 const router = Router();
 
@@ -84,6 +85,8 @@ router.use('/organizations', organizationsRouter);
 router.use('/users', usersRouter);
 router.use('/holiday', holidayRouter);
 router.use('/notifications', notificationsRouter);
+// 급식 운영일지 — 2026-10-15 Firestore 에서 옮겼다(Firestore 종결 A1)
+router.use('/meal-service-logs', mealServiceLogsRouter);
 
 // 상담 (별도 도메인, M3에서 clientId 전환)
 router.use('/counseling', counselingRouter);
