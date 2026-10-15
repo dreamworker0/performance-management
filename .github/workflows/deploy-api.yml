@@ -375,7 +375,11 @@ jobs:
   # 마이그레이션은 자동화하지 않는다 — 항상 수동 트리거로만 실행한다.
   migrate-api:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'migrate_only' }}
-    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    # 운영 DB 마이그레이션은 셀프호스티드가 아니라 **항상 호스티드**에서 돈다(2026-10-14~).
+    # 그날 PC 가 절전에서 깬 지 3분 만에 이 잡이 WSL 러너에서 Neon 에 P1001 로 실패했고,
+    # 뒤에 걸려 있던 deploy_only 가 그대로 돌아 테이블 없는 API 가 나갔다. 드물게 손으로
+    # 거는 작업이라 분 비용은 거의 없다. 계약: operationsContracts "셀프호스티드 네트워크 내성".
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       TZ: "Asia/Seoul"

@@ -267,10 +267,28 @@ jobs:
       #
       #   실패를 삼키는 것이 아니다. 아래 "Functions 실패를 최종 실패로 반영" 스텝이
       #   잡을 그대로 실패시킨다. 바뀌는 것은 순서뿐 — Hosting이 먼저 나가고 나서 실패한다.
+      # 네트워크 오류일 때만 30초 뒤 한 번 더 시도한다. 셀프호스티드 러너는 가정 Wi-Fi 의 PC 라
+      # Google API 요청이 가끔 끊긴다 — 2026-10-14 "Failed to make request to
+      # firebasestorage.googleapis.com" 으로 Functions·Rules 만 실패했고 코드는 멀쩡했다.
+      # 코드·빌드 오류는 문구가 달라 재시도하지 않고 곧바로 실패한다(firebase deploy 는 다시
+      # 돌려도 같은 결과로 수렴하므로 재시도 자체는 안전하다).
       - name: Deploy Functions & Rules
         id: deploy_functions
         continue-on-error: true
-        run: npx firebase-tools deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed
+        run: |
+          log="$RUNNER_TEMP/functions-deploy.log"
+          deploy_functions_once() {
+            npx firebase-tools deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed 2>&1 | tee "$log"
+            return "${PIPESTATUS[0]}"
+          }
+          deploy_functions_once && exit 0
+          if grep -qE "Failed to make request|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|socket hang up" "$log"; then
+            echo "::warning::네트워크 오류로 Functions·Rules 배포가 실패했다 — 30초 뒤 한 번 더 시도한다"
+            sleep 30
+            deploy_functions_once
+          else
+            exit 1
+          fi
 
 
       # Hosting은 마지막. 프론트 산출물이 현재 라이브와 동일하면 firebase-tools가
