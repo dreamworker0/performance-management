@@ -131,7 +131,7 @@ router.delete('/pre-registered/:id', requireAdmin, async (req: Request, res: Res
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
-    await deletePreRegistered(r.organizationId, req.params.id as string, getLogger(req));
+    await deletePreRegistered(r.organizationId, req.params.id as string);
     res.status(204).end();
   } catch (err) { next(err); }
 });

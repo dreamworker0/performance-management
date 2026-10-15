@@ -13,7 +13,7 @@ description: "레거시 Firestore 컬렉션(organizations·users·holidays·meal
 | 대상 | 저장소 | 데이터 구조 변경 방법 |
 |---|---|---|
 | **신규 도메인** — 실적(PerformanceRecord)·이용자(Client)·사업(Category)·단체(Partner)·출석부(ProgramEnrollment)·상담(Counseling) | PostgreSQL (Neon) + Cloud Run | **Prisma 마이그레이션.** 이 스킬 아님. |
-| **레거시 도메인** — 기관 신청·승인(organizations), 사용자(users), 공휴일(holidays), 알림(notifications), 급식일지(mealServiceLogs), 사전등록(preRegistered), 슈퍼관리자(superAdmin), 캐시(cache) | Firestore | **이 스킬의 배치 스크립트.** |
+| **레거시 도메인** — 기관 신청·승인(organizations), 사용자(users), 공휴일(holidays), 알림(notifications), 급식일지(mealServiceLogs), 슈퍼관리자(superAdmin), 캐시(cache) | Firestore | **이 스킬의 배치 스크립트.** |
 
 > **신규 도메인 스키마·데이터 변경이면 이 스킬을 쓰지 말 것.**
 > [api/prisma/schema.prisma](../../../api/prisma/schema.prisma) 를 고치고 `npm run api:db:migrate` 로 마이그레이션을 생성한다.

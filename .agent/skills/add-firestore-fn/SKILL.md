@@ -7,7 +7,7 @@ description: src/lib/firestore/ 디렉터리에 레거시 도메인용 Firestore
 
 > ⚠️ **먼저 도메인을 확인하라.** 신규 도메인(실적·이용자·사업·단체·출석부·상담)은 Firestore가 아니라 **PostgreSQL + Cloud Run API**에 산다. 이 도메인은 절대 Firestore로 라우팅하지 말고 [add-api-route 스킬](../add-api-route/SKILL.md)을 써라.
 >
-> **이 스킬은 레거시 Firestore 도메인 전용**이다 — 기관 신청·승인 워크플로, 사용자/역할, 슈퍼관리자, 공휴일 캐시, 알림 토큰, 사전등록 직원, 급식 기록(레거시). 종착지 결정 기준은 [docs/FIRESTORE_BOUNDARY.md](../../../docs/FIRESTORE_BOUNDARY.md), 아키텍처 절대 규칙은 [CLAUDE.md](../../../CLAUDE.md) 참고.
+> **이 스킬은 레거시 Firestore 도메인 전용**이다 — 기관 신청·승인 워크플로, 사용자/역할, 슈퍼관리자, 공휴일 캐시, 알림 토큰, 급식 기록(레거시). (사전등록 직원은 2026-10-14 PG로 옮겼다). 종착지 결정 기준은 [docs/FIRESTORE_BOUNDARY.md](../../../docs/FIRESTORE_BOUNDARY.md), 아키텍처 절대 규칙은 [CLAUDE.md](../../../CLAUDE.md) 참고.
 
 ## firestore/ 디렉터리 구조
 
@@ -19,7 +19,6 @@ src/lib/firestore/
 ├── organizations.ts      ← 기관 신청·승인·초대코드 CRUD
 ├── users.ts              ← 사용자/멤버 CRUD, 역할 조회
 ├── superAdmin.ts         ← 슈퍼관리자 지정/해제
-├── preRegistered.ts      ← 사전등록 직원 명단 (기관 하위)
 ├── holidays.ts           ← 기관별 커스텀 공휴일 (기관 하위)
 ├── notifications.ts      ← 인앱 알림 CRUD·실시간 구독
 ├── mealServiceLogs.ts    ← 급식 실적 기록 (레거시)
@@ -32,7 +31,7 @@ src/lib/firestore/
 import { getNotifications, createNotification } from '../../lib/firestore';
 ```
 
-> `index.ts`에 re-export된 모듈: `users`, `organizations`, `notifications`, `holidays`, `superAdmin`, `preRegistered`. `mealServiceLogs`·`cache`는 아직 진입점에 노출되지 않아 **해당 파일에서 직접 import**한다 (예: `import { getMealServiceLogs } from '../../lib/firestore/mealServiceLogs'`). 새 함수를 진입점에 노출하려면 아래 "index.ts에 등록" 절차를 따른다.
+> `index.ts`에 re-export된 모듈: `users`, `organizations`, `notifications`, `holidays`, `superAdmin`. `mealServiceLogs`·`cache`는 아직 진입점에 노출되지 않아 **해당 파일에서 직접 import**한다 (예: `import { getMealServiceLogs } from '../../lib/firestore/mealServiceLogs'`). 새 함수를 진입점에 노출하려면 아래 "index.ts에 등록" 절차를 따른다.
 
 ## 함수 추가 패턴
 
@@ -43,7 +42,6 @@ import { getNotifications, createNotification } from '../../lib/firestore';
 | 기관 | `organizations.ts` | `createOrganization`, `getOrganization`, `updateOrganization`, `approveOrganization`, `rejectOrganization`, `findOrganizationByInviteCode`, `regenerateInviteCode` |
 | 사용자/멤버 | `users.ts` | `getUser`, `createUser`, `updateUser`, `leaveOrganization`, `getOrganizationMembers`, `getOrgAdminUserIds`, `getOrgMemberCounts` |
 | 슈퍼관리자 | `superAdmin.ts` | `getSuperAdmins`, `getUserByEmail`, `addSuperAdmin`, `removeSuperAdmin` |
-| 사전등록 직원 | `preRegistered.ts` | `getPreRegisteredEmployees`, `addPreRegisteredEmployee`, `deletePreRegisteredEmployee` |
 | 커스텀 공휴일 | `holidays.ts` | `getCustomHolidays`, `addCustomHoliday`, `deleteCustomHoliday` |
 | 알림 | `notifications.ts` | `createNotification`, `getNotifications`, `markNotificationRead`, `subscribeNotifications`, `deleteNotification` |
 | 급식(레거시) | `mealServiceLogs.ts` | `createMealServiceLog`, `updateMealServiceLog`, `deleteMealServiceLog`, `getMealServiceLogs`, `findExistingLog` |
@@ -91,7 +89,7 @@ export const deleteItem = async (itemId: string) => {
 };
 ```
 
-> 기관 하위 서브컬렉션(예: 커스텀 공휴일·사전등록 직원)은 `collection(db, 'organizations', orgId, 'customHolidays')`처럼 상위 문서 경로를 낀다. `holidays.ts`·`preRegistered.ts`의 기존 함수를 참고.
+> 기관 하위 서브컬렉션(예: 커스텀 공휴일)은 `collection(db, 'organizations', orgId, 'customHolidays')`처럼 상위 문서 경로를 낀다. `holidays.ts`의 기존 함수를 참고.
 
 ### 실시간 구독 함수
 

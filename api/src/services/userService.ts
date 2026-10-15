@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { auth } from '../lib/firebaseAdmin.js';
 import { mirrorOrgUpdate } from './organizationService.js';
-import { findPreRegisteredForJoin, cleanupLegacyAfterJoin, normalizeEmail } from './preRegisteredService.js';
+import { findPreRegisteredForJoin, normalizeEmail } from './preRegisteredService.js';
 import type { Logger } from '../lib/logger.js';
 import { logger as rootLogger } from '../lib/logger.js';
 
@@ -243,7 +243,7 @@ export async function registerUser(params: { uid: string; email: string; fallbac
  * 초대 코드 가입 (Functions joinOrganization 이관, 2026-07-06).
  *
  * 정본 배치: 초대 코드·멤버십·역할 판단·사전 등록 = PG.
- * (사전 등록은 2026-10-14에 Firestore에서 옮겼다 — 과도기에는 Firestore 도 본다)
+ * (사전 등록은 2026-10-14에 Firestore에서 옮겼다)
  * 클레임은 트리거 없이 여기서 직접 설정한다(setCustomClaims 트리거 대체).
  */
 export async function joinOrganizationByCode(params: {
@@ -276,7 +276,7 @@ export async function joinOrganizationByCode(params: {
     throw httpError(409, '이미 기관에 소속되어 있습니다.');
   }
 
-  // 3) 사전 등록 매칭 — 이름·팀 승계. 정본 PG, 과도기에는 Firestore 도 본다(preRegisteredService).
+  // 3) 사전 등록 매칭 — 이름·팀 승계 (정본: PG)
   const preReg = await findPreRegisteredForJoin(orgId, email);
   const preRegName = preReg?.name ?? '';
   const preRegTeamId = preReg?.teamId ?? '';
@@ -321,7 +321,7 @@ export async function joinOrganizationByCode(params: {
         },
       });
     }
-    if (preReg?.inPg) {
+    if (preReg) {
       await tx.preRegisteredEmployee.deleteMany({
         where: { organizationId: orgId, email: normalizeEmail(email) },
       });
@@ -332,10 +332,7 @@ export async function joinOrganizationByCode(params: {
   const claimRole = existing?.role === 'superAdmin' ? 'superAdmin' : role;
   await auth.setCustomUserClaims(uid, { role: claimRole, orgId });
 
-  // 7) [LEGACY] 과도기 Firestore 사전 등록 문서 정리 (best-effort)
-  if (preReg) await cleanupLegacyAfterJoin(orgId, email, preReg, log);
-
-  // 8) 첫 멤버면 기관에 스탬프 (trackFirstEmployee 대체 — PG 정본 + FS 미러, best-effort)
+  // 7) 첫 멤버면 기관에 스탬프 (trackFirstEmployee 대체 — PG 정본 + FS 미러, best-effort)
   if (memberCountBefore === 0 && claimRole !== 'superAdmin' && !org.firstEmployeeRegisteredAt) {
     try {
       const now = new Date();

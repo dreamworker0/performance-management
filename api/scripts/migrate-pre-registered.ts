@@ -8,10 +8,14 @@
  *
  * 순서: 마이그레이션(migrate_only) → API 배포(deploy_only) → 이 스크립트.
  * 프론트 전환 PR 이 배포된 뒤 **한 번 더** 돌린다 — 그사이 옛 프론트(PWA 캐시)가 Firestore 에
- * 쓴 것을 거둔다. 다시 돌려도 안전하다:
+ * 쓴 것을 거둔다. 과도기 동안은 다시 돌려도 안전했다:
  *   - (organizationId, email) 이 이미 있으면 건너뛴다(createMany skipDuplicates)
- *   - API 가 PG 에서 지울 때(삭제·가입 승계) 같은 이메일의 Firestore 문서도 지우므로
- *     지운 사람이 되살아나지 않는다(preRegisteredService [LEGACY])
+ *   - 과도기 API 는 PG 에서 지울 때(삭제·가입 승계) 같은 이메일의 Firestore 문서도 지웠다
+ *
+ * ⚠️ rules 차단 PR(3/3)이 배포된 뒤에는 **바로 한 번만** 돌리고 다시 돌리지 않는다.
+ *   그 PR 이 위 Firestore 정리를 걷어냈으므로, 그 뒤에 PG 에서 지운 사람(삭제·가입)은
+ *   Firestore 에 남아 있다 — 다시 돌리면 되살아난다. 마지막 실행 뒤 Firestore preRegistered
+ *   문서는 정리(삭제)한다.
  *
  * 변환 규칙
  *   - email 은 소문자·trim. 형식이 깨졌거나 이름이 없으면 넣지 않고 보고한다
