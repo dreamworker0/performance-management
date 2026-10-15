@@ -85,6 +85,13 @@ function renderModal(
   return { ...utils, onClose, onCreated };
 }
 
+// 조회 헬퍼 — 20행 표에서는 getByRole 이 요소 수백 개의 역할·접근성 이름을 매번 계산해 무겁다.
+// 로컬 측정(2026-10-15): 소득 옵션 20개 64ms→1.5ms, 저장 버튼 16ms→0.3ms, select 목록 20ms→0ms.
+// 공유 러너 부하에서는 이 차이가 수십 배로 벌어져 첫 렌더 테스트가 20초 제한을 넘겼다.
+// 여기서 확인할 것은 "그 버튼·select가 있다"이지 접근성 이름 계산이 아니므로 태그로 찾는다.
+const saveButton = (name: RegExp = /일괄 저장/) => screen.getByText(name, { selector: 'button' });
+const allSelects = () => Array.from(document.querySelectorAll('select'));
+
 // 붙여넣기 이벤트 헬퍼 — jsdom에서 clipboardData.getData로 텍스트 주입
 function firePaste(el: Element, text: string) {
   fireEvent.paste(el, { clipboardData: { getData: () => text } });
@@ -118,10 +125,10 @@ describe('ClientBulkRegisterModal — 렌더 게이트', () => {
     expect(screen.getAllByPlaceholderText('010-0000-0000')).toHaveLength(20);
     expect(screen.getAllByPlaceholderText('주소')).toHaveLength(20);
     // 각 행 소득 select에 마스터 옵션이 나타난다(행당 1개 → 20개).
-    expect(screen.getAllByRole('option', { name: '기초수급' })).toHaveLength(20);
+    expect(screen.getAllByText('기초수급', { selector: 'option' })).toHaveLength(20);
     // 초기엔 저장 가능 0건 → 저장 버튼 비활성
     expect(screen.getByText('0건')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /일괄 저장/ })).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
   });
 });
 
@@ -139,7 +146,7 @@ describe('ClientBulkRegisterModal — 셀 편집/행 조작', () => {
     fireEvent.change(dates[0], { target: { value: '1962-09-21' } });
     expect(screen.getByText('1건')).toBeInTheDocument();
     expect(screen.queryByText(/생년월일 확인 필요/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /일괄 저장 \(1건\)/ })).not.toBeDisabled();
+    expect(saveButton(/일괄 저장 \(1건\)/)).not.toBeDisabled();
   });
 
   it('입력 칸 5개 추가 버튼이 행을 5개 늘린다', () => {
@@ -178,7 +185,7 @@ describe('ClientBulkRegisterModal — 붙여넣기 정규화', () => {
     expect((dateInputs[0] as HTMLInputElement).value).toBe('2026-05-15');
 
     // combobox는 행당 2개(성별, 소득) 순서 — 0=성별, 1=소득
-    const selects = screen.getAllByRole('combobox');
+    const selects = allSelects();
     expect(selects[0]).toHaveValue('male');
     expect(selects[1]).toHaveValue('기초수급');
   });
@@ -209,9 +216,9 @@ describe('ClientBulkRegisterModal — 붙여넣기 정규화', () => {
 
   it('성별 정규화 분기: 남/여/기타/미지원값', () => {
     renderModal();
-    const genderSelect = screen.getAllByRole('combobox')[0]; // 첫 행 성별
+    const genderSelect = allSelects()[0]; // 첫 행 성별
     firePaste(genderSelect, '남\n여\n기타\n몰라');
-    const selects = screen.getAllByRole('combobox');
+    const selects = allSelects();
     expect(selects[0]).toHaveValue('male'); // 남
     expect(selects[2]).toHaveValue('female'); // 여 (행1 성별)
     expect(selects[4]).toHaveValue('other'); // 기타 (행2 성별)
@@ -227,9 +234,9 @@ describe('ClientBulkRegisterModal — 붙여넣기 정규화', () => {
 
   it('열 범위를 넘는 셀은 무시된다(소득 열에서 시작해 다음 셀 오버플로)', () => {
     renderModal();
-    const incomeSelect = screen.getAllByRole('combobox')[1]; // 첫 행 소득
+    const incomeSelect = allSelects()[1]; // 첫 행 소득
     firePaste(incomeSelect, '기초수급\t넘침');
-    expect(screen.getAllByRole('combobox')[1]).toHaveValue('기초수급');
+    expect(allSelects()[1]).toHaveValue('기초수급');
   });
 
   it('탭·줄바꿈이 없는 단일 셀 붙여넣기는 기본 동작에 맡기고 조기 반환한다', () => {
@@ -245,7 +252,7 @@ describe('ClientBulkRegisterModal — 저장', () => {
   it('이름·생년월일만 있는 행은 나머지를 null로 담아 bulkCreateClients를 호출한다', async () => {
     const { onClose, onCreated } = renderModal();
     fillRow(0, '홍길동', '1962-09-21');
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() => expect(mockBulkCreate).toHaveBeenCalledTimes(1));
     expect(mockBulkCreate).toHaveBeenCalledWith([
@@ -262,7 +269,7 @@ describe('ClientBulkRegisterModal — 저장', () => {
     fillRow(0, '홍길동', '1962-09-21');
     fillRow(2, '김철수'); // 생년월일 없음
 
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -279,7 +286,7 @@ describe('ClientBulkRegisterModal — 저장', () => {
     renderModal();
     fillRow(0, '홍길동', '0021-09-21');
 
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -293,7 +300,7 @@ describe('ClientBulkRegisterModal — 저장', () => {
     renderModal();
     ['가', '나', '다', '라', '마', '바'].forEach((n, i) => fillRow(i, n));
 
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -305,13 +312,13 @@ describe('ClientBulkRegisterModal — 저장', () => {
 
   it('아무것도 입력하지 않으면 저장 버튼이 비활성이다', () => {
     renderModal();
-    expect(screen.getByRole('button', { name: /일괄 저장/ })).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
   });
 
   it('붙여넣어 정규화된 값이 payload에 그대로 담긴다(소득 미매칭은 원본 유지)', async () => {
     renderModal();
     firePaste(screen.getAllByPlaceholderText('이름')[0], '홍길동\t20260515\t남\t01012345678\t서울 강남\t없는소득');
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() => expect(mockBulkCreate).toHaveBeenCalledTimes(1));
     expect(mockBulkCreate).toHaveBeenCalledWith([
@@ -337,7 +344,7 @@ describe('ClientBulkRegisterModal — 저장', () => {
     mockBulkCreate.mockResolvedValueOnce(mixed);
     const { onClose, onCreated } = renderModal();
     fillRow(0, '홍길동', '1962-09-21');
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('등록 1건 · 건너뜀 1건 · 실패 1건'),
@@ -351,7 +358,7 @@ describe('ClientBulkRegisterModal — 저장', () => {
     mockBulkCreate.mockRejectedValueOnce(new Error('일괄 등록에 실패했습니다.'));
     const { onClose, onCreated } = renderModal();
     fillRow(0, '홍길동', '1962-09-21');
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('일괄 등록에 실패했습니다.'));
     expect(onClose).not.toHaveBeenCalled();
@@ -368,7 +375,7 @@ describe('ClientBulkRegisterModal — 중복 확인', () => {
     fillRow(0, '홍길동', '1950-01-01');
     fillRow(1, '김철수', '1960-02-02');
 
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() => expect(mockBulkCreate).toHaveBeenCalledTimes(1));
     expect(mockConfirm).toHaveBeenCalledTimes(1);
@@ -390,7 +397,7 @@ describe('ClientBulkRegisterModal — 중복 확인', () => {
     fillRow(0, '홍길동', '1950-01-01');
     fillRow(1, '김철수', '1960-02-02');
 
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
     expect(mockBulkCreate).not.toHaveBeenCalled();
@@ -409,7 +416,7 @@ describe('ClientBulkRegisterModal — 중복 확인', () => {
     fillRow(0, '홍길동', '1950-01-01');
     fillRow(1, '홍 길동', '1950-01-01');
 
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() => expect(mockBulkCreate).toHaveBeenCalledTimes(1));
     const opts = mockConfirm.mock.calls[0]![0] as { message: string };
@@ -424,7 +431,7 @@ describe('ClientBulkRegisterModal — 중복 확인', () => {
     renderModal();
     fillRow(0, '홍길동', '1950-01-01');
 
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('모두 이미 등록된')));
     expect(mockConfirm).not.toHaveBeenCalled();
@@ -436,7 +443,7 @@ describe('ClientBulkRegisterModal — 중복 확인', () => {
     renderModal();
     fillRow(0, '홍길동', '1950-01-01');
 
-    fireEvent.click(screen.getByRole('button', { name: /일괄 저장/ }));
+    fireEvent.click(saveButton());
 
     await waitFor(() => expect(mockBulkCreate).toHaveBeenCalledTimes(1));
     expect(mockConfirm).not.toHaveBeenCalled();
@@ -446,7 +453,7 @@ describe('ClientBulkRegisterModal — 중복 확인', () => {
 describe('ClientBulkRegisterModal — 닫기', () => {
   it('취소 버튼이 onClose를 호출한다', () => {
     const { onClose } = renderModal();
-    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    fireEvent.click(screen.getByText('취소', { selector: 'button' }));
     expect(onClose).toHaveBeenCalled();
   });
 
