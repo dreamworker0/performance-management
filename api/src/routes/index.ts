@@ -25,6 +25,7 @@ import internalRouter from './internal.js';
 import superAdminsRouter from './superAdmins.js';
 import notificationsRouter from './notifications.js';
 import mealServiceLogsRouter from './mealServiceLogs.js';
+import holidaysRouter from './holidays.js';
 
 const router = Router();
 
@@ -84,6 +85,8 @@ router.use(orgGuard);
 router.use('/organizations', organizationsRouter);
 router.use('/users', usersRouter);
 router.use('/holiday', holidayRouter);
+// 공휴일(전국 캐시·기관 휴일) — 2026-10-16 Firestore 에서 옮겼다(Firestore 종결 A3)
+router.use('/holidays', holidaysRouter);
 router.use('/notifications', notificationsRouter);
 // 급식 운영일지 — 2026-10-15 Firestore 에서 옮겼다(Firestore 종결 A1)
 router.use('/meal-service-logs', mealServiceLogsRouter);
