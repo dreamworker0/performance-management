@@ -170,6 +170,8 @@ model MealServiceLog {
 
 ### 2-2. 인앱 알림 `notifications/*`
 
+> **진행 (2026-10-16)**: A4 구현 — PR 2개(API·마이그레이션+과도기 이중 쓰기 / 화면 전환+rules 차단+이중 쓰기 제거). 실시간 구독은 **폴링**으로 바꿨다 — 화면이 보일 때만, 처음·탭 복귀 때 한 번 그리고 5분마다(60초 안은 트래픽 우려로 버렸다). 아래 초안과 다른 점: `organizationId`를 NOT NULL로 두고 조회 조건에 본인과 함께 건다(기관 없는 알림은 넣지 않는다), 인덱스는 `(targetUid, organizationId, read, createdAt desc)`, 관리자 공지는 `createMany` 한 번. 운영 문서 0건이라 백필 없음. 인덱스 2개는 json에서 지웠다(CI는 인덱스를 배포하지 않으므로 운영 인덱스는 콘솔에서 지운다).
+
 | 항목 | 내용 |
 |---|---|
 | **읽는 곳** | 프론트 [NotificationBell.tsx:3](../../src/components/common/NotificationBell.tsx) — `getNotifications`(목록 20건) + **`subscribeNotifications`(onSnapshot, 미읽음 10건 실시간)** |

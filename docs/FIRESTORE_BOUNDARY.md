@@ -30,7 +30,7 @@
 | ~~사용자 ↔ Auth 매핑~~ | ~~`users/*`~~ | (모듈 삭제됨) | **컬렉션 제거 완료 (2026-07-06)** — 정본은 PostgreSQL `User` 단독. 가입=`POST /api/users/join`, 클레임은 API가 쓰기 시점에 직접 설정(`setCustomClaims` 트리거 폐기), fcmToken도 PG로 이관. rules는 users 경로 전면 deny. §7 참고. |
 | ~~피드백~~ | ~~`feedbacks/*`~~ | (모듈 삭제됨) | **PG 이관 완료** — 정본은 PostgreSQL `Feedback`. 조회·작성은 `/api/feedbacks`([src/lib/api/feedback.ts](../src/lib/api/feedback.ts)). 이관 후에도 rules에 `allow create: if isSignedIn()`이 남아 있어 아무도 읽지 않는 문서를 계속 쓸 수 있었다 — 2026-08-22 전면 차단. |
 | ~~급식 운영일지~~ | `mealServiceLogs/*` | (모듈 삭제됨) | **PG 이관 완료 (2026-10-15, Firestore 종결 A1)** — 정본은 PostgreSQL `MealServiceLog`. 조회·작성·수정·삭제는 `/api/meal-service-logs`([src/lib/api/mealServiceLogs.ts](../src/lib/api/mealServiceLogs.ts)). 작성자·사업명은 서버가 정하고, 목록은 본인 일지만 준다. 사진은 Storage `mealServicePhotos/{기관}/` 그대로. rules는 전면 차단. 기존 문서는 [api/scripts/migrate-meal-service-logs.ts](../api/scripts/migrate-meal-service-logs.ts)로 옮긴다. |
-| 알림 (FCM 이력 + 토큰) | `notifications/*` | [src/lib/firestore/notifications.ts](../src/lib/firestore/notifications.ts) | FCM 토큰·발송 이력. 이벤트성·캐시성. |
+| ~~인앱 알림~~ | `notifications/*` | (모듈 삭제됨) | **PG 이관 완료 (2026-10-16, Firestore 종결 A4)** — 정본은 PostgreSQL `InAppNotification`(`in_app_notifications`). 만드는 쪽은 서버뿐(관리자 공지·피드백 답변, [api/src/lib/notification.ts](../api/src/lib/notification.ts)), 본인 조회·읽음·삭제는 `/api/notifications`([src/lib/api/notifications.ts](../src/lib/api/notifications.ts)). 실시간 구독(onSnapshot)은 화면이 보일 때 5분 폴링으로 바꿨다. rules는 전면 차단. 운영 문서 0건이라 백필 없음. FCM 토큰은 2026-07-06에 이미 PG `users.fcmToken`. |
 | ~~공휴일 캐시~~ | `system/holidays`, `organizations/{id}/customHolidays/*` | (모듈 삭제됨) | **PG 이관 완료 (2026-10-16, Firestore 종결 A3)** — 전국 공휴일은 PG `holidays`(전역 캐시)를 `/api/holidays`가 요청 때 7일마다 공공데이터에서 새로 받는다(스케줄러 `syncHolidaysScheduled` 폐기). 기관 휴일은 PG `custom_holidays`, `/api/holidays/custom`([src/lib/api/holidays.ts](../src/lib/api/holidays.ts)). rules는 전면 차단. 기관 휴일은 [api/scripts/migrate-custom-holidays.ts](../api/scripts/migrate-custom-holidays.ts)로 옮긴다. |
 | ~~슈퍼관리자 대시보드 캐시~~ | ~~`system/dashboardStats*` 등~~ | (모듈 삭제됨) | **PG 이관 완료** — 크로스-기관 집계는 `/api/platform-stats`([src/lib/api/platformStats.ts](../src/lib/api/platformStats.ts), 서버 [api/src/routes/platformStats.ts](../api/src/routes/platformStats.ts))가 실시간으로 계산한다. Firestore 캐시 문서·집계 스케줄 함수 모두 폐기. |
 | ~~기관 좌표 (지도)~~ | ~~`organizations/{id}.{lat,lng}`~~ | (모듈 삭제됨) | **PG 이관 완료** — 좌표는 PG `Organization.lat/lng`이 정본이고 갱신은 [src/lib/api/organizations.ts](../src/lib/api/organizations.ts)의 `updateOrgCoordinates()`가 한다. `src/lib/firestore/organizations.ts`는 삭제됐다. (2026-09-12 W6 확인) |
@@ -45,11 +45,11 @@
 | 과거 위반 파일 | 캡슐화 종착지 |
 |---|---|
 | useEmployeeManager.ts (preRegistered CRUD) | ~~`src/lib/firestore/preRegistered.ts`~~ → 그 모듈도 이후 삭제(PG 이관, 2026-10-14). 지금은 `src/lib/api/users.ts` |
-| loadNotificationStats.ts, useServiceDashboard.ts | `src/lib/firestore/notifications.ts`, `superAdmin.ts` |
+| loadNotificationStats.ts, useServiceDashboard.ts | ~~`src/lib/firestore/notifications.ts`, `superAdmin.ts`~~ → 둘 다 이후 삭제. 인앱 알림은 `src/lib/api/notifications.ts`(PG 이관, 2026-10-16) |
 | OrgApplicationList.tsx (users 쿼리) | ~~`src/lib/firestore/users.ts`~~ → 그 모듈도 이후 삭제(users 컬렉션 제거, §7-1) |
 | OrgMapView.tsx, DashboardOrgTable.tsx (좌표 updateDoc) | ~~`src/lib/firestore/organizations.ts`~~ → 그 모듈도 이후 삭제. 지금은 `src/lib/api/organizations.ts`의 `updateOrgCoordinates()` |
 
-2026-09-12 재확인: `src/lib/firestore/`에 남은 모듈은 **4개**다 — `holidays.ts`·`mealServiceLogs.ts`·`notifications.ts`·`preRegistered.ts`(+ `cache.ts`·`index.ts`). (2026-10-14 `preRegistered.ts`, 2026-10-15 `mealServiceLogs.ts`, 2026-10-16 `holidays.ts` 삭제로 **1개** — `notifications.ts`) 소비처는 6개 파일이고, 프론트 전체에서 `onSnapshot`은 [notifications.ts:54](../src/lib/firestore/notifications.ts) 하나뿐이다.
+2026-09-12 재확인: `src/lib/firestore/`에 남은 모듈은 **4개**다 — `holidays.ts`·`mealServiceLogs.ts`·`notifications.ts`·`preRegistered.ts`(+ `cache.ts`·`index.ts`). (2026-10-14 `preRegistered.ts`, 2026-10-15 `mealServiceLogs.ts`, 2026-10-16 `holidays.ts`·`notifications.ts` 삭제로 **0개** — `index.ts`만 빈 모듈로 남았다) 프론트 전체에서 하나뿐이던 `onSnapshot`(인앱 알림)도 폴링으로 바뀌었다. `firebase/firestore`는 이제 `lib/firebase.ts`의 초기화와 타입 2곳만 쓴다 — 걷어내기는 [Firestore 종결 계획](plans/2026-09-12-firestore-exit-plan.md) A5.
 
 새 코드가 이 규칙을 어기지 않는지 확인: `grep -rln "from 'firebase/firestore'" src/components/ src/hooks/`
 
@@ -77,7 +77,7 @@
 |---|---|
 | ~~`users` 미러의 완전 제거~~ | **완료 (2026-07-06)** — 가입·복원·공지·슈퍼관리자 관리를 Cloud Run으로 이관, `setCustomClaims` 등 트리거 8종 폐기, 클레임은 API가 직접 설정. rules의 `token.role`/`token.orgId` 의존은 유지(클레임 자체는 계속 사용). 상세: [plans/2026-07-06-users-mirror-removal-and-org-workflow-pg.md](plans/2026-07-06-users-mirror-removal-and-org-workflow-pg.md) |
 | ~~`organizations` 신청 워크플로 PG 이관~~ | **완료 (2026-07-06)** — 신청·승인·거절·삭제·초대코드가 PG 정본 + REST 단일 창구. FS 문서는 서버 미러로 잔존(§7-2). 남은 후속: 배치 스케줄러의 PG 이관 후 미러 완전 제거 |
-| `notifications` 발송 이력 → PostgreSQL | ~~FCM 토큰~~(2026-07-06 PG `users.fcmToken`으로 이관 완료). 인앱 알림 이력만 Firestore 잔존 — SQL 이관은 장기 후보. |
+| ~~`notifications` 발송 이력 → PostgreSQL~~ | **완료 (2026-10-16, A4)** — FCM 토큰은 2026-07-06 PG `users.fcmToken`, 인앱 알림은 PG `in_app_notifications`. |
 | organizations FS 미러 완전 제거 | 배치 3종(dailyNightlyBatch·알림톡·Discord)과 `sendManualApprovalAlimtalk`·`notifyNewApplication`을 Cloud Run 스케줄/사이드이펙트로 이관해야 미러를 끊을 수 있다 (Cloud Scheduler + 알림톡/EmailJS/Discord 시크릿 이전 수반) |
 
 이 마이그레이션들은 단독 PR로 진행하고, 진행 전 이 문서를 반드시 갱신한다.
