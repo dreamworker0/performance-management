@@ -223,10 +223,10 @@ const FeedbackItem = memo(({
                                             const createdMs = fb.createdAt
                                                 ? (typeof fb.createdAt === 'string'
                                                     ? new Date(fb.createdAt).getTime()
-                                                    : 'toMillis' in (fb.createdAt as { toMillis: () => number })
-                                                        ? (fb.createdAt as { toMillis: () => number }).toMillis()
-                                                        : 'seconds' in (fb.createdAt as { seconds: number })
-                                                            ? (fb.createdAt as { seconds: number }).seconds * 1000
+                                                    : 'toMillis' in (fb.createdAt as unknown as { toMillis: () => number })
+                                                        ? (fb.createdAt as unknown as { toMillis: () => number }).toMillis()
+                                                        : 'seconds' in (fb.createdAt as unknown as { seconds: number })
+                                                            ? (fb.createdAt as unknown as { seconds: number }).seconds * 1000
                                                             : 0)
                                                 : 0;
                                             const elapsed = Date.now() - createdMs;

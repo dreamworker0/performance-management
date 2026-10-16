@@ -80,9 +80,8 @@ async function handleSubmit(raw: unknown) {
 }
 ```
 
-## 5. 레거시 Firestore 응답 검증 (선택)
-레거시 도메인(급식일지·기관 신청 등)을 [src/lib/firestore/](../../../src/lib/firestore) 모듈에서 읽을 때 형태가 불안정하면 `safeParse`로 방어할 수 있다.
-> **신규 도메인(실적·이용자·사업)은 Firestore에서 읽지 않는다** (CLAUDE.md 절대 규칙 #7). 신규 도메인 검증은 §3의 API 라우트 경계에서 한다.
+## 5. Firestore 응답 검증 — 해당 없음
+프론트는 Firestore를 읽지 않는다(2026-10-16 A5로 SDK와 `src/schemas/`의 Firestore 문서용 스키마·컨버터를 걷어냈다). 응답 검증은 §3의 API 라우트 경계와 `src/schemas/api/`의 응답 스키마에서 한다.
 
 ## 6. 단계적 도입 지침
 - 한 번에 전부 바꾸지 말고, **새 필드를 추가하거나 중요한 입력 경로(실적 저장, 이용자 등록·수정, 대량 업로드)를 손댈 때** 우선 도입한다.

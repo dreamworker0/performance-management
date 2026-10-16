@@ -108,20 +108,7 @@ export function useMyDomain() {
 
 > 사용할 API 클라이언트 함수가 아직 없다면 먼저 만든다 → [add-api-route 스킬 §7](../add-api-route/SKILL.md).
 
-### 레거시 도메인 훅 (Firestore)
-
-기관 신청·승인, 피드백, 공휴일 캐시, 알림 토큰, 슈퍼관리자 대시보드 같은 **레거시 도메인만** `src/lib/firestore/{domain}.ts` 모듈을 경유한다. 이 경우 `useAuth`에서 `organizationId`를 꺼내 격리 조건으로 넘긴다.
-
-```ts
-import { useAuth } from './useAuth';
-import { getCustomHolidays } from '../lib/firestore'; // 레거시 전용
-
-const { userData } = useAuth();
-const orgId = userData?.organizationId;
-// ...
-if (!orgId) return;
-const holidays = await getCustomHolidays(orgId);
-```
+> 레거시 Firestore 훅은 없다 — 기관 신청·피드백·공휴일·알림·급식 운영일지·사전 등록까지 전부 PG로 옮겼고 프론트에서 Firestore SDK를 걷어냈다(2026-10-16 A5).
 
 ### 구조 패턴 분류
 
@@ -159,9 +146,9 @@ export default function NewComponent() {
 
 ## 주의사항
 
-1. **데이터 출처 구분이 최우선** — 신규 도메인 데이터는 `src/lib/api/{domain}.ts`(`apiFetch` 래퍼) 경유. 훅에서 `fetch`·Firestore(`getDocs`/`onSnapshot`) 직접 호출 금지. 레거시 도메인만 `src/lib/firestore/{domain}.ts` 경유. 종착지 판단은 [FIRESTORE_BOUNDARY](../../../docs/FIRESTORE_BOUNDARY.md), 규칙은 [agents.md D9](../../agents.md).
-2. **organizationId 격리** — 신규 도메인 API는 서버가 Auth 토큰으로 자동 격리(클라이언트에서 넘기지 않음). 레거시 Firestore 훅은 `useAuth`의 `organizationId`로 `where('organizationId', '==', orgId)`.
-3. **cleanup 필수** — `onSnapshot`·이벤트 리스너·`setInterval` 사용 시 `useEffect` return에서 해제.
+1. **데이터 출처 구분이 최우선** — 데이터는 `src/lib/api/{domain}.ts`(`apiFetch` 래퍼) 경유. 훅에서 `fetch` 직접 호출 금지, Firestore는 쓰지 않는다. 규칙은 [agents.md D9](../../agents.md).
+2. **organizationId 격리** — API는 서버가 Auth 토큰으로 자동 격리(클라이언트에서 넘기지 않음).
+3. **cleanup 필수** — 이벤트 리스너·`setInterval`(폴링) 사용 시 `useEffect` return에서 해제.
 4. **loading 상태 필수** — 비동기 데이터는 반드시 `loading` 상태를 반환한다.
 5. **에러 처리** — `console.error('한글 설명:', err)` + 사용자 알림은 `toast`/`useToast`. `catch (err)`로 받고 `err instanceof Error`로 narrow(`any` 금지, [agents.md D2](../../agents.md)). `alert()` 금지.
 

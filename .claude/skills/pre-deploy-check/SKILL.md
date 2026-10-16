@@ -53,11 +53,11 @@ npm run build
 
 ### 5. Firestore 인덱스 동기화
 
-새 복합 쿼리(`where + orderBy`, `where + where + orderBy` 등)가 추가됐다면 `firestore.indexes.json`에 인덱스가 있는지 확인:
+서버 쪽 Firestore(API의 기관 미러·Functions)에 새 복합 쿼리(`where + orderBy` 등)가 추가됐다면 `firestore.indexes.json`에 인덱스가 있는지 확인(프론트는 Firestore를 쓰지 않는다):
 
 ```bash
 # 최근 변경된 firestore 쿼리 검토
-git diff master -- src/lib/firestore/ functions/src/
+git diff master -- api/src/ functions/src/ | grep -n "collection(\|where(\|orderBy("
 ```
 
 인덱스 누락은 운영에서만 터지는 사일런트 실패. 의심되면 사용자에게 확인 요청.
