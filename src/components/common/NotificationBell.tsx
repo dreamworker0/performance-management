@@ -1,7 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { subscribeNotifications, markNotificationRead, getNotifications, deleteNotification } from '../../lib/firestore';
+import {
+    getUnreadNotifications, getNotifications, markNotificationRead, markAllNotificationsRead, deleteNotification,
+} from '../../lib/api/notifications';
 import type { Notification } from '../../types/notification';
+
+/** 미읽음 폴링 간격 — 화면이 보이는 동안만 */
+const UNREAD_POLL_MS = 5 * 60_000;
 
 const URL_REGEX = /(https?:\/\/[^\s]+)/g;
 
@@ -45,23 +50,37 @@ export default function NotificationBell() {
     const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
     const containerRef = useRef<HTMLDivElement>(null);
 
+    // 미읽음 폴링 — 2026-10-16 Firestore 실시간 구독(onSnapshot)을 PG API 폴링으로 바꿨다(Firestore 종결 A4).
+    // 인앱 알림은 관리자 공지·피드백 답변뿐이라 초 단위 즉시성이 필요 없다(공지는 FCM 푸시로도 간다).
+    // 화면이 보일 때만 묻는다 — 처음·탭 복귀 때 한 번, 그 뒤 5분마다.
+    // pollSeq: 종을 열어 "전부 읽음" 처리한 뒤에 그 전에 출발한 폴링 응답이 배지를 되살리지 않게 한다.
+    const pollSeq = useRef(0);
+
     useEffect(() => {
         if (!user) return;
 
-        let unsubscribe: (() => void) | null = null;
+        let timer: ReturnType<typeof setInterval> | null = null;
+        let cancelled = false;
+
+        const poll = () => {
+            const seq = pollSeq.current;
+            getUnreadNotifications()
+                .then((unread) => {
+                    if (!cancelled && seq === pollSeq.current) setNotifications(unread);
+                })
+                .catch(() => { /* 배지는 다음 폴링에 다시 맞춘다 — apiFetch 가 오류 보고를 맡는다 */ });
+        };
 
         const startWatch = () => {
-            if (!unsubscribe) {
-                unsubscribe = subscribeNotifications(user.uid, (notifs) => {
-                    setNotifications(notifs as Notification[]);
-                });
-            }
+            if (timer) return;
+            poll();
+            timer = setInterval(poll, UNREAD_POLL_MS);
         };
 
         const stopWatch = () => {
-            if (unsubscribe) {
-                unsubscribe();
-                unsubscribe = null;
+            if (timer) {
+                clearInterval(timer);
+                timer = null;
             }
         };
 
@@ -81,6 +100,7 @@ export default function NotificationBell() {
         document.addEventListener('visibilitychange', handleVisibility);
 
         return () => {
+            cancelled = true;
             document.removeEventListener('visibilitychange', handleVisibility);
             stopWatch();
         };
@@ -108,11 +128,16 @@ export default function NotificationBell() {
         setIsOpen(!isOpen);
         if (!isOpen && user) {
             // 읽지 않은 알림 모두 읽음 처리 → 뱃지 숫자 즉시 제거
-            for (const n of notifications) {
-                markNotificationRead(n.id).catch(() => { });
+            pollSeq.current += 1;
+            setNotifications([]);
+            // 배지가 0 이어도 부른다 — 마지막 폴링 뒤에 온 알림은 배지에 아직 없을 수 있다
+            await markAllNotificationsRead().catch(() => { });
+            try {
+                const all = await getNotifications();
+                setAllNotifications(all.map(n => ({ ...n, read: true })));
+            } catch {
+                // 목록을 못 받으면 "알림이 없습니다"로 남는다 — 다시 열면 다시 받는다
             }
-            const all = await getNotifications(user.uid, 20);
-            setAllNotifications((all as Notification[]).map(n => ({ ...n, read: true })));
         }
     };
 

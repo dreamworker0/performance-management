@@ -92,8 +92,8 @@ describe('sendPushToOrgMembers — PG 멤버 fan-out', () => {
   });
 });
 
-describe('createInAppNotification[s] — PG 정본 + 과도기 Firestore 미러(2026-10-16, A4)', () => {
-  it('PG 에 한 번에 넣고, 옛 화면용으로 Firestore 에도 사람마다 쓴다', async () => {
+describe('createInAppNotification[s] — PG 정본(2026-10-16, A4)', () => {
+  it('PG 에 한 번에 넣는다 — Firestore 에는 더 쓰지 않는다(화면 전환과 함께 과도기 이중 쓰기 제거)', async () => {
     vi.mocked(prisma.inAppNotification.createMany).mockResolvedValueOnce({ count: 2 } as never);
     addMock.mockResolvedValue({});
 
@@ -102,8 +102,7 @@ describe('createInAppNotification[s] — PG 정본 + 과도기 Firestore 미러(
     const data = vi.mocked(prisma.inAppNotification.createMany).mock.calls[0]![0]!.data as Array<Record<string, unknown>>;
     expect(data).toHaveLength(2);
     expect(data[0]).toMatchObject({ organizationId: 'org1', targetUid: 'u1', type: 'admin_notice', title: '휴관', message: '내일 휴관' });
-    expect(addMock).toHaveBeenCalledTimes(2);
-    expect(addMock).toHaveBeenCalledWith(expect.objectContaining({ targetUid: 'u2', organizationId: 'org1', read: false }));
+    expect(addMock).not.toHaveBeenCalled();
   });
 
   it('PG 칸 길이를 넘는 제목·내용은 자른다', async () => {
@@ -120,7 +119,7 @@ describe('createInAppNotification[s] — PG 정본 + 과도기 Firestore 미러(
     await createInAppNotification('u1', 'feedback_reply', '답변', '내용', '');
 
     expect(prisma.inAppNotification.createMany).not.toHaveBeenCalled();
-    expect(addMock).toHaveBeenCalledTimes(1);
+    expect(addMock).not.toHaveBeenCalled();
   });
 
   it('받는 사람이 없으면 아무것도 쓰지 않는다', async () => {

@@ -196,21 +196,21 @@ describe('직원 사전 등록 — 전면 차단 (정본은 PostgreSQL)', () => 
   });
 });
 
-describe('알림 — 교차기관 피싱 차단', () => {
-  it('일반 사용자는 알림을 생성할 수 없다', async () => {
+// 인앱 알림은 2026-10-16 PG 로 옮겼다(Firestore 종결 A4) — 정본은 in_app_notifications,
+// 본인·기관 경계는 API 가 지킨다(api/src/__tests__/notifications.routes.test.ts).
+describe('알림 — 전면 차단 (PG 이관)', () => {
+  it('수신자 본인도 더는 읽거나 고치거나 지울 수 없다', async () => {
+    await seed('notifications/n1', { targetUid: 'ua', read: false, body: 'hi' });
     const ref = doc(db('ua', orgAMember), 'notifications/n1');
-    await assertFails(setDoc(ref, { targetUid: 'ub', organizationId: 'orgB', body: 'hi' }));
-  });
-
-  it('superAdmin만 알림을 생성할 수 있다', async () => {
-    const ref = doc(db('sa', superAdmin), 'notifications/n1');
-    await assertSucceeds(setDoc(ref, { targetUid: 'ua', body: '승인되었습니다' }));
-  });
-
-  it('수신자 본인만 읽을 수 있다', async () => {
-    await seed('notifications/n1', { targetUid: 'ua', body: 'hi' });
-    await assertSucceeds(getDoc(doc(db('ua', orgAMember), 'notifications/n1')));
+    await assertFails(getDoc(ref));
+    await assertFails(updateDoc(ref, { read: true }));
+    await assertFails(deleteDoc(ref));
     await assertFails(getDoc(doc(db('ub', orgBMember), 'notifications/n1')));
+  });
+
+  it('일반 사용자·superAdmin 모두 만들 수 없다', async () => {
+    await assertFails(setDoc(doc(db('ua', orgAMember), 'notifications/n2'), { targetUid: 'ub', organizationId: 'orgB', body: 'hi' }));
+    await assertFails(setDoc(doc(db('sa', superAdmin), 'notifications/n3'), { targetUid: 'ua', body: '승인되었습니다' }));
   });
 });
 
