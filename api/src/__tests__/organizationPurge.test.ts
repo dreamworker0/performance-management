@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const TABLES = [
   'performanceRecord', 'counselingRecord', 'programEnrollment', 'clientStatusChange', 'client',
   'category', 'categoryYearPolicy', 'partnerOrganization', 'partnerType', 'adminDistrict',
-  'incomeBracket', 'preRegisteredEmployee', 'team', 'performanceChangeLog', 'mealServiceLog', 'customHoliday',
+  'incomeBracket', 'preRegisteredEmployee', 'team', 'performanceChangeLog', 'mealServiceLog', 'customHoliday', 'inAppNotification',
 ] as const;
 
 const callOrder: string[] = [];
@@ -21,7 +21,7 @@ vi.mock('../lib/prisma.js', () => {
       ...Object.fromEntries(
         ['performanceRecord', 'counselingRecord', 'programEnrollment', 'clientStatusChange', 'client',
           'category', 'categoryYearPolicy', 'partnerOrganization', 'partnerType', 'adminDistrict',
-          'incomeBracket', 'preRegisteredEmployee', 'team', 'performanceChangeLog', 'mealServiceLog', 'customHoliday'].map((m) => [m, model(m)]),
+          'incomeBracket', 'preRegisteredEmployee', 'team', 'performanceChangeLog', 'mealServiceLog', 'customHoliday', 'inAppNotification'].map((m) => [m, model(m)]),
       ),
       organization: { findUnique: vi.fn(), update: vi.fn() },
       user: { findMany: vi.fn(), count: vi.fn(async () => 2) },
