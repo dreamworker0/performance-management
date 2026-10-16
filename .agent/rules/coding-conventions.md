@@ -53,8 +53,7 @@ src/
 ### 파일 위치 결정 기준
 - **역할 전용 화면** → `components/{role}/`에 생성
 - **2개 이상 역할에서 사용** → `components/common/`
-- **신규 도메인 데이터 접근** → `lib/api/{domain}.ts`에 추가 후 `lib/api/index.ts`에서 re-export
-- **레거시 도메인 데이터 접근** → `lib/firestore/{domain}.ts`에 추가
+- **데이터 접근** → `lib/api/{domain}.ts`에 추가 후 `lib/api/index.ts`에서 re-export (프론트는 Firestore를 쓰지 않는다 — 2026-10-16 A5)
 - **새 커스텀 훅** → `hooks/`에 생성
 - **전역 UI 상태(비도메인)** → `store/`에 Zustand 스토어 추가
 - **외부 API 연동** → `lib/`에 별도 파일
@@ -113,18 +112,15 @@ import { getClients } from '../../lib/api/clients';
 - 재시도 후에도 401이면 자동 로그아웃
 - 비정상 응답 → `ApiError(status, message)` throw
 
-### 3.2 레거시 도메인 — `lib/firestore/` 경유
+### 3.2 Firestore — 프론트에서 쓰지 않는다
 
-```ts
-// ✅ 레거시 도메인 (기관 신청, 피드백, 공휴일, 알림 등)
-import { getOrgApplication } from '../../lib/firestore/orgApplications';
-```
+2026-10-16 Firestore 종결 A5로 `firebase/firestore`·`src/lib/firestore/`를 걷어냈다. 레거시 도메인(기관 신청·피드백·공휴일·알림·급식 운영일지·사전 등록)도 전부 PG로 옮겨 `lib/api/`를 거친다. ESLint GUARD-4가 `src/` 전체에서 `firebase/firestore` import를 막는다.
 
 ### 3.3 조직 격리
 
 - **모든 API 쿼리**에 `organizationId` 조건 포함
 - Cloud Run API: `req.organizationId`로 미들웨어가 자동 주입
-- Firestore: `where('organizationId', '==', orgId)` 조건 필수
+- Firestore(서버 미러, API·Functions 전용): `where('organizationId', '==', orgId)` 조건 필수
 
 ---
 
@@ -263,7 +259,7 @@ showToast('저장되었습니다', 'success');
 - **TypeScript**: `any` 타입 사용 엄격히 금지. `unknown` + 타입 가드 사용
 - **TailwindCSS v4**: `@theme` 등 v4 문법 사용 권장
 - **라우팅**: React Router v7 (`Routes`, `Route`, `NavLink`, `useNavigate`, `useLocation`)
-- **Firebase**: v9+ Modular SDK (`import { ... } from 'firebase/firestore'`)
+- **Firebase**: v9+ Modular SDK (`import { ... } from 'firebase/auth'` 등 — 프론트는 Auth·Storage·Messaging·Functions·App Check만 쓴다. Firestore는 쓰지 않는다)
 - **상태 관리**: Zustand (전역 UI 상태), `useState`/`useEffect` (로컬·서버 데이터)
 - **빌드**: Vite 8 (HMR, ESM)
 - **Node.js**: v22 LTS 권장 (Functions·Cloud Run 런타임 일치). Node 24도 빌드 가능 — 과거 Rollup 빌드 실패는 Vite 8 전환으로 해소

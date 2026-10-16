@@ -76,6 +76,8 @@ import 위치 문제가 아니라 공유 코어가 어느 청크에 배정되느
 
 ## 1. 프론트에 남은 Firestore 접점 — 전수
 
+> **진행 (2026-10-16)**: A5 구현 — 아래 표의 파일을 전부 지우거나 바꿨다. `lib/firebase.ts`의 Firestore 초기화 삭제(옛 IndexedDB 캐시는 유휴 시점에 지운다), `src/lib/firestore/` 디렉토리 삭제(빈 `index.ts`·안 쓰던 `cache.ts`), `schemas/index·user·organization·timestamp.ts` 삭제(쓰는 곳 없음), `types/common.ts`는 구조 타입으로. ESLint GUARD-4를 `src/` 전체로 넓혔다. **실측: `firebase-db` gzip 약 153 → 7.9 KB, JS 총량 3080 → 2595 KB, 초기 페이로드 144.6 → 144.5 KB(악화 없음, 예산 그대로).** §0의 "175~177 KB로 나빠진다"는 일어나지 않았다 — 이후 청크 구성이 바뀐 것으로 보인다.
+
 `grep -rn "from 'firebase/firestore'" src/` 기준. 테스트 제외.
 
 | 파일 | 성격 | 이관 후 |
