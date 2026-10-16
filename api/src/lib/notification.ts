@@ -1,10 +1,7 @@
-import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { app } from "./firebaseAdmin.js";
 import { prisma } from "./prisma.js";
 import { logger } from './logger.js';
-
-const db = getFirestore(app);
 
 interface Notification {
     title: string;
@@ -98,8 +95,8 @@ const MESSAGE_MAX = 2000;
 /**
  * 앱 내 알림 생성 — 정본은 PG in_app_notifications(2026-10-16, Firestore 종결 A4).
  *
- * 과도기: 화면 전환 PR 이 배포될 때까지 옛 화면은 Firestore notifications 를 실시간 구독한다.
- * 그 사이 알림이 빠지지 않게 Firestore 에도 같이 쓴다 — 화면 전환 PR 에서 Firestore 쪽을 지운다.
+ * 화면 전환 전까지는 옛 화면을 위해 Firestore notifications 에도 같이 썼다(과도기 이중 쓰기) —
+ * 화면 전환과 함께 Firestore 를 rules 로 막으면서 지웠다.
  *
  * 기관이 없는 사용자(무소속 상태로 쓴 피드백의 답변 등)는 PG 에 넣지 않는다. 알림 종은
  * 기관 화면에만 있고 /api/notifications 는 기관 단위로 격리돼 어차피 보이지 않는다.
@@ -125,15 +122,4 @@ export async function createInAppNotifications(targetUids: string[], type: strin
             })),
         });
     }
-
-    // 과도기 Firestore 미러 — 화면 전환 PR 에서 지운다
-    await Promise.all(targetUids.map((targetUid) => db.collection("notifications").add({
-        targetUid,
-        type,
-        title,
-        message,
-        organizationId: organizationId || "",
-        read: false,
-        createdAt,
-    })));
 }

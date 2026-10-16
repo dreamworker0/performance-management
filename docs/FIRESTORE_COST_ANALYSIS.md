@@ -8,8 +8,6 @@
 
 | 컬렉션 그룹 | 필드 |
 |---|---|
-| `notifications` | `targetUid` 오름차순, `createdAt` 내림차순, `__name__` 내림차순 |
-| `notifications` | `targetUid` 오름차순, `read` 오름차순, `createdAt` 내림차순, `__name__` 내림차순 |
 | `organizations` | `inviteCode` 오름차순, `status` 오름차순, `__name__` 오름차순 |
 | `organizations` | `status` 오름차순, `createdAt` 내림차순, `__name__` 내림차순 |
 | `organizations` | `status` 오름차순, `deletedAt` 내림차순, `__name__` 내림차순 |
