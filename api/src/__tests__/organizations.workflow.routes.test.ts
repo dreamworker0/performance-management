@@ -13,7 +13,7 @@ vi.mock('../lib/prisma.js', () => ({
     ...Object.fromEntries(
       ['performanceRecord', 'counselingRecord', 'programEnrollment', 'clientStatusChange', 'client',
         'category', 'categoryYearPolicy', 'partnerOrganization', 'partnerType', 'adminDistrict',
-        'incomeBracket', 'preRegisteredEmployee', 'team', 'performanceChangeLog', 'mealServiceLog', 'customHoliday']
+        'incomeBracket', 'preRegisteredEmployee', 'team', 'performanceChangeLog', 'mealServiceLog', 'customHoliday', 'inAppNotification']
         .map((m) => [m, { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) }]),
     ),
     auditLog: { create: vi.fn().mockResolvedValue({}) },

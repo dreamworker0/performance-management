@@ -55,6 +55,8 @@ export interface PurgeCounts {
   mealServiceLogs: number;
   /** 기관 휴일(2026-10-16 PG 이관) */
   customHolidays: number;
+  /** 인앱 알림(2026-10-16 PG 이관) — 소속을 떠난 직원 것도 기관 기준으로 지운다. */
+  inAppNotifications: number;
 }
 
 /** 기관 행에서 비우는 개인정보·증빙 칸. 이름(name)·code 는 묘비로 남긴다. */
@@ -103,7 +105,7 @@ export async function previewOrganizationPurge(orgId: string) {
   const [
     activeRecords, deletedRecords, counselingRecords, programEnrollments, clientStatusChanges, clients,
     categories, categoryYearPolicies, partnerOrganizations, partnerTypes, adminDistricts, incomeBrackets,
-    teams, performanceChangeLogs, preRegisteredEmployees, mealServiceLogs, customHolidays, members,
+    teams, performanceChangeLogs, preRegisteredEmployees, mealServiceLogs, customHolidays, inAppNotifications, members,
   ] = await Promise.all([
     prisma.performanceRecord.count({ where }),
     // deletedAt 을 명시하면 soft delete 확장이 덮어쓰지 않는다(lib/prisma.ts escape hatch).
@@ -123,13 +125,14 @@ export async function previewOrganizationPurge(orgId: string) {
     prisma.preRegisteredEmployee.count({ where }),
     prisma.mealServiceLog.count({ where }),
     prisma.customHoliday.count({ where }),
+    prisma.inAppNotification.count({ where }),
     prisma.user.count({ where }),
   ]);
   const counts: PurgeCounts = {
     performanceRecords: activeRecords + deletedRecords,
     counselingRecords, programEnrollments, clientStatusChanges, clients, categories,
     categoryYearPolicies, partnerOrganizations, partnerTypes, adminDistricts, incomeBrackets,
-    teams, performanceChangeLogs, preRegisteredEmployees, mealServiceLogs, customHolidays,
+    teams, performanceChangeLogs, preRegisteredEmployees, mealServiceLogs, customHolidays, inAppNotifications,
   };
   return { id: org.id, name: org.name, status: org.status, alreadyPurged: !!org.purgedAt, members, counts };
 }
@@ -163,6 +166,8 @@ async function purgePostgres(orgId: string): Promise<PurgeCounts> {
     // 급식 운영일지는 다른 표를 참조하지 않는다(사업·작성자 FK 없음) — 순서 제약 없음.
     const mealServiceLogs = (await tx.mealServiceLog.deleteMany({ where })).count;
     const customHolidays = (await tx.customHoliday.deleteMany({ where })).count;
+    // 기관 FK 가 RESTRICT 다. 받는 사람(User) FK 는 CASCADE 지만 직원 계정은 파기 대상이 아니다.
+    const inAppNotifications = (await tx.inAppNotification.deleteMany({ where })).count;
 
     await tx.organization.update({
       where: { id: orgId },
@@ -176,7 +181,7 @@ async function purgePostgres(orgId: string): Promise<PurgeCounts> {
     return {
       performanceRecords, counselingRecords, programEnrollments, clientStatusChanges, clients, categories,
       categoryYearPolicies, partnerOrganizations, partnerTypes, adminDistricts, incomeBrackets, teams,
-      performanceChangeLogs, preRegisteredEmployees, mealServiceLogs, customHolidays,
+      performanceChangeLogs, preRegisteredEmployees, mealServiceLogs, customHolidays, inAppNotifications,
     };
   }, BULK_TX_OPTIONS);
 }

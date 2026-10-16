@@ -91,17 +91,49 @@ export async function sendPushToOrgMembers(organizationId: string, notification:
     return members.length;
 }
 
+// PG in_app_notifications 칸 길이(schema.prisma InAppNotification)
+const TITLE_MAX = 200;
+const MESSAGE_MAX = 2000;
+
 /**
- * Firestore 앱 내 알림 생성
+ * 앱 내 알림 생성 — 정본은 PG in_app_notifications(2026-10-16, Firestore 종결 A4).
+ *
+ * 과도기: 화면 전환 PR 이 배포될 때까지 옛 화면은 Firestore notifications 를 실시간 구독한다.
+ * 그 사이 알림이 빠지지 않게 Firestore 에도 같이 쓴다 — 화면 전환 PR 에서 Firestore 쪽을 지운다.
+ *
+ * 기관이 없는 사용자(무소속 상태로 쓴 피드백의 답변 등)는 PG 에 넣지 않는다. 알림 종은
+ * 기관 화면에만 있고 /api/notifications 는 기관 단위로 격리돼 어차피 보이지 않는다.
  */
 export async function createInAppNotification(targetUid: string, type: string, title: string, message: string, organizationId?: string): Promise<void> {
-    await db.collection("notifications").add({
+    await createInAppNotifications([targetUid], type, title, message, organizationId);
+}
+
+/** 여러 사람에게 같은 알림 — 기관 공지가 멤버 수만큼 한 건씩 쓰던 것을 한 번에 넣는다. */
+export async function createInAppNotifications(targetUids: string[], type: string, title: string, message: string, organizationId?: string): Promise<void> {
+    if (targetUids.length === 0) return;
+    const createdAt = new Date();
+
+    if (organizationId) {
+        await prisma.inAppNotification.createMany({
+            data: targetUids.map((targetUid) => ({
+                organizationId,
+                targetUid,
+                type,
+                title: title.slice(0, TITLE_MAX),
+                message: message.slice(0, MESSAGE_MAX),
+                createdAt,
+            })),
+        });
+    }
+
+    // 과도기 Firestore 미러 — 화면 전환 PR 에서 지운다
+    await Promise.all(targetUids.map((targetUid) => db.collection("notifications").add({
         targetUid,
         type,
         title,
         message,
         organizationId: organizationId || "",
         read: false,
-        createdAt: new Date(),
-    });
+        createdAt,
+    })));
 }
