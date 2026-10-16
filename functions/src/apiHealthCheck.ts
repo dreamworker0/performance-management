@@ -161,10 +161,16 @@ async function pingAuth(): Promise<void> {
     await auth.listUsers(1);
 }
 
-/** Cloud Storage 핑 — 버킷 메타데이터 조회 */
+/**
+ * Cloud Storage 핑 — 객체 목록 1건 조회
+ *
+ * 버킷 메타데이터(getMetadata)는 storage.buckets.get이 필요한데, 함수 실행 SA는
+ * roles/storage.objectAdmin(객체 권한)만 있어 기능은 멀쩡해도 점검만 403이 났다(2026-10-16).
+ * 실제 기능(배치 정리·OCR)과 같은 객체 권한으로 확인한다. 버킷이 없으면 여기서도 실패한다.
+ */
 async function pingStorage(): Promise<void> {
     const bucket = getStorage().bucket();
-    await bucket.getMetadata();
+    await bucket.getFiles({ prefix: "_health/", maxResults: 1, autoPaginate: false });
 }
 
 /** 스케줄러 heartbeat 상태 체크 */
