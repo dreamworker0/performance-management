@@ -109,7 +109,6 @@ describe('차량 도메인 제거 계약', () => {
     'src/hooks/useSettings.ts',
     'src/lib/api/organizations.ts',
     'src/types/organization.ts',
-    'src/schemas/organization.ts',
     'api/src/routes/organizations.ts',
     'api/prisma/schema.prisma',
     'scripts/archive/migrateOrgWorkflowToPg.ts',

@@ -88,4 +88,4 @@ migrate().catch((err) => { console.error(err); process.exit(1); });
 - "기존 데이터 필드 OOO을 XXX로 바꿔줘"라는 요청이 오면 **먼저 §0으로 저장소를 가른다.**
   - 신규 도메인이면 → Prisma 마이그레이션으로 안내 ([add-api-route §5](../add-api-route/SKILL.md)).
   - 레거시 Firestore면 → 앱 코드 수정만으로 끝나지 않는다. 기존 문서를 어떻게 갱신할지 사용자에게 확인하고, 이 스킬의 배치 패턴으로 스크립트를 작성한 뒤 `npx tsx scripts/...` 실행을 안내한다.
-- 레거시 데이터 접근은 원칙적으로 [src/lib/firestore/](../../../src/lib/firestore) 모듈 경유지만, **일회성 운영 스크립트는 예외**로 서버 SDK를 직접 쓴다. 대신 앱 런타임 코드로 오지 않도록 `scripts/`에 격리한다.
+- 일회성 운영 스크립트는 Firestore 서버 SDK(firebase-admin)를 직접 쓴다. 앱 런타임 코드로 오지 않도록 `scripts/`·`api/scripts/`에 격리한다(프론트는 Firestore를 쓰지 않는다 — 2026-10-16 A5).

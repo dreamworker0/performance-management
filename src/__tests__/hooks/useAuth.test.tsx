@@ -4,7 +4,6 @@ import { ReactNode } from 'react';
 
 // Firebase 모킹
 const mockOnAuthStateChanged = vi.fn();
-const mockOnSnapshot = vi.fn();
 
 vi.mock('../../lib/firebase', () => ({
     default: {},
@@ -16,12 +15,6 @@ vi.mock('firebase/auth', () => ({
     getAuth: vi.fn(() => ({ currentUser: null })),
     onAuthStateChanged: (...args: unknown[]) => mockOnAuthStateChanged(...args),
     GoogleAuthProvider: vi.fn(),
-}));
-vi.mock('firebase/firestore', () => ({
-    getFirestore: vi.fn(() => ({})),
-    doc: vi.fn(),
-    getDoc: vi.fn().mockResolvedValue({ exists: () => false }),
-    onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
 }));
 vi.mock('../../lib/tokenRefresh', () => ({
     refreshTokenSilently: vi.fn(),
@@ -51,7 +44,6 @@ beforeEach(() => {
         callback(null);
         return vi.fn(); // unsubscribe
     });
-    mockOnSnapshot.mockReturnValue(vi.fn());
 });
 
 describe('useAuth 기본 동작', () => {

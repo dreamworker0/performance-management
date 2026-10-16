@@ -49,23 +49,23 @@
 | OrgApplicationList.tsx (users 쿼리) | ~~`src/lib/firestore/users.ts`~~ → 그 모듈도 이후 삭제(users 컬렉션 제거, §7-1) |
 | OrgMapView.tsx, DashboardOrgTable.tsx (좌표 updateDoc) | ~~`src/lib/firestore/organizations.ts`~~ → 그 모듈도 이후 삭제. 지금은 `src/lib/api/organizations.ts`의 `updateOrgCoordinates()` |
 
-2026-09-12 재확인: `src/lib/firestore/`에 남은 모듈은 **4개**다 — `holidays.ts`·`mealServiceLogs.ts`·`notifications.ts`·`preRegistered.ts`(+ `cache.ts`·`index.ts`). (2026-10-14 `preRegistered.ts`, 2026-10-15 `mealServiceLogs.ts`, 2026-10-16 `holidays.ts`·`notifications.ts` 삭제로 **0개** — `index.ts`만 빈 모듈로 남았다) 프론트 전체에서 하나뿐이던 `onSnapshot`(인앱 알림)도 폴링으로 바뀌었다. `firebase/firestore`는 이제 `lib/firebase.ts`의 초기화와 타입 2곳만 쓴다 — 걷어내기는 [Firestore 종결 계획](plans/2026-09-12-firestore-exit-plan.md) A5.
+2026-09-12 재확인: `src/lib/firestore/`에 남은 모듈은 **4개**다 — `holidays.ts`·`mealServiceLogs.ts`·`notifications.ts`·`preRegistered.ts`(+ `cache.ts`·`index.ts`). (2026-10-14 `preRegistered.ts`, 2026-10-15 `mealServiceLogs.ts`, 2026-10-16 `holidays.ts`·`notifications.ts` 삭제로 **0개**) 프론트 전체에서 하나뿐이던 `onSnapshot`(인앱 알림)도 폴링으로 바뀌었다. **2026-10-16 A5로 디렉토리째 지웠다** — `src/lib/firestore/`(빈 `index.ts`·안 쓰던 `cache.ts`)와 `lib/firebase.ts`의 Firestore 초기화까지 걷어냈다.
 
-새 코드가 이 규칙을 어기지 않는지 확인: `grep -rln "from 'firebase/firestore'" src/components/ src/hooks/`
+새 코드가 이 규칙을 어기지 않는지는 ESLint GUARD-4가 `src/` 전체(테스트 제외)에서 막는다. 손으로 볼 때: `grep -rln "firebase/firestore" src/ --include=*.ts --include=*.tsx`
 
 ---
 
-## 4. 도메인 모듈 밖의 Firestore Import (유지)
+## 4. 도메인 모듈 밖의 Firestore Import — 모두 걷어냄 (2026-10-16 A5)
 
-`src/lib/firestore/` 밖에서 `firebase/firestore`를 import하는 곳. **셋 중 하나는 타입이 아니라 값이다** — 2026-09-12 W6에서 확인했고, 그 전까지 이 절은 두 개만 적으면서 "런타임 부담 없음"이라고 적고 있었다.
+아래 셋과 `lib/firebase.ts`의 초기화가 프론트에 남은 마지막 Firestore import였다. **2026-10-16 A5로 전부 지웠다** — `schemas/index.ts`(컨버터)·`schemas/timestamp.ts`는 쓰는 곳이 없어 `schemas/user.ts`·`organization.ts`와 함께 삭제, `types/common.ts`는 같은 이름의 구조 타입으로 바꿨다. 남은 프론트 `firebase/*`는 Auth·Storage·Messaging·Functions·App Check·Analytics다.
 
 | 파일 | 무엇을 |
 |---|---|
-| [src/schemas/index.ts](../src/schemas/index.ts) | `import type` — `QueryDocumentSnapshot`·`DocumentData`·`FirestoreDataConverter`. 런타임 0 |
+| ~~`src/schemas/index.ts`~~ (삭제) | `import type` — `QueryDocumentSnapshot`·`DocumentData`·`FirestoreDataConverter`. 런타임 0 |
 | [src/types/common.ts](../src/types/common.ts) | `Timestamp`·`FieldValue`를 타입으로만 쓰지만 `import type`이 아니다 |
-| [src/schemas/timestamp.ts](../src/schemas/timestamp.ts) | **값이다** — `val instanceof Timestamp`. `z.custom`이 Timestamp 프로토타입을 보존하도록 쓰는 검사다 |
+| ~~`src/schemas/timestamp.ts`~~ (삭제) | **값이다** — `val instanceof Timestamp`. `z.custom`이 Timestamp 프로토타입을 보존하도록 쓰는 검사다 |
 
-추가로 [src/lib/firebase.ts](../src/lib/firebase.ts)가 SDK를 초기화한다(영속 캐시·에뮬레이터 연결·IndexedDB 에러 억제 약 90줄). 도메인 모듈을 전부 지워도 **이 파일이 남으면 청크는 빠지지 않는다.**
+[src/lib/firebase.ts](../src/lib/firebase.ts)의 Firestore 초기화(영속 캐시·에뮬레이터 연결·IndexedDB 에러 억제·캐시 꼬임 자동 복구 약 180줄)도 지웠다. 대신 예전 SDK가 기기에 남긴 영속 캐시(IndexedDB `firestore/[DEFAULT]/<프로젝트>/main`, 최대 25MB)를 유휴 시점에 지운다.
 
 ---
 
@@ -88,10 +88,7 @@
 **[plans/2026-09-12-firestore-exit-plan.md](plans/2026-09-12-firestore-exit-plan.md)**.
 도메인별 읽는 곳·쓰는 곳·PG 모델 초안·따라오는 작업, 10 웨이브 실행 순서, 배포 종류 표가 거기 있다.
 
-착수 전에 알아야 할 실측 결론 하나: **`firebase-db` 청크 528KB가 통째로 사라지지 않는다.**
-그 청크에는 `firebase/storage`가 함께 들어 있고(vite `manualChunks`), Storage는 이관과 무관하게 남는다.
-없어지는 것은 raw 506 KB / gzip 146 KB이고, **초기 페이로드(하드 게이트 180 KB)는 오히려 168.6 → 175~177 KB로 나빠진다** —
-오늘 Storage가 임계 경로 밖인 이유가 Firestore 청크에 얹혀 있기 때문이라서다. 근거와 빌드 5회 실측은 위 문서 §0.
+**결과 (2026-10-16 A5 실측)**: `firebase-db` 청크는 Storage만 남아 raw 21.8 KB / gzip 7.9 KB가 됐고(전 gzip 약 153 KB), JS 총량은 3080 → 2595 KB(−16%). 계획서가 걱정했던 **초기 페이로드 악화는 일어나지 않았다** — 144.6 → 144.5 KB / 180 KB, `firebase-db`는 여전히 `modulepreload`에 없다. 예산은 바꾸지 않았다.
 
 ---
 
@@ -181,6 +178,5 @@ storage.rules: 신청자 fallback(`firestore.get(applicantUid)`) 제거 — 서�
 ```
 
 규칙으로 강제할 항목:
-- 컴포넌트에서 `import 'firebase/firestore'` 금지 (type-only는 예외).
-- Firestore 접근은 반드시 `src/lib/firestore/*` 모듈을 통한다.
+- 프론트(`src/`)에서 `firebase/firestore` import 금지 — ESLint GUARD-4 (2026-10-16 A5).
 - 신규 도메인 라우트는 `api/src/routes/`에 추가하고 `routes/index.ts`에 등록.

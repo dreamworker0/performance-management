@@ -74,25 +74,13 @@ Firebase 모듈은 항상 mock 처리한다:
 
 ```ts
 vi.mock('../../lib/firebase', () => ({
-    db: {},
     auth: { currentUser: { uid: 'test-uid' } },
 }));
 
 // Vitest 로컬 실행 시 auth/invalid-api-key 에러를 방지하려면,
 // 테스트 상단에 VITE_FIREBASE_API_KEY 환경변수나 Mock 초기화 코드가 필요할 수 있다.
-
-vi.mock('firebase/firestore', () => ({
-    collection: vi.fn(),
-    doc: vi.fn(),
-    getDocs: vi.fn(),
-    query: vi.fn(),
-    where: vi.fn(),
-    orderBy: vi.fn(),
-    Timestamp: {
-        now: () => ({ toDate: () => new Date() }),
-        fromDate: (d: Date) => ({ toDate: () => d }),
-    },
-}));
+// 프론트는 Firestore를 쓰지 않는다(2026-10-16 A5) — firebase/firestore 를 mock 할 일은 없다.
+// 데이터는 src/lib/api/{domain} 모듈을 vi.mock 한다.
 ```
 
 ### 상태 변경 부작용과 `act(...)` 래핑

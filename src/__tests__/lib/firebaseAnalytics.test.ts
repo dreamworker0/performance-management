@@ -20,15 +20,6 @@ vi.mock('firebase/auth', () => ({
     GoogleAuthProvider: class {},
     connectAuthEmulator: vi.fn(),
 }));
-vi.mock('firebase/firestore', () => ({
-    initializeFirestore: () => ({}),
-    getFirestore: () => ({}),
-    persistentLocalCache: vi.fn(),
-    persistentMultipleTabManager: vi.fn(),
-    memoryLocalCache: vi.fn(),
-    clearIndexedDbPersistence: vi.fn(),
-    connectFirestoreEmulator: vi.fn(),
-}));
 vi.mock('firebase/storage', () => ({ getStorage: () => ({}), connectStorageEmulator: vi.fn() }));
 vi.mock('firebase/functions', () => ({ getFunctions: () => ({}), connectFunctionsEmulator: vi.fn() }));
 vi.mock('firebase/app-check', () => ({

@@ -163,7 +163,7 @@ grep -nE '^\.env' .gitignore
 - `request.auth != null`만 검사하고 `organizationId`/소유권을 검사하지 않는 규칙 → 인증된 타 기관 사용자가 교차 접근.
 - Storage: 임의 경로 업로드, 파일 크기·MIME 미제한, 공개 다운로드 URL.
 - 신규 도메인 데이터(실적·이용자)가 실수로 Firestore에 들어가 규칙으로만 보호되는지(원칙상 PostgreSQL이어야 함 — `docs/FIRESTORE_BOUNDARY.md`).
-- 클라이언트가 `src/lib/firestore/` 모듈을 우회해 직접 `getDocs/onSnapshot`을 호출하는지(절대 규칙 #7 위반).
+- 클라이언트가 `firebase/firestore`를 다시 import하는지(절대 규칙 #7 — 2026-10-16 A5로 프론트에서 걷어냈다. ESLint GUARD-4가 `src/` 전체에서 막는다).
 
 **심각도:** 인증 없는 read/write 규칙 = CRITICAL. `organizationId` 미검사 규칙으로 교차 기관 접근 = CRITICAL. 무제한 Storage 업로드 = HIGH.
 

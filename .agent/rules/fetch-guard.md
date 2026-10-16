@@ -76,7 +76,6 @@ export async function apiFetch(url: string, options?: RequestInit) {
 | `src/components/**` | ❌ 금지 (ESLint 오류) | GUARD-3 적용 |
 | `src/hooks/**` | ⚠️ 권고 (에이전트 점검) | ESLint 미적용, 에이전트 자율 점검 |
 | `src/lib/api/**` | ✅ 허용 | apiFetch 구현 위치 |
-| `src/lib/firestore/**` | ✅ 허용 | Firestore SDK 직접 사용 허용 |
 | `api/src/**` | ✅ 허용 | Cloud Run 백엔드 코드 |
 | `functions/src/**` | ✅ 허용 | Cloud Functions 코드 |
 

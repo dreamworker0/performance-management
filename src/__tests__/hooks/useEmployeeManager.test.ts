@@ -111,25 +111,6 @@ vi.mock('../../lib/api/master', () => ({
     getMasterItems: (...args: unknown[]) => mockGetMasterItems(...args),
 }));
 
-// 레거시 Firestore — 초대 코드 재발급용
-vi.mock('../../lib/firestore', () => ({
-    regenerateInviteCode: vi.fn().mockResolvedValue('NEW123'),
-}));
-
-
-vi.mock('firebase/firestore', async () => {
-    const actual = await vi.importActual('firebase/firestore');
-    return {
-        ...actual,
-        collection: vi.fn(),
-        getDocs: vi.fn().mockResolvedValue({ docs: [] }),
-        addDoc: vi.fn(),
-        deleteDoc: vi.fn(),
-        doc: vi.fn(),
-        serverTimestamp: vi.fn(),
-    };
-});
-
 import useEmployeeManager from '../../hooks/useEmployeeManager';
 // 훅이 err instanceof ApiError로 판정하므로 실제 클래스를 그대로 쓴다.
 import { ApiError } from '../../lib/api/client';

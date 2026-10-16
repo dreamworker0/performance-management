@@ -70,6 +70,8 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
           if (id.includes('/firebase/app') || id.includes('/firebase/auth') || id.includes('/@firebase/auth') || id.includes('/@firebase/app')) return 'firebase-auth';
+          // 2026-10-16 Firestore 종결 A5 이후 이 청크에는 storage 만 남는다(gzip 약 153KB → 8KB).
+          // firestore 경로는 다시 들어와도 같은 청크로 묶이도록 남겨 둔다 — 들이는 것 자체는 ESLint GUARD-4 가 막는다.
           if (id.includes('/firebase/firestore') || id.includes('/firebase/storage') || id.includes('/@firebase/firestore') || id.includes('/@firebase/storage')) return 'firebase-db';
           if (id.includes('/firebase/functions') || id.includes('/firebase/app-check') || id.includes('/@firebase/functions') || id.includes('/@firebase/app-check')) return 'firebase-ext';
           if (id.includes('/firebase/messaging') || id.includes('/@firebase/messaging')) return 'firebase-messaging';
