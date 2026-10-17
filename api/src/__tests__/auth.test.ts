@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Request, Response, NextFunction } from 'express';
 
 vi.mock('../lib/prisma.js', () => ({
@@ -43,6 +43,10 @@ describe('Auth Middleware', () => {
       json: vi.fn().mockReturnThis(),
     };
     next = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   describe('verifyToken', () => {
@@ -195,9 +199,10 @@ describe('Auth Middleware', () => {
       });
 
       it('superAdmin 체험 모드가 캐시된 값을 바꾸지 않는다', async () => {
+        vi.stubEnv('SA_TEST_ORG_ID', 'org-demo');
         vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...active, role: 'superAdmin' } as never);
-        vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-first' } as never);
-        const r1 = { headers: { authorization: 'Bearer valid-token', 'x-sa-test-role': 'instructor' } } as Partial<Request>;
+        vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-demo' } as never);
+        const r1 = { method: 'GET', headers: { authorization: 'Bearer valid-token', 'x-sa-test-role': 'instructor' } } as Partial<Request>;
         await authenticate(r1 as Request, res as Response, vi.fn());
         const { r } = await call();
         expect(r.role).toBe('superAdmin');
@@ -206,6 +211,8 @@ describe('Auth Middleware', () => {
     });
 
     it('superAdmin 체험 모드 헤더가 있으면 임시 권한을 주입한다', async () => {
+      vi.stubEnv('SA_TEST_ORG_ID', 'org-demo');
+      req.method = 'GET';
       req.headers = {
         authorization: 'Bearer valid-token',
         'x-sa-test-role': 'instructor',
@@ -218,13 +225,13 @@ describe('Auth Middleware', () => {
         role: 'superAdmin',
         organizationId: null,
       } as never);
-      vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-first' } as never);
+      vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-demo' } as never);
 
       await authenticate(req as Request, res as Response, next);
 
       const r = req as AuthenticatedRequest;
       expect(r.role).toBe('instructor');
-      expect(r.organizationId).toBe('org-first');
+      expect(r.organizationId).toBe('org-demo');
       expect(next).toHaveBeenCalled();
     });
 
@@ -238,8 +245,10 @@ describe('Auth Middleware', () => {
           'x-forwarded-for': '175.205.123.67, 66.249.82.97',
         },
         ip: '66.249.82.97',
+        method: 'GET',
         log: { info, error: vi.fn(), warn: vi.fn() },
       } as unknown as Partial<Request>;
+      vi.stubEnv('SA_TEST_ORG_ID', 'org-demo');
       vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'super-uid' } as never);
       vi.mocked(prisma.user.findUnique).mockResolvedValue({
         id: 'super-uid',
@@ -247,7 +256,7 @@ describe('Auth Middleware', () => {
         role: 'superAdmin',
         organizationId: null,
       } as never);
-      vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-first' } as never);
+      vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-demo' } as never);
 
       await authenticate(req as Request, res as Response, next);
 
@@ -256,27 +265,103 @@ describe('Auth Middleware', () => {
       expect((call![0] as { ip: string }).ip).toBe('175.205.123.67');
     });
 
-    it('superAdmin 체험 모드는 삭제된 기관을 건너뛰고 승인된 기관을 잡는다', async () => {
-      req.headers = {
-        authorization: 'Bearer valid-token',
-        'x-sa-test-role': 'admin',
-      };
-      vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'super-uid' } as never);
-      vi.mocked(prisma.user.findUnique).mockResolvedValue({
-        id: 'super-uid',
-        status: 'active',
-        role: 'superAdmin',
-        organizationId: null,
-      } as never);
-      vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-approved' } as never);
+    // ── 체험 모드 제한 (2026-10-17 권한 감사 결정 #22·#23) ─────────────────────
+    // 예전에는 "가장 먼저 승인된 기관"의 실데이터를 임시 소속으로 잡고 쓰기까지 허용했고,
+    // 헤더 값을 검증 없이 역할로 썼다. 이제 데모 기관(SA_TEST_ORG_ID)만, 조회만, 다섯 역할만.
+    describe('체험 모드 제한', () => {
+      const superAdmin = { id: 'super-uid', status: 'active', role: 'superAdmin', organizationId: null };
 
-      await authenticate(req as Request, res as Response, next);
+      function asSuperAdmin(headers: Record<string, string>, extra: Partial<Request> = {}) {
+        req = { method: 'GET', originalUrl: '/api/clients', headers: { authorization: 'Bearer valid-token', ...headers }, ...extra };
+        vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'super-uid' } as never);
+        vi.mocked(prisma.user.findUnique).mockResolvedValue(superAdmin as never);
+      }
 
-      // 승인(approved) 기관만 후보로 조회해야 한다 — deleted/rejected/pending 껍데기 기관 배제
-      expect(prisma.organization.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { status: 'approved' } })
-      );
-      expect((req as AuthenticatedRequest).organizationId).toBe('org-approved');
+      it('데모 기관(SA_TEST_ORG_ID)을 승인 상태일 때만 임시 소속으로 잡는다 — 가장 오래된 실기관이 아니다', async () => {
+        vi.stubEnv('SA_TEST_ORG_ID', 'org-demo');
+        asSuperAdmin({ 'x-sa-test-role': 'admin' });
+        vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-demo' } as never);
+
+        await authenticate(req as Request, res as Response, next);
+
+        expect(prisma.organization.findFirst).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { id: 'org-demo', status: 'approved' } }),
+        );
+        expect((req as AuthenticatedRequest).organizationId).toBe('org-demo');
+        expect(next).toHaveBeenCalled();
+      });
+
+      it('데모 기관이 설정되지 않았으면 503 이고 어떤 기관도 잡지 않는다', async () => {
+        vi.stubEnv('SA_TEST_ORG_ID', '');
+        asSuperAdmin({ 'x-sa-test-role': 'admin' });
+
+        await authenticate(req as Request, res as Response, next);
+
+        expect(res.status).toHaveBeenCalledWith(503);
+        expect(prisma.organization.findFirst).not.toHaveBeenCalled();
+        expect(next).not.toHaveBeenCalled();
+      });
+
+      it('데모 기관이 없거나 승인 상태가 아니면 503', async () => {
+        vi.stubEnv('SA_TEST_ORG_ID', 'org-gone');
+        asSuperAdmin({ 'x-sa-test-role': 'admin' });
+        vi.mocked(prisma.organization.findFirst).mockResolvedValue(null);
+
+        await authenticate(req as Request, res as Response, next);
+
+        expect(res.status).toHaveBeenCalledWith(503);
+        expect(next).not.toHaveBeenCalled();
+      });
+
+      it.each(['POST', 'PATCH', 'PUT', 'DELETE'])('%s 요청은 403 — 체험 모드는 조회만 한다', async (method) => {
+        vi.stubEnv('SA_TEST_ORG_ID', 'org-demo');
+        asSuperAdmin({ 'x-sa-test-role': 'admin' }, { method });
+        vi.mocked(prisma.organization.findFirst).mockResolvedValue({ id: 'org-demo' } as never);
+
+        await authenticate(req as Request, res as Response, next);
+
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(next).not.toHaveBeenCalled();
+      });
+
+      it.each(['superAdmin', 'owner', 'ADMIN'])('정의되지 않은 역할 값(%s)은 400', async (role) => {
+        vi.stubEnv('SA_TEST_ORG_ID', 'org-demo');
+        asSuperAdmin({ 'x-sa-test-role': role });
+
+        await authenticate(req as Request, res as Response, next);
+
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(next).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['GET', '/api/users/me'],
+        ['PATCH', '/api/users/me/fcm-token'],
+      ])('본인 계정 경로(%s %s)는 체험 모드를 적용하지 않는다 — 데모 기관이 없어도 로그인이 풀리지 않는다', async (method, path) => {
+        vi.stubEnv('SA_TEST_ORG_ID', '');
+        asSuperAdmin({ 'x-sa-test-role': 'admin' }, { originalUrl: path, method });
+
+        await authenticate(req as Request, res as Response, next);
+
+        expect(next).toHaveBeenCalled();
+        expect((req as AuthenticatedRequest).role).toBe('superAdmin');
+      });
+
+      it('superAdmin 이 아닌 사용자가 보낸 체험 헤더는 무시한다', async () => {
+        vi.stubEnv('SA_TEST_ORG_ID', 'org-demo');
+        req = { method: 'POST', originalUrl: '/api/clients', headers: { authorization: 'Bearer valid-token', 'x-sa-test-role': 'admin' } };
+        vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'emp-uid' } as never);
+        vi.mocked(prisma.user.findUnique).mockResolvedValue({
+          id: 'emp-uid', status: 'active', role: 'employee', organizationId: 'org-1',
+        } as never);
+
+        await authenticate(req as Request, res as Response, next);
+
+        expect(next).toHaveBeenCalled();
+        expect((req as AuthenticatedRequest).role).toBe('employee');
+        expect((req as AuthenticatedRequest).organizationId).toBe('org-1');
+        expect(prisma.organization.findFirst).not.toHaveBeenCalled();
+      });
     });
   });
 

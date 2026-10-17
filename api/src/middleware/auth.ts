@@ -19,6 +19,12 @@ export interface AuthenticatedRequest extends Request {
   pagePermissions: AdminPagePermissions;
 }
 
+/** 슈퍼관리자 체험 모드에서 고를 수 있는 역할 — 화면(AuthGuard)이 보내는 다섯 가지. */
+export const SA_TEST_ROLES = ['admin', 'teamLeader', 'employee', 'instructor', 'nutritionist'] as const;
+
+/** 체험 모드를 적용하지 않는 본인 계정 경로 — 기관과 무관하게 슈퍼관리자 자신을 다룬다. */
+const SA_TEST_SELF_PATHS = new Set(['/api/users/me', '/api/users/me/fcm-token']);
+
 /** verifyToken이 주입하는 필드 — DB 미등록 사용자용 가입 라우트에서 사용 */
 export interface TokenVerifiedRequest extends Request {
   uid: string;
@@ -122,23 +128,41 @@ export async function authenticate(
       user.organization?.rolePermissionTemplates as RolePermissionTemplates | null,
     );
 
-    // 슈퍼관리자 체험 모드(테스트 모드) 지원
+    // 슈퍼관리자 체험 모드(테스트 모드) 지원 — 2026-10-17 권한 감사 결정 #22·#23으로 좁혔다.
+    //   ① 역할 값은 화면이 고르는 다섯 가지만 받는다(SA_TEST_ROLES). 그 밖은 400.
+    //   ② 임시 소속은 데모 기관(SA_TEST_ORG_ID, 승인 상태)뿐이다. 예전에는 "가장 먼저 승인된
+    //      기관" — 실제 고객 기관일 가능성이 높은 곳 — 의 이용자 데이터를 그대로 열었다.
+    //      설정이 없거나 그 기관이 승인 상태가 아니면 503으로 닫는다(fail-closed).
+    //   ③ 조회(GET·HEAD)만 한다. 그 밖의 메서드는 403.
+    // 본인 계정 경로(SA_TEST_SELF_PATHS)는 기관과 무관하게 슈퍼관리자 자신을 다루므로 적용하지
+    // 않는다 — 데모 기관이 없을 때 /users/me 가 막히면 화면이 "차단된 계정"으로 보고 로그아웃한다.
     const saTestRole = req.headers['x-sa-test-role'] as string | undefined;
-    if (user.role === 'superAdmin' && saTestRole) {
+    const path = (req.originalUrl ?? '').split('?')[0] ?? '';
+    if (user.role === 'superAdmin' && saTestRole && !SA_TEST_SELF_PATHS.has(path)) {
+      if (!(SA_TEST_ROLES as readonly string[]).includes(saTestRole)) {
+        res.status(400).json({ error: '지원하지 않는 체험 역할입니다.' });
+        return;
+      }
+      const demoOrgId = process.env.SA_TEST_ORG_ID;
+      const demoOrg = demoOrgId
+        ? await prisma.organization.findFirst({
+          where: { id: demoOrgId, status: 'approved' },
+          select: { id: true },
+        })
+        : null;
+      if (!demoOrg) {
+        res.status(503).json({ error: '체험 모드용 데모 기관이 설정되지 않았습니다. 체험 모드를 끄고 이용해주세요.' });
+        return;
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.status(403).json({ error: '체험 모드에서는 조회만 할 수 있습니다. 체험 모드를 끄고 다시 시도해주세요.' });
+        return;
+      }
       r.role = saTestRole as Role;
       // 체험 역할의 시스템 기본 권한으로 재해석 (개인 override·기관 템플릿 미적용)
       r.pagePermissions = resolveRolePermissions(r.role, null, null);
-      // 승인된 기관 중 가장 먼저 생성된 곳을 임시로 할당하여 체험 데이터 조회 가능하도록 지원.
-      // status 필터가 없으면 삭제(deleted)·반려(rejected)된 빈 껍데기 기관이 잡혀 데이터가
-      // 0으로 보이므로 반드시 approved만 후보로 삼는다.
-      const firstOrg = await prisma.organization.findFirst({
-        where: { status: 'approved' },
-        orderBy: { createdAt: 'asc' },
-        select: { id: true },
-      });
-      if (firstOrg) {
-        r.organizationId = firstOrg.id;
-      }
+      r.organizationId = demoOrg.id;
+      r.teamId = null;
       // 감사 로그 — 슈퍼관리자가 타 기관 데이터를 어떤 역할로 조회/변경했는지 추적.
       // Cloud Logging에서 jsonPayload.event=sa_test_mode 로 필터링 가능.
       // GET(조회)도 타 기관 이용자 PII 열람 경로이므로 전 메서드를 기록한다.

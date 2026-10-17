@@ -31,7 +31,8 @@
 
 **환경 제약**
 - **Node 22 LTS 권장** (Functions·Cloud Run 런타임과 일치). `fnm use 22` 후 작업. 과거 Node 24에서 발생하던 Rollup 빌드 실패는 Vite 8 전환으로 해소됨(Node 24 빌드 가능).
-- API 환경변수: 민감값(`DATABASE_URL`, `KAKAO_REST_API_KEY`, `SENTRY_DSN_API`, `PII_ENCRYPTION_KEY`, `HOLIDAY_API_KEY`)은 Secret Manager 시크릿 참조, 비민감값(`FIREBASE_PROJECT_ID`, `CORS_ORIGINS`)은 평문 env-vars
+- API 환경변수: 민감값(`DATABASE_URL`, `KAKAO_REST_API_KEY`, `SENTRY_DSN_API`, `PII_ENCRYPTION_KEY`, `HOLIDAY_API_KEY`)은 Secret Manager 시크릿 참조, 비민감값(`FIREBASE_PROJECT_ID`, `CORS_ORIGINS`, `SA_TEST_ORG_ID`)은 평문 env-vars
+  - `SA_TEST_ORG_ID`: 슈퍼관리자 체험 모드가 쓰는 **데모 기관** id. 없으면 체험 모드는 503으로 닫힌다(실제 기관 데이터를 열지 않는다). 체험 모드는 조회만 한다. 설정 방법은 [.agent/workflows/cloud-run-deploy.md](.agent/workflows/cloud-run-deploy.md) 환경변수 표
   - `HOLIDAY_API_KEY`는 `/api/holiday` (옛 중계)와 `/api/holidays`(PG 공휴일 캐시)가 사용. Functions·Cloud Run 양쪽에 모두 필요(알림톡 공휴일 판단은 Functions, 공휴일 캐시는 Cloud Run).
 - `PII_ENCRYPTION_KEY`: 이용자 연락처·주소 AES-256-GCM 암호화 키 (`api/src/lib/pii.ts`). **분실 시 암호문 복구 불가** — Secret Manager가 원본.
 - Functions 환경변수: `GEMINI_API_KEY`, `EMAILJS_*`, `HOLIDAY_API_KEY`, `ALIMTALK_PROXY_*`
