@@ -7,6 +7,7 @@ import type { Role } from '../middleware/auth.js';
 //   ① 기관 admin 이 그 기관에 소속된 superAdmin 을 강등·차단·삭제하던 경로
 //   ② 팀장이 자기 팀에 속한 admin(또는 자기 자신)의 재직 상태를 바꾸던 경로
 //   ③ PATCH /users/:id 로 역할을 바꾸면 감사 로그가 남지 않던 경로(절대 규칙 9)
+//   ④ 기관의 마지막 admin 을 강등·차단·삭제해 기관을 관리자 없이 남기던 경로(자기 강등 포함)
 
 const { setCustomUserClaims, revokeRefreshTokens, deleteUser, auditCreate } = vi.hoisted(() => ({
   setCustomUserClaims: vi.fn(),
@@ -17,7 +18,7 @@ const { setCustomUserClaims, revokeRefreshTokens, deleteUser, auditCreate } = vi
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    user: { findFirst: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    user: { findFirst: vi.fn(), update: vi.fn(), delete: vi.fn(), count: vi.fn() },
     team: { findFirst: vi.fn() },
     auditLog: { create: auditCreate },
   },
@@ -58,6 +59,8 @@ beforeEach(() => {
   vi.mocked(prisma.user.findFirst).mockReset();
   vi.mocked(prisma.user.update).mockReset();
   vi.mocked(prisma.user.delete).mockReset();
+  // 기본은 "다른 활성 admin 이 있다" — ④ 밖의 테스트가 이 보호에 걸리지 않게 한다.
+  vi.mocked(prisma.user.count).mockReset().mockResolvedValue(1);
   vi.mocked(prisma.team.findFirst).mockReset();
   setCustomUserClaims.mockReset().mockResolvedValue(undefined);
   revokeRefreshTokens.mockReset().mockResolvedValue(undefined);
@@ -202,5 +205,97 @@ describe('③ PATCH /users/:id 로 역할을 바꾸면 감사 로그가 남는�
     await request(makeApp(ADMIN)).patch('/api/users/empUid').send({ name: '새이름' });
 
     expect(auditCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('④ 기관에는 로그인할 수 있는 admin 이 최소 1명 남는다', () => {
+  const SELF_ADMIN = { id: 'adminUid', name: '관리자', role: 'admin', organizationId: 'orgA', teamId: null, status: 'active' };
+
+  it('마지막 admin 이 /role 로 자기 자신을 강등하면 409 이고 아무것도 쓰지 않는다', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(SELF_ADMIN as never);
+    vi.mocked(prisma.user.count).mockResolvedValueOnce(0);
+
+    const res = await request(makeApp(ADMIN)).patch('/api/users/adminUid/role').send({ role: 'employee' });
+
+    expect(res.status).toBe(409);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(setCustomUserClaims).not.toHaveBeenCalled();
+  });
+
+  it('남은 admin 수는 같은 기관·admin·차단되지 않은 계정·대상 제외로 센다', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(SELF_ADMIN as never);
+    vi.mocked(prisma.user.count).mockResolvedValueOnce(0);
+
+    await request(makeApp(ADMIN)).patch('/api/users/adminUid/role').send({ role: 'employee' });
+
+    expect(prisma.user.count).toHaveBeenCalledWith({
+      where: {
+        organizationId: 'orgA',
+        role: 'admin',
+        status: { notIn: ['disabled', 'resigned'] },
+        id: { not: 'adminUid' },
+      },
+    });
+  });
+
+  it('다른 활성 admin 이 있으면 자기 강등은 된다(회귀)', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(SELF_ADMIN as never);
+    vi.mocked(prisma.user.count).mockResolvedValueOnce(1);
+    vi.mocked(prisma.user.update).mockResolvedValueOnce({ ...SELF_ADMIN, role: 'employee' } as never);
+
+    const res = await request(makeApp(ADMIN)).patch('/api/users/adminUid/role').send({ role: 'employee' });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('마지막 admin 을 PATCH 로 다른 역할로 바꾸면 409', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(SELF_ADMIN as never);
+    vi.mocked(prisma.user.count).mockResolvedValueOnce(0);
+
+    const res = await request(makeApp(ADMIN)).patch('/api/users/adminUid').send({ role: 'teamLeader' });
+
+    expect(res.status).toBe(409);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it.each(['disabled', 'resigned'])('마지막 admin 을 %s 로 바꾸면 409 이고 세션을 회수하지 않는다', async (status) => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(SELF_ADMIN as never);
+    vi.mocked(prisma.user.count).mockResolvedValueOnce(0);
+
+    const res = await request(makeApp(ADMIN)).patch('/api/users/adminUid').send({ status });
+
+    expect(res.status).toBe(409);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(revokeRefreshTokens).not.toHaveBeenCalled();
+  });
+
+  it('휴직(onLeave)·이름 수정·같은 역할 재전송은 로그인을 막지 않으므로 세지 않고 통과한다', async () => {
+    for (const patch of [{ status: 'onLeave' }, { name: '새이름' }, { role: 'admin' }]) {
+      vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(SELF_ADMIN as never);
+      vi.mocked(prisma.user.update).mockResolvedValueOnce({ ...SELF_ADMIN, ...patch } as never);
+      const res = await request(makeApp(ADMIN)).patch('/api/users/adminUid').send(patch);
+      expect(res.status).toBe(200);
+    }
+    expect(prisma.user.count).not.toHaveBeenCalled();
+  });
+
+  it('superAdmin 이 어느 기관의 마지막 admin 을 삭제하면 409 이고 PG·Auth 어느 쪽도 지우지 않는다', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(TEAM_ADMIN as never);
+    vi.mocked(prisma.user.count).mockResolvedValueOnce(0);
+
+    const res = await request(makeApp(SA)).delete('/api/users/teamAdminUid');
+
+    expect(res.status).toBe(409);
+    expect(prisma.user.delete).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('admin 이 아닌 직원의 강등·차단·삭제는 세지 않는다(회귀)', async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(EMPLOYEE as never);
+    vi.mocked(prisma.user.update).mockResolvedValueOnce({ ...EMPLOYEE, status: 'disabled' } as never);
+    const res = await request(makeApp(ADMIN)).patch('/api/users/empUid').send({ status: 'disabled' });
+
+    expect(res.status).toBe(200);
+    expect(prisma.user.count).not.toHaveBeenCalled();
   });
 });
