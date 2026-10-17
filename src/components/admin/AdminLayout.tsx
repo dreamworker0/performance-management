@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { SA_TEST_ROLE_KEY } from '../../App';
 import NotificationBell from '../common/NotificationBell';
+import SaTestModeBanner from '../common/SaTestModeBanner';
 import ErrorBoundary from '../common/ErrorBoundary';
 import AdminNotice from './AdminNotice';
 import { useTheme } from '../../hooks/useTheme';
@@ -274,50 +275,53 @@ export default function AdminLayout() {
 
             {/* 메인 콘텐츠 */}
             <main className="flex-1 flex flex-col min-w-0" role="main">
-                <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 px-4 lg:px-6 h-14 flex items-center justify-between safe-top">
-                    <button onClick={() => setSidebarOpen(true)} className="btn-icon lg:hidden" aria-label="메뉴 열기">
-                        <MenuIcon className="w-5 h-5" />
-                    </button>
-                    <div className="flex-1" />
-                    <div className="flex items-center gap-2">
-                        {isSuperAdmin && (
+                <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 safe-top">
+                    <SaTestModeBanner />
+                    <div className="px-4 lg:px-6 h-14 flex items-center justify-between">
+                        <button onClick={() => setSidebarOpen(true)} className="btn-icon lg:hidden" aria-label="메뉴 열기">
+                            <MenuIcon className="w-5 h-5" />
+                        </button>
+                        <div className="flex-1" />
+                        <div className="flex items-center gap-2">
+                            {isSuperAdmin && (
+                                <button
+                                    onClick={() => {
+                                        startTransition(() => {
+                                            localStorage.removeItem(SA_TEST_ROLE_KEY);
+                                            window.location.href = '/super-admin';
+                                        });
+                                    }}
+                                    className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
+                                    title="슈퍼관리자 화면으로 복귀"
+                                >
+                                    ⚡ 슈퍼관리자
+                                </button>
+                            )}
                             <button
                                 onClick={() => {
-                                    startTransition(() => {
-                                        localStorage.removeItem(SA_TEST_ROLE_KEY);
-                                        window.location.href = '/super-admin';
-                                    });
-                                }}
-                                className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
-                                title="슈퍼관리자 화면으로 복귀"
-                            >
-                                ⚡ 슈퍼관리자
-                            </button>
-                        )}
-                        <button
-                            onClick={() => {
-                                if (isSuperAdmin) {
-                                    localStorage.setItem(SA_TEST_ROLE_KEY, 'employee');
-                                    startTransition(() => {
-                                        window.location.href = '/employee';
-                                    });
-                                } else {
-                                    void confirmLeaveUnsaved().then((ok) => {
-                                        if (!ok) return;
+                                    if (isSuperAdmin) {
+                                        localStorage.setItem(SA_TEST_ROLE_KEY, 'employee');
                                         startTransition(() => {
-                                            navigate('/employee');
+                                            window.location.href = '/employee';
                                         });
-                                    });
-                                }
-                            }}
-                            className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600 dark:hover:text-primary-400"
-                            title="모바일 화면으로 전환"
-                        >
-                            <ArrowsRightLeftIcon className="w-5 h-5" />
-                        </button>
+                                    } else {
+                                        void confirmLeaveUnsaved().then((ok) => {
+                                            if (!ok) return;
+                                            startTransition(() => {
+                                                navigate('/employee');
+                                            });
+                                        });
+                                    }
+                                }}
+                                className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600 dark:hover:text-primary-400"
+                                title="모바일 화면으로 전환"
+                            >
+                                <ArrowsRightLeftIcon className="w-5 h-5" />
+                            </button>
 
-                        <AdminNotice />
-                        <NotificationBell />
+                            <AdminNotice />
+                            <NotificationBell />
+                        </div>
                     </div>
                 </header>
 

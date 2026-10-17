@@ -5,6 +5,7 @@ import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { getMyOrganization } from '../../lib/api/organizations';
 import { SA_TEST_ROLE_KEY } from '../../App';
 import NotificationBell from '../common/NotificationBell';
+import SaTestModeBanner from '../common/SaTestModeBanner';
 import AdminNotice from '../admin/AdminNotice';
 import IOSInstallPrompt from '../common/IOSInstallPrompt';
 import useBackButton from '../../hooks/useBackButton';
@@ -72,41 +73,44 @@ export default function EmployeeLayout() {
     return (
         <div className="min-h-dvh bg-surface-50 dark:bg-surface-950 flex flex-col">
             {/* 상단 바 */}
-            <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 px-4 h-14 flex items-center justify-between safe-top">
-                <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/40 rounded-lg flex items-center justify-center">
-                        <HomeIcon className="w-4 h-4 text-primary-600 animate-pulse" />
+            <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 safe-top">
+                <SaTestModeBanner />
+                <div className="px-4 h-14 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/40 rounded-lg flex items-center justify-center">
+                            <HomeIcon className="w-4 h-4 text-primary-600 animate-pulse" />
+                        </div>
+                        <span className="font-semibold text-surface-900 dark:text-surface-100 text-sm">{orgName || '실적관리'}</span>
                     </div>
-                    <span className="font-semibold text-surface-900 dark:text-surface-100 text-sm">{orgName || '실적관리'}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                    {isSuperAdmin && (
-                        <button
-                            onClick={() => { localStorage.removeItem(SA_TEST_ROLE_KEY); window.location.href = '/super-admin'; }}
-                            className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
-                            title="슈퍼관리자 화면으로 복귀"
-                        >
-                            ⚡ 슈퍼관리자
-                        </button>
-                    )}
-                    {hasAdminAccess && (
-                        <button
-                            onClick={() => {
-                                if (isSuperAdmin) {
-                                    localStorage.setItem(SA_TEST_ROLE_KEY, 'admin');
-                                    window.location.href = '/admin';
-                                } else {
-                                    goGuarded('/admin');
-                                }
-                            }}
-                            className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600"
-                            title="컴퓨터 화면으로 전환"
-                        >
-                            <ArrowsRightLeftIcon className="w-5 h-5" />
-                        </button>
-                    )}
-                    <AdminNotice />
-                    <NotificationBell />
+                    <div className="flex items-center gap-2">
+                        {isSuperAdmin && (
+                            <button
+                                onClick={() => { localStorage.removeItem(SA_TEST_ROLE_KEY); window.location.href = '/super-admin'; }}
+                                className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
+                                title="슈퍼관리자 화면으로 복귀"
+                            >
+                                ⚡ 슈퍼관리자
+                            </button>
+                        )}
+                        {hasAdminAccess && (
+                            <button
+                                onClick={() => {
+                                    if (isSuperAdmin) {
+                                        localStorage.setItem(SA_TEST_ROLE_KEY, 'admin');
+                                        window.location.href = '/admin';
+                                    } else {
+                                        goGuarded('/admin');
+                                    }
+                                }}
+                                className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600"
+                                title="컴퓨터 화면으로 전환"
+                            >
+                                <ArrowsRightLeftIcon className="w-5 h-5" />
+                            </button>
+                        )}
+                        <AdminNotice />
+                        <NotificationBell />
+                    </div>
                 </div>
             </header>
 
