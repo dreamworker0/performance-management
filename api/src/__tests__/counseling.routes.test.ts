@@ -247,3 +247,83 @@ describe('counseling routes', () => {
     });
   });
 });
+
+// 상담 내용은 암호화되지 않은 민감정보다. 열람·수정 범위(2026-10-17 권한 감사 결정 #14):
+// 작성자 본인 + 관리자 + 팀장은 자기 팀원이 쓴 것. 나머지 역할은 기본 거부(본인 것만).
+describe('상담 열람·수정 범위', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(prisma.counselingRecord.findMany).mockResolvedValue([] as never);
+  });
+
+  function listWhere(): Record<string, unknown> {
+    return (vi.mocked(prisma.counselingRecord.findMany).mock.calls[0]![0] as { where: Record<string, unknown> }).where;
+  }
+
+  it('관리자는 기관 전체를 본다', async () => {
+    await request(adminApp).get('/api/counseling');
+    expect(listWhere()).toEqual({ organizationId: 'org1' });
+  });
+
+  it('팀장은 본인과 자기 팀원이 쓴 것만 본다', async () => {
+    const app = makeApp({ role: 'teamLeader', uid: 'leader-uid', organizationId: 'org1', teamId: 'team1' });
+    await request(app).get('/api/counseling');
+    expect(listWhere()).toEqual({
+      organizationId: 'org1',
+      OR: [{ userId: 'leader-uid' }, { user: { teamId: 'team1' } }],
+    });
+  });
+
+  it('팀이 없는 팀장은 본인 것만 본다', async () => {
+    const app = makeApp({ role: 'teamLeader', uid: 'leader-uid', organizationId: 'org1', teamId: null });
+    await request(app).get('/api/counseling');
+    expect(listWhere()).toEqual({ organizationId: 'org1', userId: 'leader-uid' });
+  });
+
+  it('실적 권한을 받은 영양사도 본인 것만 본다 — 예전에는 기관 전체가 열렸다', async () => {
+    const app = makeApp({ role: 'nutritionist', uid: 'nut-uid', organizationId: 'org1', pagePermissions: { records: 'write' } });
+    await request(app).get('/api/counseling');
+    expect(listWhere()).toEqual({ organizationId: 'org1', userId: 'nut-uid' });
+  });
+
+  const teammateRecord = { id: 'rec-t', organizationId: 'org1', userId: 'mate-uid', user: { teamId: 'team1' } };
+  const otherTeamRecord = { id: 'rec-o', organizationId: 'org1', userId: 'far-uid', user: { teamId: 'team2' } };
+
+  it('팀장은 자기 팀원이 쓴 상담을 고칠 수 있다', async () => {
+    vi.mocked(prisma.counselingRecord.findFirst).mockResolvedValueOnce(teammateRecord as never);
+    vi.mocked(prisma.counselingRecord.update).mockResolvedValueOnce({ id: 'rec-t' } as never);
+    const app = makeApp({ role: 'teamLeader', uid: 'leader-uid', organizationId: 'org1', teamId: 'team1' });
+
+    const res = await request(app).patch('/api/counseling/rec-t').send({ content: '보완' });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('팀장은 다른 팀 직원이 쓴 상담을 고치거나 지우지 못한다', async () => {
+    const app = makeApp({ role: 'teamLeader', uid: 'leader-uid', organizationId: 'org1', teamId: 'team1' });
+
+    vi.mocked(prisma.counselingRecord.findFirst).mockResolvedValueOnce(otherTeamRecord as never);
+    const patch = await request(app).patch('/api/counseling/rec-o').send({ content: '수정' });
+    vi.mocked(prisma.counselingRecord.findFirst).mockResolvedValueOnce(otherTeamRecord as never);
+    const del = await request(app).delete('/api/counseling/rec-o');
+
+    expect(patch.status).toBe(403);
+    expect(del.status).toBe(403);
+    expect(prisma.counselingRecord.update).not.toHaveBeenCalled();
+    expect(prisma.counselingRecord.delete).not.toHaveBeenCalled();
+  });
+
+  it('작성자 팀을 확인하려고 작성자 팀을 함께 읽는다', async () => {
+    vi.mocked(prisma.counselingRecord.findFirst).mockResolvedValueOnce(teammateRecord as never);
+    vi.mocked(prisma.counselingRecord.delete).mockResolvedValueOnce({} as never);
+    const app = makeApp({ role: 'teamLeader', uid: 'leader-uid', organizationId: 'org1', teamId: 'team1' });
+
+    const res = await request(app).delete('/api/counseling/rec-t');
+
+    expect(res.status).toBe(204);
+    expect(vi.mocked(prisma.counselingRecord.findFirst).mock.calls[0]![0]).toMatchObject({
+      where: { id: 'rec-t', organizationId: 'org1' },
+      include: { user: { select: { teamId: true } } },
+    });
+  });
+});

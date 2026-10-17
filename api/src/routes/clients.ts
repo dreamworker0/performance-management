@@ -25,6 +25,7 @@ import {
 import type { ClientListFilters } from '../services/clientService.js';
 import { AGE_BAND_VALUES, AGE_FILTER_NONE, type AgeBand } from '../lib/ageBand.js';
 import { birthDateIssue } from '../lib/clientMatch.js';
+import { isMaskedPhone } from '../lib/mask.js';
 import { findDuplicateGroups, planMerge, mergeClients } from '../services/clientMergeService.js';
 
 const router = Router();
@@ -51,6 +52,16 @@ const BirthDateField = z
 
 
 
+// 목록·명단 응답은 관리자가 아니면 연락처를 가린다(010-****-5678, lib/mask.ts).
+// 그 값이 화면이나 내려받은 엑셀을 거쳐 그대로 돌아오면 원문을 덮어쓰므로 저장 경로에서 거부한다.
+const PhoneField = z
+  .string()
+  .trim()
+  .max(20)
+  .refine((v) => !isMaskedPhone(v), { message: '가려진 연락처(*)는 저장할 수 없습니다. 연락처를 다시 입력해주세요.' })
+  .nullable()
+  .optional();
+
 const ClientCreateSchema = z.object({
   name: z.string().trim().min(1).max(50),
   clientNumber: z.string().trim().min(1).max(20).optional(), // 미지정 시 자동 생성
@@ -63,7 +74,7 @@ const ClientUpdateSchema = z.object({
 const ProfileSchema = z.object({
   gender: z.enum(['male', 'female', 'other']).nullable().optional(),
   birthDate: BirthDateField,
-  phone: z.string().trim().max(20).nullable().optional(),
+  phone: PhoneField,
   address: z.string().trim().max(200).nullable().optional(),
   adminDistrictId: z.string().nullable().optional(),
   // 행정동 이름 직접 지정. 마스터에 같은 이름이 없으면 자동 생성 후 그 ID로 저장.
@@ -86,7 +97,7 @@ const BulkRowSchema = z.object({
   clientNumber: z.string().trim().min(1).max(20).optional(),
   gender: z.enum(['male', 'female', 'other']).nullable().optional(),
   birthDate: BirthDateField,
-  phone: z.string().trim().max(20).nullable().optional(),
+  phone: PhoneField,
   address: z.string().trim().max(200).nullable().optional(),
   adminDistrictName: z.string().trim().max(50).nullable().optional(),
   incomeBracketName: z.string().trim().max(50).nullable().optional(),
@@ -335,7 +346,8 @@ router.post('/check-duplicate', requireAnyPagePermission(['clients', 'read'], ['
       r.organizationId,
       name,
       birthDate,
-      phone
+      phone,
+      r.role,
     );
     // duplicate(단수)는 기존 호출부 호환용으로 남긴다.
     res.json({ duplicates, duplicate: duplicates[0] ?? null });

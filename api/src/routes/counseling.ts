@@ -18,8 +18,8 @@ import {
 const router = Router();
 
 // 상담은 전용 화면·메뉴가 없어(프론트 CounselingRecordForm은 미배선) 실적 화면과
-// 같은 records 권한으로 집행한다. 목록은 employee·instructor를 본인 작성분으로
-// 좁히지만, 그 위 역할은 기관 전체 상담 내용(평문)을 읽으므로 게이트가 필요하다.
+// 같은 records 권한으로 집행한다. 열람·수정 범위(본인 / 팀장은 팀원 것 / 관리자는 전체)는
+// counselingService 가 정한다 — 그래도 관리자·팀장은 여러 사람의 상담 내용(평문)을 읽으므로 게이트가 필요하다.
 router.use(requirePagePermission('records'));
 
 // 목록 조회 쿼리 — 검증 없이 넘기면 잘못된 날짜·유형이 그대로 Prisma에 닿아 500이 된다.
@@ -50,7 +50,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     if (!orgId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
 
     const q = ListQuerySchema.parse(req.query);
-    res.json(await listCounseling(orgId, r.role, r.uid, q));
+    res.json(await listCounseling(orgId, r.role, r.uid, r.teamId, q));
   } catch (err) { next(err); }
 });
 

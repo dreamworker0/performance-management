@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
+import { maskProfilePhones } from '../lib/mask.js';
 
 /**
  * 사업별 등록 명단(ProgramEnrollment) 도메인 서비스.
@@ -52,7 +53,7 @@ export async function listEnrollments(
 ) {
   await assertCategoryAccess(r, categoryId);
 
-  return prisma.programEnrollment.findMany({
+  const rows = await prisma.programEnrollment.findMany({
     where: { categoryId, organizationId },
     include: {
       client: {
@@ -68,6 +69,9 @@ export async function listEnrollments(
     },
     orderBy: { client: { name: 'asc' } },
   });
+  // 명단은 사업 참여자 전원의 연락처가 한꺼번에 나가는 응답이다 — 관리자가 아니면 가린다(lib/mask.ts).
+  const clients = maskProfilePhones(rows.map((row) => row.client), r.role);
+  return rows.map((row, i) => ({ ...row, client: clients[i]! }));
 }
 
 export async function bulkCreateEnrollments(

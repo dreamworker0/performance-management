@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
-import { canEditRecord } from '../middleware/auth.js';
 import { DateParam } from '../lib/dateParam.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 
@@ -40,10 +39,38 @@ async function isClientInOrg(clientId: string, orgId: string): Promise<boolean> 
   return !!client && client.organizationId === orgId;
 }
 
+/**
+ * 상담 열람·수정 범위(2026-10-17 권한 감사 결정 #14). 상담 내용은 암호화되지 않은 민감정보다.
+ *   - admin·superAdmin: 기관 전체
+ *   - teamLeader: 본인 + 자기 팀원이 쓴 것(팀이 없으면 본인 것만)
+ *   - 그 밖의 역할: 본인 것만 — 기본 거부. 예전에는 employee·instructor 만 나열해 좁혀서,
+ *     실적 권한을 받은 영양사는 기관 전체가 열렸고 팀장은 다른 팀 상담까지 고치고 지웠다.
+ * 작성자 팀은 지금 소속 기준이다(팀을 옮기면 새 팀장이 본다).
+ */
+function counselingVisibility(
+  role: AuthenticatedRequest['role'],
+  uid: string,
+  teamId: string | null,
+): Record<string, unknown> {
+  if (role === 'admin' || role === 'superAdmin') return {};
+  if (role === 'teamLeader' && teamId) return { OR: [{ userId: uid }, { user: { teamId } }] };
+  return { userId: uid };
+}
+
+function canManageCounseling(
+  record: { userId: string; user?: { teamId: string | null } | null },
+  r: AuthenticatedRequest,
+): boolean {
+  if (r.role === 'admin' || r.role === 'superAdmin') return true;
+  if (record.userId === r.uid) return true;
+  return r.role === 'teamLeader' && !!r.teamId && record.user?.teamId === r.teamId;
+}
+
 export async function listCounseling(
   orgId: string,
   role: AuthenticatedRequest['role'],
   uid: string,
+  teamId: string | null,
   q: {
     from?: string;
     to?: string;
@@ -54,13 +81,10 @@ export async function listCounseling(
     offset?: number;
   },
 ) {
-  // employee/instructor: 본인 작성분만. admin 이상은 전체.
-  const userFilter = role === 'employee' || role === 'instructor' ? { userId: uid } : {};
-
   return prisma.counselingRecord.findMany({
     where: {
       organizationId: orgId,
-      ...userFilter,
+      ...counselingVisibility(role, uid, teamId),
       ...(q.type && { type: q.type as never }),
       ...(q.method && { method: q.method as never }),
       ...(q.clientId && { clientId: q.clientId }),
@@ -108,11 +132,13 @@ async function findEditable(
 ) {
   const existing = await prisma.counselingRecord.findFirst({
     where: { id, organizationId: orgId },
+    // 팀장 판정에 작성자의 지금 팀이 필요하다
+    include: { user: { select: { teamId: true } } },
   });
   if (!existing || existing.organizationId !== orgId) {
     throw { status: 404, message: '실적을 찾을 수 없습니다.' };
   }
-  if (!canEditRecord({ createdById: existing.userId }, r)) {
+  if (!canManageCounseling(existing, r)) {
     throw { status: 403, message: forbiddenMessage };
   }
   return existing;

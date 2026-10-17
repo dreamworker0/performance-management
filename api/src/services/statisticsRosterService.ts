@@ -15,6 +15,7 @@
  */
 import { prisma } from '../lib/prisma.js';
 import { scopeCategoriesForRole, type Role } from '../middleware/auth.js';
+import { canSeeFullContact, maskPhone } from '../lib/mask.js';
 import { assertStatsScope, MAX_STATS_RECORDS } from '../lib/statsGuard.js';
 import { resolveLeafCategories } from './statisticsPerformanceService.js';
 import { joinPartnerTypeNames } from '../lib/partnerTypes.js';
@@ -183,7 +184,8 @@ export async function getCategoryRoster(
       name: c.name,
       gender: c.profile?.gender ?? null,
       birthDate: c.profile?.birthDate ? c.profile.birthDate.toISOString().slice(0, 10) : null,
-      phone: c.profile?.phone ?? null,
+      // 사업 참여자 명단은 여러 명의 연락처가 한꺼번에 나간다 — 관리자가 아니면 가린다(lib/mask.ts).
+      phone: canSeeFullContact(role) ? c.profile?.phone ?? null : maskPhone(c.profile?.phone ?? null),
       age: ageAt(c.profile?.birthDate ?? null, refDate),
       visits: 1,
       firstDate: day,

@@ -5,6 +5,7 @@ import { birthDateToISO, nameKey, normalizePhone, parseBirthDate } from '../lib/
 import { isClientInTeamScope, teamScopedClientIds } from './clientScope.js';
 import { ageBandToBirthDateRange, AGE_FILTER_NONE, type AgeBand, type ClientAgeFilter } from '../lib/ageBand.js';
 import type { Role } from '../middleware/auth.js';
+import { maskPhone, maskProfilePhones, canSeeFullContact } from '../lib/mask.js';
 
 // ── 공개 API 호환 유지 (routes/clients.ts·테스트는 clientService에서 import) ──
 // 이용자 도메인을 책임별 모듈로 분리하면서, 기존 import 경로를 깨지 않도록
@@ -124,7 +125,7 @@ export async function getClientsList(
       prisma.client.count({ where }),
     ]);
 
-    return { clients, total, page, limit };
+    return { clients: maskProfilePhones(clients, role), total, page, limit };
   } else {
     // 페이지 없는 경로는 옛 PWA 캐시를 위한 방어선이다 — 화면은 모두 페이지(검색·목록)나
     // roster-lite(명단 맞춤)로 옮겼다. 예전에는 최대 1만 건을 가져와 연락처를 전부 복호화했다.
@@ -134,7 +135,7 @@ export async function getClientsList(
       orderBy,
       take: search ? UNPAGED_SEARCH_MAX : UNPAGED_LIST_MAX,
     });
-    return clients;
+    return maskProfilePhones(clients, role);
   }
 }
 
@@ -196,7 +197,9 @@ export async function exportClients(
     ...(status ? { status } : {}),
   };
 
-  return await prisma.client.findMany({
+  // 최대 1만 건이 한 번에 나가는 경로 — 관리자가 아니면 연락처를 가린다. 이 파일을 쓰는
+  // "현재 데이터 포함" 일괄 업로드는 관리자 전용이라 원문이 필요한 쪽은 그대로 받는다.
+  const rows = await prisma.client.findMany({
     where,
     select: {
       id: true,
@@ -219,6 +222,7 @@ export async function exportClients(
     orderBy: [{ status: 'asc' as const }, { name: 'asc' as const }],
     take: 10000,
   });
+  return maskProfilePhones(rows, role);
 }
 
 export async function getClientDetail(
@@ -284,7 +288,9 @@ export async function checkClientDuplicate(
   organizationId: string,
   name: string,
   birthDate?: string | null,
-  phone?: string | null
+  phone?: string | null,
+  /** 응답의 후보 연락처를 가릴지 정한다. 일치 여부(phoneMatches)는 원문으로 판단한다. */
+  role: Role = 'employee',
 ): Promise<ClientDuplicateMatch[]> {
   if (!birthDate) return [];
 
@@ -320,7 +326,7 @@ export async function checkClientDuplicate(
     name: c.name,
     status: c.status,
     birthDate: birthDateToISO(c.profile?.birthDate ?? null),
-    phone: c.profile?.phone ?? null,
+    phone: canSeeFullContact(role) ? c.profile?.phone ?? null : maskPhone(c.profile?.phone ?? null),
     phoneMatches:
       normalizedTarget !== null &&
       normalizePhone(c.profile?.phone ?? null) === normalizedTarget,
