@@ -364,7 +364,7 @@ export async function scopeCategoriesForRole(
 /**
  * 실적 row에 대한 수정·삭제 가능 여부.
  * — superAdmin/admin/teamLeader: 항상 가능
- * — employee/instructor: createdById === uid 일 때만
+ * — 그 외(employee·instructor·nutritionist): createdById === uid 일 때만
  */
 export function canEditRecord(
   record: { createdById: string },
@@ -380,8 +380,9 @@ import type { Category } from '@prisma/client';
 
 /**
  * 특정 카테고리에 대한 접근 권한(조회/진척률/출석부 조회 등)을 검증한다.
- * — instructor / teamLeader: 본인이 담당자/팀/강사인 사업(또는 미지정 사업)만 가능.
- * — 그 외(admin, employee 등): 모두 허용.
+ * — admin·superAdmin: 모두 허용.
+ * — 그 외(teamLeader·instructor·employee·nutritionist): 본인이 담당자/팀/강사인 사업(또는 미지정 사업)만
+ *   가능(isCategoryScopedRole). 목록 범위를 정하는 scopeCategoriesForRole 과 기준이 다르다 — 그 함수 주석 참고.
  * 권한이 없거나 카테고리가 없는 경우 에러를 throw한다.
  */
 export async function checkCategoryAccess(
