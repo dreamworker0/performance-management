@@ -133,6 +133,32 @@ describe('GET /api/statistics/category-roster', () => {
     expect(res.body.rows[0]).toMatchObject({ phone: '010-1234-5678' });
   });
 
+  // 결정 #24(2026-10-17): 여러 명의 연락처가 한꺼번에 나가는 응답은 관리자가 아니면 가린다.
+  it('관리자가 아니면(통계 권한을 받은 employee) 연락처를 가린다', async () => {
+    givenLeaf();
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      rec('c1', '강태희', '2026-03-02'),
+    ] as never);
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      Object.assign(req, {
+        role: 'employee', uid: 'emp-uid', organizationId: 'org1', teamId: null,
+        pagePermissions: { progress: 'read' },
+      });
+      next();
+    });
+    app.use('/api/statistics', router);
+    app.use(errorHandler);
+
+    const res = await request(app).get(
+      '/api/statistics/category-roster?from=2026-01-01&to=2026-12-31&categoryId=leaf1',
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body.rows[0]).toMatchObject({ phone: '010-****-5678' });
+  });
+
   it('이름 가나다순으로 돌려준다 — 명단이니까', async () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
