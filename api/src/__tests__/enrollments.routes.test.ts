@@ -253,7 +253,7 @@ describe('DELETE /api/enrollments/:id — 명단 제거', () => {
     const res = await request(adminApp).delete('/api/enrollments/e1');
 
     expect(res.status).toBe(204);
-    expect(vi.mocked(prisma.programEnrollment.delete)).toHaveBeenCalledWith({ where: { id: 'e1' } });
+    expect(vi.mocked(prisma.programEnrollment.delete)).toHaveBeenCalledWith({ where: { id: 'e1', organizationId: 'org1' } });
   });
 });
 

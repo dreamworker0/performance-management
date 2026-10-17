@@ -383,7 +383,7 @@ export async function updateClientName(
     throw Object.assign(new Error('담당 팀 사업의 이용자가 아닙니다.'), { status: 403 });
   }
 
-  return await prisma.client.update({ where: { id }, data: { name } });
+  return await prisma.client.update({ where: { id, organizationId }, data: { name } });
 }
 
 export async function deleteClientSingle(organizationId: string, id: string) {
@@ -412,7 +412,7 @@ export async function deleteClientSingle(organizationId: string, id: string) {
   // deleteMany는 soft delete 읽기 확장 대상이 아니므로 삭제분까지 실제로 지워진다.
   await prisma.$transaction([
     prisma.performanceRecord.deleteMany({ where: { organizationId, clientId: id } }),
-    prisma.client.delete({ where: { id } }),
+    prisma.client.delete({ where: { id, organizationId } }),
   ]);
 }
 
@@ -446,7 +446,7 @@ export async function closeClient(
       },
     }),
     prisma.client.update({
-      where: { id },
+      where: { id, organizationId },
       data: {
         status: 'closed',
         closedAt: new Date(),
@@ -531,7 +531,7 @@ export async function reactivateClient(
       },
     }),
     prisma.client.update({
-      where: { id },
+      where: { id, organizationId },
       data: {
         status: 'active',
         closedAt: null,

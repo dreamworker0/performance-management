@@ -452,7 +452,7 @@ export async function changeUserRole(params: {
   }
   assertNotSuperAdminTarget(target);
 
-  const updated = await prisma.user.update({ where: { id: targetId }, data: { role } });
+  const updated = await prisma.user.update({ where: { id: targetId, organizationId: target.organizationId }, data: { role } });
 
   // 클레임 orgId는 항상 대상 본인의 기관으로 설정한다.
   // (superAdmin은 organizationId=null이므로 actor 기준으로 쓰면 클레임이 깨진다.)
@@ -484,7 +484,7 @@ export async function deleteUserCompletely(params: {
   }
   assertNotSuperAdminTarget(target);
 
-  await prisma.user.delete({ where: { id: targetId } });
+  await prisma.user.delete({ where: { id: targetId, organizationId: target.organizationId } });
 
   // Firestore 잔존 문서 정리는 best-effort — 없으면 no-op이고, 실패해도 삭제는 끝났다.
   try {
@@ -567,7 +567,7 @@ export async function updateUserProfile(params: {
       : { disabledAt: status === 'disabled' || status === 'resigned' ? new Date() : null };
 
   const updated = await prisma.user.update({
-    where: { id: targetId },
+    where: { id: targetId, organizationId: actorOrganizationId },
     data: {
       ...(name !== undefined && { name }),
       ...(role !== undefined && { role }),

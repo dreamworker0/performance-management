@@ -37,7 +37,7 @@ export async function updatePagePermissions(
   }
 
   return prisma.user.update({
-    where: { id },
+    where: { id, organizationId },
     data: { adminPagePermissions: permissions === null ? Prisma.JsonNull : permissions },
   });
 }
