@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import { requirePagePermission } from '../middleware/auth.js';
+import { requirePagePermission, requireAnyPagePermission } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { isHttpError } from '../lib/httpError.js';
 import {
@@ -29,7 +29,10 @@ function handle(err: unknown, res: Response, next: NextFunction): void {
 }
 
 // ── 사업별 명단 조회 ────────────────────────────────────────────
-router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+// 명단에는 이용자 이름·생년월일·연락처가 담긴다. 명단 화면(enrollments) 또는 출석을 입력하는
+// 실적 화면(records) 읽기 권한이 있어야 한다 — 예전에는 게이트가 없어 대시보드만 가진
+// 영양사도 아무 사업 명단을 받을 수 있었다(2026-10-17 권한 감사).
+router.get('/', requireAnyPagePermission(['enrollments', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
