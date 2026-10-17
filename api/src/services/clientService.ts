@@ -291,6 +291,8 @@ export async function checkClientDuplicate(
   phone?: string | null,
   /** 응답의 후보 연락처를 가릴지 정한다. 일치 여부(phoneMatches)는 원문으로 판단한다. */
   role: Role = 'employee',
+  /** 팀장·강사의 담당 범위 계산용. 없으면 범위를 보지 않는다(기존 호출부 호환). */
+  actor?: { uid: string; teamId: string | null },
 ): Promise<ClientDuplicateMatch[]> {
   if (!birthDate) return [];
 
@@ -317,16 +319,26 @@ export async function checkClientDuplicate(
 
   const targetName = nameKey(name);
   const normalizedTarget = normalizePhone(phone);
+  const matches = candidates.filter((c) => nameKey(c.name) === targetName);
 
-  return candidates
-    .filter((c) => nameKey(c.name) === targetName)
-    .map((c) => ({
+  // 후보 자체는 담당 범위로 거르지 않는다 — 목적이 "기관 어디에든 같은 사람이 있는가"라서,
+  // 거르면 다른 팀 이용자를 또 등록해 중복이 쌓인다. 대신 팀장·강사에게 범위 밖 후보는
+  // 이름·이용자번호·상태와 연락처 일치 여부만 주고 연락처는 비운다(2026-10-17 권한 감사 #11).
+  const scoped = actor && matches.length > 0
+    ? await teamScopedClientIds(organizationId, role, actor.uid, actor.teamId)
+    : null;
+  const inScope = scoped === null ? null : new Set(scoped);
+
+  return matches.map((c) => ({
     id: c.id,
     clientNumber: c.clientNumber,
     name: c.name,
     status: c.status,
     birthDate: birthDateToISO(c.profile?.birthDate ?? null),
-    phone: canSeeFullContact(role) ? c.profile?.phone ?? null : maskPhone(c.profile?.phone ?? null),
+    phone:
+      inScope && !inScope.has(c.id)
+        ? null
+        : canSeeFullContact(role) ? c.profile?.phone ?? null : maskPhone(c.profile?.phone ?? null),
     phoneMatches:
       normalizedTarget !== null &&
       normalizePhone(c.profile?.phone ?? null) === normalizedTarget,
