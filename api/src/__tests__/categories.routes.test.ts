@@ -16,7 +16,8 @@ vi.mock('../lib/prisma.js', () => ({
       findUnique: vi.fn(),
       groupBy: vi.fn(),
     },
-    user: { findUnique: vi.fn() },
+    user: { findUnique: vi.fn(), findMany: vi.fn() },
+    team: { findMany: vi.fn() },
     categoryYearPolicy: { findUnique: vi.fn() },
     programEnrollment: { findMany: vi.fn(), groupBy: vi.fn(), count: vi.fn() },
     performanceRecord: { findMany: vi.fn(), groupBy: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
@@ -39,6 +40,7 @@ import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import type { Role } from '../middleware/auth.js';
 import { computeProgress } from '../lib/computeProgress.js';
+import { resolveRolePermissions } from '../lib/pagePermissions.js';
 
 function makeApp(opts: { role: Role; uid: string; organizationId: string | null; teamId?: string | null }) {
   const app = express();
@@ -89,6 +91,11 @@ beforeEach(() => {
   vi.mocked(prisma.category.groupBy).mockReset();
   vi.mocked(prisma.categoryYearPolicy.findUnique).mockReset();
   vi.mocked(prisma.user.findUnique).mockReset();
+  // 담당자 기관 검증 — 기본은 'foreign-' 로 시작하는 id 만 다른 기관 소속으로 본다.
+  const sameOrgOnly = (args: { where: { id: { in: string[] } } }) =>
+    Promise.resolve(args.where.id.in.filter((id) => !id.startsWith('foreign-')).map((id) => ({ id })));
+  vi.mocked(prisma.user.findMany).mockReset().mockImplementation(sameOrgOnly as never);
+  vi.mocked(prisma.team.findMany).mockReset().mockImplementation(sameOrgOnly as never);
   vi.mocked(prisma.$transaction).mockReset();
   vi.mocked(prisma.$executeRaw).mockReset();
   vi.mocked(prisma.programEnrollment.findMany).mockReset();
@@ -900,5 +907,130 @@ describe('사업 삭제 — 실적 변경 이력', () => {
     expect(prisma.performanceChangeLog.create).toHaveBeenCalledTimes(2);
     expect(changeData(0)).toMatchObject({ categoryId: 'a', recordCount: 5, changes: { categoryName: '경로식당' } });
     expect(changeData(1)).toMatchObject({ categoryId: 'b', recordCount: 0, changes: { categoryName: '밑반찬' } });
+  });
+});
+
+describe('사업 담당자 배열은 같은 기관 직원·팀만 받는다', () => {
+  // 2026-10-17 권한 감사 #7 — 다른 기관 직원 id 를 담당자로 넣으면 그 직원의 담당 범위
+  // (scopeCategoriesForRole)에 남의 기관 사업이 섞일 수 있었다.
+
+  it('PATCH 에 다른 기관 직원을 담당자로 넣으면 400 이고 쓰지 않는다', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leaf());
+
+    const res = await request(adminApp)
+      .patch('/api/categories/cat-1')
+      .send({ assignedUserIds: ['user-1', 'foreign-user'] });
+
+    expect(res.status).toBe(400);
+    expect(prisma.category.updateMany).not.toHaveBeenCalled();
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['user-1', 'foreign-user'] }, organizationId: 'org1' },
+      select: { id: true },
+    });
+  });
+
+  it('PATCH 에 다른 기관 팀·강사를 넣어도 400', async () => {
+    for (const body of [{ assignedTeamIds: ['foreign-team'] }, { instructorUserIds: ['foreign-inst'] }]) {
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leaf());
+      const res = await request(adminApp).patch('/api/categories/cat-1').send(body);
+      expect(res.status).toBe(400);
+    }
+    expect(prisma.category.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('팀장이 자기 사업 강사로 다른 기관 직원을 넣으면 400', async () => {
+    vi.mocked(prisma.category.findFirst)
+      .mockResolvedValueOnce(leaf()) // existing
+      .mockResolvedValueOnce(leaf()); // checkCategoryAccess
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ teamId: 'team-1' } as never);
+
+    const res = await request(teamLeaderApp)
+      .patch('/api/categories/cat-1')
+      .send({ instructorUserIds: ['foreign-inst'] });
+
+    expect(res.status).toBe(400);
+    expect(prisma.category.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('같은 기관 담당자는 그대로 저장된다(회귀)', async () => {
+    vi.mocked(prisma.category.findFirst)
+      .mockResolvedValueOnce(leaf())
+      .mockResolvedValueOnce(leaf({ assignedUserIds: ['user-1'] }));
+    vi.mocked(prisma.category.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const res = await request(adminApp)
+      .patch('/api/categories/cat-1')
+      .send({ assignedUserIds: ['user-1', 'user-1'], assignedTeamIds: [] });
+
+    expect(res.status).toBe(200);
+    // 빈 배열은 조회하지 않는다
+    expect(prisma.team.findMany).not.toHaveBeenCalled();
+  });
+
+  it('일괄 등록(POST /bulk) 행에 다른 기관 담당자가 있으면 400 이고 아무것도 만들지 않는다', async () => {
+    vi.mocked(prisma.categoryYearPolicy.findUnique).mockResolvedValueOnce({
+      levelLabels: ['팀명', '기능', '사업명'],
+    } as never);
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([] as never);
+
+    const res = await request(adminApp)
+      .post('/api/categories/bulk')
+      .send({
+        year: 2026,
+        rows: [
+          { names: ['교육사업', '평생교육', '한글교실'], assignedUserIds: ['user-1'] },
+          { names: ['교육사업', '평생교육', '컴퓨터'], assignedTeamIds: ['foreign-team'] },
+        ],
+      });
+
+    expect(res.status).toBe(400);
+    expect(prisma.category.createMany).not.toHaveBeenCalled();
+    expect(prisma.category.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each(['replace', 'add'] as const)('일괄 수정(bulk-update %s)에 다른 기관 담당자가 있으면 400', async (assigneeMode) => {
+    const res = await request(adminApp)
+      .post('/api/categories/bulk-update')
+      .send({ ids: ['a', 'b'], patch: { assigneeMode, assignedUserIds: ['u1'], instructorUserIds: ['foreign-inst'] } });
+
+    expect(res.status).toBe(400);
+    expect(prisma.category.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/categories/:id/attendance-matrix — 페이지 권한 게이트', () => {
+  // 2026-10-17 권한 감사 — 명단(GET /enrollments)과 같은 기준(enrollments:read 또는 records:read).
+  // 기본 권한이 dashboard 뿐인 영양사가 아무 사업의 출석 명단을 받아 가던 경로다.
+  function appWithPages(role: Role, uid: string) {
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      Object.assign(req, { role, uid, organizationId: 'org1', teamId: null, pagePermissions: resolveRolePermissions(role, null, null) });
+      next();
+    });
+    app.use('/api/categories', router);
+    app.use(errorHandler);
+    return app;
+  }
+
+  it('기본 권한의 영양사는 403 이고 사업을 조회하지 않는다', async () => {
+    const res = await request(appWithPages('nutritionist', 'nut-uid'))
+      .get('/api/categories/cat-1/attendance-matrix')
+      .query({ year: 2026, month: 3 });
+
+    expect(res.status).toBe(403);
+    expect(prisma.category.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('records 권한이 있는 직원은 게이트를 지난다(회귀 — 없는 사업이면 404)', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValue(null);
+
+    const res = await request(appWithPages('employee', 'emp-uid'))
+      .get('/api/categories/cat-1/attendance-matrix')
+      .query({ year: 2026, month: 3 });
+
+    expect(res.status).toBe(404);
+    expect(prisma.category.findFirst).toHaveBeenCalled();
   });
 });
