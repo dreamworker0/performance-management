@@ -96,6 +96,7 @@ gcloud run services describe performance-management-api --region asia-northeast3
 | `KAKAO_REST_API_KEY` | 카카오 행정동 조회 | ✅ Secret Manager |
 | `PII_ENCRYPTION_KEY` | 이용자 연락처·주소 AES-256-GCM 키 — **분실 시 복구 불가** | ✅ Secret Manager |
 | `SENTRY_RELEASE` | 배포본 커밋 SHA — 리비전 식별 + Sentry 릴리스 추적 | ⭕ env-vars, GitHub Actions 배포가 자동 갱신(수동 배포는 §1 명령대로 직접 갱신) |
+| `SA_TEST_ORG_ID` | 슈퍼관리자 체험 모드가 임시 소속으로 쓰는 **데모 기관** id(승인 상태여야 함). 없으면 체험 모드는 503으로 닫힌다(2026-10-17 권한 감사 결정 #23 — 실제 고객 기관 데이터를 열지 않는다). 설정: `gcloud run services update performance-management-api --region asia-northeast3 --update-env-vars SA_TEST_ORG_ID=<데모기관id>` | ⭕ env-vars, 수동 설정(배포가 `--update-env-vars`라 유지된다) |
 
 ## 3. 새 revision 트래픽 확인
 
