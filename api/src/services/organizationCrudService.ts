@@ -1,4 +1,6 @@
 import { prisma } from '../lib/prisma.js';
+import { auth } from '../lib/firebaseAdmin.js';
+import { logger } from '../lib/logger.js';
 import {
   mirrorOrgUpdate, assignUniqueInviteCode, generateInviteCode,
 } from './organizationService.js';
@@ -67,7 +69,42 @@ export async function createOrganization(data: Record<string, unknown> & { code?
 
 // 영구 삭제(데이터 파기)는 organizationPurgeService.purgeOrganizationData 로 옮겼다(2026-10-05).
 
-/** 삭제(soft) — 30일 내 복구 가능. 소속 직원 접근은 authenticate 가 status 로 막는다. */
+/**
+ * 기관 삭제(유예)·복구에 맞춰 소속 직원의 Custom Claims 를 맞춘다.
+ *
+ * API 는 PG 의 기관 status 로 삭제 기관 소속을 무소속 취급한다(authenticate). 그런데 Storage 규칙은
+ * PG 가 아니라 클레임(orgId·role)을 본다 — 클레임을 그대로 두면 삭제된 기관 직원이 급식 사진·기관
+ * 서류에 계속 닿았다(2026-10-17 권한 감사).
+ *   - 삭제: 클레임에서 기관을 지우고 refresh 토큰을 회수한다. superAdmin 은 역할 클레임을 지킨다.
+ *   - 복구: 차단(disabled·resigned)되지 않은 직원의 역할·기관 클레임을 되돌린다. 차단 직원은 차단 때
+ *     비운 클레임을 그대로 둔다.
+ * 실패는 throw 한다 — PG 는 이미 바뀌었고, 같은 요청을 다시 보내면 처음부터 다시 맞춘다(멱등).
+ */
+async function syncMemberClaimsForOrgStatus(orgId: string, active: boolean): Promise<void> {
+  const members = await prisma.user.findMany({
+    where: { organizationId: orgId },
+    select: { id: true, role: true, status: true },
+  });
+  try {
+    for (const m of members) {
+      if (!active) {
+        if (m.role === 'superAdmin') {
+          await auth.setCustomUserClaims(m.id, { role: 'superAdmin', orgId: null });
+        } else {
+          await auth.setCustomUserClaims(m.id, {});
+          await auth.revokeRefreshTokens(m.id);
+        }
+      } else if (m.status !== 'disabled' && m.status !== 'resigned') {
+        await auth.setCustomUserClaims(m.id, { role: m.role, orgId });
+      }
+    }
+  } catch (err) {
+    logger.error({ err, orgId, active }, '기관 상태 변경 후 직원 클레임 정리 실패');
+    throw { status: 500, message: '기관 상태는 바뀌었으나 직원 로그인 권한 정리에 실패했습니다. 다시 시도해주세요.' };
+  }
+}
+
+/** 삭제(soft) — 30일 내 복구 가능. 소속 직원 접근은 authenticate 가 status 로, Storage 는 클레임 정리로 막는다. */
 export async function softDeleteOrganization(orgId: string) {
   const deletedAt = new Date();
   const org = await prisma.organization.update({
@@ -75,6 +112,7 @@ export async function softDeleteOrganization(orgId: string) {
     data: { status: 'deleted', deletedAt },
   });
   await mirrorOrgUpdate(orgId, { status: 'deleted', deletedAt });
+  await syncMemberClaimsForOrgStatus(orgId, false);
   return org;
 }
 
@@ -85,6 +123,7 @@ export async function restoreOrganization(orgId: string) {
     data: { status: 'approved', deletedAt: null },
   });
   await mirrorOrgUpdate(orgId, { status: 'approved', deletedAt: null });
+  await syncMemberClaimsForOrgStatus(orgId, true);
   return org;
 }
 

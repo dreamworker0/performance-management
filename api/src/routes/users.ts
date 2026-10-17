@@ -305,13 +305,30 @@ router.patch('/:id', requireRole('superAdmin', 'admin', 'teamLeader'), async (re
     const r = req as AuthenticatedRequest;
     const patch = UserUpdateSchema.parse(req.body);
 
-    res.json(await updateUserProfile({
-      targetId: req.params.id as string,
+    const targetId = req.params.id as string;
+    const { user, previousRole } = await updateUserProfile({
+      targetId,
       patch,
+      actorUid: r.uid,
       actorRole: r.role,
       actorOrganizationId: r.organizationId,
       actorTeamId: r.teamId,
-    }));
+    });
+
+    // 직원 수정 화면은 역할을 이 경로로 바꾼다 — /:id/role 과 같은 감사 기록을 남긴다(절대 규칙 9).
+    // 같은 역할을 다시 보낸 경우는 권한 변경이 아니므로 남기지 않는다.
+    if (patch.role !== undefined && patch.role !== previousRole) {
+      await recordAudit({
+        organizationId: r.organizationId,
+        action: AuditAction.USER_ROLE_CHANGE,
+        actorUid: r.uid,
+        targetType: 'User',
+        targetId,
+        metadata: { newRole: patch.role, previousRole, actorRole: r.role, source: 'profile' },
+      });
+    }
+
+    res.json(user);
   } catch (err) { next(err); }
 });
 

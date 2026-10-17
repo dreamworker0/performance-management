@@ -278,6 +278,30 @@ describe('페이지 권한 서버 집행', () => {
     expect(res.status).toBe(200);
   });
 
+  // 명단 응답에는 이용자 이름·생년월일·연락처가 담긴다. 예전에는 조회에 게이트가 없어
+  // 대시보드만 가진 영양사도 아무 사업 명단을 받을 수 있었다(2026-10-17 권한 감사).
+  it('명단·실적 화면 권한이 모두 없는 nutritionist(기본값)는 명단 조회가 403이고 DB를 읽지 않는다', async () => {
+    const app = makeApp({ role: 'nutritionist', uid: 'nut-uid', organizationId: 'org1' });
+
+    const res = await request(app).get('/api/enrollments').query({ categoryId: leafCategory.id });
+
+    expect(res.status).toBe(403);
+    expect(prisma.category.findFirst).not.toHaveBeenCalled();
+    expect(prisma.programEnrollment.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['enrollments', { dashboard: 'write', enrollments: 'read' }],
+    ['records', { dashboard: 'write', records: 'read' }],
+  ] as const)('%s 읽기 권한을 받은 nutritionist 는 명단을 조회한다', async (_page, pagePermissions) => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
+    const app = makeApp({ role: 'nutritionist', uid: 'nut-uid', organizationId: 'org1', pagePermissions });
+
+    const res = await request(app).get('/api/enrollments').query({ categoryId: leafCategory.id });
+
+    expect(res.status).toBe(200);
+  });
+
   it('instructor는 기본 권한으로 명단 등록이 가능하다 (역호환)', async () => {
     vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
     vi.mocked(prisma.client.findMany).mockResolvedValueOnce([{ id: 'c1' }] as never);

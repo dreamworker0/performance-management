@@ -416,6 +416,23 @@ export async function restoreUser(params: { email: string; organizationId: strin
 
 // ── 변경·삭제 ───────────────────────────────────────────────────
 
+/**
+ * superAdmin 계정은 직원 관리 경로(역할 변경·정보 수정·삭제)로 바꾸지 않는다.
+ *
+ * superAdmin 도 기관에 가입할 수 있고 승격해도 소속이 남는다(superAdminService.promoteSuperAdmin).
+ * 그래서 그 기관 admin 의 "같은 기관" 조건을 통과해 운영자를 강등·차단·삭제할 수 있었다
+ * (2026-10-17 권한 감사). 슈퍼관리자 변경은 마지막 1명 보호와 세션 회수가 있는
+ * /api/super-admins 한 곳에서만 한다 — superAdmin 행위자도 마찬가지다.
+ */
+function assertNotSuperAdminTarget(target: { role: string }): void {
+  if (target.role === 'superAdmin') {
+    throw httpError(403, '슈퍼관리자 계정은 슈퍼관리자 관리 화면에서만 바꿀 수 있습니다.');
+  }
+}
+
+/** 팀장이 정보를 고칠 수 있는 직책 — 자기보다 아래뿐이다. 다른 팀장·admin 은 관리자 몫이다. */
+const TEAM_LEADER_EDITABLE_ROLES: readonly string[] = ['employee', 'instructor', 'nutritionist'];
+
 /** 역할 변경. 기관 격리: 일반 admin은 같은 기관만, superAdmin은 교차 기관 허용. */
 export async function changeUserRole(params: {
   targetId: string;
@@ -433,6 +450,7 @@ export async function changeUserRole(params: {
   if (actorRole !== 'superAdmin' && target.organizationId !== actorOrganizationId) {
     throw httpError(404, '사용자를 찾을 수 없습니다.');
   }
+  assertNotSuperAdminTarget(target);
 
   const updated = await prisma.user.update({ where: { id: targetId }, data: { role } });
 
@@ -464,6 +482,7 @@ export async function deleteUserCompletely(params: {
   if (actorRole !== 'superAdmin' && target.organizationId !== actorOrganizationId) {
     throw httpError(403, '다른 기관의 직원을 삭제할 권한이 없습니다.');
   }
+  assertNotSuperAdminTarget(target);
 
   await prisma.user.delete({ where: { id: targetId } });
 
@@ -490,15 +509,20 @@ export interface UserProfilePatch {
  * 직원 정보 통합 수정 (관리자 / 팀장).
  * 팀장은 자기 팀 소속 직원의 연락처·상태·이름만 수정 가능 —
  * 직책·소속 팀 변경은 팀 경계를 바꾸는 권한 상승이라 관리자 전용.
+ * 팀장이 고치는 대상은 자기보다 아래 직책(employee·instructor·nutritionist)이고, 자기 자신은
+ * 이름·연락처만 고친다 — 예전에는 같은 팀에 속한 admin 을 차단해 관리자를 잠글 수 있었다.
+ *
+ * 응답과 함께 바뀌기 전 역할을 돌려준다 — 라우트가 역할 변경 감사 로그를 남기는 데 쓴다.
  */
 export async function updateUserProfile(params: {
   targetId: string;
   patch: UserProfilePatch;
+  actorUid: string;
   actorRole: string;
   actorOrganizationId: string | null;
   actorTeamId: string | null;
 }) {
-  const { targetId, patch, actorRole, actorOrganizationId, actorTeamId } = params;
+  const { targetId, patch, actorUid, actorRole, actorOrganizationId, actorTeamId } = params;
   const { name, role, teamId, phone, status } = patch;
 
   // User.organizationId 는 nullable 이라 actorOrganizationId 가 null 이면 IS NULL 로 걸린다 —
@@ -507,6 +531,7 @@ export async function updateUserProfile(params: {
   if (!target || target.organizationId !== actorOrganizationId) {
     throw httpError(404, '사용자를 찾을 수 없습니다.');
   }
+  assertNotSuperAdminTarget(target);
 
   if (actorRole === 'teamLeader') {
     if (!actorTeamId || target.teamId !== actorTeamId) {
@@ -514,6 +539,13 @@ export async function updateUserProfile(params: {
     }
     if (role !== undefined || teamId !== undefined) {
       throw httpError(403, '직책·소속 팀 변경은 관리자만 할 수 있습니다.');
+    }
+    const isSelf = target.id === actorUid;
+    if (!isSelf && !TEAM_LEADER_EDITABLE_ROLES.includes(target.role)) {
+      throw httpError(403, '팀장은 직원·강사·영양사 정보만 수정할 수 있습니다.');
+    }
+    if (isSelf && status !== undefined) {
+      throw httpError(403, '본인의 재직 상태는 관리자만 바꿀 수 있습니다.');
     }
   }
 
@@ -564,5 +596,5 @@ export async function updateUserProfile(params: {
     throw httpError(500, '변경은 반영되었으나 로그인 권한 정리에 실패했습니다. 다시 시도해주세요.');
   }
 
-  return updated;
+  return { user: updated, previousRole: target.role };
 }
