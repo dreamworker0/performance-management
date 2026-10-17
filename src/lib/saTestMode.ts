@@ -23,6 +23,19 @@ export function saTestRoleLabel(role: string | null): string | null {
     return SA_TEST_ROLE_OPTIONS.find((o) => o.role === role)?.label ?? null;
 }
 
+/**
+ * 화면 분기에 쓰는 역할 — 슈퍼관리자가 체험 중이면 고른 역할, 아니면 실제 역할.
+ *
+ * 체험 중에도 userData.role은 'superAdmin'이다(/api/users/me는 서버가 역할을 바꾸지 않는 체험 예외 경로).
+ * 그래서 역할로 탭·메뉴·라우트를 고르는 곳은 userData.role이 아니라 이 값을 본다.
+ * 다섯 역할 밖의 값은 체험으로 치지 않는다 — 서버도 그 값을 400으로 막는다.
+ */
+export function resolveEffectiveRole(role: string | undefined, isSuperAdmin: boolean): string | undefined {
+    if (!isSuperAdmin) return role;
+    const stored = localStorage.getItem(SA_TEST_ROLE_KEY);
+    return SA_TEST_ROLE_OPTIONS.find((o) => o.role === stored)?.role ?? role;
+}
+
 /** 체험 역할을 저장하고 그 역할의 화면으로 전체 리로드한다(인증 상태를 새로 읽도록). */
 export function enterSaTestMode(role: SaTestRole): void {
     const option = SA_TEST_ROLE_OPTIONS.find((o) => o.role === role);

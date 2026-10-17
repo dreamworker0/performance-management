@@ -4,6 +4,7 @@ import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { SA_TEST_ROLE_KEY } from '../../App';
+import { resolveEffectiveRole } from '../../lib/saTestMode';
 import NotificationBell from '../common/NotificationBell';
 import SaTestModeBanner from '../common/SaTestModeBanner';
 import ErrorBoundary from '../common/ErrorBoundary';
@@ -179,10 +180,13 @@ export default function AdminLayout() {
         },
     ];
 
+    // 메뉴·라우트는 유효 역할로 고른다 — 체험 중에는 userData.role이 'superAdmin'이라
+    // 팀장으로 체험해도 결제 관리·감사 로그가 보였다(서버는 팀장으로 보고 막는다).
+    const role = resolveEffectiveRole(userData?.role, isSuperAdmin);
     // 결제 관리는 관리자(+슈퍼관리자) 전용. 팀장은 그 외 전체 메뉴를 본다.
-    const isAdmin = !userData || userData.role === 'admin' || isSuperAdmin;
+    const isAdmin = !userData || role === 'admin' || role === 'superAdmin';
     // 전체 권한(관리자/팀장/슈퍼관리자)은 메뉴 전체 노출, 그 외(직원/강사/영양사)는 권한 필터.
-    const isFullAccess = isAdmin || userData?.role === 'teamLeader';
+    const isFullAccess = isAdmin || role === 'teamLeader';
     const visibleMenuItems = (isFullAccess
         ? menuItems
         : menuItems.filter(item => {
