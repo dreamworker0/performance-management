@@ -424,9 +424,10 @@ function scanSingleWrites() {
 // `(prisma[model] as any).findFirst(...)` 는 정규식에 걸리지 않아, 2026-09-25 에
 // masterService 의 소속 확인이 findUnique({ id }) + 메모리 비교로 남아 있어도 아무도 몰랐다.
 // 동적 호출은 모델을 특정할 수 없으므로 **테넌트 모델이라고 가정하고** 같은 규칙을 건다:
-// 여러 행·단건 조회 연산은 where 에 organizationId 가 있어야 한다.
+// 여러 행·단건 조회 연산과 단건 쓰기(update·delete·upsert, 2026-10-18 추가)는 where 에
+// organizationId 가 있어야 한다.
 const DYNAMIC_CHECKED_OPS = new Set<string>([
-  ...SCOPED_OPS, 'findUnique', 'findUniqueOrThrow', 'findFirstOrThrow',
+  ...SCOPED_OPS, 'findUnique', 'findUniqueOrThrow', 'findFirstOrThrow', ...SINGLE_WRITE_OPS,
 ]);
 const DYNAMIC_CALL = /\(\s*(?:prisma|tx)\[\s*[A-Za-z_$][\w$]*\s*\](?:\s+as\s+[\w<>]+)?\s*\)\.(\w+)\s*\(|(?:prisma|tx)\[\s*[A-Za-z_$][\w$]*\s*\]\.(\w+)\s*\(/g;
 
@@ -459,6 +460,50 @@ function scanDynamic(): { total: number; violations: Violation[] } {
   for (const abs of collectSourceFiles(SRC)) {
     const rel = relative(API_ROOT, abs).split('\\').join('/');
     const r = scanDynamicSource(rel, readFileSync(abs, 'utf8'));
+    total += r.total;
+    violations.push(...r.violations);
+  }
+  return { total, violations };
+}
+
+// ── 원시 SQL ($queryRaw·$executeRaw) ─────────────────────────────
+// 모델 호출이 아니라서 위 스캔이 하나도 보지 못한다. 테이블을 읽거나 쓰는 SQL 은 문자열 안에
+// "organizationId" 조건을 담아야 한다(2026-10-18 추가 — 그때 7곳은 면제 2곳을 빼고 모두 충족).
+// $queryRawUnsafe 처럼 SQL 을 변수로 넘기면 내용을 볼 수 없으므로 위반으로 잡는다 — 쓰려면
+// 면제에 사유를 적는다.
+const RAW_SQL_CALL = /(?:prisma|tx)\.\$(?:queryRaw|executeRaw)(?:Unsafe)?\s*(?:<[^`(]*?>)?\s*([`(])/g;
+
+/** 파일 단위 면제 — SUPER_ADMIN_ONLY 파일은 따로 건너뛴다. */
+const RAW_SQL_EXEMPT = new Map<string, string>([
+  ['src/lib/health.ts', '헬스체크 `SELECT 1` — 테이블을 읽지 않는다'],
+]);
+
+function scanRawSqlSource(rel: string, src: string): { total: number; violations: Violation[] } {
+  let total = 0;
+  const violations: Violation[] = [];
+  if (SUPER_ADMIN_ONLY.has(rel) || RAW_SQL_EXEMPT.has(rel)) return { total, violations };
+  for (const m of src.matchAll(RAW_SQL_CALL)) {
+    total++;
+    const open = m.index! + m[0].length - 1;
+    const sql = m[1] === '`' ? src.slice(open, src.indexOf('`', open + 1) + 1) : balancedSlice(src, open);
+    if (/"organizationId"/.test(sql)) continue;
+    violations.push({
+      file: rel,
+      line: src.slice(0, m.index!).split('\n').length,
+      model: '(SQL)',
+      op: m[0].includes('execute') ? 'executeRaw' : 'queryRaw',
+      snippet: sql.replace(/\s+/g, ' ').slice(0, 80),
+    });
+  }
+  return { total, violations };
+}
+
+function scanRawSql(): { total: number; violations: Violation[] } {
+  let total = 0;
+  const violations: Violation[] = [];
+  for (const abs of collectSourceFiles(SRC)) {
+    const rel = relative(API_ROOT, abs).split('\\').join('/');
+    const r = scanRawSqlSource(rel, readFileSync(abs, 'utf8'));
     total += r.total;
     violations.push(...r.violations);
   }
@@ -538,7 +583,7 @@ describe('D10 — organizationId 격리 (정적 검사)', () => {
     expect(scanSingleWritesSource('src/services/fake.ts', good, tenants).violations).toEqual([]);
   });
 
-  it('동적 호출(prisma[model])도 조회 연산은 where 에 organizationId 가 있어야 한다', () => {
+  it('동적 호출(prisma[model])도 조회·단건 쓰기 연산은 where 에 organizationId 가 있어야 한다', () => {
     const { total, violations } = scanDynamic();
     // 스캔이 고장나 0건이 되면 게이트가 무력해진다 — masterService 에 동적 호출이 있다.
     expect(total).toBeGreaterThan(0);
@@ -550,16 +595,43 @@ describe('D10 — organizationId 격리 (정적 검사)', () => {
 
   it('동적 호출 스캐너가 격리 누락을 실제로 잡는다(자가 점검)', () => {
     const bad = `const x = await (prisma[model] as any).findFirst({ where: { id } });\n` +
-      `const y = await prisma[model].findMany({ where: { name } });`;
+      `const y = await prisma[model].findMany({ where: { name } });
+` +
+      `await (prisma[model] as any).update({ where: { id }, data });
+` +
+      `await prisma[model].delete({ where: { id } });`;
     const good = `const x = await (prisma[model] as any).findFirst({ where: { id, organizationId } });\n` +
-      `await (prisma[model] as any).update({ where: { id }, data });`;
-    expect(scanDynamicSource('src/services/fake.ts', bad).violations.map((v) => v.op)).toEqual(['findFirst', 'findMany']);
+      `await (prisma[model] as any).update({ where: { id, organizationId }, data });
+` +
+      `await (prisma[model] as any).create({ data: { ...data, organizationId } });`;
+    expect(scanDynamicSource('src/services/fake.ts', bad).violations.map((v) => v.op)).toEqual(['findFirst', 'findMany', 'update', 'delete']);
     expect(scanDynamicSource('src/services/fake.ts', good).violations).toEqual([]);
+  });
+
+  it('원시 SQL($queryRaw·$executeRaw)도 "organizationId" 조건을 담는다', () => {
+    const { total, violations } = scanRawSql();
+    // 스캔이 고장나 0건이 되면 게이트가 무력해진다 — spacelessSearch·categoryService 에 있다.
+    expect(total).toBeGreaterThan(3);
+    expect(
+      violations,
+      violations.map((v) => `  ${v.file}:${v.line}  ${v.op}  ${v.snippet}`).join('\n') +
+        '\n\nSQL 안에 "organizationId" = ${organizationId} 조건을 넣는다. 정당한 예외는 RAW_SQL_EXEMPT 에 사유와 함께.',
+    ).toEqual([]);
+  });
+
+  it('원시 SQL 스캐너가 격리 누락을 실제로 잡는다(자가 점검)', () => {
+    const bad = 'await prisma.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "clients" WHERE "name" = ${n}`;\n' +
+      'await tx.$executeRaw`UPDATE categories SET path = ${p} WHERE id = ${id}`;\n' +
+      'await prisma.$queryRawUnsafe(sql, organizationId);';
+    const good = 'await prisma.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "clients" WHERE "organizationId" = ${o}`;\n' +
+      'await tx.$executeRaw`UPDATE categories SET path = ${p} WHERE "organizationId" = ${o}`;';
+    expect(scanRawSqlSource('src/services/fake.ts', bad).violations.map((v) => v.op)).toEqual(['queryRaw', 'executeRaw', 'queryRaw']);
+    expect(scanRawSqlSource('src/services/fake.ts', good).violations).toEqual([]);
   });
 
   it('면제 목록의 파일이 실제로 존재한다', () => {
     // 파일이 이름을 바꾸거나 사라지면 면제가 조용히 무의미해진다.
-    for (const rel of [...SUPER_ADMIN_ONLY.keys(), ...SCOPED_BY_CALLER.keys()]) {
+    for (const rel of [...SUPER_ADMIN_ONLY.keys(), ...SCOPED_BY_CALLER.keys(), ...RAW_SQL_EXEMPT.keys()]) {
       expect(() => statSync(join(API_ROOT, rel)), `${rel} 이(가) 없다`).not.toThrow();
     }
   });
