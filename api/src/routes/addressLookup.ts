@@ -5,7 +5,8 @@
  *   GET /api/address/lookup-district?address=<freeform>
  *   1) Kakao API로 행정동명 추출 (예: "주안3동")
  *   2) 같은 기관의 AdminDistrict 마스터에서 같은 이름을 찾음
- *   3) 둘 다 반환 — 프론트는 매칭 ID로 자동 채우거나, 마스터에 없으면 추가 안내
+ *   3) 둘 다 반환 — 마스터에 없으면 masterMatch: null. 조회는 마스터를 만들지 않는다 —
+ *      새 행정동은 이용자 프로필 저장(adminDistrictName)이 쓰기 권한 아래에서 만든다.
  */
 
 import { Router } from 'express';
@@ -18,7 +19,7 @@ import {
 } from '../lib/kakaoAddress.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { getLogger } from '../middleware/requestContext.js';
-import { findOrCreateAdminDistrict } from '../services/masterService.js';
+import { findAdminDistrictByName } from '../services/masterService.js';
 
 const router = Router();
 
@@ -66,8 +67,8 @@ router.get('/lookup-district', async (req: Request, res: Response, next: NextFun
       return;
     }
 
-    // 기관 마스터에서 같은 이름의 행정동 찾기. 없으면 자동 추가 (행정동 마스터는 UI에서 관리하지 않음).
-    const masterMatch = await findOrCreateAdminDistrict(r.organizationId, resolved.adminDongName);
+    // 기관 마스터에서 같은 이름의 행정동 찾기. 없으면 null (만들지 않는다 — 위 3번).
+    const masterMatch = await findAdminDistrictByName(r.organizationId, resolved.adminDongName);
 
     res.json({
       kakao: {
