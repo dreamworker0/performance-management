@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import { requireAdmin, requireRole } from '../middleware/auth.js';
+import { requireAdmin, requireAnyPagePermission, requireRole } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { currentFiscalYear } from '../lib/fiscalYear.js';
 import {
@@ -469,7 +469,8 @@ router.post('/copy-from-year', requireAdmin, async (req: Request, res: Response,
 });
 
 // ── 출석부 매트릭스 (명단 × 1~31일) ─────────────────────────────
-router.get('/:id/attendance-matrix', async (req: Request, res: Response, next: NextFunction) => {
+// 명단이 실리므로 GET /enrollments 와 같은 기준으로 막는다(출석 입력은 records 권한으로 통과).
+router.get('/:id/attendance-matrix', requireAnyPagePermission(['enrollments', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }

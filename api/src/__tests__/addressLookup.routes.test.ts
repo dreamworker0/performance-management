@@ -23,6 +23,7 @@ import router from '../routes/addressLookup.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { logger } from '../lib/logger.js';
 import { resolveAddressToAdminDong, KakaoApiAuthError } from '../lib/kakaoAddress.js';
+import { prisma } from '../lib/prisma.js';
 import type { Role } from '../middleware/auth.js';
 
 // 테스트용 가짜 키 — 리터럴 시크릿으로 오인되지 않도록 조각을 합쳐서 만든다.
@@ -46,6 +47,8 @@ const app = makeApp({ role: 'admin', uid: 'admin-uid', organizationId: 'org1' })
 
 beforeEach(() => {
   vi.mocked(resolveAddressToAdminDong).mockReset();
+  vi.mocked(prisma.adminDistrict.findFirst).mockReset();
+  vi.mocked(prisma.adminDistrict.create).mockReset();
 });
 
 describe('GET /api/address/lookup-district — Kakao 인증 실패 응답', () => {
@@ -93,5 +96,46 @@ describe('GET /api/address/lookup-district — Kakao 인증 실패 응답', () =
     // 진단에 필요한 최소 정보 — 키가 설정돼 있는지 여부만 남긴다.
     expect(printed).toContain('"keyConfigured":true');
     errorLog.mockRestore();
+  });
+});
+
+describe('GET /api/address/lookup-district — 조회는 마스터를 만들지 않는다', () => {
+  // 2026-10-17 권한 감사 #9 — GET 인데 모든 역할에게 행정동 마스터 행을 만들어 줬다.
+  // 행정동은 이용자 프로필을 저장할 때(PUT /clients/:id/profile 의 adminDistrictName) 만들어진다.
+  const RESOLVED = {
+    adminDongName: '구월3동',
+    legalDongName: '구월동',
+    sigungu: '남동구',
+    sido: '인천',
+    normalizedAddress: '인천 남동구 구월동 123',
+  };
+  const employeeApp = makeApp({ role: 'employee', uid: 'emp-uid', organizationId: 'org1' });
+
+  it('마스터에 같은 이름이 있으면 그 행을 돌려준다(기관 조건 포함)', async () => {
+    vi.mocked(resolveAddressToAdminDong).mockResolvedValueOnce(RESOLVED as never);
+    vi.mocked(prisma.adminDistrict.findFirst).mockResolvedValueOnce({ id: 'd1', name: '구월3동' } as never);
+
+    const res = await request(employeeApp).get('/api/address/lookup-district').query({ address: '인천 남동구 구월동 123' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.masterMatch).toEqual({ id: 'd1', name: '구월3동' });
+    expect(prisma.adminDistrict.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { organizationId: 'org1', name: '구월3동' } }),
+    );
+  });
+
+  it.each([
+    ['employee', employeeApp],
+    ['admin', app],
+  ] as const)('마스터에 없으면 %s 에게도 masterMatch: null 이고 행을 만들지 않는다', async (_role, theApp) => {
+    vi.mocked(resolveAddressToAdminDong).mockResolvedValueOnce(RESOLVED as never);
+    vi.mocked(prisma.adminDistrict.findFirst).mockResolvedValueOnce(null);
+
+    const res = await request(theApp).get('/api/address/lookup-district').query({ address: '인천 남동구 구월동 123' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.kakao.adminDongName).toBe('구월3동');
+    expect(res.body.masterMatch).toBeNull();
+    expect(prisma.adminDistrict.create).not.toHaveBeenCalled();
   });
 });

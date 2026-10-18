@@ -201,6 +201,22 @@ describe('useClientManager', () => {
     await waitFor(() => expect(result.current.detail?.profile?.adminDistrict?.name).toBe('구월3동'));
   });
 
+  it('self-heal — 마스터에 아직 없는 행정동(masterMatch: null)도 이름으로 저장한다', async () => {
+    // 조회(GET)는 마스터를 만들지 않는다 — 새 행정동은 프로필 저장이 이름으로 만든다.
+    mockGetClient.mockResolvedValueOnce(unhealedDetail('c1')).mockResolvedValueOnce(healedDetail('c1'));
+    mockLookupAdminDistrict.mockResolvedValue({
+      kakao: { adminDongName: '구월3동', legalDongName: null, sigungu: null, sido: null, normalizedAddress: '인천 남동구 구월동 123' },
+      masterMatch: null,
+    });
+
+    const { result } = renderHook(() => useClientManager());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setSelectedId('c1'));
+
+    await waitFor(() => expect(mockUpdateClientProfile).toHaveBeenCalledWith('c1', { adminDistrictName: '구월3동' }));
+  });
+
   it('self-heal 중 ApiError 503은 세션당 한 번만 토스트한다', async () => {
     mockGetClient.mockResolvedValue(unhealedDetail('c1'));
     mockLookupAdminDistrict.mockRejectedValue(new ApiError(503, '행정동 자동 조회가 비활성화되어 있습니다.'));
