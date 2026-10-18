@@ -127,5 +127,5 @@ export async function deleteEnrollment(
     await assertCategoryAccess(r, existing.categoryId);
   }
 
-  await prisma.programEnrollment.delete({ where: { id } });
+  await prisma.programEnrollment.delete({ where: { id, organizationId } });
 }

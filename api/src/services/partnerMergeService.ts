@@ -143,7 +143,7 @@ export async function mergePartners(
 
     // 4) 남길 쪽의 빈 칸만 채운다. 둘 중 하나라도 활성이면 활성으로 둔다.
     await tx.partnerOrganization.update({
-      where: { id: keepId },
+      where: { id: keepId, organizationId },
       data: {
         ...(plan.fieldsFilled.includes('contactName') ? { contactName: merge.contactName } : {}),
         ...(plan.fieldsFilled.includes('phone') ? { phone: merge.phone } : {}),

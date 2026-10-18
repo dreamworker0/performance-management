@@ -165,12 +165,12 @@ export async function updateCounseling(
   }
 
   return prisma.counselingRecord.update({
-    where: { id },
+    where: { id, organizationId: orgId },
     data: { ...data, ...(data.date && { date: new Date(data.date) }) },
   });
 }
 
 export async function deleteCounseling(orgId: string, id: string, r: AuthenticatedRequest) {
   await findEditable(orgId, id, r, '본인이 작성한 실적만 삭제할 수 있습니다.');
-  await prisma.counselingRecord.delete({ where: { id } });
+  await prisma.counselingRecord.delete({ where: { id, organizationId: orgId } });
 }

@@ -339,7 +339,7 @@ export async function updatePerformanceRecord(
   id: string,
   data: Partial<PerformanceRecordInput>
 ) {
-  const existing = await prisma.performanceRecord.findFirst({ where: { id } });
+  const existing = await prisma.performanceRecord.findFirst({ where: { id, organizationId } });
   if (!existing || existing.organizationId !== organizationId) {
     throw Object.assign(new Error('실적을 찾을 수 없습니다.'), { status: 404 });
   }
@@ -395,7 +395,7 @@ export async function updatePerformanceRecord(
   let updated;
   try {
     updated = await prisma.performanceRecord.update({
-      where: { id },
+      where: { id, organizationId },
       data: updateData as never,
       include: {
         client: {
@@ -447,7 +447,7 @@ export async function deletePerformanceRecord(
   teamId: string | null,
   id: string
 ) {
-  const existing = await prisma.performanceRecord.findFirst({ where: { id } });
+  const existing = await prisma.performanceRecord.findFirst({ where: { id, organizationId } });
   if (!existing || existing.organizationId !== organizationId) {
     throw Object.assign(new Error('실적을 찾을 수 없습니다.'), { status: 404 });
   }
@@ -466,7 +466,7 @@ export async function deletePerformanceRecord(
   }
 
   // 하드 삭제 대신 soft delete — 감사·복구 목적. 확장이 모든 조회에서 자동 제외한다.
-  await prisma.performanceRecord.update({ where: { id }, data: { deletedAt: new Date() } });
+  await prisma.performanceRecord.update({ where: { id, organizationId }, data: { deletedAt: new Date() } });
 
   await recordPerformanceChange({
     organizationId,

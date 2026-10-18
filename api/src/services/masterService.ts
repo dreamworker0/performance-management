@@ -48,17 +48,25 @@ export async function findOwnedMasterItem(organizationId: string, model: MasterM
   return existing;
 }
 
-/** 호출자가 findOwnedMasterItem 으로 소속을 확인한 id 만 넘긴다. */
-export async function updateMasterItem(model: MasterModel, id: string, data: Record<string, unknown>) {
+/**
+ * 호출자가 findOwnedMasterItem 으로 소속을 확인한 id 만 넘긴다. where 에도 organizationId 를
+ * 담아 앞 확인과 별개로 쿼리 자체를 잠근다(orgIsolation 동적 호출 검사, 2026-10-18).
+ */
+export async function updateMasterItem(
+  organizationId: string,
+  model: MasterModel,
+  id: string,
+  data: Record<string, unknown>,
+) {
   return (prisma[model] as any).update({
-    where: { id },
+    where: { id, organizationId },
     data,
   });
 }
 
-/** 호출자가 findOwnedMasterItem 으로 소속을 확인한 id 만 넘긴다. */
-export async function deleteMasterItem(model: MasterModel, id: string) {
-  await (prisma[model] as any).delete({ where: { id } });
+/** updateMasterItem 과 같다 — 확인한 id 만 넘기고, where 에도 organizationId 를 담는다. */
+export async function deleteMasterItem(organizationId: string, model: MasterModel, id: string) {
+  await (prisma[model] as any).delete({ where: { id, organizationId } });
 }
 
 /* eslint-enable @typescript-eslint/no-explicit-any */
