@@ -9,6 +9,7 @@ const VM_INCOMPATIBLE = [
     'src/__tests__/components/AuthGuard.test.tsx',
     'src/__tests__/components/InviteCodePage.test.tsx',
     'src/__tests__/components/MorePage.test.tsx',
+    'src/__tests__/components/SaTestMode.test.tsx',
     'src/__tests__/lib/inAppBrowser.test.ts',
     'src/__tests__/lib/lazyWithRetry.test.ts',
 ];

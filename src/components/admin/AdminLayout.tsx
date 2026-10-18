@@ -4,7 +4,9 @@ import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { SA_TEST_ROLE_KEY } from '../../App';
+import { resolveEffectiveRole } from '../../lib/saTestMode';
 import NotificationBell from '../common/NotificationBell';
+import SaTestModeBanner from '../common/SaTestModeBanner';
 import ErrorBoundary from '../common/ErrorBoundary';
 import AdminNotice from './AdminNotice';
 import { useTheme } from '../../hooks/useTheme';
@@ -178,10 +180,13 @@ export default function AdminLayout() {
         },
     ];
 
+    // 메뉴·라우트는 유효 역할로 고른다 — 체험 중에는 userData.role이 'superAdmin'이라
+    // 팀장으로 체험해도 결제 관리·감사 로그가 보였다(서버는 팀장으로 보고 막는다).
+    const role = resolveEffectiveRole(userData?.role, isSuperAdmin);
     // 결제 관리는 관리자(+슈퍼관리자) 전용. 팀장은 그 외 전체 메뉴를 본다.
-    const isAdmin = !userData || userData.role === 'admin' || isSuperAdmin;
+    const isAdmin = !userData || role === 'admin' || role === 'superAdmin';
     // 전체 권한(관리자/팀장/슈퍼관리자)은 메뉴 전체 노출, 그 외(직원/강사/영양사)는 권한 필터.
-    const isFullAccess = isAdmin || userData?.role === 'teamLeader';
+    const isFullAccess = isAdmin || role === 'teamLeader';
     const visibleMenuItems = (isFullAccess
         ? menuItems
         : menuItems.filter(item => {
@@ -274,50 +279,53 @@ export default function AdminLayout() {
 
             {/* 메인 콘텐츠 */}
             <main className="flex-1 flex flex-col min-w-0" role="main">
-                <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 px-4 lg:px-6 h-14 flex items-center justify-between safe-top">
-                    <button onClick={() => setSidebarOpen(true)} className="btn-icon lg:hidden" aria-label="메뉴 열기">
-                        <MenuIcon className="w-5 h-5" />
-                    </button>
-                    <div className="flex-1" />
-                    <div className="flex items-center gap-2">
-                        {isSuperAdmin && (
+                <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 safe-top">
+                    <SaTestModeBanner />
+                    <div className="px-4 lg:px-6 h-14 flex items-center justify-between">
+                        <button onClick={() => setSidebarOpen(true)} className="btn-icon lg:hidden" aria-label="메뉴 열기">
+                            <MenuIcon className="w-5 h-5" />
+                        </button>
+                        <div className="flex-1" />
+                        <div className="flex items-center gap-2">
+                            {isSuperAdmin && (
+                                <button
+                                    onClick={() => {
+                                        startTransition(() => {
+                                            localStorage.removeItem(SA_TEST_ROLE_KEY);
+                                            window.location.href = '/super-admin';
+                                        });
+                                    }}
+                                    className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
+                                    title="슈퍼관리자 화면으로 복귀"
+                                >
+                                    ⚡ 슈퍼관리자
+                                </button>
+                            )}
                             <button
                                 onClick={() => {
-                                    startTransition(() => {
-                                        localStorage.removeItem(SA_TEST_ROLE_KEY);
-                                        window.location.href = '/super-admin';
-                                    });
-                                }}
-                                className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
-                                title="슈퍼관리자 화면으로 복귀"
-                            >
-                                ⚡ 슈퍼관리자
-                            </button>
-                        )}
-                        <button
-                            onClick={() => {
-                                if (isSuperAdmin) {
-                                    localStorage.setItem(SA_TEST_ROLE_KEY, 'employee');
-                                    startTransition(() => {
-                                        window.location.href = '/employee';
-                                    });
-                                } else {
-                                    void confirmLeaveUnsaved().then((ok) => {
-                                        if (!ok) return;
+                                    if (isSuperAdmin) {
+                                        localStorage.setItem(SA_TEST_ROLE_KEY, 'employee');
                                         startTransition(() => {
-                                            navigate('/employee');
+                                            window.location.href = '/employee';
                                         });
-                                    });
-                                }
-                            }}
-                            className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600 dark:hover:text-primary-400"
-                            title="모바일 화면으로 전환"
-                        >
-                            <ArrowsRightLeftIcon className="w-5 h-5" />
-                        </button>
+                                    } else {
+                                        void confirmLeaveUnsaved().then((ok) => {
+                                            if (!ok) return;
+                                            startTransition(() => {
+                                                navigate('/employee');
+                                            });
+                                        });
+                                    }
+                                }}
+                                className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600 dark:hover:text-primary-400"
+                                title="모바일 화면으로 전환"
+                            >
+                                <ArrowsRightLeftIcon className="w-5 h-5" />
+                            </button>
 
-                        <AdminNotice />
-                        <NotificationBell />
+                            <AdminNotice />
+                            <NotificationBell />
+                        </div>
                     </div>
                 </header>
 

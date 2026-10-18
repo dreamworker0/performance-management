@@ -4,7 +4,9 @@ import { useAuth } from '../../hooks/useAuth';
 import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { getMyOrganization } from '../../lib/api/organizations';
 import { SA_TEST_ROLE_KEY } from '../../App';
+import { resolveEffectiveRole } from '../../lib/saTestMode';
 import NotificationBell from '../common/NotificationBell';
+import SaTestModeBanner from '../common/SaTestModeBanner';
 import AdminNotice from '../admin/AdminNotice';
 import IOSInstallPrompt from '../common/IOSInstallPrompt';
 import useBackButton from '../../hooks/useBackButton';
@@ -31,6 +33,8 @@ export default function EmployeeLayout() {
     const { userData, isSuperAdmin, getPagePermission, getMobilePagePermission } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
+    // 탭·라우트는 유효 역할로 고른다 — 체험 중에는 userData.role이 'superAdmin'이라 강사·영양사 탭이 안 나왔다.
+    const role = useMemo(() => resolveEffectiveRole(userData?.role, isSuperAdmin), [userData?.role, isSuperAdmin]);
 
     // 탭 이동은 전부 여기를 지난다 — 입력 중인 내용이 있으면 옮기기 전에 묻는다.
     const goGuarded = (to: string) => {
@@ -72,41 +76,44 @@ export default function EmployeeLayout() {
     return (
         <div className="min-h-dvh bg-surface-50 dark:bg-surface-950 flex flex-col">
             {/* 상단 바 */}
-            <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 px-4 h-14 flex items-center justify-between safe-top">
-                <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/40 rounded-lg flex items-center justify-center">
-                        <HomeIcon className="w-4 h-4 text-primary-600 animate-pulse" />
+            <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 safe-top">
+                <SaTestModeBanner />
+                <div className="px-4 h-14 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/40 rounded-lg flex items-center justify-center">
+                            <HomeIcon className="w-4 h-4 text-primary-600 animate-pulse" />
+                        </div>
+                        <span className="font-semibold text-surface-900 dark:text-surface-100 text-sm">{orgName || '실적관리'}</span>
                     </div>
-                    <span className="font-semibold text-surface-900 dark:text-surface-100 text-sm">{orgName || '실적관리'}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                    {isSuperAdmin && (
-                        <button
-                            onClick={() => { localStorage.removeItem(SA_TEST_ROLE_KEY); window.location.href = '/super-admin'; }}
-                            className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
-                            title="슈퍼관리자 화면으로 복귀"
-                        >
-                            ⚡ 슈퍼관리자
-                        </button>
-                    )}
-                    {hasAdminAccess && (
-                        <button
-                            onClick={() => {
-                                if (isSuperAdmin) {
-                                    localStorage.setItem(SA_TEST_ROLE_KEY, 'admin');
-                                    window.location.href = '/admin';
-                                } else {
-                                    goGuarded('/admin');
-                                }
-                            }}
-                            className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600"
-                            title="컴퓨터 화면으로 전환"
-                        >
-                            <ArrowsRightLeftIcon className="w-5 h-5" />
-                        </button>
-                    )}
-                    <AdminNotice />
-                    <NotificationBell />
+                    <div className="flex items-center gap-2">
+                        {isSuperAdmin && (
+                            <button
+                                onClick={() => { localStorage.removeItem(SA_TEST_ROLE_KEY); window.location.href = '/super-admin'; }}
+                                className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
+                                title="슈퍼관리자 화면으로 복귀"
+                            >
+                                ⚡ 슈퍼관리자
+                            </button>
+                        )}
+                        {hasAdminAccess && (
+                            <button
+                                onClick={() => {
+                                    if (isSuperAdmin) {
+                                        localStorage.setItem(SA_TEST_ROLE_KEY, 'admin');
+                                        window.location.href = '/admin';
+                                    } else {
+                                        goGuarded('/admin');
+                                    }
+                                }}
+                                className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600"
+                                title="컴퓨터 화면으로 전환"
+                            >
+                                <ArrowsRightLeftIcon className="w-5 h-5" />
+                            </button>
+                        )}
+                        <AdminNotice />
+                        <NotificationBell />
+                    </div>
                 </div>
             </header>
 
@@ -118,7 +125,7 @@ export default function EmployeeLayout() {
                 <ErrorBoundary inline resetKey={location.pathname}>
                 <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="w-8 h-8 spinner" /></div>}>
                     <Routes>
-                        {userData?.role === 'instructor' ? (
+                        {role === 'instructor' ? (
                             <>
                                 <Route path="attendance" element={<InstructorAttendancePage />} />
                                 <Route path="attendance-monthly" element={<InstructorMonthlyAttendancePage />} />
@@ -126,7 +133,7 @@ export default function EmployeeLayout() {
                                 <Route path="" element={<Navigate to="attendance" replace />} />
                                 <Route path="*" element={<Navigate to="attendance" replace />} />
                             </>
-                        ) : userData?.role === 'nutritionist' ? (
+                        ) : role === 'nutritionist' ? (
                             <>
                                 <Route path="meal-logs" element={<NutritionistLogListPage />} />
                                 <Route path="meal-log-entry" element={<NutritionistDailyLogPage />} />
@@ -152,7 +159,7 @@ export default function EmployeeLayout() {
 
             {/* 하단 탭 바 (모바일 최적화) */}
             <nav className="fixed bottom-0 left-0 right-0 bg-white/85 dark:bg-surface-900/85 backdrop-blur-xl border-t border-surface-200/50 dark:border-surface-700/50 z-30 safe-bottom" aria-label="직원 메뉴">
-                {userData?.role === 'instructor' ? (
+                {role === 'instructor' ? (
                     // 강사 전용 탭: 출석 체크 | 월별 현황 | 더보기
                     <div className="flex items-center justify-around h-[68px] max-w-lg mx-auto px-4">
                         {([
@@ -188,7 +195,7 @@ export default function EmployeeLayout() {
                             );
                         })}
                     </div>
-                ) : userData?.role === 'nutritionist' ? (
+                ) : role === 'nutritionist' ? (
                     // 영양사 전용 탭: 일지 목록 | [일지 작성 FAB] | 더보기
                     <div className="flex items-center justify-around h-[68px] max-w-lg mx-auto px-4 relative">
                         {([
