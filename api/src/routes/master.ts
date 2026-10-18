@@ -65,7 +65,7 @@ function makeCrudRoutes(model: MasterModel, hasOrder = false) {
       }
 
       const data = schema.partial().parse(req.body);
-      const updated = await updateMasterItem(model, req.params.id as string, data);
+      const updated = await updateMasterItem(r.organizationId, model, req.params.id as string, data);
       res.json(updated);
     } catch (err: unknown) {
       if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
@@ -86,7 +86,7 @@ function makeCrudRoutes(model: MasterModel, hasOrder = false) {
         res.status(404).json({ error: '항목을 찾을 수 없습니다.' });
         return;
       }
-      await deleteMasterItem(model, req.params.id as string);
+      await deleteMasterItem(r.organizationId, model, req.params.id as string);
       res.status(204).end();
     } catch (err: unknown) {
       // FK 위반 — 사용 중인 마스터는 삭제 불가

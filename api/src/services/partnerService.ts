@@ -203,7 +203,7 @@ export async function updatePartner(organizationId: string, id: string, rawBody:
       });
     }
     await tx.partnerOrganization.update({
-      where: { id },
+      where: { id, organizationId },
       data: { ...fields, ...(typeIds ? { partnerTypeId: typeIds[0] } : {}) },
     });
   });
@@ -218,5 +218,5 @@ export async function deletePartner(organizationId: string, id: string) {
     throw { status: 404, message: '단체를 찾을 수 없습니다.' };
   }
 
-  await prisma.partnerOrganization.delete({ where: { id } });
+  await prisma.partnerOrganization.delete({ where: { id, organizationId } });
 }

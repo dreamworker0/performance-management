@@ -63,7 +63,7 @@ export async function importCategoryRows(
         } else if (isLeaf) {
           // 이미 존재하는데 리프 노드인 경우 옵션 갱신
           await tx.category.update({
-            where: { id: category.id },
+            where: { id: category.id, organizationId },
             data: {
               isPaid: item.isPaid,
             },

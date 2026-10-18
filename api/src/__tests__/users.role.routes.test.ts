@@ -58,7 +58,8 @@ describe('PATCH /api/users/:id/role — 역할 변경 (PG + 클레임 동기화)
     expect(res.status).toBe(200);
     // ① Postgres role 갱신
     expect(vi.mocked(prisma.user.update)).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'memberUid' }, data: { role: 'admin' } }),
+      // where 는 대상 본인의 기관으로 잠근다 — superAdmin 행위자는 기관이 없으므로 대상 기준
+      expect.objectContaining({ where: { id: 'memberUid', organizationId: 'orgA' }, data: { role: 'admin' } }),
     );
     // ② 클레임 orgId는 null이 아니라 대상의 기관(orgA)
     expect(setCustomUserClaims).toHaveBeenCalledWith('memberUid', { role: 'admin', orgId: 'orgA' });
