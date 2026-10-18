@@ -6,7 +6,7 @@ import { logout } from '../../lib/auth';
 import { getOrganizations } from '../../lib/api/organizations';
 import { getUnreadFeedbacksCount } from '../../lib/api/feedback';
 import { getSuperAdminsCount } from '../../lib/api/superAdmins';
-import { SA_TEST_ROLE_KEY } from '../../App';
+import SaTestModeMenu from './SaTestModeMenu';
 import { useTheme } from '../../hooks/useTheme';
 import {
     CogIcon, BuildingIcon, UserIcon, ChartBarIcon,
@@ -252,23 +252,8 @@ export default function SuperAdminLayout() {
                         <MenuIcon className="w-5 h-5" />
                     </button>
                     <div className="flex-1" />
-                    {/* 테스트 모드 버튼 (전체 화면) */}
-                    <div className="flex items-center gap-1.5 mr-2">
-                        <button
-                            onClick={() => { localStorage.setItem(SA_TEST_ROLE_KEY, 'admin'); window.location.href = '/admin'; }}
-                            title="데모 기관을 관리자로 둘러봅니다 (조회 전용)"
-                            className="py-1 px-2.5 rounded-lg text-xs font-medium bg-primary-50 text-primary-700 active:bg-primary-100 dark:bg-primary-900/40 dark:text-primary-300 dark:active:bg-primary-900/60"
-                        >
-                            🏢 관리자
-                        </button>
-                        <button
-                            onClick={() => { localStorage.setItem(SA_TEST_ROLE_KEY, 'employee'); window.location.href = '/employee'; }}
-                            title="데모 기관을 직원으로 둘러봅니다 (조회 전용)"
-                            className="py-1 px-2.5 rounded-lg text-xs font-medium bg-surface-100 text-surface-700 active:bg-surface-200 dark:bg-surface-700 dark:text-surface-300 dark:active:bg-surface-600"
-                        >
-                            🙋 직원
-                        </button>
-                    </div>
+                    {/* 체험 모드 — 다섯 역할 중 하나로 데모 기관을 조회 전용으로 둘러본다 */}
+                    <SaTestModeMenu />
 
                 </header>
 
