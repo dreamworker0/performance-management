@@ -348,6 +348,7 @@ router.post('/check-duplicate', requireAnyPagePermission(['clients', 'read'], ['
       birthDate,
       phone,
       r.role,
+      { uid: r.uid, teamId: r.teamId ?? null },
     );
     // duplicate(단수)는 기존 호출부 호환용으로 남긴다.
     res.json({ duplicates, duplicate: duplicates[0] ?? null });

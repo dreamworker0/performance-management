@@ -3,6 +3,7 @@ import { createId } from '@paralleldrive/cuid2';
 import type { Prisma } from '@prisma/client';
 import { assertBulkRowLimit, BULK_TX_OPTIONS } from '../lib/bulkLimits.js';
 import { recordCategoryDeletion } from './performanceChangeLogService.js';
+import { assertCategoryAssigneesInOrg } from './categoryService.js';
 
 export interface BulkRow {
   names: string[];
@@ -40,6 +41,12 @@ export async function bulkRegisterCategories(
   mode: 'create' | 'upsert' = 'create'
 ): Promise<BulkResult> {
   assertBulkRowLimit(rows.length, '사업');
+  // 행 하나라도 다른 기관 담당자가 있으면 요청 전체를 거절한다 — 화면은 자기 기관 직원 목록에서만
+  // 고르므로, 섞여 들어왔다면 조작된 요청이다.
+  await assertCategoryAssigneesInOrg(organizationId, {
+    userIds: rows.flatMap((r) => r.assignedUserIds ?? []),
+    teamIds: rows.flatMap((r) => r.assignedTeamIds ?? []),
+  });
   // 1. 해당 연도의 모든 기존 카테고리 일괄 로드 (단 1회의 쿼리)
   const existingList = await prisma.category.findMany({
     where: { organizationId, fiscalYear: year }
@@ -422,6 +429,14 @@ export async function bulkUpdateCategoryMeta(
   patch: CategoryMetaPatch
 ): Promise<{ updatedCount: number }> {
   const uniqueIds = Array.from(new Set(ids));
+
+  // clear 는 비우기만 하고, 방식 미지정이면 담당자 배열을 쓰지 않는다.
+  if (patch.assigneeMode === 'replace' || patch.assigneeMode === 'add') {
+    await assertCategoryAssigneesInOrg(organizationId, {
+      userIds: [...(patch.assignedUserIds ?? []), ...(patch.instructorUserIds ?? [])],
+      teamIds: patch.assignedTeamIds,
+    });
+  }
 
   const data: Prisma.CategoryUpdateManyMutationInput = {};
   if (patch.isActive !== undefined) data.isActive = patch.isActive;

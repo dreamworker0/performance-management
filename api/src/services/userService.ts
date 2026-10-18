@@ -430,6 +430,33 @@ function assertNotSuperAdminTarget(target: { role: string }): void {
   }
 }
 
+/** 로그인을 막는 재직 상태 — authenticate 가 403 으로 거른다. 휴직(onLeave)은 로그인된다. */
+const BLOCKED_STATUSES = ['disabled', 'resigned'] as const;
+const isBlockedStatus = (s: string | null | undefined) => (BLOCKED_STATUSES as readonly string[]).includes(s ?? '');
+
+/**
+ * 기관에는 로그인할 수 있는 admin 이 최소 1명 남아야 한다.
+ *
+ * 대상이 지금 활성 admin 이고 이번 변경으로 admin 이 아니게 되면(역할 변경·차단·삭제) 대상을 뺀
+ * 활성 admin 을 세어 0 이면 409 다. 자기 강등도 같은 규칙이다 — 예전에는 마지막 admin 이 스스로
+ * 내려가거나 superAdmin 이 지워 기관이 관리자 없이 남았다(2026-10-17 권한 감사).
+ * 두 admin 이 동시에 서로를 내리는 경쟁은 막지 않는다(드물고, superAdmin 이 복구할 수 있다).
+ */
+async function assertKeepsActiveAdmin(target: { id: string; role: string; status: string | null; organizationId: string | null }) {
+  if (target.role !== 'admin' || isBlockedStatus(target.status) || !target.organizationId) return;
+  const others = await prisma.user.count({
+    where: {
+      organizationId: target.organizationId,
+      role: 'admin',
+      status: { notIn: [...BLOCKED_STATUSES] },
+      id: { not: target.id },
+    },
+  });
+  if (others === 0) {
+    throw httpError(409, '기관의 마지막 관리자입니다. 다른 관리자를 먼저 지정한 뒤 다시 시도해주세요.');
+  }
+}
+
 /** 팀장이 정보를 고칠 수 있는 직책 — 자기보다 아래뿐이다. 다른 팀장·admin 은 관리자 몫이다. */
 const TEAM_LEADER_EDITABLE_ROLES: readonly string[] = ['employee', 'instructor', 'nutritionist'];
 
@@ -451,6 +478,7 @@ export async function changeUserRole(params: {
     throw httpError(404, '사용자를 찾을 수 없습니다.');
   }
   assertNotSuperAdminTarget(target);
+  if (role !== 'admin') await assertKeepsActiveAdmin(target);
 
   const updated = await prisma.user.update({ where: { id: targetId }, data: { role } });
 
@@ -483,6 +511,7 @@ export async function deleteUserCompletely(params: {
     throw httpError(403, '다른 기관의 직원을 삭제할 권한이 없습니다.');
   }
   assertNotSuperAdminTarget(target);
+  await assertKeepsActiveAdmin(target);
 
   await prisma.user.delete({ where: { id: targetId } });
 
@@ -560,6 +589,10 @@ export async function updateUserProfile(params: {
     }
   }
 
+  if ((role !== undefined && role !== 'admin') || isBlockedStatus(status)) {
+    await assertKeepsActiveAdmin(target);
+  }
+
   // 차단 상태로 바뀌는 순간을 남긴다 — 복원 시 되돌린다.
   const disabledAtData =
     status === undefined
@@ -582,12 +615,11 @@ export async function updateUserProfile(params: {
   // Firestore·Storage 규칙은 PG가 아니라 클레임(orgId·role)만 보므로, 차단 상태면 클레임을 비우고
   // 세션을 회수해야 퇴사자가 규칙 기반 자원에 계속 접근하지 못한다. 이미 차단된 대상에 같은 요청을
   // 다시 보내도 회수를 되풀이해 실패 뒤 재시도가 가능하다.
-  const isBlocked = (s: string | null | undefined) => s === 'disabled' || s === 'resigned';
   try {
-    if (isBlocked(status)) {
+    if (isBlockedStatus(status)) {
       await auth.setCustomUserClaims(targetId, {});
       await auth.revokeRefreshTokens(targetId);
-    } else if (role || (status !== undefined && isBlocked(target.status))) {
+    } else if (role || (status !== undefined && isBlockedStatus(target.status))) {
       await auth.setCustomUserClaims(targetId, { role: updated.role, orgId: target.organizationId });
     }
   } catch (claimErr) {

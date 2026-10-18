@@ -159,7 +159,9 @@ export function useClientManager() {
       if (profileAddress && !c.profile?.adminDistrict) {
         try {
           const lookup = await lookupAdminDistrict(profileAddress);
-          if (lookup.kakao && lookup.masterMatch) {
+          // 마스터에 아직 없는 행정동(masterMatch: null)도 이름으로 저장한다 — 조회는 마스터를
+          // 만들지 않고, 프로필 저장이 이름으로 찾거나 만든다.
+          if (lookup.kakao) {
             await updateClientProfile(id, { adminDistrictName: lookup.kakao.adminDongName });
             c = await getClient(id);
           } else {
