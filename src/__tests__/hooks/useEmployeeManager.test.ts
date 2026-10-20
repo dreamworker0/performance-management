@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 // ── Mocks ──
 vi.mock('firebase/analytics', () => ({
@@ -14,10 +16,11 @@ vi.mock('../../lib/firebase', () => ({
     default: {},
 }));
 
+// userData 는 실제 useAuth 가 만드는 모양 그대로 — 본인 식별자는 `id` 이고 `uid` 는 채우지 않는다.
 vi.mock('../../hooks/useAuth', () => ({
     useAuth: () => ({
-        user: { uid: 'admin1', displayName: '관리자' },
-        userData: { organizationId: 'org1', name: '관리자', role: 'admin' },
+        user: { uid: 'u3', displayName: '박관리' },
+        userData: { id: 'u3', organizationId: 'org1', name: '박관리', role: 'admin' },
     }),
 }));
 
@@ -285,5 +288,59 @@ describe('useEmployeeManager — 사라진 직원 수정 시 목록 정리', () 
         expect(mockGetUsers.mock.calls.length).toBe(callsBefore);
         const messages = toastMessages();
         expect(messages).toContain('직원 정보 수정에 실패했습니다.');
+    });
+});
+
+// Sentry JAVASCRIPT-REACT-6P: 관리자가 직원 관리 화면에서 자기 직책을 바꿔 관리자 권한을 잃고,
+// 같은 화면이 /api/users·/api/users/pre-registered 를 계속 403("권한이 없습니다.")으로 받았다.
+// 본인 판별을 userData.uid 로 했는데 useAuth 는 uid 를 채우지 않아(id 만 있다) 본인 막음이
+// 전부 꺼져 있었다.
+describe('useEmployeeManager — 본인 계정 보호', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockGetUsers.mockResolvedValue(mockMembers);
+        mockGetMyOrganization.mockResolvedValue(mockOrg);
+        mockGetMasterItems.mockResolvedValue([]);
+    });
+
+    it('자기 자신의 역할은 바꾸지 않는다', async () => {
+        const { result } = renderHook(() => useEmployeeManager());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            await result.current.handleChangeRole(mockMembers[2] as never, 'employee');
+        });
+
+        expect(mockUpdateEmployee).not.toHaveBeenCalled();
+        expect(toastMessages()).toContain('자신의 역할은 변경할 수 없습니다.');
+    });
+
+    it('자기 자신은 삭제하지 않는다', async () => {
+        const { result } = renderHook(() => useEmployeeManager());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            await result.current.handleDeleteEmployee(mockMembers[2] as never);
+        });
+
+        expect(toastMessages()).toContain('자기 자신은 삭제할 수 없습니다.');
+    });
+
+    it('다른 직원의 역할은 그대로 바꾼다(회귀)', async () => {
+        const { result } = renderHook(() => useEmployeeManager());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            await result.current.handleChangeRole(mockMembers[0] as never, 'teamLeader');
+        });
+
+        expect(mockUpdateEmployee).toHaveBeenCalledWith('u1', { role: 'teamLeader' });
+    });
+
+    it('직원 관리 화면은 본인을 userData.uid 로 판별하지 않는다 — useAuth 가 채우지 않는 필드다', () => {
+        const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
+        for (const file of ['src/hooks/useEmployeeManager.ts', 'src/components/admin/EmployeeManager.tsx']) {
+            expect(read(file), file).not.toMatch(/userData\??\.uid\b/);
+        }
     });
 });
