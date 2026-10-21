@@ -6,7 +6,7 @@
  * 편집 모드로 들어가야 하는 상태였다.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import ClientDetailPanel from '../../components/admin/ClientDetailPanel';
 import type { ClientDetail, ProfileUpdateInput } from '../../types/client';
 
@@ -55,6 +55,8 @@ function renderPanel(
     enterEdit: vi.fn(),
     cancelEdit: vi.fn(),
     handleProfileSave: vi.fn(),
+    nameDraft: '홍길동',
+    setNameDraft: vi.fn(),
     incomes: [],
     lookingUpDistrict: false,
     handleLookupDistrict: vi.fn(),
@@ -88,5 +90,24 @@ describe('ClientDetailPanel 메모', () => {
     const boxes = screen.getAllByRole('textbox').filter((e) => e.tagName === 'TEXTAREA');
     expect(boxes).toHaveLength(1);
     expect(boxes[0]).toHaveValue('기존 메모');
+  });
+});
+
+// 이름은 화면에 글자로만 그려져서 '정보 수정'을 눌러도 고칠 수 없었다(2026-10-21 현장 요청).
+describe('ClientDetailPanel 이름 수정', () => {
+  it('조회 모드에서는 이름 입력칸이 없다', () => {
+    renderPanel();
+    expect(screen.queryByLabelText('이름')).not.toBeInTheDocument();
+    expect(screen.getByText('홍길동')).toBeInTheDocument();
+  });
+
+  it('편집 모드에서는 이름을 입력칸으로 고칠 수 있다', () => {
+    const setNameDraft = vi.fn();
+    renderPanel({ editMode: 'edit', nameDraft: '홍길동', setNameDraft });
+
+    const input = screen.getByLabelText('이름');
+    expect(input).toHaveValue('홍길동');
+    fireEvent.change(input, { target: { value: '홍길순' } });
+    expect(setNameDraft).toHaveBeenCalledWith('홍길순');
   });
 });
