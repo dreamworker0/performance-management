@@ -8,6 +8,7 @@ import {
   reactivateClient,
   deleteClient,
   updateClientProfile,
+  updateClient,
   bulkCloseClients,
   bulkDeleteClients,
   type PaginatedClientsResult,
@@ -84,6 +85,8 @@ export function useClientManager() {
   // 인라인 편집
   const [editMode, setEditMode] = useState<EditMode>('none');
   const [form, setForm] = useState<ProfileUpdateInput>({});
+  // 이름은 프로필이 아니라 Client 본체에 있어 저장 경로가 따로다(PATCH /clients/:id).
+  const [nameDraft, setNameDraft] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [lookingUpDistrict, setLookingUpDistrict] = useState(false);
   // self-heal에서 Kakao 503(키 문제)이 떴는지 — 세션당 한 번만 안내해서 토스트 도배 방지
@@ -191,6 +194,7 @@ export function useClientManager() {
       }
       setDetail(c);
       setForm(profileToForm(c));
+      setNameDraft(c.name);
     } catch {
       toast.error('이용자 정보를 불러오지 못했습니다.');
       setDetail(null);
@@ -269,17 +273,28 @@ export function useClientManager() {
   async function enterEdit() {
     if (!detail) return;
     setForm(profileToForm(detail));
+    setNameDraft(detail.name);
     await ensureMastersLoaded();
     setEditMode('edit');
   }
 
   function cancelEdit() {
-    if (detail) setForm(profileToForm(detail));
+    if (detail) {
+      setForm(profileToForm(detail));
+      setNameDraft(detail.name);
+    }
     setEditMode('none');
   }
 
   async function handleProfileSave() {
     if (!detail) return;
+
+    const name = nameDraft.trim();
+    if (!name) {
+      toast.error('이름을 입력해주세요.');
+      return;
+    }
+    const nameChanged = name !== detail.name;
 
     // 있던 생년월일을 지우고 저장하는 길을 막는다. 신규 등록에서만 필수로 두면
     // 등록한 뒤 편집에서 지우면 그만이라, 중복 확인 기준이 다시 사라진다.
@@ -294,9 +309,11 @@ export function useClientManager() {
     setSavingProfile(true);
     try {
       await updateClientProfile(detail.id, form);
+      if (nameChanged) await updateClient(detail.id, { name });
       toast.success('저장되었습니다.');
       setEditMode('none');
-      await loadDetail(detail.id);
+      // 이름은 왼쪽 목록에도 보이므로 바뀌었으면 목록도 다시 받는다.
+      await Promise.all([loadDetail(detail.id), nameChanged ? load(currentPage) : undefined]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '저장에 실패했습니다.');
     } finally {
@@ -510,6 +527,8 @@ export function useClientManager() {
     editMode,
     form,
     setForm,
+    nameDraft,
+    setNameDraft,
     savingProfile,
     enterEdit,
     cancelEdit,

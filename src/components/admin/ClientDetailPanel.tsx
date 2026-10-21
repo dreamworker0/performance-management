@@ -24,6 +24,8 @@ interface ClientDetailPanelProps {
   enterEdit: () => void;
   cancelEdit: () => void;
   handleProfileSave: () => void;
+  nameDraft: string;
+  setNameDraft: (name: string) => void;
   incomes: IncomeBracket[];
   // 행정동 조회
   lookingUpDistrict: boolean;
@@ -48,6 +50,8 @@ export default function ClientDetailPanel({
   enterEdit,
   cancelEdit,
   handleProfileSave,
+  nameDraft,
+  setNameDraft,
   incomes,
   lookingUpDistrict,
   handleLookupDistrict,
@@ -94,9 +98,21 @@ export default function ClientDetailPanel({
               ? <span className="text-4xl leading-none">{clientEmoji(detail.profile?.gender, detail.profile?.birthDate)}</span>
               : detail.name.slice(0, 1)}
           </div>
-          <p className="text-base font-semibold text-surface-900 dark:text-surface-100 mt-2">
-            {detail.name}
-          </p>
+          {/* 등록 때 이름을 잘못 듣거나 오타를 낸 경우를 고칠 수 있게 편집 모드에서는 입력칸으로 바꾼다. */}
+          {editMode === 'edit' ? (
+            <input
+              type="text"
+              aria-label="이름"
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              maxLength={50}
+              className="mt-2 w-40 px-2 py-1 text-center text-base font-semibold border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+            />
+          ) : (
+            <p className="text-base font-semibold text-surface-900 dark:text-surface-100 mt-2">
+              {detail.name}
+            </p>
+          )}
           {showClientNumber && (
             <p className="font-mono text-xs text-surface-500 mt-0.5">{detail.clientNumber}</p>
           )}
