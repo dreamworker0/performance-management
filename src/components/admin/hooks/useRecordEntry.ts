@@ -17,6 +17,14 @@ import {
 import type { CategoryNode } from '../../../types/category';
 import type { RecordType, PerformanceRecord } from '../../../types/performance';
 import { fiscalYearRangeStr } from '../../../lib/dateUtils';
+import {
+  DEFAULT_RECORD_SORT,
+  nextRecordSort,
+  sortRecords,
+  sortableKeysFor,
+  type RecordSort,
+  type RecordSortKey,
+} from '../recordSort';
 
 /** 서버가 한 번에 돌려주는 목록의 상한. api/src/services/performanceRecordService.ts와 같은 값. */
 const LIST_LIMIT = 1000;
@@ -36,7 +44,9 @@ export function useRecordEntry() {
 
   const [{ from, to }, setRange] = useState(() => fiscalYearRangeStr(year));
   const [categoryFilter, setCategoryFilter] = useState<string>('');
-  const [typeFilter, setTypeFilter] = useState<RecordType | ''>('');
+  const [typeFilter, setTypeFilterState] = useState<RecordType | ''>('');
+  // 머리글 정렬. 받은 목록 안에서 순서만 바꾸므로 바뀌어도 다시 조회하지 않는다.
+  const [sort, setSort] = useState<RecordSort>(DEFAULT_RECORD_SORT);
   const [search, setSearch] = useState('');
   // 검색은 DB가 한다 — 화면이 받아 온 배열 안에서 찾으면 1000건 상한 밖은 걸리지 않는다.
   // 한 글자마다 조회하지 않도록 잠깐 기다렸다가 보낸다.
@@ -116,8 +126,21 @@ export function useRecordEntry() {
   );
 
   // 걸러내는 일은 서버가 끝내고 온다. 화면이 한 번 더 거르면, 서버가 찾아 준 것을
-  // 같은 규칙으로 다시 지우게 될 뿐이다.
-  const filtered = records;
+  // 같은 규칙으로 다시 지우게 될 뿐이다. 화면은 머리글 정렬만 한다.
+  const filtered = useMemo(() => sortRecords(records, sort), [records, sort]);
+
+  const toggleSort = useCallback((key: RecordSortKey) => {
+    setSort((prev) => nextRecordSort(prev, key));
+  }, []);
+
+  /**
+   * 유형 탭 전환. 옮겨 간 탭에 정렬 중인 열이 없으면(예: 인원·건수 탭에는 이름 열이 없다)
+   * 기본 정렬로 돌린다 — 보이지 않는 열 기준으로 정렬된 채 남으면 순서를 설명할 길이 없다.
+   */
+  const setTypeFilter = useCallback((next: RecordType | '') => {
+    setTypeFilterState(next);
+    setSort((prev) => (sortableKeysFor(next).includes(prev.key) ? prev : DEFAULT_RECORD_SORT));
+  }, []);
 
   /** 목록이 상한에서 잘렸는가 — 잘렸다면 화면이 전체를 보여주고 있지 않다고 알려야 한다. */
   const truncated = records.length >= LIST_LIMIT;
@@ -250,6 +273,8 @@ export function useRecordEntry() {
     setCategoryFilter,
     typeFilter,
     setTypeFilter,
+    sort,
+    toggleSort,
     search,
     setSearch,
     categoryOptions,
