@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   getClient,
+  updateClient,
   updateClientProfile,
   closeClient,
   reactivateClient,
@@ -32,6 +33,8 @@ export default function ClientDetailPage() {
   const [editing, setEditing] = useState(false);
 
   const [form, setForm] = useState<ProfileUpdateInput>({});
+  // 이름은 Client 본체에 있어 프로필과 저장 경로가 따로다(PATCH /clients/:id).
+  const [nameDraft, setNameDraft] = useState('');
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [closureReason, setClosureReason] = useState('');
 
@@ -54,6 +57,7 @@ export default function ClientDetailPage() {
       setClient(c);
       setDistricts(d);
       setIncomes(i);
+      setNameDraft(c.name);
       // 폼 초기값
       setForm({
         gender: c.profile?.gender ?? null,
@@ -79,6 +83,12 @@ export default function ClientDetailPage() {
   async function handleProfileSave() {
     if (!id) return;
 
+    const name = nameDraft.trim();
+    if (!name) {
+      toast.error('이름을 입력해주세요.');
+      return;
+    }
+
     // 상세 패널(useClientManager.handleProfileSave)과 같은 규칙 — 있던 생년월일은 지울 수 없다.
     const birthError = birthDateError(form.birthDate, {
       previous: client?.profile?.birthDate?.slice(0, 10) ?? null,
@@ -90,6 +100,7 @@ export default function ClientDetailPage() {
 
     try {
       await updateClientProfile(id, form);
+      if (client && name !== client.name) await updateClient(id, { name });
       toast.success('저장되었습니다.');
       setEditing(false);
       await load();
@@ -151,9 +162,20 @@ export default function ClientDetailPage() {
         <div className="flex items-start justify-between">
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold text-surface-900 dark:text-surface-100">
-                {client.name}
-              </h1>
+              {editing ? (
+                <input
+                  type="text"
+                  aria-label="이름"
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  maxLength={50}
+                  className="w-40 px-2 py-1 text-xl font-semibold border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100"
+                />
+              ) : (
+                <h1 className="text-2xl font-semibold text-surface-900 dark:text-surface-100">
+                  {client.name}
+                </h1>
+              )}
               {showClientNumber && (
                 <span className="font-mono text-xs text-surface-500">{client.clientNumber}</span>
               )}

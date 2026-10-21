@@ -8,6 +8,7 @@ const mockCloseClient = vi.fn();
 const mockReactivateClient = vi.fn();
 const mockDeleteClient = vi.fn();
 const mockUpdateClientProfile = vi.fn();
+const mockUpdateClient = vi.fn();
 const mockBulkCloseClients = vi.fn();
 const mockBulkDeleteClients = vi.fn();
 
@@ -18,6 +19,7 @@ vi.mock('../../lib/api/clients', () => ({
   reactivateClient: (...args: unknown[]) => mockReactivateClient(...args),
   deleteClient: (...args: unknown[]) => mockDeleteClient(...args),
   updateClientProfile: (...args: unknown[]) => mockUpdateClientProfile(...args),
+  updateClient: (...args: unknown[]) => mockUpdateClient(...args),
   bulkCloseClients: (...args: unknown[]) => mockBulkCloseClients(...args),
   bulkDeleteClients: (...args: unknown[]) => mockBulkDeleteClients(...args),
 }));
@@ -117,6 +119,7 @@ describe('useClientManager', () => {
     mockReactivateClient.mockResolvedValue(healedDetail());
     mockDeleteClient.mockResolvedValue({ ok: true });
     mockUpdateClientProfile.mockResolvedValue(healedDetail().profile);
+    mockUpdateClient.mockResolvedValue(healedDetail());
     mockGetMasterItems.mockResolvedValue([{ id: 'i1', name: '기초생활수급' }]);
     mockBulkCloseClients.mockResolvedValue({ ok: ['c1', 'c2'], failed: [] });
     mockBulkDeleteClients.mockResolvedValue({ ok: ['c1', 'c2'], failed: [] });
@@ -377,6 +380,70 @@ describe('useClientManager', () => {
 
     expect(mockUpdateClientProfile).toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith('저장되었습니다.');
+  });
+
+  // 등록할 때 이름을 잘못 듣거나 오타를 내도 고칠 길이 없었다(2026-10-21 현장 요청).
+  // 서버(PATCH /clients/:id)는 이름 수정을 받는데 화면이 부르지 않았다.
+  describe('이름 수정', () => {
+    it('이름을 바꿔 저장하면 앞뒤 공백을 다듬어 보내고 목록도 다시 불러온다', async () => {
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.setSelectedId('c1'));
+      await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+      expect(result.current.nameDraft).toBe('홍길동');
+
+      act(() => result.current.setNameDraft('  홍길순 '));
+      mockGetClients.mockClear();
+      await act(async () => { await result.current.handleProfileSave(); });
+
+      expect(mockUpdateClient).toHaveBeenCalledWith('c1', { name: '홍길순' });
+      expect(toast.success).toHaveBeenCalledWith('저장되었습니다.');
+      // 왼쪽 목록에도 이름이 보이므로 목록을 다시 받아야 한다.
+      expect(mockGetClients).toHaveBeenCalled();
+    });
+
+    it('이름을 그대로 두면 이름 수정 요청을 보내지 않는다', async () => {
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.setSelectedId('c1'));
+      await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+      await act(async () => { await result.current.handleProfileSave(); });
+
+      expect(mockUpdateClientProfile).toHaveBeenCalled();
+      expect(mockUpdateClient).not.toHaveBeenCalled();
+    });
+
+    it('이름을 비우면 아무것도 저장하지 않는다', async () => {
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.setSelectedId('c1'));
+      await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+      act(() => result.current.setNameDraft('   '));
+      await act(async () => { await result.current.handleProfileSave(); });
+
+      expect(mockUpdateClient).not.toHaveBeenCalled();
+      expect(mockUpdateClientProfile).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith('이름을 입력해주세요.');
+    });
+
+    it('cancelEdit는 고치던 이름을 원래 이름으로 되돌린다', async () => {
+      const { result } = renderHook(() => useClientManager());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.setSelectedId('c1'));
+      await waitFor(() => expect(result.current.detail?.id).toBe('c1'));
+
+      await act(async () => { await result.current.enterEdit(); });
+      act(() => result.current.setNameDraft('홍길순'));
+      act(() => result.current.cancelEdit());
+
+      expect(result.current.nameDraft).toBe('홍길동');
+    });
   });
 
   it('enterEdit는 마스터를 로드하고 편집 모드로 전환, cancelEdit는 되돌린다', async () => {

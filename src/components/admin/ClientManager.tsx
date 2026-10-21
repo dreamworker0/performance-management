@@ -55,6 +55,8 @@ export default function ClientManager() {
     enterEdit,
     cancelEdit,
     handleProfileSave,
+    nameDraft,
+    setNameDraft,
     lookingUpDistrict,
     handleLookupDistrict,
     incomes,
@@ -259,6 +261,8 @@ export default function ClientManager() {
             enterEdit={enterEdit}
             cancelEdit={cancelEdit}
             handleProfileSave={handleProfileSave}
+            nameDraft={nameDraft}
+            setNameDraft={setNameDraft}
             incomes={incomes}
             lookingUpDistrict={lookingUpDistrict}
             handleLookupDistrict={handleLookupDistrict}
