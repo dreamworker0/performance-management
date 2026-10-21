@@ -12,7 +12,9 @@ import {
   PartnerRow,
   StaffRow,
   SelectAllHeaderCell,
+  SortableHeaderCell,
 } from './RecordTableHelpers';
+import type { RecordSortKey } from './recordSort';
 import SearchableSelect from '../common/SearchableSelect';
 import { useRecordEntry } from './hooks/useRecordEntry';
 import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
@@ -45,6 +47,8 @@ export default function RecordEntryPage() {
     setCategoryFilter,
     typeFilter,
     setTypeFilter,
+    sort,
+    toggleSort,
     search,
     setSearch,
     categoryOptions,
@@ -75,6 +79,11 @@ export default function RecordEntryPage() {
   const [showBulkRegister, setShowBulkRegister] = useState(false);
   const [showBulkEdit, setShowBulkEdit] = useState(false);
   const [panel, setPanel] = useState<PanelMode>({ type: 'empty' });
+
+  // 정렬 머리글 — 탭마다 열 구성이 달라 네 군데에서 쓴다.
+  const sortTh = (label: string, key: RecordSortKey, align?: 'right') => (
+    <SortableHeaderCell label={label} sortKey={key} sort={sort} onSort={toggleSort} align={align} />
+  );
 
   function openCreate() {
     setPanel({ type: 'create' });
@@ -292,7 +301,7 @@ export default function RecordEntryPage() {
           날짜가 가장 최근인 {listLimit.toLocaleString()}건만 표에 올렸습니다
           {counts?.total ? ` (조건에 맞는 실적 ${counts.total.toLocaleString()}건 중)` : ''}. 기간을
           좁히거나 사업·검색어로 범위를 줄이면 나머지도 볼 수 있습니다. 검색은 표에 올라온 것만이
-          아니라 조건에 맞는 실적 전체에서 찾습니다.
+          아니라 조건에 맞는 실적 전체에서 찾습니다. 머리글 정렬은 표에 올라온 실적 안에서 순서를 바꿉니다.
         </div>
       )}
 
@@ -362,14 +371,14 @@ export default function RecordEntryPage() {
                       onToggle={toggleSelectAll}
                       disabled={filtered.length === 0}
                     />
-                    <th className="px-3 py-2 font-medium">날짜</th>
-                    <th className="px-3 py-2 font-medium">사업</th>
+                    {sortTh('날짜', 'date')}
+                    {sortTh('사업', 'category')}
                     <th className="px-3 py-2 font-medium text-right">무료(남)</th>
                     <th className="px-3 py-2 font-medium text-right">무료(여)</th>
                     <th className="px-3 py-2 font-medium text-right">유료(남)</th>
                     <th className="px-3 py-2 font-medium text-right">유료(여)</th>
-                    <th className="px-3 py-2 font-medium text-right">합계</th>
-                    <th className="px-3 py-2 font-medium">회차</th>
+                    {sortTh('합계', 'total', 'right')}
+                    {sortTh('회차', 'session')}
                     <th className="px-3 py-2 font-medium w-16"></th>
                   </tr>
                 ) : typeFilter === 'PARTNER' ? (
@@ -380,12 +389,12 @@ export default function RecordEntryPage() {
                       onToggle={toggleSelectAll}
                       disabled={filtered.length === 0}
                     />
-                    <th className="px-3 py-2 font-medium">단체명</th>
-                    <th className="px-3 py-2 font-medium">날짜</th>
-                    <th className="px-3 py-2 font-medium">사업</th>
-                    <th className="px-3 py-2 font-medium text-right">인원수</th>
-                    <th className="px-3 py-2 font-medium">회차</th>
-                    <th className="px-3 py-2 font-medium">유료/무료</th>
+                    {sortTh('단체명', 'name')}
+                    {sortTh('날짜', 'date')}
+                    {sortTh('사업', 'category')}
+                    {sortTh('인원수', 'headCount', 'right')}
+                    {sortTh('회차', 'session')}
+                    {sortTh('유료/무료', 'paid')}
                     <th className="px-3 py-2 font-medium w-16"></th>
                   </tr>
                 ) : typeFilter === 'STAFF' ? (
@@ -396,10 +405,10 @@ export default function RecordEntryPage() {
                       onToggle={toggleSelectAll}
                       disabled={filtered.length === 0}
                     />
-                    <th className="px-3 py-2 font-medium">직원명</th>
-                    <th className="px-3 py-2 font-medium">날짜</th>
-                    <th className="px-3 py-2 font-medium">사업</th>
-                    <th className="px-3 py-2 font-medium">회차</th>
+                    {sortTh('직원명', 'name')}
+                    {sortTh('날짜', 'date')}
+                    {sortTh('사업', 'category')}
+                    {sortTh('회차', 'session')}
                     <th className="px-3 py-2 font-medium w-16"></th>
                   </tr>
                 ) : (
@@ -410,13 +419,13 @@ export default function RecordEntryPage() {
                       onToggle={toggleSelectAll}
                       disabled={filtered.length === 0}
                     />
-                    <th className="px-3 py-2 font-medium">이름</th>
-                    <th className="px-3 py-2 font-medium">성별</th>
-                    <th className="px-3 py-2 font-medium">나이</th>
-                    <th className="px-3 py-2 font-medium">날짜</th>
-                    <th className="px-3 py-2 font-medium">사업</th>
-                    <th className="px-3 py-2 font-medium">회차</th>
-                    <th className="px-3 py-2 font-medium">유료/무료</th>
+                    {sortTh('이름', 'name')}
+                    {sortTh('성별', 'gender')}
+                    {sortTh('나이', 'age')}
+                    {sortTh('날짜', 'date')}
+                    {sortTh('사업', 'category')}
+                    {sortTh('회차', 'session')}
+                    {sortTh('유료/무료', 'paid')}
                     <th className="px-3 py-2 font-medium w-16"></th>
                   </tr>
                 )}

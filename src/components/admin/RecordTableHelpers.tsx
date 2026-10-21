@@ -1,5 +1,6 @@
 import { GENDER_LABEL, computeAge } from '../../types/client';
 import type { PerformanceRecord } from '../../types/performance';
+import type { RecordSort, RecordSortKey } from './recordSort';
 
 // 행 공통 클래스 + 선택 표시
 function rowClass(selected: boolean | undefined): string {
@@ -57,6 +58,52 @@ export function SelectAllHeaderCell({
         aria-label="전체 선택"
         className="w-4 h-4 rounded border-surface-300 dark:border-surface-600 text-primary-600 focus:ring-primary-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
       />
+    </th>
+  );
+}
+
+/**
+ * 눌러서 정렬하는 열 머리글. 같은 머리글을 다시 누르면 방향이 바뀐다.
+ *
+ * 정렬 중인 열만 aria-sort를 단다 — 정렬 기준이 아닌 열에까지 'none'을 붙이면
+ * 화면 낭독기가 열마다 "정렬 안 됨"을 읽어 정작 기준 열이 묻힌다.
+ * 버튼은 셀을 꽉 채워 48px 터치 타겟(D16)을 확보한다.
+ */
+export function SortableHeaderCell({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  align = 'left',
+}: {
+  label: string;
+  sortKey: RecordSortKey;
+  sort: RecordSort;
+  onSort: (key: RecordSortKey) => void;
+  align?: 'left' | 'right';
+}) {
+  const active = sort.key === sortKey;
+  return (
+    <th
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+      className={`px-1 py-0 font-medium ${align === 'right' ? 'text-right' : ''}`}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        title={`${label} 기준으로 정렬`}
+        className={`inline-flex items-center gap-1 min-h-[48px] px-2 rounded whitespace-nowrap transition-colors hover:bg-surface-100 hover:text-surface-900 dark:hover:bg-surface-700/60 dark:hover:text-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+          active ? 'text-primary-700 dark:text-primary-300' : ''
+        }`}
+      >
+        {label}
+        <span
+          aria-hidden="true"
+          className={`text-[10px] ${active ? '' : 'text-surface-300 dark:text-surface-600'}`}
+        >
+          {active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
+        </span>
+      </button>
     </th>
   );
 }

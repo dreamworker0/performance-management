@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { RecordRow } from '../../components/admin/RecordTableHelpers';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { RecordRow, SortableHeaderCell } from '../../components/admin/RecordTableHelpers';
 import type { PerformanceRecord, RecordType } from '../../types/performance';
 
 function makeRecord(over: Partial<PerformanceRecord>): PerformanceRecord {
@@ -67,5 +67,46 @@ describe('RecordRow — 유료/무료 칸', () => {
       client: { id: 'c1', clientNumber: '1', name: '홍길동' },
     }));
     expect(screen.getByText('유료')).toBeInTheDocument();
+  });
+});
+
+describe('SortableHeaderCell — 정렬 머리글', () => {
+  function renderHeader(sort: { key: 'name' | 'date'; dir: 'asc' | 'desc' }, onSort = vi.fn()) {
+    render(
+      <table>
+        <thead>
+          <tr>
+            <SortableHeaderCell label="이름" sortKey="name" sort={sort} onSort={onSort} />
+            <SortableHeaderCell label="날짜" sortKey="date" sort={sort} onSort={onSort} />
+          </tr>
+        </thead>
+      </table>,
+    );
+    return onSort;
+  }
+
+  it('정렬 중인 열만 aria-sort로 방향을 알린다', () => {
+    renderHeader({ key: 'date', dir: 'desc' });
+    const [name, date] = screen.getAllByRole('columnheader');
+    expect(date).toHaveAttribute('aria-sort', 'descending');
+    expect(name).not.toHaveAttribute('aria-sort');
+  });
+
+  it('오름차순이면 ascending', () => {
+    renderHeader({ key: 'name', dir: 'asc' });
+    expect(screen.getAllByRole('columnheader')[0]).toHaveAttribute('aria-sort', 'ascending');
+  });
+
+  it('정렬 중인 열에는 방향 표시(▲/▼)가 보인다', () => {
+    renderHeader({ key: 'name', dir: 'asc' });
+    expect(screen.getByRole('button', { name: /이름/ })).toHaveTextContent('▲');
+    renderHeader({ key: 'name', dir: 'desc' });
+    expect(screen.getAllByRole('button', { name: /이름/ })[1]).toHaveTextContent('▼');
+  });
+
+  it('머리글을 누르면 그 열 키로 onSort를 부른다', () => {
+    const onSort = renderHeader({ key: 'date', dir: 'desc' });
+    fireEvent.click(screen.getByRole('button', { name: /이름/ }));
+    expect(onSort).toHaveBeenCalledWith('name');
   });
 });
