@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { signInWithGoogle } from '../../lib/auth';
 import useForceLightMode from '../../hooks/useForceLightMode';
 import SEOHead from '../common/SEOHead';
@@ -7,6 +7,8 @@ import SEOHead from '../common/SEOHead';
 export default function LoginPage() {
     useForceLightMode();
     const navigate = useNavigate();
+    // 기관 사용 신청을 누르고 왔다면(ApplyLoginRedirect) 로그인이 먼저인 이유를 알려 준다.
+    const fromApply = (useLocation().state as { from?: string } | null)?.from === 'apply';
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
@@ -78,6 +80,12 @@ export default function LoginPage() {
                         <h2 className="text-lg font-semibold text-white mb-1">시작하기</h2>
                         <p className="text-sm text-indigo-200/70">Google 계정으로 로그인하세요</p>
                     </div>
+
+                    {fromApply && (
+                        <p className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-indigo-100">
+                            기관 사용 신청은 로그인한 뒤에 이어서 작성합니다. 로그인하면 신청서로 바로 돌아갑니다.
+                        </p>
+                    )}
 
                     {error && (
                         <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 rounded-xl px-4 py-3 text-sm text-red-600 dark:text-red-400 animate-slide-down">
