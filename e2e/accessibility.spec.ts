@@ -35,24 +35,6 @@ test.describe('접근성 기본 검증', () => {
         }
     });
 
-    test('input 필드에 적절한 label이 있다', async ({ page }) => {
-        await page.goto('/apply');
-        // 폼이 렌더링될 때까지 대기
-        await expect(page.getByPlaceholder('홍길동')).toBeVisible({ timeout: 10000 });
-        const inputs = page.locator('input:visible');
-        const count = await inputs.count();
-        for (let i = 0; i < count; i++) {
-            const input = inputs.nth(i);
-            const type = await input.getAttribute('type');
-            // checkbox는 label 검사에서 제외 (별도의 텍스트 레이블이 있음)
-            if (type === 'checkbox') continue;
-            const id = await input.getAttribute('id');
-            const ariaLabel = await input.getAttribute('aria-label');
-            const placeholder = await input.getAttribute('placeholder');
-            const name = await input.getAttribute('name');
-            // id, aria-label, placeholder, name 중 하나는 존재해야 함
-            const hasAccessibleName = id || ariaLabel || placeholder || name;
-            expect(hasAccessibleName).toBeTruthy();
-        }
-    });
+    // 'input 필드에 적절한 label이 있다'는 신청서(/apply)를 대상으로 했다. 비로그인 /apply가
+    // 로그인 화면으로 바뀌어(2026-11-02) src/__tests__/components/OrgApplicationPage.test.tsx 로 옮겼다.
 });
