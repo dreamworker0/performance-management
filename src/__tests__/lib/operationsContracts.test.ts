@@ -393,7 +393,7 @@ describe('미리보기 채널 정리 계약', () => {
 // preview.yml 의 cleanup 잡이 이 상태로 2026-09-24 부터 PR 이 닫힐 때마다 "could not locate
 // firebase.json" 으로 실패했다(채널은 7일 만료로만 정리되고 있었다 — 2026-10-05 발견).
 describe('셀프호스티드 러너 Node 계약', () => {
-  const workflowFiles = ['ci.yml', 'deploy-api.yml', 'deploy.yml', 'pg-backup.yml', 'preview.yml'] as const;
+  const workflowFiles = ['automerge.yml', 'ci.yml', 'deploy-api.yml', 'deploy.yml', 'pg-backup.yml', 'preview.yml'] as const;
 
   function jobsOf(workflow: string): { name: string; body: string }[] {
     const lines = workflow.split('\n');
@@ -763,5 +763,56 @@ describe('셀프호스티드 네트워크 내성 계약', () => {
     // Hosting 을 막지 않는 기존 구조(continue-on-error + 마지막에 실패 반영)는 그대로다
     expect(step).toContain('continue-on-error: true');
     expect(deployWeb).toContain("if: steps.deploy_functions.outcome == 'failure'");
+  });
+});
+
+// 비공개 저장소 + GitHub 무료 요금제라 GitHub 자동 머지·브랜치 보호(필수 체크)를 쓸 수 없다
+// (2026-11-02 확인 — API가 "Upgrade to GitHub Pro" 403). 그래서 라벨 기반 워크플로로 대신한다.
+// 머지는 master 를 바꾸는 쓰기 권한 작업이므로 무엇에 반응하고 무엇을 머지하는지를 고정한다.
+describe('automerge 라벨 워크플로 계약', () => {
+  const wf = read('.github/workflows/automerge.yml');
+  const ciName = /^name:\s*(.+)$/m.exec(read('.github/workflows/ci.yml'))![1]!.trim();
+
+  it('CI 워크플로가 끝났을 때와 라벨이 붙었을 때 반응한다 — CI 이름을 정확히 참조한다', () => {
+    expect(wf).toContain(`workflows: ["${ciName}"]`);
+    expect(wf).toMatch(/types:\s*\[completed\]/);
+    expect(wf).toMatch(/pull_request_target:\s*\n\s*types:\s*\[labeled\]/);
+  });
+
+  it('PR 이벤트로 돈 CI 가 성공했을 때만 머지를 시도한다', () => {
+    expect(wf).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(wf).toContain("github.event.workflow_run.event == 'pull_request'");
+  });
+
+  it('PR 코드를 체크아웃하지 않는다 — 쓰기 토큰과 함께 남의 코드를 실행하지 않는다', () => {
+    expect(wf).not.toContain('actions/checkout');
+    expect(wf).not.toMatch(/^\s*-?\s*run:.*\b(npm|npx|node)\b/m);
+  });
+
+  it('CI 가 검증한 그 커밋일 때만, 라벨이 있는 같은 저장소의 PR만 머지한다', () => {
+    expect(wf).toContain("const LABEL = 'automerge'");
+    expect(wf).toMatch(/head\.repo\?\.full_name\s*!==/);
+    expect(wf).toMatch(/pr\.draft/);
+    // 머지 API 에 sha 를 넘겨, 그사이 새 커밋이 올라왔으면 GitHub 가 거부하게 한다
+    expect(wf).toMatch(/pulls\.merge\(\{[^}]*sha:\s*headSha/s);
+    expect(wf).toContain("merge_method: 'squash'");
+  });
+
+  it('라벨 경로는 그 커밋의 CI 가 이미 성공했는지 확인한 뒤에만 머지한다', () => {
+    expect(wf).toMatch(/workflow_id:\s*'ci\.yml'/);
+    expect(wf).toMatch(/head_sha:\s*headSha/);
+    expect(wf).toMatch(/conclusion\s*!==\s*'success'/);
+  });
+
+  it('GITHUB_TOKEN 이 아닌 별도 토큰으로 머지한다 — 기본 토큰의 push 는 master CI·배포를 일으키지 않는다', () => {
+    expect(wf).not.toMatch(/github-token:\s*\$\{\{\s*(secrets\.GITHUB_TOKEN|github\.token)/);
+    // 머지 호출은 한 곳뿐이고, 그 단계가 AUTOMERGE_TOKEN 을 쓴다
+    expect(wf.match(/pulls\.merge\(/g)?.length).toBe(1);
+    expectTermsInOrder(wf, ['github-token: ${{ secrets.AUTOMERGE_TOKEN }}', 'pulls.merge(']);
+  });
+
+  it('머지할 PR 이 있을 때만 머지 토큰을 요구한다 — 라벨 없는 PR 의 CI 마다 실패로 남지 않게', () => {
+    expect(wf).toMatch(/core\.setOutput\('prs'/);
+    expect(wf.match(/if: steps\.pick\.outputs\.prs != '\[\]'/g)?.length).toBe(2);
   });
 });
