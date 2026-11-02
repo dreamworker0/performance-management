@@ -12,6 +12,7 @@
  */
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, authReady } from './lib/firebaseAuth';
+import { consumePostLoginPath } from './lib/postLoginRedirect';
 import './index.css';
 
 // 초대 링크의 ?code= 파라미터를 라우팅 전 가장 이른 시점에 localStorage로 보존한다.
@@ -67,6 +68,9 @@ authReady.then(() => {
         unsubscribe();
 
         if (user && !user.isAnonymous) {
+            // 팝업이 막혀 리다이렉트 로그인으로 돌아온 경우 — 신청서를 열다 왔다면 그리로 보낸다.
+            const next = consumePostLoginPath(window.location.pathname);
+            if (next) window.history.replaceState({}, '', next);
             // 인증 사용자 → 전체 앱 로드 (프리로드된 번들 즉시 사용)
             const { renderFullApp } = await appEntryPreload;
             renderFullApp();

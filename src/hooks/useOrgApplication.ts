@@ -1,6 +1,7 @@
 /**
  * useOrgApplication — 기관 사용 신청 폼 로직 훅
- * 폼 상태, 파일 처리(검증/압축/드래그), 제출(익명로그인+업로드+OCR) 관리
+ * 폼 상태, 파일 처리(검증/압축/드래그), 제출(로그인 토큰으로 REST 접수) 관리
+ * 로그인한 사용자만 쓴다 — 비로그인 /apply는 ApplyLoginRedirect가 로그인으로 보낸다.
  */
 import { useState, useRef, useCallback } from 'react';
 import { auth as firebaseAuth } from '../lib/firebase';
@@ -193,6 +194,9 @@ export default function useOrgApplication() {
                 const errorMsg = err.message;
                 if (errorMsg.includes('resource-exhausted') || errorMsg.includes('요청이 너무 많습니다')) {
                     setError('요청 횟수를 초과했습니다. 나중에 다시 시도해주세요.');
+                } else if (errorMsg.includes('로그인')) {
+                    // 토큰 없음('로그인이 필요합니다.')·세션 만료(401) — 신청 API는 로그인을 요구한다.
+                    setError('로그인이 풀렸습니다. 다시 로그인한 뒤 신청해주세요.');
                 } else if (errorMsg.includes('already-exists') || errorMsg.includes('이미 신청한')) {
                     setError('이미 신청한 기관이 있습니다. 이메일로 발송된 초대 코드를 확인하거나, 문의해주세요.');
                 } else {
