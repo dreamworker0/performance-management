@@ -20,7 +20,20 @@ vi.mock('firebase-functions/v2/firestore', () => ({
     onDocumentWritten: (_doc: string, handler: any) => handler,
 }));
 
+vi.mock('../sendAlimtalk', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../sendAlimtalk')>()),
+    sendApprovalAlimtalk: vi.fn().mockResolvedValue({ success: true }),
+}));
+
+vi.mock('../verifyHelpers', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../verifyHelpers')>()),
+    sendApprovalEmailServer: vi.fn().mockResolvedValue(true),
+    sendRejectionEmail: vi.fn().mockResolvedValue(true),
+}));
+
 import { sendDiscordAlert } from '../discord';
+import { sendApprovalAlimtalk } from '../sendAlimtalk';
+import { sendApprovalEmailServer, sendRejectionEmail } from '../verifyHelpers';
 import { notifyNewApplication, maskEmail } from '../notifyNewApplication';
 
 /** onDocumentWritten mock 덕분에 notifyNewApplication은 핸들러 함수 그 자체다. */
@@ -190,6 +203,68 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
 
             await fireEvent({ status: 'pending' }, { ...APPLICANT, status: 'approved' });
             expect(lastDiscordPayload()).not.toContain('홍길동');
+        });
+    });
+
+    describe('자동 심사 결과 알림 (Cloud Run 자동 심사 → 미러 표시)', () => {
+        const APPLICANT = {
+            name: '행복복지관',
+            applicantName: '홍길동',
+            applicantEmail: 'apply@test.or.kr',
+            applicantPhone: '010-1234-5678',
+        };
+
+        beforeEach(() => {
+            vi.clearAllMocks();
+        });
+
+        it('자동 승인이면 승인 알림톡과 메일을 보낸다', async () => {
+            await fireEvent(
+                { ...APPLICANT, status: 'pending' },
+                { ...APPLICANT, status: 'approved', inviteCode: 'ABC123', autoApproved: true },
+            );
+
+            expect(sendApprovalAlimtalk).toHaveBeenCalledWith('010-1234-5678', '홍길동', '행복복지관', 'ABC123');
+            expect(sendApprovalEmailServer).toHaveBeenCalledWith('apply@test.or.kr', '행복복지관', 'ABC123', '홍길동');
+        });
+
+        it('수동 승인(autoApproved=false)이면 보내지 않는다 — 화면이 이미 보낸다', async () => {
+            await fireEvent(
+                { ...APPLICANT, status: 'pending' },
+                { ...APPLICANT, status: 'approved', inviteCode: 'ABC123', autoApproved: false },
+            );
+
+            expect(sendApprovalAlimtalk).not.toHaveBeenCalled();
+            expect(sendApprovalEmailServer).not.toHaveBeenCalled();
+        });
+
+        it('수동·일괄 등록(표시 없음)으로 바로 승인된 기관에도 보내지 않는다', async () => {
+            await fireEvent(null, { ...APPLICANT, status: 'approved', inviteCode: 'ABC123' });
+
+            expect(sendApprovalAlimtalk).not.toHaveBeenCalled();
+        });
+
+        it('자동 거절이면 사유를 담아 거절 메일을 보낸다', async () => {
+            await fireEvent(
+                { ...APPLICANT, status: 'pending' },
+                {
+                    ...APPLICANT, status: 'rejected', autoRejected: true,
+                    aiVerifyDetail: { rejected: true, reason: '종교단체는 현재 서비스 대상이 아닙니다.' },
+                },
+            );
+
+            expect(sendRejectionEmail).toHaveBeenCalledWith(
+                'apply@test.or.kr', '행복복지관', '종교단체는 현재 서비스 대상이 아닙니다.',
+            );
+        });
+
+        it('수동 거절이면 거절 메일을 보내지 않는다', async () => {
+            await fireEvent(
+                { ...APPLICANT, status: 'pending' },
+                { ...APPLICANT, status: 'rejected', autoRejected: false },
+            );
+
+            expect(sendRejectionEmail).not.toHaveBeenCalled();
         });
     });
 

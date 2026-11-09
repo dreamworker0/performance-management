@@ -12,6 +12,7 @@ import {
 } from '../services/organizationApplicationService.js';
 import { removeUserFromOrg } from '../services/userService.js';
 import { previewOrganizationPurge, purgeOrganizationData } from '../services/organizationPurgeService.js';
+import { autoVerifyApplication } from '../services/applicationAutoVerifyService.js';
 import { isHttpError } from '../lib/httpError.js';
 import { maskEmail } from '../lib/mask.js';
 import type { Request, Response, NextFunction } from 'express';
@@ -150,8 +151,8 @@ router.get('/applications', requireSuperAdmin, async (req: Request, res: Respons
 // routes/index.ts에서 authenticate 앞에 마운트된다. 서류는 서버가 Storage에 업로드
 // (클라이언트 Storage 직접 쓰기 제거 → storage.rules의 applicantUid fallback 불필요).
 // FS 미러 생성이 notifyNewApplication 트리거(관리자 이메일·Discord)를 발화시킨다.
-// AI 자동심사(구 autoVerifyDocument)는 폐기 — 전건 수동 심사로 전환하고,
-// 슈퍼관리자 화면의 AI 재분석(ocrDocument onCall)으로 보조한다.
+// 접수 직후 자동 심사(applicationAutoVerifyService)가 서류를 읽어 승인·거절·보류를 정한다
+// (2026-11-09 부활 — 차량운행일지와 같은 규칙). 보류 건은 슈퍼관리자가 수동 심사한다.
 const ApplicationSchema = z.object({
   orgName: z.string().trim().min(1).max(100),
   applicantName: z.string().trim().min(1).max(50),
@@ -173,10 +174,23 @@ export async function createApplicationHandler(
     const result = await createApplication(r.uid, payload, getLogger(req));
 
     getLogger(req).info({ orgId: result.orgId, email: maskEmail(result.email) }, '기관 신청 완료');
+
+    // 자동 심사는 throw하지 않는다 — 실패하면 대기로 남아 수동 심사된다.
+    // 응답 뒤 백그라운드로 돌리지 않는 이유: Cloud Run은 응답 후 CPU를 줄여 작업이 멈출 수 있다.
+    const status = await autoVerifyApplication(
+      { id: result.orgId, name: payload.orgName },
+      {
+        base64: payload.imageBase64.replace(/^data:([A-Za-z-+/]+);base64,/, ''),
+        mimeType: payload.imageMimeType,
+      },
+      getLogger(req),
+    );
+
     res.status(201).json({
       success: true,
       orgId: result.orgId,
       uniqueNumberImageUrl: result.uniqueNumberImageUrl,
+      status,
     });
   } catch (err) { handle(err, res, next); }
 }
