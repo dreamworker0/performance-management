@@ -128,7 +128,8 @@ describe('기관 신청 접수 — POST /organizations/applications', () => {
       .send(validApplication);
 
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ success: true, orgId: 'newOrg' });
+    // GEMINI_API_KEY가 없는 테스트 환경 → 자동 심사는 보류(수동 심사)로 끝난다
+    expect(res.body).toMatchObject({ success: true, orgId: 'newOrg', status: 'pending' });
     const created = vi.mocked(prisma.organization.create).mock.calls[0][0].data as Record<string, unknown>;
     expect(created).toMatchObject({
       name: '새복지관', status: 'pending', applicantUid: 'applicant1', applicantEmail: 'apply@test.or.kr',
@@ -188,8 +189,28 @@ describe('승인·거절 워크플로 (슈퍼관리자)', () => {
     expect(assignUniqueInviteCode).toHaveBeenCalledWith('o1', expect.objectContaining({ status: 'approved' }));
     expect(mirrorOrgUpdate).toHaveBeenCalledWith('o1', expect.objectContaining({
       status: 'approved', inviteCode: 'NEW123',
+      // 수동 승인은 화면이 메일·알림톡을 직접 보낸다 — Functions가 또 보내지 않게 false
+      autoApproved: false,
     }));
     expect(res.body.inviteCode).toBe('NEW123');
+  });
+
+  it('신청 접수: 이름이 교회면 자동 거절되고 응답에 rejected', async () => {
+    vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce(null);
+    vi.mocked(prisma.organization.create).mockResolvedValueOnce({
+      id: 'newOrg', name: '사랑의교회', createdAt: new Date(),
+    } as never);
+    vi.mocked(prisma.organization.update).mockResolvedValue({ id: 'newOrg', status: 'rejected' } as never);
+
+    const res = await request(makeApplicantApp('applicant1'))
+      .post('/api/organizations/applications')
+      .send({ ...validApplication, orgName: '사랑의교회' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('rejected');
+    expect(mirrorOrgUpdate).toHaveBeenCalledWith('newOrg', expect.objectContaining({
+      status: 'rejected', autoRejected: true,
+    }));
   });
 
   it('거절: 사유 필수 + PG·미러 갱신', async () => {
@@ -202,7 +223,7 @@ describe('승인·거절 워크플로 (슈퍼관리자)', () => {
     expect(res.status).toBe(200);
     const data = vi.mocked(prisma.organization.update).mock.calls[0][0].data as Record<string, unknown>;
     expect(data).toMatchObject({ status: 'rejected', rejectReason: '서류 미비' });
-    expect(mirrorOrgUpdate).toHaveBeenCalledWith('o1', expect.objectContaining({ status: 'rejected' }));
+    expect(mirrorOrgUpdate).toHaveBeenCalledWith('o1', expect.objectContaining({ status: 'rejected', autoRejected: false }));
   });
 
   it('거절 사유 누락은 400', async () => {
