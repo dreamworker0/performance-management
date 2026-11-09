@@ -34,8 +34,10 @@ initializeApp();
 // Sentry 에러 모니터링 초기화 (initializeApp 이후에 로드)
 import "./sentry";
 
-// OCR Functions (autoVerifyDocument는 2026-07-06 org 워크플로 PG 이관으로 폐기 —
-// 자동심사 대신 전건 수동 심사 + 슈퍼관리자 화면의 AI 재분석(ocrDocument)로 보조)
+// OCR Functions (autoVerifyDocument는 2026-07-06 org 워크플로 PG 이관으로 폐기.
+// 자동 심사는 2026-11-09 Cloud Run applicationAutoVerifyService로 부활했고, 자동 승인·거절
+// 알림(메일·알림톡)은 notifyNewApplication이 미러의 autoApproved/autoRejected를 보고 보낸다.
+// ocrDocument는 보류 건을 슈퍼관리자 화면에서 다시 분석할 때 쓴다)
 export { ocrDocument } from "./ocrDocument";
 
 // 공휴일 프록시(holidayProxy)·동기화 스케줄러(syncHolidaysScheduled)는 2026-10-16 폐기했다
