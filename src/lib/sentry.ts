@@ -23,6 +23,9 @@ export function initSentry() {
         ignoreErrors: [
             // Firebase Analytics Dynamic Config fetch 실패 (광고 차단기, 네트워크 오프라인 등 환경 노이즈)
             /Load failed \(firebase\.googleapis\.com\)/,
+            // 같은 실패의 Chromium 표기 — KakaoTalk 인앱 브라우저(Android) 등에서 SDK 내부 promise가
+            // unhandledrejection으로 샌다(JAVASCRIPT-REACT-6Q). 다른 호스트의 Failed to fetch는 남긴다
+            /Failed to fetch \(firebase\.googleapis\.com\)/,
             /TypeError: Load failed/i,
             'ResizeObserver loop',
             'Non-Error promise rejection',
