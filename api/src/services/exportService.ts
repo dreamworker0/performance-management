@@ -40,8 +40,15 @@ export async function findPerformanceRecordsForExport(
       where: { id: categoryId, organizationId },
     });
     if (selectedCategory) {
+      // 경로는 이름으로 만들어서 `startsWith: path`만 쓰면 `/가족지원`이 `/가족지원센터`까지 고른다.
+      // 자기 자신 + "경로/"로 시작하는 하위만 고르고, 경로가 연도마다 따로 있으므로 연도로 묶는다
+      // (statisticsPerformanceService 와 같은 기준).
       where.category = {
-        path: { startsWith: selectedCategory.path },
+        fiscalYear: selectedCategory.fiscalYear,
+        OR: [
+          { id: selectedCategory.id },
+          { path: { startsWith: `${selectedCategory.path}/` } },
+        ],
       };
     }
   }

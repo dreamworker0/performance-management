@@ -13,6 +13,9 @@ import { removeUserFromOrg } from './userService.js';
  *    반려를 "대기로 되돌리기" 하면 rejectedAt 이 지워지므로 대상에서 빠진다.
  * 2. 파기된 기관의 감사 로그는 파기 후 2년이 지나면 지운다(결정 D3 — 접속기록 법정 보관 2년).
  * 3. 파기된 기관의 결제 기록은 결제 후 5년이 지나면 지운다(결정 D1 — 세법상 증빙 보관).
+ * 4. 승인 30일이 지난 기관의 고유번호증 사본 URL 을 비운다. 파일은 Functions dailyNightlyBatch 가
+ *    04:30 에 Storage 에서 지우고 Firestore 미러만 비운다 — Functions 는 PG 에 닿지 않아
+ *    정본에 지워진 파일 URL 이 남던 것을 여기서(04:40) 같은 기준으로 맞춘다.
  *
  * 기관 단위로 실패를 격리한다 — 한 기관이 실패해도 나머지는 계속한다. 다음 날 다시 돈다.
  * 활성 기관(파기되지 않은 기관)의 감사 로그·결제는 건드리지 않는다.
@@ -24,6 +27,8 @@ export const ORG_PURGE_GRACE_DAYS = 30;
 export const REJECTED_APPLICATION_RETENTION_DAYS = 90;
 export const PURGED_ORG_AUDIT_RETENTION_YEARS = 2;
 export const PURGED_ORG_PAYMENT_RETENTION_YEARS = 5;
+/** functions/src/dailyNightlyBatch.ts 의 고유번호증 사본 정리 기준과 같아야 한다. */
+export const CERTIFICATE_IMAGE_RETENTION_DAYS = 30;
 
 /** 자동 파기의 감사 로그 행위자. 사람이 아니라 스케줄러라는 표시. */
 export const RETENTION_ACTOR = 'system:retention';
@@ -43,6 +48,7 @@ export interface RetentionResult {
   purgedOrganizations: Array<{ id: string; ok: boolean; error?: string; externalFailures?: string[] }>;
   deletedAuditLogs: number;
   deletedPayments: number;
+  clearedCertificateImageUrls: number;
 }
 
 export async function runRetention(opts: { dryRun?: boolean; now?: Date } = {}): Promise<RetentionResult> {
@@ -108,7 +114,17 @@ export async function runRetention(opts: { dryRun?: boolean; now?: Date } = {}):
       : (await prisma.payment.deleteMany({ where })).count;
   }
 
-  const result = { dryRun, purgedOrganizations, deletedAuditLogs, deletedPayments };
+  // 4. 승인 30일 지난 기관의 고유번호증 사본 URL.
+  const certWhere = {
+    status: 'approved' as const,
+    approvedAt: { lte: daysAgo(now, CERTIFICATE_IMAGE_RETENTION_DAYS) },
+    AND: [{ uniqueNumberImageUrl: { not: null } }, { uniqueNumberImageUrl: { not: '' } }],
+  };
+  const clearedCertificateImageUrls = dryRun
+    ? await prisma.organization.count({ where: certWhere })
+    : (await prisma.organization.updateMany({ where: certWhere, data: { uniqueNumberImageUrl: null } })).count;
+
+  const result = { dryRun, purgedOrganizations, deletedAuditLogs, deletedPayments, clearedCertificateImageUrls };
   console.info('[retention] 보관 기한 정리 완료', {
     dryRun,
     purgedOrganizations: purgedOrganizations.length,
@@ -117,6 +133,7 @@ export async function runRetention(opts: { dryRun?: boolean; now?: Date } = {}):
     failedOrganizations: purgedOrganizations.filter((o) => !o.ok).map((o) => o.id),
     deletedAuditLogs,
     deletedPayments,
+    clearedCertificateImageUrls,
   });
   return result;
 }

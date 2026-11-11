@@ -7,6 +7,7 @@ import { sendDiscordAlert } from "./discord";
 // 마스킹 헬퍼는 알림톡 로그 마스킹용으로 먼저 만들어진 것을 그대로 재사용한다.
 import { maskPhone, maskName, sendApprovalAlimtalk } from "./sendAlimtalk";
 import { sendApprovalEmailServer, sendRejectionEmail } from "./verifyHelpers";
+import { escapeHtml } from "./escapeHtml";
 
 /** 슈퍼관리자 신청 관리 페이지 — 평문 연락처 대신 이 링크로 유도한다. */
 const APPLICATIONS_URL = "https://performance-management-e52ed.web.app/super-admin/applications";
@@ -89,6 +90,12 @@ export const notifyNewApplication = onDocumentWritten(
                 ? new Date((after.createdAt as { seconds: number }).seconds * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })
                 : new Date().toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 
+            // 신청서는 로그인 없이 누구나 낸다 — HTML 에 넣는 값은 전부 이스케이프한다.
+            const safeOrgName = escapeHtml(orgName);
+            const safeApplicantName = escapeHtml(applicantName || "이름 없음");
+            const safeOrgEmail = escapeHtml(orgEmail || "이메일 없음");
+            const safeOrgPhone = escapeHtml(orgPhone || "전화번호 없음");
+
             const mailOptions = {
                 from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
                 to: adminEmail,
@@ -102,19 +109,19 @@ export const notifyNewApplication = onDocumentWritten(
                             <table style="width: 100%; border-collapse: collapse;">
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B; width: 100px;">기관명</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; font-weight: 600; color: #1E293B;">${orgName}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; font-weight: 600; color: #1E293B;">${safeOrgName}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B;">신청자</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${applicantName || "이름 없음"}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${safeApplicantName}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B;">이메일</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${orgEmail || "이메일 없음"}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${safeOrgEmail}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B;">연락처</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${orgPhone || "전화번호 없음"}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${safeOrgPhone}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; color: #64748B;">신청일시</td>

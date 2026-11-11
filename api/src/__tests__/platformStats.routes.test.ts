@@ -162,6 +162,20 @@ describe('GET /api/platform-stats/overview — 집계 정확성', () => {
     expect(res.body.topCategories[0]).toMatchObject({ categoryId: 'cat1', name: '사업1', orgName: '기관A', count: 9 });
   });
 
+  it('월별 추이 원시 SQL은 삭제된 실적을 뺀다 — soft delete 확장은 $queryRaw에 닿지 않는다', async () => {
+    primeHappyPath();
+    await request(saApp).get('/api/platform-stats/overview');
+    // 태그드 템플릿이라 첫 인자가 SQL 조각 배열이다.
+    const strings = vi.mocked(prisma.$queryRaw).mock.calls[0]![0] as unknown as TemplateStringsArray;
+    expect(strings.join('?')).toContain('"deletedAt" IS NULL');
+  });
+
+  it('기관 수는 승인된(파기되지 않은) 기관만 센다 — 대기·반려·삭제 기관은 빠진다', async () => {
+    primeHappyPath();
+    await request(saApp).get('/api/platform-stats/overview');
+    expect(prisma.organization.count).toHaveBeenCalledWith({ where: { status: 'approved', purgedAt: null } });
+  });
+
   it('집계 쿼리에 organizationId 격리 조건을 걸지 않는다', async () => {
     primeHappyPath();
     await request(saApp).get('/api/platform-stats/overview');

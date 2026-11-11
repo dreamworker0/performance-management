@@ -13,7 +13,7 @@ vi.mock('google-auth-library', () => ({
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    organization: { findMany: vi.fn() },
+    organization: { findMany: vi.fn(), count: vi.fn(), updateMany: vi.fn() },
     auditLog: { count: vi.fn(), deleteMany: vi.fn() },
     payment: { count: vi.fn(), deleteMany: vi.fn() },
   },
@@ -62,6 +62,8 @@ beforeEach(() => {
   vi.mocked(prisma.auditLog.deleteMany).mockResolvedValue({ count: 7 } as never);
   vi.mocked(prisma.payment.count).mockResolvedValue(2 as never);
   vi.mocked(prisma.payment.deleteMany).mockResolvedValue({ count: 2 } as never);
+  vi.mocked(prisma.organization.count).mockResolvedValue(3 as never);
+  vi.mocked(prisma.organization.updateMany).mockResolvedValue({ count: 3 } as never);
   purgeOrganizationData.mockResolvedValue({ ok: true });
   vi.spyOn(console, 'info').mockImplementation(() => {});
 });
@@ -216,5 +218,37 @@ describe('runRetention', () => {
     expect(purgeOrganizationData).not.toHaveBeenCalled();
     expect(prisma.auditLog.deleteMany).not.toHaveBeenCalled();
     expect(prisma.payment.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.organization.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+// Functions dailyNightlyBatch 가 승인 30일 지난 고유번호증 파일을 Storage 에서 지우고
+// Firestore 미러만 비웠다. 정본인 PG 에는 지워진 파일의 URL 이 남아 화면이 404 를 띄웠다.
+// Functions 는 PG 에 닿지 않으므로 같은 기준으로 여기서 비운다(배치 04:30 → 이 작업 04:40).
+describe('고유번호증 사본 URL 정리', () => {
+  const certWhere = {
+    status: 'approved',
+    approvedAt: { lte: new Date('2026-09-05T00:00:00.000Z') },
+    AND: [{ uniqueNumberImageUrl: { not: null } }, { uniqueNumberImageUrl: { not: '' } }],
+  };
+
+  it('승인 30일 지난 기관의 URL 을 비운다', async () => {
+    mockOrgs([]);
+    const res = await runRetention({ now: NOW, dryRun: false });
+
+    expect(prisma.organization.updateMany).toHaveBeenCalledWith({
+      where: certWhere,
+      data: { uniqueNumberImageUrl: null },
+    });
+    expect(res.clearedCertificateImageUrls).toBe(3);
+  });
+
+  it('시험 실행은 대상만 센다', async () => {
+    mockOrgs([]);
+    const res = await runRetention({ now: NOW, dryRun: true });
+
+    expect(prisma.organization.count).toHaveBeenCalledWith({ where: certWhere });
+    expect(prisma.organization.updateMany).not.toHaveBeenCalled();
+    expect(res.clearedCertificateImageUrls).toBe(3);
   });
 });

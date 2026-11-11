@@ -38,8 +38,8 @@ functions/
 │   │
 │   ├── notifyNewApplication.ts      ← onDocumentWritten (organizations/{orgId} → 신청 알림)
 │   │
-│   ├── backupFirestore.ts           ← 스케줄 "0 18 * * *" (KST 03:00, Firestore 백업)
-│   ├── dailyNightlyBatch.ts         ← 스케줄 "30 19 * * *" (KST 04:30, 자동 퍼지·증빙 이미지 정리)
+│   ├── backupFirestore.ts           ← 스케줄 "0 3 * * *" (timeZone Asia/Seoul → KST 03:00, Firestore 백업)
+│   ├── dailyNightlyBatch.ts         ← 스케줄 "30 4 * * *" (timeZone Asia/Seoul → KST 04:30, 증빙 이미지 정리)
 │   ├── sendInactiveOrgAlimtalkScheduled.ts ← 스케줄 "0 14 * * 1-5" (주 1회 발송, 중복 방지 로그)
 │   ├── discordScheduler.ts          ← 스케줄 "0 9 * * *" (매일, 월요일엔 주간 리포트)
 │   │
