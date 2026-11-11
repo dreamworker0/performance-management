@@ -176,6 +176,14 @@ function invalidateRelatedCache(mutationPath: string) {
     if (target) bases.push(`/${target}`);
   }
 
+  // 이 쓰기가 바꾸는 집계 캐시. 통계 화면 훅은 백그라운드 재검증을 다시 그리지 않으므로
+  // 여기서 지우지 않으면 화면을 다시 열기 전까지(TTL 5분 안이면 그 뒤에도) 옛 숫자가 남는다.
+  const aggregates = new Set<string>();
+  for (const base of bases) {
+    if (AGGREGATE_SOURCES.has(base)) aggregates.add('/statistics');
+    if (RECORD_SOURCES.has(base)) aggregates.add('/categories');
+  }
+
   const seq = ++invalidationSeq;
   for (const base of bases) {
     // base 세그먼트 단위로 무효화 시점을 기록한다. 이렇게 해야 아직 캐시에 올라오지
@@ -187,6 +195,28 @@ function invalidateRelatedCache(mutationPath: string) {
       }
     }
   }
+  for (const base of aggregates) {
+    if (bases.includes(base)) continue; // 위에서 이미 통째로 지웠다
+    invalidatedSeqByBase.set(base, seq);
+    for (const key of cacheStore.keys()) {
+      if (base === '/statistics'
+        ? key === base || key.startsWith(base + '/') || key.startsWith(base + '?')
+        : isCategoryRecordAggregate(key)) {
+        cacheStore.delete(key);
+      }
+    }
+  }
+}
+
+// 통계(`/statistics/*`)는 실적·이용자·사업·단체·명단으로 계산된다 — 이 base의 쓰기는 통계 캐시도 지운다.
+const AGGREGATE_SOURCES = new Set(['/performance-records', '/clients', '/categories', '/partners', '/enrollments']);
+// 사업별 진행률·출석 매트릭스(`/categories/:id/progress`·`/attendance-matrix`)는 실적·명단으로 계산된다.
+// 사업 트리 캐시까지 버리지 않도록 `/categories` 아래에서는 이 두 경로만 지운다.
+const RECORD_SOURCES = new Set(['/performance-records', '/enrollments']);
+function isCategoryRecordAggregate(key: string): boolean {
+  const pathOnly = key.split('?')[0]!;
+  return pathOnly.startsWith('/categories/')
+    && (pathOnly.endsWith('/progress') || pathOnly.endsWith('/attendance-matrix'));
 }
 
 /**

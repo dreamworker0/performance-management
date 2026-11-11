@@ -19,8 +19,8 @@
 
 | 함수 | 실행 시점 | 주요 작업 | 비용 관찰 지점 |
 |---|---|---|---|
-| `backupFirestore` | 매일 18:00 (KST) | Firestore 전체 내보내기를 Cloud Storage에 시작 | 내보내기 작업과 백업 객체 저장 용량 |
-| `dailyNightlyBatch` | 매일 19:30 (KST) | 삭제 예정 기관 정리와 기관 인증서 이미지 정리 | 대상 기관 수에 따른 Firestore·Storage 읽기/쓰기·삭제 |
+| `backupFirestore` | 매일 03:00 (KST) | Firestore 전체 내보내기를 Cloud Storage에 시작 | 내보내기 작업과 백업 객체 저장 용량 |
+| `dailyNightlyBatch` | 매일 04:30 (KST) | 기관 인증서 이미지 정리 | 대상 기관 수에 따른 Firestore·Storage 읽기/쓰기·삭제 |
 
 ## 3. 정기 점검
 

@@ -31,6 +31,7 @@ vi.mock('../verifyHelpers', async (importOriginal) => ({
     sendRejectionEmail: vi.fn().mockResolvedValue(true),
 }));
 
+import * as nodemailer from 'nodemailer';
 import { sendDiscordAlert } from '../discord';
 import { sendApprovalAlimtalk } from '../sendAlimtalk';
 import { sendApprovalEmailServer, sendRejectionEmail } from '../verifyHelpers';
@@ -203,6 +204,46 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
 
             await fireEvent({ status: 'pending' }, { ...APPLICANT, status: 'approved' });
             expect(lastDiscordPayload()).not.toContain('홍길동');
+        });
+    });
+
+    // 신청서는 로그인 없이 누구나 낸다. 그 값을 그대로 HTML 에 넣으면 슈퍼관리자에게 가는
+    // 메일에 링크·마크업을 심을 수 있다(승인·거절 메일은 이미 escapeHtml 을 쓴다).
+    describe('관리자 신청 알림 메일 HTML 이스케이프', () => {
+        const ENV_KEYS = ['GMAIL_USER', 'GMAIL_APP_PASSWORD', 'ADMIN_NOTIFY_EMAIL'] as const;
+
+        beforeEach(() => {
+            vi.clearAllMocks();
+            process.env.GMAIL_USER = 'sender@test.kr';
+            process.env.GMAIL_APP_PASSWORD = 'pw';
+            process.env.ADMIN_NOTIFY_EMAIL = 'admin@test.kr';
+        });
+        afterEach(() => {
+            for (const k of ENV_KEYS) delete process.env[k];
+        });
+
+        function lastMailHtml(): string {
+            const results = (nodemailer.createTransport as Mock).mock.results;
+            const transporter = results[results.length - 1]!.value as { sendMail: Mock };
+            return (transporter.sendMail.mock.calls[0]![0] as { html: string }).html;
+        }
+
+        it('기관명·신청자·이메일·연락처의 마크업을 글자로 바꿔 넣는다', async () => {
+            await fireEvent(null, {
+                status: 'pending',
+                name: '<a href="https://evil.example">복지관</a>',
+                applicantName: '<b>홍길동</b>',
+                applicantEmail: '"><img src=x>@test.kr',
+                applicantPhone: '<script>1</script>',
+            });
+
+            const html = lastMailHtml();
+            expect(html).not.toContain('<a href="https://evil.example">');
+            expect(html).not.toContain('<b>홍길동</b>');
+            expect(html).not.toContain('<img src=x>');
+            expect(html).not.toContain('<script>');
+            expect(html).toContain('&lt;a href=&quot;https://evil.example&quot;&gt;복지관&lt;/a&gt;');
+            expect(html).toContain('&lt;b&gt;홍길동&lt;/b&gt;');
         });
     });
 

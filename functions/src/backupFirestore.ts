@@ -114,7 +114,8 @@ export async function runBackupWithAlerting(deps: BackupDeps = {}, maxAttempts =
 
 export const backupFirestore = onSchedule(
     {
-        schedule: "0 18 * * *", // UTC 18:00 = KST 03:00
+        // timeZone 기준으로 읽힌다 — KST 03:00. (예전 "0 18 * * *"은 UTC로 적었지만 KST 18:00에 돌았다)
+        schedule: "0 3 * * *",
         timeZone: "Asia/Seoul",
         // retryCount 미설정: 함수 내부(runBackupWithAlerting)에서 재시도해 경보 중복을 막는다.
     },

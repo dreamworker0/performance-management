@@ -112,6 +112,47 @@ describe('apiFetch — SWR 캐시 무효화', () => {
     expect(await apiFetch('/categories?year=1')).toEqual(v2);
   });
 
+  // 실적을 입력한 뒤 통계·진행률 화면으로 가면, 5분 TTL 안에서는 입력 전 숫자가 그대로 나왔다.
+  // 통계 화면 훅(useAsyncData)은 백그라운드 재검증 결과를 다시 그리지 않아 그 화면을 다시
+  // 열기 전까지 옛 숫자가 남는다. 실적을 바꾸는 쓰기는 실적을 집계하는 캐시도 지워야 한다.
+  it.each([
+    ['/performance-records', '/statistics/by-category?year=2026'],
+    ['/performance-records/bulk', '/statistics/performance-overview?year=2026'],
+    ['/performance-records', '/categories/cat-1/progress?year=2026'],
+    ['/performance-records', '/categories/cat-1/attendance-matrix?year=2026&month=11'],
+    ['/enrollments', '/categories/cat-1/attendance-matrix?year=2026&month=11'],
+    ['/clients', '/statistics/by-age?year=2026'],
+    ['/categories', '/statistics/by-category?year=2026'],
+    ['/import/performance-records', '/statistics/by-category?year=2026'],
+  ])('%s 쓰기는 %s 캐시도 무효화한다', async (mutationPath, aggregatePath) => {
+    let call = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      call++;
+      if (call === 1) return Promise.resolve(json({ total: 1 })); // 집계 조회 (cache miss)
+      if (call === 2) return Promise.resolve(json({ ok: true })); // 실적 쓰기
+      return Promise.resolve(json({ total: 2 }));                 // 쓰기 이후 집계 조회
+    });
+
+    expect(await apiFetch(aggregatePath)).toEqual({ total: 1 });
+    await apiFetch(mutationPath, { method: 'POST', body: '{}' });
+    expect(await apiFetch(aggregatePath)).toEqual({ total: 2 });
+  });
+
+  it('실적과 무관한 쓰기는 통계 캐시를 건드리지 않는다', async () => {
+    let call = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      call++;
+      if (call === 1) return Promise.resolve(json({ total: 1 }));
+      if (call === 2) return Promise.resolve(json({ ok: true }));
+      return Promise.resolve(json({ total: 2 }));
+    });
+
+    await apiFetch('/statistics/by-category?year=2026');
+    await apiFetch('/notifications/read-all', { method: 'POST', body: '{}' });
+    // 캐시 적중 — 백그라운드 재검증은 돌지만 반환값은 캐시의 것이다.
+    expect(await apiFetch('/statistics/by-category?year=2026')).toEqual({ total: 1 });
+  });
+
   it('mutation 무효화 진행 중 뒤늦게 끝난 revalidate가 삭제된 캐시를 stale 값으로 되살리지 않는다', async () => {
     const v1 = { list: ['old'] };
     const v2 = { list: ['old', 'new'] };
