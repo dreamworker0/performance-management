@@ -8,7 +8,6 @@
   <!-- 폰트는 아래 :14 의 jsdelivr Pretendard 하나뿐이다. Google Fonts 를 향하던
        preconnect 두 줄은 실제로 아무것도 받지 않으면서 연결만 잡고 있었다. -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="preconnect" href="https://firestore.googleapis.com" />
   <link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com" />
   <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com" />
   <!-- 본 웹 폰트 로드 (@import 대체로 LCP 성능 최적화) -->
@@ -81,8 +80,6 @@
   <title>사회복지 실적관리 프로그램</title>
   <!-- 서비스 워커 강제 퍼지 (외부 스크립트) -->
   <script src="/sw-purge.js" defer></script>
-  <!-- 토스페이먼츠 결제 SDK (결제 페이지 진입 시 사용) -->
-  <script src="https://js.tosspayments.com/v2/standard" defer></script>
 </head>
 
 <body>

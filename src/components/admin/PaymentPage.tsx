@@ -9,28 +9,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { getClients } from '../../lib/api/clients';
 import { useNavigate } from 'react-router-dom';
-
-// ─── 토스페이먼츠 SDK 타입 선언 ──────────────────────────────────────
-declare global {
-  interface Window {
-    TossPayments?: (clientKey: string) => {
-      payment: (params: { customerKey: string }) => TossPaymentInstance;
-    };
-  }
-}
-
-interface TossPaymentInstance {
-  requestPayment: (params: {
-    method: string;
-    amount: { value: number; currency: string };
-    orderId: string;
-    orderName: string;
-    successUrl: string;
-    failUrl: string;
-    customerEmail?: string;
-    customerName?: string;
-  }) => Promise<void>;
-}
+import toast from 'react-hot-toast';
+import { loadTossPaymentsSdk, type TossPaymentInstance } from '../../lib/tossPayments';
 
 // ─── 결제 수단 목록 ──────────────────────────────────────────────────
 const PAYMENT_METHODS = [
@@ -114,17 +94,16 @@ export default function PaymentPage() {
       }
     };
 
-    if (window.TossPayments) {
-      init();
-    } else {
-      const timer = setInterval(() => {
-        if (window.TossPayments) {
-          clearInterval(timer);
-          init();
-        }
-      }, 200);
-      return () => clearInterval(timer);
-    }
+    // SDK는 이 페이지에 들어올 때만 불러온다(lib/tossPayments.ts).
+    let cancelled = false;
+    loadTossPaymentsSdk()
+      .then(() => { if (!cancelled) init(); })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        console.error('[PaymentPage] SDK 로드 실패:', err);
+        toast.error(err instanceof Error ? err.message : '결제 모듈을 불러오지 못했습니다.');
+      });
+    return () => { cancelled = true; };
   }, [user]);
 
   // 결제 요청

@@ -7,6 +7,7 @@ import { handleRedirectResult } from '../lib/auth';
 import { setSentryUser } from '../lib/sentry';
 import { getMe } from '../lib/api/users';
 import { ApiError, clearApiCache } from '../lib/api/client';
+import { clearUserImageCache } from '../lib/swCaches';
 import { useOfflineQueueStore } from '../store/useOfflineQueueStore';
 import type { User as UserDoc, AdminPageKey, AdminPagePermissionLevel, MobilePageKey, MobilePageVisibility } from '../types/user';
 import { resolveRolePermissions, resolveMobilePermissions } from '../types/user';
@@ -115,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     // 중간 로그아웃 이벤트 없이 계정이 곧바로 바뀐 경우에도 이전 사용자의 캐시를 파기한다.
                     if (prevUidRef.current && prevUidRef.current !== firebaseUser.uid) {
                         clearApiCache();
+                        void clearUserImageCache();
                     }
                     prevUidRef.current = firebaseUser.uid;
                     // 오프라인 실적 보관함을 현재 사용자 것으로 전환 (uid별 키에서 복원)
@@ -126,6 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 } else {
                     // 로그아웃 — 다음 계정이 이전 사용자의 데이터를 보지 못하도록 모든 캐시를 비운다.
                     clearApiCache();
+                    void clearUserImageCache();
                     useOfflineQueueStore.getState().setOwner(null);
                     prevUidRef.current = null;
                     setUser(null);

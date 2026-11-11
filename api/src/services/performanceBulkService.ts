@@ -1,8 +1,34 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { joinPartnerTypeNames } from '../lib/partnerTypes.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
-import { assertBulkRowLimit, chunk } from '../lib/bulkLimits.js';
+import { assertBulkRowLimit, BULK_TX_OPTIONS, chunk } from '../lib/bulkLimits.js';
 import { isCategoryScopedRole, type Role } from '../middleware/auth.js';
+
+type RecordInsert = Prisma.PerformanceRecordCreateManyInput;
+
+/**
+ * 청크로 나눠 INSERT 하되, 여러 청크는 한 트랜잭션에 넣는다.
+ *
+ * 청크마다 따로 커밋하면 중간 청크가 실패했을 때 앞 청크만 저장된 채 오류가 난다.
+ * 집계형은 유일성 제약이 없어 사용자가 다시 올리면 앞부분이 두 번 들어간다.
+ * 청크가 하나면 한 문장이라 이미 원자적이다 — 트랜잭션 왕복(서울↔싱가포르)을 아낀다.
+ */
+async function insertInChunks(records: RecordInsert[], skipDuplicates: boolean): Promise<number> {
+  const parts = chunk(records);
+  const opts = skipDuplicates ? { skipDuplicates: true } : {};
+  if (parts.length <= 1) {
+    if (!parts[0]) return 0;
+    return (await prisma.performanceRecord.createMany({ data: parts[0], ...opts })).count;
+  }
+  return prisma.$transaction(async (tx) => {
+    let added = 0;
+    for (const part of parts) {
+      added += (await tx.performanceRecord.createMany({ data: part, ...opts })).count;
+    }
+    return added;
+  }, BULK_TX_OPTIONS);
+}
 
 // 일괄 등록 호출자 컨텍스트 — 라우트의 AuthenticatedRequest에서 필요한 필드만 추린다.
 export interface BulkContext {
@@ -249,11 +275,7 @@ export async function bulkCreateAggregate(ctx: BulkContext, rows: AggregateRow[]
 
   // 청크로 나눠 INSERT — 상한(2,000행)에 가까운 배치를 단일 INSERT로 보내면
   // 파라미터 수가 커져 드라이버·DB 양쪽에서 불리하다.
-  let added = 0;
-  for (const part of chunk(records)) {
-    const result = await prisma.performanceRecord.createMany({ data: part });
-    added += result.count;
-  }
+  const added = await insertInChunks(records, false);
   // 집계형은 유일성 제약이 없다 — 같은 (사업, 날짜)에 여러 행을 두는 것이 정상이므로
   // 중복으로 걸러내지 않는다. (행 하나가 그날의 진행 1회를 뜻한다)
   return { ok: true, added, requested: rows.length, skipped: [] };
@@ -370,12 +392,8 @@ export async function bulkCreateIndividual(ctx: BulkContext, rows: IndividualRow
       createdById: ctx.uid,
     }));
 
-  let added = 0;
-  for (const part of chunk(records)) {
-    // skipDuplicates는 그대로 둔다 — 위 조회와 INSERT 사이에 끼어든 동시 등록의 최후 방어선.
-    const result = await prisma.performanceRecord.createMany({ data: part, skipDuplicates: true });
-    added += result.count;
-  }
+  // skipDuplicates는 그대로 둔다 — 위 조회와 INSERT 사이에 끼어든 동시 등록의 최후 방어선.
+  const added = await insertInChunks(records, true);
   return { ok: true, added, requested: rows.length, skipped };
 }
 
@@ -478,11 +496,7 @@ export async function bulkCreatePartner(ctx: BulkContext, rows: PartnerRow[]): P
       createdById: ctx.uid,
     }));
 
-  let added = 0;
-  for (const part of chunk(records)) {
-    // 조회와 INSERT 사이의 동시 등록 대비 — 위에서 이미 대부분 걸러진다.
-    const result = await prisma.performanceRecord.createMany({ data: part, skipDuplicates: true });
-    added += result.count;
-  }
+  // 조회와 INSERT 사이의 동시 등록 대비 — 위에서 이미 대부분 걸러진다.
+  const added = await insertInChunks(records, true);
   return { ok: true, added, requested: rows.length, skipped };
 }

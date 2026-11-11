@@ -20,6 +20,7 @@ vi.mock('../lib/prisma.js', () => ({
     client: { findFirst: vi.fn() },
     partnerOrganization: { findFirst: vi.fn() },
     user: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
+    $transaction: vi.fn(),
   },
 }));
 vi.mock('../lib/firebaseAdmin.js', () => ({ auth: {} }));
@@ -78,6 +79,7 @@ beforeEach(() => {
   vi.mocked(prisma.performanceRecord.findFirst).mockReset();
   vi.mocked(prisma.performanceRecord.update).mockReset();
   vi.mocked(prisma.performanceRecord.updateMany).mockReset();
+  vi.mocked(prisma.$transaction).mockReset();
   vi.mocked(prisma.performanceRecord.delete).mockReset();
   vi.mocked(prisma.programEnrollment.findUnique).mockReset();
   vi.mocked(prisma.programEnrollment.findMany).mockReset();
@@ -1351,6 +1353,42 @@ describe('POST /api/performance-records/bulk-update', () => {
     ]);
     // 날짜·회차를 건드리지 않으면 충돌 검사 쿼리도 돌지 않는다
     expect(vi.mocked(prisma.performanceRecord.findMany)).toHaveBeenCalledTimes(1);
+  });
+
+  // 유료/무료를 바꾸면서 다른 항목도 바꾸면 유형에 따라 두 묶음으로 나눠 고친다.
+  // 따로 커밋하면 두 번째 묶음이 실패했을 때 첫 묶음만 바뀐 채 오류가 난다.
+  it('두 묶음으로 나뉘는 수정은 한 트랜잭션 안에서 한다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
+      attendanceRow(),
+      {
+        id: 'staff1',
+        organizationId: 'org1',
+        categoryId: 'cat-leaf',
+        createdById: 'admin-uid',
+        recordType: 'STAFF',
+        date: new Date('2026-09-10'),
+        session: 1,
+        clientId: null,
+        partnerId: null,
+        participantUserId: 'u1',
+      },
+    ] as never);
+    const txUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (fn: (tx: unknown) => unknown) =>
+      fn({ performanceRecord: { updateMany: txUpdateMany } })) as never);
+
+    const res = await request(adminApp)
+      .post('/api/performance-records/bulk-update')
+      .send({ ids: ['rec1', 'staff1'], patch: { isPaid: true, note: '메모' } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(2);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(txUpdateMany).toHaveBeenCalledTimes(2);
+    for (const call of txUpdateMany.mock.calls) {
+      expect(call[0].where.organizationId).toBe('org1');
+    }
+    expect(vi.mocked(prisma.performanceRecord.updateMany)).not.toHaveBeenCalled();
   });
 
   it('메모를 비우려면 null을 보낸다', async () => {
