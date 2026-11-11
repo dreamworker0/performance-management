@@ -58,11 +58,22 @@ describe('findPerformanceRecordsForExport — 사업 범위', () => {
   });
 
   it('사업 조회는 기관으로 격리된다', async () => {
-    findFirst.mockResolvedValue(null);
+    findFirst.mockResolvedValue({ id: 'cat-1', path: '/가족지원', fiscalYear: 2026 });
 
     await findPerformanceRecordsForExport('org1', { from: '2026-01-01', to: '2026-12-31', categoryId: 'cat-1' });
 
     expect(findFirst).toHaveBeenCalledWith({ where: { id: 'cat-1', organizationId: 'org1' } });
     expect(whereOfLastCall().organizationId).toBe('org1');
+  });
+
+  // 예전에는 사업을 못 찾으면 사업 조건을 빼고 진행해서, 한 사업만 내려받으려던 요청이
+  // 기관 전체(역할 스코프 안) 실적을 내보냈다. 지워진 사업·다른 기관 id·오타 모두 해당한다.
+  it('없는(또는 다른 기관의) 사업 id면 404로 막고 실적을 조회하지 않는다', async () => {
+    findFirst.mockResolvedValue(null);
+
+    await expect(
+      findPerformanceRecordsForExport('org1', { from: '2026-01-01', to: '2026-12-31', categoryId: 'other-org-cat' }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(findMany).not.toHaveBeenCalled();
   });
 });

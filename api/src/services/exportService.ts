@@ -39,18 +39,21 @@ export async function findPerformanceRecordsForExport(
     const selectedCategory = await prisma.category.findFirst({
       where: { id: categoryId, organizationId },
     });
-    if (selectedCategory) {
-      // 경로는 이름으로 만들어서 `startsWith: path`만 쓰면 `/가족지원`이 `/가족지원센터`까지 고른다.
-      // 자기 자신 + "경로/"로 시작하는 하위만 고르고, 경로가 연도마다 따로 있으므로 연도로 묶는다
-      // (statisticsPerformanceService 와 같은 기준).
-      where.category = {
-        fiscalYear: selectedCategory.fiscalYear,
-        OR: [
-          { id: selectedCategory.id },
-          { path: { startsWith: `${selectedCategory.path}/` } },
-        ],
-      };
+    // 못 찾으면(지워진 사업·다른 기관 id·오타) 사업 조건을 빼고 진행하지 않는다 —
+    // 한 사업만 받으려던 요청이 기관 전체 실적을 내보내게 된다.
+    if (!selectedCategory) {
+      throw { status: 404, message: '내보낼 사업을 찾을 수 없습니다. 사업을 다시 선택해주세요.' };
     }
+    // 경로는 이름으로 만들어서 `startsWith: path`만 쓰면 `/가족지원`이 `/가족지원센터`까지 고른다.
+    // 자기 자신 + "경로/"로 시작하는 하위만 고르고, 경로가 연도마다 따로 있으므로 연도로 묶는다
+    // (statisticsPerformanceService 와 같은 기준).
+    where.category = {
+      fiscalYear: selectedCategory.fiscalYear,
+      OR: [
+        { id: selectedCategory.id },
+        { path: { startsWith: `${selectedCategory.path}/` } },
+      ],
+    };
   }
 
   // 조회 전에 규모를 먼저 센다. 넘치면 CSV를 만들다 인스턴스가 죽는 대신
