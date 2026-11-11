@@ -2,6 +2,8 @@
  * dailyNightlyBatch — 매일 04:30(KST) 통합 야간 배치 작업
  *
  * - cleanupCertificateImages: 승인 후 30일 경과 기관 인증서 스토리지 삭제
+ *   여기서는 Storage 파일과 Firestore 미러만 비운다. 정본 PG 의 Organization.uniqueNumberImageUrl 은
+ *   Cloud Run 보관 기한 정리(retentionService, 04:40)가 같은 30일 기준으로 비운다 — Functions 는 PG 에 닿지 않는다.
  *
  * 예전에는 autoPurgeOrgs(삭제 30일 지난 기관의 Firestore 문서 삭제)도 여기서 했다.
  * 그 작업은 PostgreSQL 에 닿지 않아 이용자·실적이 그대로 남았고 하위 컬렉션도 남겼다.
@@ -62,7 +64,8 @@ async function cleanupImages(db: FirebaseFirestore.Firestore, bucket: any) {
 
 export const dailyNightlyBatch = onSchedule(
     {
-        schedule: "30 19 * * *", // UTC 19:30 = KST 04:30
+        // timeZone 기준으로 읽힌다 — KST 04:30. (예전 "30 19 * * *"은 UTC로 적었지만 KST 19:30에 돌았다)
+        schedule: "30 4 * * *",
         timeZone: "Asia/Seoul",
         retryCount: 1,
         memory: "512MiB",

@@ -34,6 +34,18 @@ beforeEach(() => {
   findMany.mockReset();
 });
 
+describe('findDuplicateGroups — 실적 건수', () => {
+  it('삭제된 실적은 세지 않는다 — 병합 미리보기(planMerge)의 이전 건수와 같아야 한다', async () => {
+    // soft delete 확장은 최상위 연산에만 deletedAt: null을 넣고, 중첩 _count에는 닿지 않는다.
+    findMany.mockResolvedValue([]);
+
+    await findDuplicateGroups('org1');
+
+    const select = findMany.mock.calls[0]![0].select;
+    expect(select._count.select.performanceRecords).toEqual({ where: { deletedAt: null } });
+  });
+});
+
 describe('findDuplicateGroups', () => {
   it('이름과 생년월일이 같고 둘 다 활성이면 한 묶음으로 본다', async () => {
     findMany.mockResolvedValue([
