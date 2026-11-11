@@ -6,6 +6,7 @@ vi.mock('../lib/prisma.js', () => ({
     client: { findMany: vi.fn() },
     partnerOrganization: { findMany: vi.fn() },
     performanceRecord: { createMany: vi.fn(), findMany: vi.fn() },
+    $transaction: vi.fn(),
   },
 }));
 
@@ -16,6 +17,7 @@ import {
   type BulkContext,
 } from '../services/performanceBulkService.js';
 import { prisma } from '../lib/prisma.js';
+import { BULK_TX_OPTIONS } from '../lib/bulkLimits.js';
 
 const instructorCtx: BulkContext = {
   organizationId: 'org1',
@@ -54,6 +56,7 @@ beforeEach(() => {
   vi.mocked(prisma.partnerOrganization.findMany).mockReset();
   vi.mocked(prisma.performanceRecord.createMany).mockReset();
   vi.mocked(prisma.performanceRecord.findMany).mockReset();
+  vi.mocked(prisma.$transaction).mockReset();
   // 중복 판정은 기본적으로 "기존 실적 없음"으로 둔다 — 중복 테스트에서만 갈아끼운다.
   vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([] as never);
 });
@@ -387,5 +390,60 @@ describe('bulkCreatePartner — 단체 식별', () => {
     expect(result.ok).toBe(true);
     const arg = vi.mocked(prisma.performanceRecord.createMany).mock.calls[0]![0] as { data: Array<{ partnerId: string }> };
     expect(arg.data[0]!.partnerId).toBe('p-9');
+  });
+});
+
+// 상한(2,000행)에 가까운 배치는 500행씩 나눠 넣는다. 청크마다 따로 커밋하면 중간 청크가
+// 실패했을 때 앞 청크만 저장된 채 오류가 난다 — 집계형은 유일성 제약이 없어 다시 올리면
+// 앞부분이 두 번 들어간다. 여러 청크는 한 트랜잭션으로 넣어 전부 되거나 전부 안 되게 한다.
+describe('performanceBulkService — 여러 청크는 한 트랜잭션', () => {
+  const aggregateRow = (i: number) => ({
+    categoryId: 'cat-leaf', date: '2026-08-01', session: i + 1,
+    freeMaleCount: 1, freeFemaleCount: 0, paidMaleCount: 0, paidFemaleCount: 0,
+  });
+
+  function primeTransaction() {
+    const txCreateMany = vi.fn().mockResolvedValue({ count: 500 });
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: unknown) => unknown) =>
+      fn({ performanceRecord: { createMany: txCreateMany } })) as never);
+    return txCreateMany;
+  }
+
+  it('600행(청크 2개)은 한 트랜잭션 안에서 넣는다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([categoryBase] as never);
+    const txCreateMany = primeTransaction();
+    txCreateMany.mockResolvedValueOnce({ count: 500 }).mockResolvedValueOnce({ count: 100 });
+
+    const result = await bulkCreateAggregate(adminCtx, Array.from({ length: 600 }, (_, i) => aggregateRow(i)));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.added).toBe(600);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(prisma.$transaction).mock.calls[0]![1]).toEqual(BULK_TX_OPTIONS);
+    expect(txCreateMany).toHaveBeenCalledTimes(2);
+    // 트랜잭션 밖에서 커밋되는 INSERT가 없어야 한다.
+    expect(prisma.performanceRecord.createMany).not.toHaveBeenCalled();
+  });
+
+  it('뒤 청크가 실패하면 오류를 그대로 올린다(트랜잭션이 앞 청크를 되돌린다)', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([categoryBase] as never);
+    const txCreateMany = primeTransaction();
+    txCreateMany.mockResolvedValueOnce({ count: 500 }).mockRejectedValueOnce(new Error('connection reset'));
+
+    await expect(
+      bulkCreateAggregate(adminCtx, Array.from({ length: 600 }, (_, i) => aggregateRow(i))),
+    ).rejects.toThrow('connection reset');
+    expect(prisma.performanceRecord.createMany).not.toHaveBeenCalled();
+  });
+
+  it('청크가 하나면 트랜잭션 없이 한 문장으로 넣는다 — 한 문장은 이미 원자적이다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([categoryBase] as never);
+    vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 2 } as never);
+
+    await bulkCreateAggregate(adminCtx, [aggregateRow(0), aggregateRow(1)]);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.performanceRecord.createMany).toHaveBeenCalledTimes(1);
   });
 });
