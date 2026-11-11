@@ -8,6 +8,7 @@ import { prisma } from '../lib/prisma.js';
 import { canEditRecord, isCategoryScopedRole } from '../middleware/auth.js';
 import type { Role } from '../middleware/auth.js';
 import { fiscalYearOf } from '../lib/fiscalYear.js';
+import { BULK_TX_OPTIONS } from '../lib/bulkLimits.js';
 import { canAccessScopedCategory, toDateStr } from './performanceRecordHelpers.js';
 
 export interface BulkDeleteResult {
@@ -350,13 +351,23 @@ export async function bulkUpdatePerformanceRecords(
 
   let updated = 0;
   try {
-    for (const g of groups) {
-      // organizationId를 다시 걸어 타 기관 데이터를 고치는 경로를 남기지 않는다.
-      const result = await prisma.performanceRecord.updateMany({
+    // organizationId를 다시 걸어 타 기관 데이터를 고치는 경로를 남기지 않는다.
+    const applyGroup = (client: Pick<typeof prisma, 'performanceRecord'>, g: (typeof groups)[number]) =>
+      client.performanceRecord.updateMany({
         where: { id: { in: g.ids }, organizationId, deletedAt: null },
         data: g.data as never,
       });
-      updated += result.count;
+    if (groups.length <= 1) {
+      // 한 문장은 이미 원자적이다 — 트랜잭션 왕복을 아낀다.
+      if (groups[0]) updated = (await applyGroup(prisma, groups[0])).count;
+    } else {
+      // 묶음이 둘 이상이면(유료/무료 + 다른 항목) 따로 커밋할 때 뒤 묶음 실패가 앞 묶음만
+      // 바뀐 상태를 남긴다. 한 트랜잭션에서 전부 되거나 전부 안 되게 한다.
+      updated = await prisma.$transaction(async (tx) => {
+        let count = 0;
+        for (const g of groups) count += (await applyGroup(tx, g)).count;
+        return count;
+      }, BULK_TX_OPTIONS);
     }
   } catch (err: unknown) {
     const error = err as { code?: string };
