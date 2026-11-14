@@ -52,6 +52,14 @@ describe('OrgApplicationPage', () => {
         expect(screen.getByText('필수 항목을 모두 입력해주세요.')).toBeInTheDocument();
     });
 
+    it('제출 오류는 스크린리더가 바로 읽도록 alert로 알린다', () => {
+        // 오류 상자는 제출 버튼보다 위(약관 동의 위)에 뜬다 — 화면을 보지 못하면 실패를 알 길이 없었다.
+        renderPage();
+        checkAgreements();
+        fireEvent.submit(form());
+        expect(screen.getByRole('alert')).toHaveTextContent('필수 항목을 모두 입력해주세요.');
+    });
+
     it('증빙서류 없이 제출하면 업로드하라고 알려준다', () => {
         renderPage();
         fireEvent.change(screen.getByPlaceholderText('홍길동'), { target: { value: '홍길동' } });
