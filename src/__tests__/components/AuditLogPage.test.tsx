@@ -50,10 +50,18 @@ const CHANGE_ROW = {
   createdAt: '2026-10-05T01:00:00.000Z',
 };
 
+// 응답을 조금 늦게 준다. 바쁜 CI(커버리지 측정)에서는 목록이 첫 렌더보다 늦게 그려지는데,
+// 즉시 풀리는 목으로는 그 순서가 재현되지 않아 화면에 늘 있는 글자(필터 <option>)를 기다리는
+// 테스트가 로컬에서만 통과했다(2026-11-14 master CI #800).
+const later = <T,>(value: T) => () => new Promise<T>((resolve) => setTimeout(() => resolve(value), 30));
+
+// 목록이 그려질 때까지 기다린다. 행에만 나오는 글자(행위자 이름)를 본다.
+const waitForRiskRows = () => screen.findByText('손오공');
+
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetAuditLogs.mockResolvedValue({ total: 1, rows: [ROW] });
-  mockGetPerformanceChanges.mockResolvedValue({ total: 1, rows: [CHANGE_ROW] });
+  mockGetAuditLogs.mockImplementation(later({ total: 1, rows: [ROW] }));
+  mockGetPerformanceChanges.mockImplementation(later({ total: 1, rows: [CHANGE_ROW] }));
 });
 
 // 기록은 진작 쌓이고 있었는데 볼 방법이 없었다. 특히 실적 내보내기의 사유는
@@ -62,8 +70,9 @@ describe('AuditLogPage', () => {
   it('내보내기 기록을 사유와 함께 보여준다', async () => {
     render(<AuditLogPage />);
 
-    expect(await screen.findByText('실적 내보내기')).toBeInTheDocument();
-    expect(screen.getByText(/구청 분기 보고 제출/)).toBeInTheDocument();
+    expect(await screen.findByText(/구청 분기 보고 제출/)).toBeInTheDocument();
+    // '실적 내보내기'는 행위 필터 <option>에도 있다 — 목록의 칸으로 좁혀 본다.
+    expect(screen.getByRole('cell', { name: '실적 내보내기' })).toBeInTheDocument();
     expect(screen.getByText('280')).toBeInTheDocument();
     expect(screen.getByText('손오공')).toBeInTheDocument();
     // 접속지 정보(안전성 확보조치 기준 제8조)
@@ -72,7 +81,7 @@ describe('AuditLogPage', () => {
 
   it('행위와 기간으로 좁힌다', async () => {
     render(<AuditLogPage />);
-    await screen.findByText('실적 내보내기');
+    await waitForRiskRows();
 
     fireEvent.change(screen.getByLabelText('행위'), { target: { value: 'CLIENT_DELETE' } });
     fireEvent.change(screen.getByLabelText('시작일'), { target: { value: '2026-09-01' } });
@@ -93,7 +102,7 @@ describe('AuditLogPage', () => {
 
   it('읽기 전용이다 — 지우거나 고치는 버튼이 없다', async () => {
     render(<AuditLogPage />);
-    await screen.findByText('실적 내보내기');
+    await waitForRiskRows();
 
     expect(screen.queryByRole('button', { name: /삭제|수정/ })).toBeNull();
   });
@@ -103,7 +112,7 @@ describe('AuditLogPage', () => {
 describe('AuditLogPage — 실적 변경 이력 탭', () => {
   it('처음에는 고위험 행위만 불러온다', async () => {
     render(<AuditLogPage />);
-    await screen.findByText('실적 내보내기');
+    await waitForRiskRows();
 
     expect(screen.getByRole('tab', { name: '고위험 행위' })).toHaveAttribute('aria-selected', 'true');
     expect(mockGetPerformanceChanges).not.toHaveBeenCalled();
@@ -111,7 +120,7 @@ describe('AuditLogPage — 실적 변경 이력 탭', () => {
 
   it('탭을 바꾸면 누가 어떤 실적을 무엇으로 고쳤는지 보여준다', async () => {
     render(<AuditLogPage />);
-    await screen.findByText('실적 내보내기');
+    await waitForRiskRows();
 
     fireEvent.click(screen.getByRole('tab', { name: '실적 변경 이력' }));
 
