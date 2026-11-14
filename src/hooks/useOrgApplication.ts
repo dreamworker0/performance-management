@@ -196,7 +196,7 @@ export default function useOrgApplication() {
                     setError('요청 횟수를 초과했습니다. 나중에 다시 시도해주세요.');
                 } else if (errorMsg.includes('로그인')) {
                     // 토큰 없음('로그인이 필요합니다.')·세션 만료(401) — 신청 API는 로그인을 요구한다.
-                    setError('로그인이 풀렸습니다. 다시 로그인한 뒤 신청해주세요.');
+                    setError('로그인이 만료되어 신청서를 보내지 못했습니다. 다시 로그인한 뒤 입력한 내용과 첨부 서류를 새로 넣어 신청해주세요.');
                 } else if (errorMsg.includes('already-exists') || errorMsg.includes('이미 신청한')) {
                     setError('이미 신청한 기관이 있습니다. 이메일로 발송된 초대 코드를 확인하거나, 문의해주세요.');
                 } else {
