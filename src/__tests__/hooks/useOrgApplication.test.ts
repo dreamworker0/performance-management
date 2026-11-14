@@ -66,13 +66,13 @@ describe('useOrgApplication 제출 실패 문구', () => {
         mockSubmit.mockRejectedValueOnce(new Error('로그인이 필요합니다.'));
         const result = await submitFilledForm();
         expect(mockSubmit).toHaveBeenCalledTimes(1);
-        expect(result.current.error).toBe('로그인이 풀렸습니다. 다시 로그인한 뒤 신청해주세요.');
+        expect(result.current.error).toBe('로그인이 만료되어 신청서를 보내지 못했습니다. 다시 로그인한 뒤 입력한 내용과 첨부 서류를 새로 넣어 신청해주세요.');
     });
 
     it('세션 만료(401)도 같은 안내를 보여준다', async () => {
         mockSubmit.mockRejectedValueOnce(new Error('세션이 만료되었습니다. 다시 로그인해주세요.'));
         const result = await submitFilledForm();
-        expect(result.current.error).toBe('로그인이 풀렸습니다. 다시 로그인한 뒤 신청해주세요.');
+        expect(result.current.error).toBe('로그인이 만료되어 신청서를 보내지 못했습니다. 다시 로그인한 뒤 입력한 내용과 첨부 서류를 새로 넣어 신청해주세요.');
     });
 
     it('그 밖의 실패는 기존 일반 문구를 유지한다', async () => {

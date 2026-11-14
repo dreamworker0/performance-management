@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 // (2026-11-02 — 그 전에는 비로그인 방문자가 서류까지 채운 뒤 제출에서 막혔다).
 // 신청서 자체(필수 항목·전화번호 포맷·약관 동의 등)는 E2E가 Google 로그인을 자동화하지
 // 못해 열 수 없으므로 src/__tests__/components/OrgApplicationPage.test.tsx 가 검사한다.
-const APPLY_NOTICE = /기관 사용 신청은 로그인한 뒤에 이어서 작성합니다/;
+const APPLY_NOTICE = /기관 사용 신청서는 로그인한 뒤 작성할 수 있습니다/;
 
 test.describe('기관 사용 신청 플로우 (비로그인)', () => {
     test('도입 신청 버튼은 로그인 화면으로 안내한다', async ({ page }) => {

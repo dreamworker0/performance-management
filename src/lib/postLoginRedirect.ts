@@ -21,6 +21,17 @@ export function rememberPostLoginPath(path: PostLoginPath) {
 }
 
 /**
+ * 기억한 경로를 버린다. 신청에서 넘어오지 않은 로그인 화면(LoginPage)이 부른다 —
+ * 신청 안내를 보고 첫 페이지로 빠졌다가 "직원 로그인"으로 다시 온 직원을 신청서로 끌고 가지 않는다.
+ * 경로만으로는 이 경우를 가를 수 없다. 두 번 모두 /login에서 로그인하기 때문이다.
+ */
+export function forgetPostLoginPath() {
+    try {
+        sessionStorage.removeItem(STORAGE_KEY);
+    } catch { /* 저장소 차단 — 애초에 기억된 값이 없다 */ }
+}
+
+/**
  * 기억한 경로를 꺼내고 지운다. 로그인 화면에서 로그인한 경우에만 돌려준다 —
  * 신청서를 열었다가 다른 화면으로 옮겨 간 뒤의 로그인까지 끌고 가지 않는다.
  */

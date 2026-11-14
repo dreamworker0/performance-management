@@ -5,7 +5,7 @@
  * 로그인을 마치면 /invite가 아니라 원래 보던 신청서로 돌아와야 한다.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { rememberPostLoginPath, consumePostLoginPath } from '../../lib/postLoginRedirect';
+import { rememberPostLoginPath, consumePostLoginPath, forgetPostLoginPath } from '../../lib/postLoginRedirect';
 
 describe('postLoginRedirect', () => {
     beforeEach(() => {
@@ -26,6 +26,12 @@ describe('postLoginRedirect', () => {
         expect(consumePostLoginPath('/login')).toBeNull();
     });
 
+    it('버리면 다음 로그인에 돌려보내지 않는다', () => {
+        rememberPostLoginPath('/apply');
+        forgetPostLoginPath();
+        expect(consumePostLoginPath('/login')).toBeNull();
+    });
+
     it('허용 목록에 없는 값은 따르지 않는다 (오픈 리다이렉트 방지)', () => {
         sessionStorage.setItem('postLoginRedirect', '//evil.example.com');
         expect(consumePostLoginPath('/login')).toBeNull();
@@ -34,7 +40,9 @@ describe('postLoginRedirect', () => {
     it('저장소 접근이 막혀도 던지지 않는다', () => {
         vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+        vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('blocked'); });
         expect(() => rememberPostLoginPath('/apply')).not.toThrow();
+        expect(() => forgetPostLoginPath()).not.toThrow();
         expect(consumePostLoginPath('/login')).toBeNull();
     });
 });

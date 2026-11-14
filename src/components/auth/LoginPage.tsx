@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { signInWithGoogle } from '../../lib/auth';
+import { forgetPostLoginPath } from '../../lib/postLoginRedirect';
 import useForceLightMode from '../../hooks/useForceLightMode';
 import SEOHead from '../common/SEOHead';
 
@@ -9,6 +10,10 @@ export default function LoginPage() {
     const navigate = useNavigate();
     // 기관 사용 신청을 누르고 왔다면(ApplyLoginRedirect) 로그인이 먼저인 이유를 알려 준다.
     const fromApply = (useLocation().state as { from?: string } | null)?.from === 'apply';
+    // 신청에서 넘어오지 않았다면 남아 있던 복귀 경로를 버린다 — 직원 로그인이 신청서로 새지 않게.
+    useEffect(() => {
+        if (!fromApply) forgetPostLoginPath();
+    }, [fromApply]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
@@ -83,7 +88,7 @@ export default function LoginPage() {
 
                     {fromApply && (
                         <p className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-indigo-100">
-                            기관 사용 신청은 로그인한 뒤에 이어서 작성합니다. 로그인하면 신청서로 바로 돌아갑니다.
+                            기관 사용 신청서는 로그인한 뒤 작성할 수 있습니다. 로그인하면 신청서로 바로 이동합니다.
                         </p>
                     )}
 
