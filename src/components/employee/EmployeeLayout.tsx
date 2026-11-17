@@ -12,7 +12,7 @@ import IOSInstallPrompt from '../common/IOSInstallPrompt';
 import useBackButton from '../../hooks/useBackButton';
 import { confirmLeaveUnsaved, useUnsavedBackGuard } from '../../hooks/useUnsavedGuard';
 import ErrorBoundary from '../common/ErrorBoundary';
-import { ADMIN_PAGE_KEYS } from '../../types/user';
+import { useAdminAccess } from '../../hooks/useAdminAccess';
 import {
     HomeOutlineIcon, DocumentTextIcon, PencilIcon, ChartBarIcon,
     EllipsisHorizontalIcon, ClipboardDocumentCheckIcon, CalendarIcon,
@@ -30,7 +30,7 @@ const NutritionistDailyLogPage = lazyWithRetry(() => import('./NutritionistDaily
 const NutritionistLogListPage = lazyWithRetry(() => import('./NutritionistLogListPage'));
 
 export default function EmployeeLayout() {
-    const { userData, isSuperAdmin, getPagePermission, getMobilePagePermission } = useAuth();
+    const { userData, isSuperAdmin, getMobilePagePermission } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     // 탭·라우트는 유효 역할로 고른다 — 체험 중에는 userData.role이 'superAdmin'이라 강사·영양사 탭이 안 나왔다.
@@ -44,11 +44,8 @@ export default function EmployeeLayout() {
         });
     };
 
-    const hasAdminAccess = useMemo(() => {
-        if (!userData) return false;
-        if (userData.role === 'admin' || userData.role === 'teamLeader' || isSuperAdmin) return true;
-        return ADMIN_PAGE_KEYS.some(key => getPagePermission(key) !== 'none');
-    }, [userData, isSuperAdmin, getPagePermission]);
+    // 관리자 화면 진입 조건·이동은 더보기의 "관리 메뉴 열기"와 함께 쓴다.
+    const { hasAdminAccess, openAdmin } = useAdminAccess();
 
     // 핸드폰 공통 페이지 표시/숨김 (일반직원 분기에서만 사용)
     const mobileVisible = useMemo(() => ({
@@ -97,14 +94,7 @@ export default function EmployeeLayout() {
                         )}
                         {hasAdminAccess && (
                             <button
-                                onClick={() => {
-                                    if (isSuperAdmin) {
-                                        localStorage.setItem(SA_TEST_ROLE_KEY, 'admin');
-                                        window.location.href = '/admin';
-                                    } else {
-                                        goGuarded('/admin');
-                                    }
-                                }}
+                                onClick={openAdmin}
                                 className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600"
                                 title="컴퓨터 화면으로 전환"
                             >
