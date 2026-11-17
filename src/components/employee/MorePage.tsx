@@ -9,13 +9,15 @@ import { useFontSize } from '../../hooks/useFontSize';
 import { leaveOrg } from '../../lib/api/users';
 import useNotification from '../../hooks/useNotification';
 import { useConfirm } from '../../hooks/useConfirm';
+import { useAdminAccess } from '../../hooks/useAdminAccess';
 import FeedbackForm from '../common/FeedbackForm';
 import UserManual from '../common/UserManual';
 import AskAIModal from '../common/AskAIModal';
 import toast from 'react-hot-toast';
 import {
     UserIcon, LogoutIcon, BookOpenIcon, SparklesIcon, ChatIcon,
-    BellIcon, MoonIcon, SunIcon, Bars3BottomLeftIcon, ArrowUturnLeftIcon, CodeIcon
+    BellIcon, MoonIcon, SunIcon, Bars3BottomLeftIcon, ArrowUturnLeftIcon, CodeIcon,
+    ArrowsRightLeftIcon,
 } from '../icons';
 
 export default function MorePage() {
@@ -27,6 +29,7 @@ export default function MorePage() {
     const { isDark, toggleTheme } = useTheme();
     const { fontSize, setSize } = useFontSize();
     const { confirm } = useConfirm();
+    const { hasAdminAccess, openAdmin } = useAdminAccess();
     const notifApiAvailable = typeof window !== 'undefined' && 'Notification' in window;
 
     return (
@@ -47,6 +50,25 @@ export default function MorePage() {
                     로그아웃
                 </button>
             </div>
+
+            {/* 관리 메뉴 진입로 — 상단 ⇄ 아이콘만으로는 찾기 어려워 권한 받은 직원에게 글로 한 번 더 보여 준다 */}
+            {hasAdminAccess && (
+                <button
+                    type="button"
+                    onClick={openAdmin}
+                    className="glass-card w-full min-h-[48px] flex items-center gap-3 p-4 text-left hover:bg-primary-50 dark:hover:bg-primary-900/30 transition-colors"
+                >
+                    <div className="w-10 h-10 bg-primary-100 dark:bg-primary-900/40 rounded-full flex items-center justify-center shrink-0">
+                        <ArrowsRightLeftIcon className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-primary-700 dark:text-primary-300">관리 메뉴(컴퓨터 화면) 열기</p>
+                        <p className="text-xs text-surface-500 dark:text-surface-400 mt-0.5">
+                            이용자 관리·단체 관리처럼 권한을 받은 메뉴는 여기서 등록하고 고칠 수 있어요.
+                        </p>
+                    </div>
+                </button>
+            )}
 
             <div className="glass-card divide-y divide-surface-100 dark:divide-surface-700">
                 <button onClick={() => setShowManual(true)} className="w-full flex items-center gap-3 p-4 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors text-left">
