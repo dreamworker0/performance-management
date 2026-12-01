@@ -181,8 +181,11 @@ export async function applyOrgUpdate(
   data: Record<string, unknown>,
   opts: { allowMissingPgRow?: boolean } = {},
 ) {
-  // Firestore 전용 필드는 PG 컬럼이 없으므로 분리한다.
-  const { adminEmail, approvalLine, hideApprovalLine, ...pgData } = data;
+  // adminEmail은 Firestore 전용이라 분리한다.
+  // 결재 라인(approvalLine·hideApprovalLine)은 PG에도 쓴다 — 화면(GET /me)이 PG를 읽는다.
+  // 예전에는 미러에만 써서 기관 설정에서 바꾼 결재 라인이 새로고침하면 되돌아갔다.
+  const { adminEmail, ...pgData } = data;
+  const { approvalLine, hideApprovalLine } = data;
 
   let org: unknown = null;
   try {
