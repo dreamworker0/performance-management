@@ -223,9 +223,12 @@ export function buildCategoryStatsPrintHtml(opts: CategoryStatsPrintOptions): st
   tr.subtotal td { background: #f0f0f0; font-weight: 700; border-top: 1.5px solid #333; }
   td.empty { text-align: center; padding: 16px; color: #555; }
   .foot { margin-top: 6px; font-size: 9px; color: #555; text-align: right; }
+  /* 화면 미리보기도 종이 폭(A4 가로 297mm − 좌우 여백 16mm)으로 고정한다.
+     창 폭에 맞춰 줄이면 줄바꿈하지 않는 숫자 열이 흰 종이 밖으로 넘치고,
+     이름 칸만 눌려 세 줄로 접혀 인쇄물과 다른 모양이 보였다. 창이 좁으면 가로로 스크롤한다. */
   @media screen {
-    body { padding: 24px; background: #eee; }
-    .sheet { background: #fff; max-width: 1120px; margin: 0 auto; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+    body { padding: 24px; background: #eee; width: max-content; min-width: 100%; }
+    .sheet { box-sizing: content-box; width: 281mm; padding: 10mm; margin: 0 auto; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
   }
 </style>
 </head>
