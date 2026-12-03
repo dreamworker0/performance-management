@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import NodeEditor from '../../components/admin/NodeEditor';
 import type { CategoryNode } from '../../types/category';
 
@@ -40,7 +40,7 @@ function makeNode(overrides: Partial<CategoryNode> = {}): CategoryNode {
   };
 }
 
-function renderEditor(node: CategoryNode) {
+function renderEditor(node: CategoryNode, onMove = vi.fn()) {
   render(
     <NodeEditor
       node={node}
@@ -52,6 +52,7 @@ function renderEditor(node: CategoryNode) {
       onClose={vi.fn()}
       onAddChild={vi.fn()}
       onDelete={vi.fn()}
+      onMove={onMove}
     />,
   );
 }
@@ -74,5 +75,15 @@ describe('NodeEditor — 담당자 미지정 표시', () => {
 
     expect(screen.getByText('개인 1명 · 팀 2개')).toBeInTheDocument();
     expect(screen.queryByText('담당자 없음 · 모든 강사 입력 가능')).not.toBeInTheDocument();
+  });
+});
+
+describe('NodeEditor — 분류 옮기기', () => {
+  it('관리자는 「분류 옮기기」로 이동 창을 연다', () => {
+    const onMove = vi.fn();
+    renderEditor(makeNode(), onMove);
+
+    fireEvent.click(screen.getByRole('button', { name: '분류 옮기기' }));
+    expect(onMove).toHaveBeenCalledTimes(1);
   });
 });

@@ -13,6 +13,7 @@ import {
   deleteCategoryNode,
   getAttendanceMatrix
 } from '../services/categoryService.js';
+import { moveCategoryNode } from '../services/categoryMoveService.js';
 import {
   bulkRegisterCategories,
   bulkDeleteCategories,
@@ -397,6 +398,26 @@ router.patch('/:id', requireRole('superAdmin', 'admin', 'teamLeader'), async (re
     if (e?.status && e?.message) { res.status(e.status).json({ error: e.message }); return; }
     next(err);
   }
+});
+
+// ── 분류 이동 (다른 상위 항목 아래로. 실적은 사업과 함께 옮겨진다) ──────
+// 트리 골격 변경이라 관리자 전용. dryRun 이면 바꾸지 않고 함께 옮겨질 실적 건수만 돌려준다.
+const CategoryMoveSchema = z.object({
+  parentId: z.string().min(1).nullable(),
+  dryRun: z.boolean().optional(),
+});
+
+router.post('/:id/move', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const { parentId, dryRun } = CategoryMoveSchema.parse(req.body);
+    const result = await moveCategoryNode(r.organizationId, req.params.id as string, parentId, {
+      dryRun,
+      actorUid: r.uid,
+    });
+    res.json(result);
+  } catch (err) { next(err); }
 });
 
 // ── 삭제 (자식 있으면 거부 + 부모의 isLeaf 재계산) ───────────────

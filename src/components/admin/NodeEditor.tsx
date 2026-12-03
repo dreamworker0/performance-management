@@ -27,6 +27,8 @@ export interface NodeEditorProps {
   onClose: () => void;
   onAddChild: () => void;
   onDelete: () => void;
+  /** 다른 상위 항목 아래로 옮기기 (관리자 전용) */
+  onMove: () => void;
 }
 
 export default function NodeEditor({
@@ -39,6 +41,7 @@ export default function NodeEditor({
   onClose,
   onAddChild,
   onDelete,
+  onMove,
 }: NodeEditorProps) {
   const [names, setNames] = useState<string[]>(() => ancestors.map((a) => a.name));
   const [targetCount, setTargetCount] = useState(node.targetCount?.toString() ?? '');
@@ -279,6 +282,7 @@ export default function NodeEditor({
             {mode === 'edit' && isAdmin && ancestors.length > 1 && (
               <p className="text-[11px] text-surface-500">
                 상위 단계 이름을 바꾸면 그 단계를 공유하는 다른 사업의 경로도 함께 갱신됩니다.
+                이 항목만 다른 분류로 옮기려면 아래 「분류 옮기기」를 쓰세요.
               </p>
             )}
           </div>
@@ -452,6 +456,13 @@ export default function NodeEditor({
                 + 하위 {labelOf(node.level + 1)} 추가
               </button>
             )}
+            <button
+              onClick={onMove}
+              disabled={saving}
+              className="w-full px-3 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded disabled:opacity-50"
+            >
+              분류 옮기기
+            </button>
             <button
               onClick={onDelete}
               disabled={saving}
