@@ -35,7 +35,8 @@ export type PerformanceChangeSource =
   | 'bulk-partner'
   | 'bulk-update'
   | 'bulk-delete'
-  | 'category-delete';
+  | 'category-delete'
+  | 'category-move';
 
 /** 단건 실적의 당시 모습. 화면에서 "어떤 실적이었나"를 보여주는 데 쓴다. */
 export interface PerformanceSnapshot {
@@ -177,6 +178,32 @@ export async function recordCategoryDeletion(
     recordCount: purgedRecordCount,
     categoryId: category.id,
     changes: { categoryName: category.name },
+    keepWhenEmpty: true,
+  });
+}
+
+/**
+ * 사업 분류 이동을 이력으로 남긴다(categoryMoveService). 실적은 사업에 붙은 채 함께 옮겨지므로
+ * 행 하나에 함께 옮겨진 활성 실적 수와 옮기기 전·후 경로를 남긴다. 0건이어도 남긴다 —
+ * 통계 숫자가 왜 바뀌었는지 거슬러 올라갈 때 "언제 누가 옮겼나"가 필요하다.
+ * 경로는 사업 이름의 나열이라 개인정보가 아니다.
+ */
+export async function recordCategoryMove(
+  organizationId: string,
+  actorUid: string,
+  categoryId: string,
+  fromPath: string,
+  toPath: string,
+  recordCount: number,
+): Promise<void> {
+  await recordPerformanceChange({
+    organizationId,
+    action: 'UPDATE',
+    source: 'category-move',
+    actorUid,
+    recordCount,
+    categoryId,
+    changes: { path: { from: fromPath, to: toPath } },
     keepWhenEmpty: true,
   });
 }

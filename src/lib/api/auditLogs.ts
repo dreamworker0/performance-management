@@ -92,6 +92,7 @@ export const PERFORMANCE_CHANGE_SOURCE_LABEL: Record<string, string> = {
   'bulk-update': '일괄 수정',
   'bulk-delete': '일괄 삭제',
   'category-delete': '사업 삭제',
+  'category-move': '사업 분류 이동',
 };
 
 export interface PerformanceChangeRow {
