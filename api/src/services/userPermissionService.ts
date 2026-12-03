@@ -1,5 +1,8 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
+import type { OverridableRole } from '../lib/pagePermissions.js';
+
+const OVERRIDABLE_ROLES: readonly OverridableRole[] = ['employee', 'instructor', 'teamLeader', 'nutritionist'];
 
 /**
  * 권한 관리 서비스 — 직원 개인 페이지 권한, 기관 직책 기본값, 핸드폰 표시 설정.
@@ -28,11 +31,13 @@ export async function updatePagePermissions(
     throw { status: 404, message: '사용자를 찾을 수 없습니다.' };
   }
 
-  // employee / instructor / nutritionist 역할에만 적용 가능
-  if (target.role !== 'employee' && target.role !== 'instructor' && target.role !== 'nutritionist') {
+  // 직책 기본값을 덮어쓸 수 있는 역할(OverridableRole)에만 적용 가능.
+  // 관리자는 resolveRolePermissions 가 항상 전체 write 로 돌려주므로 개별 설정이 의미 없다.
+  // teamLeader 가 빠져 있어 직원 관리 화면의 팀장 개별 설정이 400으로 막혔었다(Sentry JAVASCRIPT-REACT-6W).
+  if (!(OVERRIDABLE_ROLES as readonly string[]).includes(target.role)) {
     throw {
       status: 400,
-      message: '직원(employee/instructor/nutritionist) 역할에만 메뉴 권한을 설정할 수 있습니다.',
+      message: '팀장·직원·강사·영양사에게만 메뉴 권한을 따로 설정할 수 있습니다.',
     };
   }
 
