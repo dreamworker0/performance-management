@@ -14,7 +14,7 @@ vi.mock('../../lib/firebase', () => ({
   auth: authState,
 }));
 
-import { apiFetch, apiFetchBlob, clearApiCache } from '../../lib/api/client';
+import { apiFetch, apiFetchBlob, clearApiCache, API_FORBIDDEN_EVENT } from '../../lib/api/client';
 import { getMe } from '../../lib/api/users';
 
 beforeEach(() => {
@@ -265,5 +265,46 @@ describe('apiFetch — 계정별 캐시 격리', () => {
     await getMe();
     await getMe();
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
+// 다른 관리자가 이 계정의 역할을 낮추면 열려 있던 탭은 옛 역할로 화면을 그린 채 403을 받는다
+// (Sentry JAVASCRIPT-REACT-6X). 403을 알려 useAuth가 /users/me를 다시 읽게 한다.
+describe('apiFetch — 403 알림 (역할 변경 따라잡기)', () => {
+  const forbidden = () =>
+    new Response(JSON.stringify({ error: '권한이 없습니다.' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+
+  function listen() {
+    const paths: string[] = [];
+    const handler = (e: Event) => paths.push((e as CustomEvent<{ path: string }>).detail.path);
+    window.addEventListener(API_FORBIDDEN_EVENT, handler);
+    return { paths, stop: () => window.removeEventListener(API_FORBIDDEN_EVENT, handler) };
+  }
+
+  it('403을 받으면 ApiError를 그대로 던지고 api:forbidden 이벤트를 알린다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(forbidden());
+    const l = listen();
+    await expect(apiFetch('/users/pre-registered', { cachePolicy: 'network-only' }))
+      .rejects.toMatchObject({ status: 403, message: '권한이 없습니다.' });
+    l.stop();
+    expect(l.paths).toEqual(['/users/pre-registered']);
+  });
+
+  it('/users/me 의 403(퇴사·차단)은 알리지 않는다 — useAuth가 따로 로그아웃 처리한다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(forbidden());
+    const l = listen();
+    await expect(getMe()).rejects.toMatchObject({ status: 403 });
+    l.stop();
+    expect(l.paths).toEqual([]);
+  });
+
+  it('403이 아닌 실패는 알리지 않는다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'x' }), { status: 400, headers: { 'Content-Type': 'application/json' } }),
+    );
+    const l = listen();
+    await expect(apiFetch('/users', { cachePolicy: 'network-only' })).rejects.toMatchObject({ status: 400 });
+    l.stop();
+    expect(l.paths).toEqual([]);
   });
 });

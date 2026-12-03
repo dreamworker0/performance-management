@@ -126,11 +126,28 @@ async function executeFetch<T>(path: string, options: RequestInit = {}): Promise
     if (res.status === 401) {
       auth.signOut().catch(() => {});
     }
+    if (res.status === 403) notifyForbidden(path);
     throw new ApiError(res.status, body.error ?? '요청에 실패했습니다.', body);
   }
 
   if (res.status === 204) return undefined as unknown as T;
   return res.json() as Promise<T>;
+}
+
+/**
+ * 403 알림 — useAuth 가 듣고 /users/me 를 다시 읽는다.
+ *
+ * 화면의 역할은 로그인할 때 한 번 읽는다. 그 뒤 다른 관리자가 이 계정의 역할을 낮추면
+ * 열려 있던 탭은 옛 역할로 메뉴를 그리고, 서버(PG 정본)만 403을 낸다(Sentry JAVASCRIPT-REACT-6X).
+ * 403을 계기로 역할을 다시 읽으면 AuthGuard 가 바뀐 역할의 화면으로 보낸다.
+ * /users/me 자신의 403은 퇴사·차단 신호라 useAuth 가 로그아웃으로 따로 처리한다 — 알리면 되풀이된다.
+ */
+export const API_FORBIDDEN_EVENT = 'api:forbidden';
+
+function notifyForbidden(path: string) {
+  if (typeof window === 'undefined') return;
+  if (path.split('?')[0] === '/users/me') return;
+  window.dispatchEvent(new CustomEvent(API_FORBIDDEN_EVENT, { detail: { path } }));
 }
 
 // 백그라운드 비동기 캐시 재검증 수행 및 갱신 전파

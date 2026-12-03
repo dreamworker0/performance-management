@@ -6,7 +6,7 @@ import { refreshToken, refreshTokenSilently } from '../lib/tokenRefresh';
 import { handleRedirectResult } from '../lib/auth';
 import { setSentryUser } from '../lib/sentry';
 import { getMe } from '../lib/api/users';
-import { ApiError, clearApiCache } from '../lib/api/client';
+import { ApiError, clearApiCache, API_FORBIDDEN_EVENT } from '../lib/api/client';
 import { clearUserImageCache } from '../lib/swCaches';
 import { useOfflineQueueStore } from '../store/useOfflineQueueStore';
 import type { User as UserDoc, AdminPageKey, AdminPagePermissionLevel, MobilePageKey, MobilePageVisibility } from '../types/user';
@@ -147,6 +147,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
         document.addEventListener('visibilitychange', handleVisibilityChange);
 
+        // API 403 → 역할을 다시 읽는다. 다른 관리자가 이 계정의 역할을 낮췄을 수 있다
+        // (client.ts API_FORBIDDEN_EVENT 주석). 화면 하나가 여러 API를 동시에 부르므로
+        // 10초에 한 번만 읽는다. 역할이 그대로면 아무것도 바뀌지 않는다.
+        let lastForbiddenRefresh = 0;
+        const handleForbidden = () => {
+            const u = auth.currentUser;
+            if (!u || u.isAnonymous) return;
+            const now = Date.now();
+            if (now - lastForbiddenRefresh < 10_000) return;
+            lastForbiddenRefresh = now;
+            void fetchUserData(u);
+        };
+        window.addEventListener(API_FORBIDDEN_EVENT, handleForbidden);
+
         // 주기적 토큰 검증 — 관리자가 사용자를 삭제(auth.deleteUser)했을 때
         // 해당 사용자의 탭이 idle 상태여도 30초 안에 자동 로그아웃되도록 한다.
         // 탭이 백그라운드일 땐 스킵하여 불필요한 Firebase Auth 호출을 피한다.
@@ -174,6 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             clearTimeout(timeout);
             clearInterval(tokenCheckInterval);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener(API_FORBIDDEN_EVENT, handleForbidden);
             if (unsubscribeAuth) unsubscribeAuth();
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
