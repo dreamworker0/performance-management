@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CategoryNode, CategoryTreeItem } from '../types/category';
 import { matchesSearch } from '../lib/searchMatch';
+import { comparePathSegments } from '../lib/categoryMoveTargets';
 
 interface Params {
   year: number;
@@ -55,7 +56,10 @@ export function useCategorySelection({ year, flatNodes, tree, nodeIdByPath }: Pa
   }, [year]);
 
   const filteredLeafs = useMemo<CategoryNode[]>(() => {
-    const leafs = flatNodes.filter((n) => n.isLeaf);
+    // 서버는 단계 깊이 → 경로 순으로 보낸다. 그대로 쓰면 3단계에서 끝나는 사업이 먼저 다 나오고
+    // 4단계 사업이 그 뒤에 다시 대분류 순으로 나와 같은 대분류가 두 번 나뉘어 보인다
+    // (장안종합사회복지관 2026-12). 단계 깊이와 상관없이 대분류 → 중분류 → … 순으로 다시 정렬한다.
+    const leafs = flatNodes.filter((n) => n.isLeaf).sort(comparePathSegments);
     // 띄어쓰기와 상관없이 찾는다 — 모든 메뉴 검색이 같은 규칙(lib/searchMatch.ts)을 쓴다
     return leafs.filter((n) => matchesSearch(search, n.name, n.path));
   }, [flatNodes, search]);
