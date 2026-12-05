@@ -835,8 +835,22 @@ describe('AI PR 리뷰 워크플로 계약', () => {
 
   it('같은 저장소의 PR 만, dependabot·초안은 빼고 리뷰한다', () => {
     expect(body).toContain('github.event.pull_request.head.repo.full_name == github.repository');
-    expect(body).toContain("github.actor != 'dependabot[bot]'");
+    // github.actor 는 "이벤트를 일으킨 사람"이다 — 사람이 dependabot PR 에 review:again 을 붙이면
+    // 그 사람이 actor 가 되어 걸러지지 않는다. PR 작성자로 판별한다(PR #334 AI 리뷰 지적).
+    expect(body).toContain("github.event.pull_request.user.login != 'dependabot[bot]'");
+    expect(body).not.toContain('github.actor');
     expect(body).toContain('!github.event.pull_request.draft');
+  });
+
+  it('겹친 실행 정리는 잡 수준에서 한다 — 건너뛸 라벨 이벤트가 진행 중인 리뷰를 취소하지 않게', () => {
+    // 워크플로 최상위 concurrency 는 잡 if 로 건너뛸 실행도 그룹에 넣는다. 라벨을 단 채로 PR 을
+    // 열면 opened 직후 labeled 가 와서 opened 리뷰를 취소하고, 자신은 건너뛴다(PR #334 AI 리뷰 지적).
+    expect(body).not.toMatch(/^concurrency:/m);
+    expect(body).toMatch(/^ {4}concurrency:\n {6}group: pr-review-/m);
+  });
+
+  it('체크아웃 자격 증명을 남기지 않는다 — npm ci 의 설치 스크립트가 토큰을 읽지 못하게', () => {
+    expect(body).toMatch(/actions\/checkout@[0-9a-f]{40}[^\n]*\n(?: {8}.+\n)*? {8}with:\n {10}persist-credentials: false/);
   });
 
   it('GitHub 호스티드 러너에 고정한다 — CI_RUNNER·DEPLOY_RUNNER 변수를 따르지 않는다', () => {

@@ -13,7 +13,6 @@ import Anthropic from '@anthropic-ai/sdk';
 import { GoogleGenAI } from '@google/genai';
 import {
     CLAUDE_MODEL,
-    COMMENT_MARKER,
     GEMINI_MODEL,
     LABELS,
     MAX_OUTPUT_TOKENS,
@@ -21,6 +20,7 @@ import {
     buildDiffPayload,
     buildUserPrompt,
     classifyPr,
+    isOwnReviewComment,
     renderComment,
     type PrFile,
     type Provider,
@@ -33,9 +33,6 @@ const token = env('GITHUB_TOKEN');
 const repo = env('GITHUB_REPOSITORY');
 const prNumber = Number(env('PR_NUMBER'));
 const dryRun = env('DRY_RUN') === '1';
-
-/** GitHub 코멘트 본문 상한은 65,536자다 */
-const MAX_COMMENT_CHARS = 60_000;
 
 async function gh<T>(path: string, init: RequestInit = {}): Promise<T> {
     const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
@@ -128,14 +125,14 @@ async function reviewWithGemini(apiKey: string, userPrompt: string): Promise<Rev
 }
 
 async function upsertComment(body: string): Promise<void> {
-    const comments: { id: number; body?: string; user?: { type?: string } }[] = [];
+    const comments: { id: number; body?: string; user?: { login?: string; type?: string } }[] = [];
     for (let page = 1; page <= 10; page++) {
         const batch = await gh<typeof comments>(`/issues/${prNumber}/comments?per_page=100&page=${page}`);
         comments.push(...batch);
         if (batch.length < 100) break;
     }
-    // 봇이 단 마커 코멘트만 덮어쓴다 — 사람이 마커를 인용한 코멘트를 지우지 않게.
-    const prev = comments.find((c) => c.user?.type === 'Bot' && c.body?.includes(COMMENT_MARKER));
+    // 이 워크플로가 단 마커 코멘트만 덮어쓴다 — 사람·다른 앱이 마커를 인용한 코멘트를 지우지 않게.
+    const prev = comments.find(isOwnReviewComment);
     if (prev) {
         await gh(`/issues/comments/${prev.id}`, { method: 'PATCH', body: JSON.stringify({ body }) });
         console.log(`기존 리뷰 코멘트(${prev.id})를 갱신했다`);
@@ -190,9 +187,8 @@ async function main(): Promise<void> {
     const result = provider === 'claude' ? await reviewWithClaude(apiKey, userPrompt) : await reviewWithGemini(apiKey, userPrompt);
     console.log(`리뷰 완료: ${result.model}, 입력 ${result.inputTokens} / 출력 ${result.outputTokens} 토큰`);
 
-    let body = renderComment({ result, classification, omitted: diff.omitted, headSha: pr.head.sha });
-    if (body.length > MAX_COMMENT_CHARS) body = `${body.slice(0, MAX_COMMENT_CHARS)}\n\n…(코멘트 길이 상한으로 잘렸습니다)`;
-    await upsertComment(body);
+    // 길이 상한 처리는 renderComment 가 한다(모델 본문만 자르고 꼬리말은 남긴다).
+    await upsertComment(renderComment({ result, classification, omitted: diff.omitted, headSha: pr.head.sha }));
 }
 
 main().catch((err: unknown) => {

@@ -17,7 +17,8 @@ name: PR 자동 리뷰 — AI
 #   1. pull_request 이벤트로만 돈다. pull_request_target 으로 바꾸면 포크 PR 의 코드를 시크릿과
 #      쓰기 토큰을 가진 채 실행하게 된다.
 #   2. 같은 저장소에서 연 PR 만 리뷰한다. 포크 PR 에는 어차피 시크릿이 전달되지 않는다 — 잡을 띄우지
-#      않아 "키 없음"으로 조용히 끝나는 런조차 만들지 않는다. dependabot 도 시크릿이 없어 뺀다.
+#      않아 "키 없음"으로 조용히 끝나는 런조차 만들지 않는다. dependabot 이 연 PR 도 뺀다 — 사람이
+#      라벨을 붙이면 저장소 시크릿을 가진 채 갱신된 의존성을 실행하게 된다.
 #   3. GitHub 호스티드 러너(ubuntu-latest)에 고정한다. vars.CI_RUNNER 를 따르지 않는다 — 그 변수가
 #      다시 self-hosted 를 가리켜도 공개 저장소의 PR 코드가 사용자 PC 에서 돌지 않게.
 #   PR 제목·본문·diff 는 모델에게 "데이터"로 넘긴다. 프롬프트 주입이 성공해도 할 수 있는 일은
@@ -32,19 +33,22 @@ permissions:
   contents: read
   pull-requests: write
 
-# 같은 PR 에서 겹치면(열면서 review:again 을 함께 붙인 경우 등) 마지막 것만 남긴다.
-concurrency:
-  group: pr-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   review:
     name: AI 코드 리뷰
+    # dependabot 은 PR 작성자(user.login)로 거른다. github.actor 는 "이벤트를 일으킨 사람"이라,
+    # 사람이 dependabot PR 에 review:again 을 붙이면 그 사람이 actor 가 되어 걸러지지 않는다.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
-      && github.actor != 'dependabot[bot]'
+      && github.event.pull_request.user.login != 'dependabot[bot]'
       && !github.event.pull_request.draft
       && (github.event.action != 'labeled' || github.event.label.name == 'review:again')
+    # 같은 PR 에서 겹치면(열면서 review:again 을 함께 붙인 경우 등) 마지막 것만 남긴다.
+    # **잡 수준에 둔다.** 워크플로 최상위에 두면 위 if 로 건너뛸 실행(다른 라벨 이벤트)도 그룹에
+    # 들어가, 진행 중인 리뷰를 취소하고 자신은 건너뛴다 — 라벨을 단 채로 PR 을 열면 리뷰가 남지 않는다.
+    concurrency:
+      group: pr-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -61,8 +65,12 @@ jobs:
             echo "any=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # 토큰을 .git/config 에 남기지 않는다 — 아래 npm ci 의 설치 스크립트가 읽을 수 있다.
+      # 리뷰 스크립트는 env 의 GITHUB_TOKEN 만 쓴다.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.keys.outputs.any == 'true'
+        with:
+          persist-credentials: false
 
       # 호스티드 러너라 npm 캐시가 이득이다(셀프호스티드에서 cache: npm 을 뺀 이유는 ci.yml 상단 참고).
       - name: Setup Node 22
