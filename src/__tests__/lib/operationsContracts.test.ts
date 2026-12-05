@@ -449,6 +449,9 @@ describe('브라우저 검증(CI browser 잡) 계약', () => {
 
   it('셀프호스티드 전제: 포트를 러너별로 나누고, 띄운 프로세스는 자기 그룹만 끈다', () => {
     expect(browserJob).toContain('RUNNER_NAME');
+    // 호스티드 러너 이름에도 숫자가 있다("GitHub Actions 1000020053") — 그대로 쓰면 포트가 65535 를 넘는다.
+    // 러너 이름의 숫자는 셀프호스티드일 때만 쓴다.
+    expect(browserJob).toContain('"${RUNNER_ENVIRONMENT:-}" = "self-hosted"');
     for (const v of ['E2E_AUTH_PORT', 'E2E_API_PORT', 'E2E_PREVIEW_PORT', 'LH_PORT']) {
       expect(browserJob, `${v} 포트 배정이 없습니다.`).toContain(v);
     }
