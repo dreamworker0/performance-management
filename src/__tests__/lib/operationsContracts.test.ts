@@ -878,3 +878,20 @@ describe('AI PR 리뷰 워크플로 계약', () => {
     expect(read('scripts/pr-review.ts')).toMatch(/if \(!apiKey\) \{[\s\S]*?return;/);
   });
 });
+
+describe('러너 고정 — 공개 저장소는 GitHub 호스티드에서만 돈다(2026-12-05)', () => {
+  // 저장소가 공개라 아무나 PR 을 열 수 있다. runs-on 이 변수(CI_RUNNER·DEPLOY_RUNNER)를 따르면
+  // 변수 하나만 다시 만들어도 PR 코드가 사용자 PC 의 셀프호스티드 러너에서 돈다.
+  // 그래서 모든 잡의 runs-on 을 ubuntu-latest 로 박아 둔다.
+  const workflows = readdirSync(resolve(root, '.github/workflows')).filter((f) => /\.ya?ml$/.test(f));
+
+  it.each(workflows)('%s 의 모든 잡이 ubuntu-latest 에서 돈다', (file) => {
+    const body = read(`.github/workflows/${file}`);
+    const runsOn = [...body.matchAll(/^\s*runs-on:\s*(.+?)\s*$/gm)].map((m) => m[1]);
+    expect(runsOn.length, `${file} 에 runs-on 이 없습니다.`).toBeGreaterThan(0);
+    for (const value of runsOn) expect(value, `${file}: runs-on 은 ubuntu-latest 여야 합니다.`).toBe('ubuntu-latest');
+    // 주석에서 옛 변수 이름을 설명하는 것은 괜찮다 — 실행되는 줄만 본다
+    const code = body.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
+    expect(code).not.toMatch(/vars\.(CI|DEPLOY)_RUNNER/);
+  });
+});
