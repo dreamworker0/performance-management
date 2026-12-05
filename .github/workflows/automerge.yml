@@ -58,7 +58,7 @@ jobs:
         && github.event.workflow_run.event == 'pull_request')
       || (github.event_name == 'pull_request_target'
         && github.event.label.name == 'automerge')
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       # 고르기는 기본 토큰(읽기 전용)으로 한다. 라벨 없는 PR 에서는 머지 토큰을 찾지도 않는다 —

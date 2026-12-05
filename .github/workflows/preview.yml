@@ -23,7 +23,7 @@ permissions:
 jobs:
   preview:
     if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # npm이 느린 날 설치만으로 10분을 먹어 Deploy 스텝이 취소된 적이 있다(2026-09-04).
     timeout-minutes: 20
 
@@ -152,7 +152,7 @@ jobs:
   # 50개를 손으로 지워 풀었다 — 되풀이하지 않도록 닫는 시점에 정리한다.
   cleanup:
     if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
