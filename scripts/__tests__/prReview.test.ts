@@ -6,6 +6,7 @@ import {
     LABELS,
     LARGE_DIFF_LINES,
     MAX_COMMENT_CHARS,
+    MAX_OMITTED_LISTED,
     SYSTEM_PROMPT,
     buildDiffPayload,
     buildUserPrompt,
@@ -224,6 +225,20 @@ describe('renderComment — 코멘트 본문', () => {
         expect(body).toContain('코멘트 길이 상한으로 잘렸습니다');
         expect(body).toContain('</details>');
         expect(body.trimEnd().endsWith('</sub>')).toBe(true);
+    });
+
+    // PR #334 두 번째 AI 리뷰 지적 — 이미지 수천 개를 더한 PR 이면 목록만으로 상한을 넘었다
+    it('뺀 파일이 아주 많아도 코멘트·프롬프트가 상한 안에 든다', () => {
+        const many = Array.from({ length: 5_000 }, (_, i) => ({ filename: `public/img/very/long/path/icon-${i}.png`, reason: '잠금파일·바이너리' }));
+        const body = renderComment({ result, classification: { provider: 'claude', reasons: ['r'] }, omitted: many, headSha: 'abcdef1234' });
+        expect(body.length).toBeLessThanOrEqual(MAX_COMMENT_CHARS);
+        expect(body).toContain(`리뷰 입력에서 뺀 파일 5000개`);
+        expect(body).toContain(`외 ${5_000 - MAX_OMITTED_LISTED}개`);
+        expect(body).toContain('### 요약');
+
+        const prompt = buildUserPrompt({ title: 't', body: '', diff: { text: 'd', omitted: many } });
+        expect(prompt.match(/^- public\/img\//gm)?.length).toBe(MAX_OMITTED_LISTED);
+        expect(prompt).toContain(`외 ${5_000 - MAX_OMITTED_LISTED}개`);
     });
 
     it('실행당 비용 상한이 승인한 범위 안이다 — Claude 약 $0.5, Gemini 약 $0.01', () => {

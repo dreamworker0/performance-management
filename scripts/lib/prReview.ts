@@ -43,6 +43,8 @@ export const LABELS = {
 export const COMMENT_MARKER = '<!-- ai-pr-review -->';
 /** GitHub 코멘트 본문 상한은 65,536자다. 여유를 둔다 */
 export const MAX_COMMENT_CHARS = 60_000;
+/** 코멘트·프롬프트에 이름을 적는 뺀 파일 수. 넘으면 "외 N개"로 줄인다 */
+export const MAX_OMITTED_LISTED = 50;
 
 /** 이 영역을 건드리면 리뷰는 Claude 가 한다 — 데이터 격리·권한·배포가 걸린 곳이다 */
 const HIGH_RISK_PATH = /^(api\/|functions\/|\.github\/workflows\/)|^(firestore|storage)\.rules$|^firebase\.json$/;
@@ -170,11 +172,21 @@ function neutralizeTags(text: string): string {
     return text.replace(new RegExp(`</(${DATA_TAGS.join('|')})>`, 'gi'), '<\\/$1>');
 }
 
+/**
+ * 뺀 파일 목록은 앞의 일부만 적고 나머지는 개수로 줄인다. 이미지 수천 개를 더한 PR 에서
+ * 목록만으로 코멘트 길이 상한을 넘거나 프롬프트를 키우지 않게.
+ */
+function listOmitted(omitted: DiffPayload['omitted'], line: (o: DiffPayload['omitted'][number]) => string): string {
+    const shown = omitted.slice(0, MAX_OMITTED_LISTED).map(line);
+    const rest = omitted.length - shown.length;
+    return [...shown, ...(rest > 0 ? [`- … 외 ${rest}개`] : [])].join('\n');
+}
+
 export function buildUserPrompt(input: { title: string; body: string; diff: DiffPayload }): string {
     const body = input.body.trim() ? input.body.trim().slice(0, 4_000) : '(본문 없음)';
     // 파일명도 PR 작성자가 정하는 값이다 — 데이터 태그 안에 둔다.
     const omitted = input.diff.omitted.length
-        ? `\n\n<omitted_files>\n${neutralizeTags(input.diff.omitted.map((o) => `- ${o.filename} — ${o.reason}`).join('\n'))}\n</omitted_files>`
+        ? `\n\n<omitted_files>\n${neutralizeTags(listOmitted(input.diff.omitted, (o) => `- ${o.filename} — ${o.reason}`))}\n</omitted_files>`
         : '';
     const diff = input.diff.text || '(리뷰할 수 있는 diff 없음)';
     return `<pr_title>\n${neutralizeTags(input.title)}\n</pr_title>\n\n<pr_body>\n${neutralizeTags(body)}\n</pr_body>\n\n<diff>\n${neutralizeTags(diff)}\n</diff>${omitted}\n\n위 PR 을 시스템 지시의 기준과 출력 형식대로 리뷰하세요.${omitted ? ' <omitted_files> 의 파일은 리뷰 입력에서 빠져 내용을 보지 못했으니 판단하지 마세요.' : ''}`;
@@ -218,7 +230,7 @@ export function renderComment(input: {
     const { result, classification, omitted, headSha } = input;
     const who = result.provider === 'claude' ? 'Claude' : 'Gemini';
     const omittedBlock = omitted.length
-        ? `\n\n<details><summary>리뷰 입력에서 뺀 파일 ${omitted.length}개</summary>\n\n${omitted.map((o) => `- \`${o.filename}\` — ${o.reason}`).join('\n')}\n</details>`
+        ? `\n\n<details><summary>리뷰 입력에서 뺀 파일 ${omitted.length}개</summary>\n\n${listOmitted(omitted, (o) => `- \`${o.filename}\` — ${o.reason}`)}\n</details>`
         : '';
     const note = result.note ? `\n\n> ⚠️ ${result.note}` : '';
     const cost = estimateCostUsd(result);
