@@ -642,10 +642,14 @@ jobs:
         run: npm run build
 
       # 러너 이름의 숫자(perf-1 → 1)로 포트 묶음을 나눈다. 러너 한 대는 한 번에 잡 하나만 받으므로
-      # 같은 PC 의 다른 러너와 겹치지 않는다. 호스티드(숫자 없음)는 0번 묶음.
+      # 같은 PC 의 다른 러너와 겹치지 않는다. 호스티드는 0번 묶음 — 호스티드 러너 이름에도 숫자가
+      # 있어서("GitHub Actions 1000020053") 그대로 쓰면 포트가 65535 를 넘는다(2026-12-05 #333).
       - name: 포트 배정 (러너별)
         run: |
-          idx="$(printf '%s' "${RUNNER_NAME:-}" | tr -dc '0-9')"; idx="${idx:-0}"
+          idx=0
+          if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ]; then
+            idx="$(printf '%s' "${RUNNER_NAME:-}" | tr -dc '0-9')"; idx="${idx:-0}"
+          fi
           base=$((21000 + idx * 20))
           {
             echo "E2E_AUTH_PORT=$((base + 1))"
