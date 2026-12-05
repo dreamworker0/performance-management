@@ -1,0 +1,86 @@
+name: PR 자동 리뷰 — AI
+
+# PR 이 열리면 AI 가 코드 리뷰를 PR 코멘트 하나로 단다(다시 돌면 같은 코멘트를 덮어쓴다).
+# 난이도에 따라 모델을 고른다 — 기준은 scripts/lib/prReview.ts 의 classifyPr 가 정본이다.
+#   어려운 PR(api/·functions/·rules·워크플로·권한·PII·감사 경로, 300줄 초과) → Claude(claude-opus-5-5)
+#   쉬운 PR(문서·설정·작은 UI)                                            → Gemini(gemini-3.1-flash-lite)
+#   라벨로 강제: review:claude · review:gemini · review:skip / 다시 받기: review:again
+#
+# 언제 도는가 — 열릴 때·다시 열릴 때·초안에서 준비 완료로 바뀔 때, 그리고 review:again 라벨이 붙을 때.
+#   push 마다 돌지 않는다. 비용이 커밋 수만큼 늘어나서다(2026-12-05 결정). review:again 은 리뷰가
+#   시작되면 스크립트가 떼어 낸다 — 다시 붙이면 또 돈다.
+#
+# 시크릿 — ANTHROPIC_API_KEY · GEMINI_API_KEY (저장소 Settings → Secrets and variables → Actions)
+#   고른 모델의 키가 없으면 아무것도 하지 않고 성공으로 끝난다. 키를 등록하기 전에도 PR 이 빨개지지 않는다.
+#
+# 보안 — 이 저장소는 공개다(2026-12-05~). 아래 세 가지를 바꾸지 않는다(계약 테스트가 지킨다).
+#   1. pull_request 이벤트로만 돈다. pull_request_target 으로 바꾸면 포크 PR 의 코드를 시크릿과
+#      쓰기 토큰을 가진 채 실행하게 된다.
+#   2. 같은 저장소에서 연 PR 만 리뷰한다. 포크 PR 에는 어차피 시크릿이 전달되지 않는다 — 잡을 띄우지
+#      않아 "키 없음"으로 조용히 끝나는 런조차 만들지 않는다. dependabot 도 시크릿이 없어 뺀다.
+#   3. GitHub 호스티드 러너(ubuntu-latest)에 고정한다. vars.CI_RUNNER 를 따르지 않는다 — 그 변수가
+#      다시 self-hosted 를 가리켜도 공개 저장소의 PR 코드가 사용자 PC 에서 돌지 않게.
+#   PR 제목·본문·diff 는 모델에게 "데이터"로 넘긴다. 프롬프트 주입이 성공해도 할 수 있는 일은
+#   이 PR 에 코멘트를 다는 것뿐이다(토큰 권한이 contents: read · pull-requests: write 뿐이다).
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, ready_for_review, labeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# 같은 PR 에서 겹치면(열면서 review:again 을 함께 붙인 경우 등) 마지막 것만 남긴다.
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: AI 코드 리뷰
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
+      && !github.event.pull_request.draft
+      && (github.event.action != 'labeled' || github.event.label.name == 'review:again')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: API 키 확인
+        id: keys
+        env:
+          HAS_ANTHROPIC: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          HAS_GEMINI: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: |
+          if [ "$HAS_ANTHROPIC" != "true" ] && [ "$HAS_GEMINI" != "true" ]; then
+            echo "::notice::ANTHROPIC_API_KEY·GEMINI_API_KEY 시크릿이 모두 없어 AI 리뷰를 건너뜁니다"
+            echo "any=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.keys.outputs.any == 'true'
+
+      # 호스티드 러너라 npm 캐시가 이득이다(셀프호스티드에서 cache: npm 을 뺀 이유는 ci.yml 상단 참고).
+      - name: Setup Node 22
+        if: steps.keys.outputs.any == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.keys.outputs.any == 'true'
+        run: npm ci --no-audit
+
+      - name: 리뷰 실행
+        if: steps.keys.outputs.any == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: npx tsx scripts/pr-review.ts

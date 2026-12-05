@@ -393,7 +393,7 @@ describe('미리보기 채널 정리 계약', () => {
 // preview.yml 의 cleanup 잡이 이 상태로 2026-09-24 부터 PR 이 닫힐 때마다 "could not locate
 // firebase.json" 으로 실패했다(채널은 7일 만료로만 정리되고 있었다 — 2026-10-05 발견).
 describe('셀프호스티드 러너 Node 계약', () => {
-  const workflowFiles = ['automerge.yml', 'ci.yml', 'deploy-api.yml', 'deploy.yml', 'pg-backup.yml', 'preview.yml'] as const;
+  const workflowFiles = ['automerge.yml', 'ci.yml', 'deploy-api.yml', 'deploy.yml', 'pg-backup.yml', 'pr-review.yml', 'preview.yml'] as const;
 
   function jobsOf(workflow: string): { name: string; body: string }[] {
     const lines = workflow.split('\n');
@@ -814,5 +814,50 @@ describe('automerge 라벨 워크플로 계약', () => {
   it('머지할 PR 이 있을 때만 머지 토큰을 요구한다 — 라벨 없는 PR 의 CI 마다 실패로 남지 않게', () => {
     expect(wf).toMatch(/core\.setOutput\('prs'/);
     expect(wf.match(/if: steps\.pick\.outputs\.prs != '\[\]'/g)?.length).toBe(2);
+  });
+});
+
+// 2026-12-05 저장소를 공개로 바꾼 날 붙인 AI 리뷰. 시크릿(API 키)과 쓰기 토큰을 다루면서 PR 코드를
+// 실행하므로, 포크 PR·셀프호스티드 러너에 닿지 않는다는 전제를 문자열로 고정한다.
+describe('AI PR 리뷰 워크플로 계약', () => {
+  const wf = read('.github/workflows/pr-review.yml');
+  // 주석 속 설명("pull_request_target 으로 바꾸면…")은 설정이 아니다
+  const body = wf.split(/\r?\n/).filter((l) => !l.trim().startsWith('#')).join('\n');
+
+  it('pull_request 로만 돈다 — pull_request_target 은 포크 코드를 시크릿과 함께 실행한다', () => {
+    expect(body).toMatch(/^on:\s*\n\s+pull_request:/m);
+    expect(body).not.toContain('pull_request_target');
+    expect(body).not.toContain('workflow_run');
+  });
+
+  it('같은 저장소의 PR 만, dependabot·초안은 빼고 리뷰한다', () => {
+    expect(body).toContain('github.event.pull_request.head.repo.full_name == github.repository');
+    expect(body).toContain("github.actor != 'dependabot[bot]'");
+    expect(body).toContain('!github.event.pull_request.draft');
+  });
+
+  it('GitHub 호스티드 러너에 고정한다 — CI_RUNNER·DEPLOY_RUNNER 변수를 따르지 않는다', () => {
+    const runsOn = [...body.matchAll(/runs-on:\s*(.+)/g)].map((m) => m[1]!.trim());
+    expect(runsOn).toEqual(['ubuntu-latest']);
+    expect(body).not.toMatch(/self-hosted|vars\.(CI|DEPLOY)_RUNNER/);
+  });
+
+  it('토큰 권한은 읽기 + PR 코멘트뿐이다', () => {
+    expect(body).toMatch(/^permissions:\n {2}contents: read\n {2}pull-requests: write\n(?! )/m);
+  });
+
+  it('push 마다 돌지 않는다 — 열릴 때와 review:again 라벨일 때만', () => {
+    expect(body).toContain('types: [opened, reopened, ready_for_review, labeled]');
+    expect(body).not.toContain('synchronize');
+    expect(body).toContain("github.event.label.name == 'review:again'");
+  });
+
+  it('API 키가 없으면 설치·실행 없이 성공으로 끝난다', () => {
+    expect(body).toContain("secrets.ANTHROPIC_API_KEY != ''");
+    expect(body).toContain("secrets.GEMINI_API_KEY != ''");
+    // 체크아웃·setup-node·설치·실행 네 단계가 모두 키 게이트 뒤에 있다
+    expect(body.match(/if: steps\.keys\.outputs\.any == 'true'/g)?.length).toBe(4);
+    // 한쪽 키만 있을 때도, 고른 모델의 키가 없으면 실패가 아니라 건너뛴다
+    expect(read('scripts/pr-review.ts')).toMatch(/if \(!apiKey\) \{[\s\S]*?return;/);
   });
 });
