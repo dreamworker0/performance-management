@@ -138,9 +138,10 @@ describe('기관 신청 접수 — POST /organizations/applications', () => {
     expect(mirrorOrgUpdate).toHaveBeenCalledWith('newOrg', expect.objectContaining({ status: 'pending' }));
   });
 
-  it('신청자 번호는 휴대폰만 받는다 — 유선·대표번호·빈 값·문자 섞인 값은 400, 신청 행을 만들지 않는다', async () => {
+  it('신청자 번호는 휴대폰만 받는다 — 유선·대표번호·빈 값·문자나 공백 섞인 값은 400, 신청 행을 만들지 않는다', async () => {
     // 승인 안내 등 카카오 알림톡이 applicantPhone 으로 간다(functions/src/sendManualApprovalAlimtalk.ts).
-    for (const applicantPhone of ['02-1234-5678', '061-123-4567', '070-1234-5678', '1588-1234', '', '010-1234-567x']) {
+    // 발송 함수는 하이픈만 지우므로 공백이 섞인 번호도 막는다.
+    for (const applicantPhone of ['02-1234-5678', '061-123-4567', '070-1234-5678', '1588-1234', '', '010-1234-567x', '010 1234 5678']) {
       const res = await request(makeApplicantApp('applicant1'))
         .post('/api/organizations/applications')
         .send({ ...validApplication, applicantPhone });

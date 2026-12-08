@@ -140,7 +140,7 @@ export default function useOrgApplication() {
 
         // 알림톡이 신청자 번호로 가므로 유선·대표번호는 받지 않는다(서버도 같은 규칙).
         if (!isMobileNumber(toDialableNumber(form.applicantPhone))) {
-            setError('카카오톡을 받을 휴대폰 번호(010으로 시작)를 입력해주세요. 사무실 전화번호로는 안내를 받을 수 없습니다.');
+            setError('카카오톡을 받을 휴대폰 번호(010 등)를 입력해주세요. 사무실 전화번호로는 안내를 받을 수 없습니다.');
             return;
         }
 
