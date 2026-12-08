@@ -65,6 +65,7 @@ describe('OrgApplicationPage', () => {
         fireEvent.change(screen.getByPlaceholderText('홍길동'), { target: { value: '홍길동' } });
         fireEvent.change(screen.getByPlaceholderText('example@email.com'), { target: { value: 'a@example.com' } });
         fireEvent.change(screen.getByPlaceholderText('○○복지관'), { target: { value: '새복지관' } });
+        fireEvent.change(screen.getByPlaceholderText('010-0000-0000'), { target: { value: '01012345678' } });
         checkAgreements();
         fireEvent.submit(form());
         expect(screen.getByText('비영리 증빙서류를 업로드해주세요.')).toBeInTheDocument();
@@ -75,6 +76,30 @@ describe('OrgApplicationPage', () => {
         const phone = screen.getByPlaceholderText('010-0000-0000');
         fireEvent.change(phone, { target: { value: '01012345678' } });
         expect(phone).toHaveValue('010-1234-5678');
+    });
+
+    it('휴대폰 번호는 필수이고 카카오톡 안내가 칸에 연결돼 있다', () => {
+        // 승인 안내 알림톡이 이 번호로 간다 — 비워 두면 서버가 400으로 막아 원인 모를 오류가 났다.
+        renderPage();
+        const phone = screen.getByLabelText(/휴대폰 번호/);
+        expect(phone).toBeRequired();
+        expect(phone).toHaveAccessibleDescription(/카카오톡을 쓰는 휴대폰 번호/);
+    });
+
+    it('사무실 유선 번호를 적으면 제출하지 않고 휴대폰 번호를 달라고 알려준다', () => {
+        const fill = (placeholder: string, value: string) =>
+            fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
+        for (const landline of ['0212345678', '0612345678', '07012345678', '15881234']) {
+            const { unmount } = renderPage();
+            fill('홍길동', '홍길동');
+            fill('example@email.com', 'a@example.com');
+            fill('○○복지관', '새복지관');
+            fill('010-0000-0000', landline);
+            checkAgreements();
+            fireEvent.submit(form());
+            expect(screen.getByRole('alert')).toHaveTextContent('카카오톡을 받을 휴대폰 번호');
+            unmount();
+        }
     });
 
     it('돌아가기 버튼은 첫 화면으로 보낸다', () => {

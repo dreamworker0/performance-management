@@ -157,7 +157,15 @@ const ApplicationSchema = z.object({
   orgName: z.string().trim().min(1).max(100),
   applicantName: z.string().trim().min(1).max(50),
   applicantEmail: z.string().trim().email().max(255),
-  applicantPhone: z.string().trim().min(1).max(20),
+  // 승인 안내·미사용 알림 등 카카오 알림톡이 이 번호로 간다 — 유선·대표번호는 받지 못하므로
+  // 휴대폰(010·011·016~019)만 받는다. 화면(src/lib/phone.ts isMobileNumber)과 같은 규칙.
+  applicantPhone: z
+    .string()
+    .trim()
+    .max(20)
+    .refine((v) => /^[0-9\s-]+$/.test(v) && /^01[016789]\d{7,8}$/.test(v.replace(/[^0-9]/g, '')), {
+      message: '카카오톡을 받을 휴대폰 번호를 입력해주세요.',
+    }),
   message: z.string().trim().max(1000).optional(),
   imageBase64: z.string().min(100),
   imageMimeType: z.enum(['image/jpeg', 'image/png', 'application/pdf']),

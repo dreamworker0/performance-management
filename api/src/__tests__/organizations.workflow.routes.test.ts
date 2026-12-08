@@ -138,6 +138,31 @@ describe('기관 신청 접수 — POST /organizations/applications', () => {
     expect(mirrorOrgUpdate).toHaveBeenCalledWith('newOrg', expect.objectContaining({ status: 'pending' }));
   });
 
+  it('신청자 번호는 휴대폰만 받는다 — 유선·대표번호·빈 값·문자 섞인 값은 400, 신청 행을 만들지 않는다', async () => {
+    // 승인 안내 등 카카오 알림톡이 applicantPhone 으로 간다(functions/src/sendManualApprovalAlimtalk.ts).
+    for (const applicantPhone of ['02-1234-5678', '061-123-4567', '070-1234-5678', '1588-1234', '', '010-1234-567x']) {
+      const res = await request(makeApplicantApp('applicant1'))
+        .post('/api/organizations/applications')
+        .send({ ...validApplication, applicantPhone });
+      expect(res.status, applicantPhone).toBe(400);
+    }
+    expect(prisma.organization.create).not.toHaveBeenCalled();
+  });
+
+  it('휴대폰 번호는 하이픈 유무·011 같은 옛 번호도 받는다', async () => {
+    for (const applicantPhone of ['01012345678', '011-123-4567']) {
+      vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce(null);
+      vi.mocked(prisma.organization.create).mockResolvedValueOnce({
+        id: 'newOrg', name: '새복지관', createdAt: new Date(),
+      } as never);
+      vi.mocked(prisma.organization.update).mockResolvedValueOnce({} as never);
+      const res = await request(makeApplicantApp('applicant1'))
+        .post('/api/organizations/applications')
+        .send({ ...validApplication, applicantPhone });
+      expect(res.status, applicantPhone).toBe(201);
+    }
+  });
+
   it('동일 이메일 pending/approved 존재 시 409', async () => {
     vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce({ id: 'exists' } as never);
 

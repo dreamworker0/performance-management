@@ -95,11 +95,19 @@ export default function OrgApplicationPage() {
                             />
                         </div>
                         <div>
-                            <label className="label">전화번호</label>
+                            <label htmlFor="applicantPhone" className="label">휴대폰 번호 <span className="text-red-500">*</span></label>
                             <input
+                                id="applicantPhone"
                                 type="tel" name="applicantPhone" value={form.applicantPhone}
-                                onChange={handlePhoneChange} className="input" placeholder="010-0000-0000"
+                                onChange={handlePhoneChange} className="input" placeholder="010-0000-0000" required
+                                inputMode="numeric" autoComplete="tel"
+                                aria-describedby="applicantPhone-help"
                             />
+                            {/* 승인 안내·미사용 알림 등 카카오 알림톡이 이 번호로 간다(functions/src/sendManualApprovalAlimtalk.ts 등).
+                                사무실 유선 번호는 알림톡을 받지 못하므로 휴대폰만 받는다 — 서버(ApplicationSchema)도 같은 규칙으로 막는다. */}
+                            <p id="applicantPhone-help" className="text-xs text-surface-500 dark:text-surface-400 mt-1">
+                                승인 결과와 안내를 카카오톡으로 보내 드립니다. 카카오톡을 쓰는 휴대폰 번호를 적어 주세요.
+                            </p>
                         </div>
                     </div>
 
