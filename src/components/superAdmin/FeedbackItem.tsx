@@ -1,6 +1,9 @@
 import { useState, useEffect, memo } from 'react';
 import { formatTimestampFull } from '../../lib/dateUtils';
 import type { Feedback } from '../../types';
+import MarkdownText from '../common/MarkdownText';
+import MarkdownEditor from '../common/MarkdownEditor';
+import { markdownToPlainText } from '../../lib/miniMarkdown';
 
 interface FeedbackItemProps {
     fb: Feedback;
@@ -84,9 +87,12 @@ const FeedbackItem = memo(({
                                 )}
                             </div>
                         )}
-                        <p className={`text-sm text-surface-600 dark:text-surface-400 ${isExpanded ? '' : 'line-clamp-2'}`}>
-                            {fb.message}
-                        </p>
+                        {/* 접힌 목록은 기호를 걷어낸 두 줄 요약, 펼치면 아래 본문이 서식대로 보이므로 요약은 감춘다 */}
+                        {!isExpanded && (
+                            <p className="text-sm text-surface-600 dark:text-surface-400 line-clamp-2 whitespace-pre-line">
+                                {markdownToPlainText(fb.message || '')}
+                            </p>
+                        )}
                         <div className="flex items-center gap-3 mt-2 text-xs text-surface-400">
                             <span>{formatTimestampFull(fb.createdAt) || '-'}</span>
                             {fb.imageUrls && fb.imageUrls.length > 0 && (
@@ -158,9 +164,11 @@ const FeedbackItem = memo(({
             {/* 확장된 내용 */}
             {isExpanded && (
                 <div className="border-t border-surface-100 dark:border-surface-700 bg-surface-50/50 dark:bg-surface-800/50 p-4 animate-slide-down">
-                    <div className="text-sm text-surface-700 dark:text-surface-300 whitespace-pre-wrap mb-4">
-                        {fb.message}
-                    </div>
+                    {/* 사용자가 쓴 질문 — 입력 칸에는 서식 단추가 없지만 기호를 쳤으면 서식대로 보여 준다 */}
+                    <MarkdownText
+                        text={fb.message || ''}
+                        className="text-sm text-surface-700 dark:text-surface-300 mb-4"
+                    />
 
                     {/* 첨부 이미지 */}
                     {fb.imageUrls && fb.imageUrls.length > 0 && (
@@ -202,9 +210,10 @@ const FeedbackItem = memo(({
                                         </span>
                                     )}
                                 </div>
-                                <div className="text-sm text-surface-700 dark:text-surface-300 whitespace-pre-wrap bg-green-50/50 dark:bg-green-900/10 rounded-xl p-3 border border-green-200/50 dark:border-green-800/30">
-                                    {fb.reply}
-                                </div>
+                                <MarkdownText
+                                    text={fb.reply || ''}
+                                    className="text-sm text-surface-700 dark:text-surface-300 bg-green-50/50 dark:bg-green-900/10 rounded-xl p-3 border border-green-200/50 dark:border-green-800/30"
+                                />
                             </div>
                         ) : (
                             /* 미답변 — AI 초안 + 편집 + 발송 */
@@ -265,13 +274,20 @@ const FeedbackItem = memo(({
                                     </button>
                                 </div>
 
-                                {/* 답변 편집 textarea */}
-                                <textarea
+                                {/* 답변 편집 — 서식 단추 줄 + 쓰기/미리보기. 답변은 알림함·이메일에서
+                                    같은 규칙(shared/miniMarkdown)으로 그려지고, 푸시에는 기호를 걷어낸 글자로 간다 */}
+                                <label htmlFor={`reply-${fb.id}`} className="sr-only">답변 작성</label>
+                                <MarkdownEditor
+                                    id={`reply-${fb.id}`}
                                     value={replyText}
-                                    onChange={(e) => setReplyText(e.target.value)}
-                                    className="w-full min-h-[200px] p-3 rounded-xl border border-surface-200 dark:border-surface-600 bg-white dark:bg-surface-700 text-sm md:text-base text-surface-700 dark:text-surface-300 resize-y focus:ring-2 focus:ring-primary-300 dark:focus:ring-primary-700 focus:border-transparent transition-all"
+                                    onChange={setReplyText}
                                     placeholder="답변을 작성하세요..."
+                                    describedBy={`reply-help-${fb.id}`}
+                                    textareaClassName="min-h-[200px]"
                                 />
+                                <p id={`reply-help-${fb.id}`} className="text-xs text-surface-500 dark:text-surface-400 mt-1">
+                                    위 단추로 서식을 넣을 수 있어요. 글자를 고른 뒤 누르면 그 글자에 적용돼요. [미리보기]에서 사용자에게 보일 모습을 확인하세요.
+                                </p>
 
                                 {/* 에러 메시지 */}
                                 {replyError && sendingReply === fb.id && (

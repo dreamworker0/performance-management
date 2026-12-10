@@ -15,6 +15,7 @@ const TARGETS = [
   ['fiscalYear.ts', '../src/lib/fiscalYear.ts'],
   ['categoryGroupKey.ts', '../src/lib/categoryGroupKey.ts'],
   ['ageBand.ts', '../src/lib/ageBand.ts'],
+  ['miniMarkdown.ts', '../src/lib/miniMarkdown.ts'],
 ];
 
 for (const [name, destRel] of TARGETS) {
