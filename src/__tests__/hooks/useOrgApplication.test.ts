@@ -53,6 +53,7 @@ describe('useOrgApplication 제출 실패 문구', () => {
         change('applicantName', '홍길동');
         change('applicantEmail', 'a@example.com');
         change('orgName', '새복지관');
+        change('applicantPhone', '010-1234-5678'); // 알림톡 받을 휴대폰은 필수
         const pdf = new File(['%PDF-1.4'], 'doc.pdf', { type: 'application/pdf' });
         act(() => result.current.handleImageChange({ target: { files: [pdf] } } as unknown as React.ChangeEvent<HTMLInputElement>));
         await act(async () => {

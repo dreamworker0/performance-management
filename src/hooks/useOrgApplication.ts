@@ -6,6 +6,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { auth as firebaseAuth } from '../lib/firebase';
 import imageCompression from 'browser-image-compression';
+import { isMobileNumber, toDialableNumber } from '../lib/phone';
 
 // 허용 파일 타입
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf'];
@@ -132,8 +133,14 @@ export default function useOrgApplication() {
     const handleSubmit = useCallback(async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
-        if (!form.orgName || !form.applicantName || !form.applicantEmail) {
+        if (!form.orgName || !form.applicantName || !form.applicantEmail || !form.applicantPhone) {
             setError('필수 항목을 모두 입력해주세요.');
+            return;
+        }
+
+        // 알림톡이 신청자 번호로 가므로 유선·대표번호는 받지 않는다(서버도 같은 규칙).
+        if (!isMobileNumber(toDialableNumber(form.applicantPhone))) {
+            setError('카카오톡을 받을 휴대폰 번호(010 등)를 입력해주세요. 사무실 전화번호로는 안내를 받을 수 없습니다.');
             return;
         }
 
