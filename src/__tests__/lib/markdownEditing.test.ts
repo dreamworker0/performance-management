@@ -28,6 +28,33 @@ describe('toggleWrap', () => {
     it('선택 앞뒤 공백은 기호 밖으로 뺀다', () => {
         expect(toggleWrap('가 나다 라', 1, 5, '**', 'x').text).toBe('가 **나다** 라');
     });
+
+    // 별표 하나(기울임)와 둘(굵게)은 같은 글자라, 바깥에 별표가 "붙어 있다"만 보면 굵은 글자에
+    // [기울임]을 눌렀을 때 굵게의 별표 하나를 떼어 내 '*굵게*'(기울임)로 바꿔 버린다.
+    it('굵은 글자 안쪽을 골라 [기울임]을 누르면 굵게를 깨지 않고 굵은 기울임이 된다', () => {
+        const r = toggleWrap('**굵게**', 2, 4, '*', 'x');
+        expect(r.text).toBe('***굵게***');
+        expect(r.text.slice(r.selectionStart, r.selectionEnd)).toBe('굵게');
+    });
+
+    it('굵은 글자를 기호까지 골라 [기울임]을 눌러도 굵은 기울임이 된다', () => {
+        const r = toggleWrap('**굵게**', 0, 6, '*', 'x');
+        expect(r.text).toBe('***굵게***');
+    });
+
+    it('기울인 글자 안쪽을 골라 [굵게]를 누르면 굵은 기울임이 된다', () => {
+        expect(toggleWrap('*기울임*', 1, 4, '**', 'x').text).toBe('***기울임***');
+    });
+
+    it('굵은 기울임에서 [기울임]·[굵게]는 자기 몫만 벗긴다', () => {
+        expect(toggleWrap('***둘다***', 3, 5, '*', 'x').text).toBe('**둘다**');
+        expect(toggleWrap('***둘다***', 3, 5, '**', 'x').text).toBe('*둘다*');
+        expect(toggleWrap('***둘다***', 0, 8, '*', 'x').text).toBe('**둘다**');
+    });
+
+    it('기울인 글자에 [기울임]을 다시 누르면 지금처럼 벗긴다', () => {
+        expect(toggleWrap('*기울임*', 1, 4, '*', 'x').text).toBe('기울임');
+    });
 });
 
 describe('toggleLinePrefix', () => {
