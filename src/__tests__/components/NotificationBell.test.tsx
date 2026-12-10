@@ -133,3 +133,55 @@ describe('NotificationBell — 종 열기', () => {
         expect(api.deleteNotification).toHaveBeenCalledWith('a');
     });
 });
+
+describe('NotificationBell — 의견 답변은 서식대로', () => {
+    const reply = {
+        id: 'r1', type: 'feedback_reply', title: '의견에 답변이 도착했습니다',
+        message: ['**반영했습니다.**', '- 첫째', '- 둘째', '', '[사용 설명서](https://a.kr/manual)'].join('\n'),
+        read: false, createdAt: '2026-12-10T01:00:00.000Z',
+    };
+
+    it('굵게·목록·링크를 그린다', async () => {
+        api.getNotifications.mockResolvedValueOnce([reply]);
+        const { container } = render(<NotificationBell />);
+        await waitFor(() => expect(api.getUnreadNotifications).toHaveBeenCalled());
+        fireEvent.click(screen.getByRole('button', { name: '알림' }));
+
+        expect((await screen.findByText('반영했습니다.')).tagName).toBe('STRONG');
+        expect(container.querySelectorAll('ul li')).toHaveLength(2);
+        const link = screen.getByRole('link', { name: '사용 설명서' });
+        expect(link).toHaveAttribute('href', 'https://a.kr/manual');
+        expect(link).toHaveAttribute('target', '_blank');
+    });
+
+    it('답변 안의 링크를 눌러도 알림 카드 클릭(읽음 처리)으로 번지지 않는다', async () => {
+        api.getNotifications.mockResolvedValueOnce([reply]);
+        render(<NotificationBell />);
+        await waitFor(() => expect(api.getUnreadNotifications).toHaveBeenCalled());
+        fireEvent.click(screen.getByRole('button', { name: '알림' }));
+
+        // 종을 열면 목록이 전부 읽음이 되므로 읽음 API로는 구분이 안 된다 — 클릭이 카드 밖
+        // (문서)까지 올라가는지로 본다. React 는 stopPropagation 을 실제 이벤트에도 건다.
+        const bubbled = vi.fn();
+        document.addEventListener('click', bubbled);
+        try {
+            fireEvent.click(await screen.findByRole('link', { name: '사용 설명서' }));
+            expect(bubbled).not.toHaveBeenCalled();
+
+            // 카드의 다른 곳을 누르면 그대로 올라간다 — 링크에서만 막았다
+            fireEvent.click(screen.getByText('의견에 답변이 도착했습니다'));
+            expect(bubbled).toHaveBeenCalledTimes(1);
+        } finally {
+            document.removeEventListener('click', bubbled);
+        }
+    });
+
+    it('관리자 공지는 지금처럼 글자 그대로 보인다', async () => {
+        api.getNotifications.mockResolvedValueOnce([{ ...N('a', true), message: '**별표** 그대로' }]);
+        render(<NotificationBell />);
+        await waitFor(() => expect(api.getUnreadNotifications).toHaveBeenCalled());
+        fireEvent.click(screen.getByRole('button', { name: '알림' }));
+
+        expect(await screen.findByText('**별표** 그대로')).toBeInTheDocument();
+    });
+});

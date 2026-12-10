@@ -4,6 +4,7 @@ import {
     getUnreadNotifications, getNotifications, markNotificationRead, markAllNotificationsRead, deleteNotification,
 } from '../../lib/api/notifications';
 import type { Notification } from '../../types/notification';
+import MarkdownText from './MarkdownText';
 
 /** 미읽음 폴링 간격 — 화면이 보이는 동안만 */
 const UNREAD_POLL_MS = 5 * 60_000;
@@ -213,9 +214,20 @@ export default function NotificationBell() {
                                                         </svg>
                                                     </button>
                                                 </div>
-                                                <p className="text-xs text-surface-500 dark:text-surface-400 mt-1 break-words whitespace-pre-wrap leading-relaxed">
-                                                    {renderMessageWithLinks(n.message)}
-                                                </p>
+                                                {/* 의견 답변은 운영자가 서식(마크다운)을 넣어 쓴다 — 서식대로 그린다.
+                                                    관리자 공지 등 다른 알림은 지금처럼 글자 + 맨 주소 링크로 둔다 */}
+                                                {n.type === 'feedback_reply' ? (
+                                                    <MarkdownText
+                                                        text={n.message}
+                                                        size="xs"
+                                                        stopLinkPropagation
+                                                        className="text-xs text-surface-500 dark:text-surface-400 mt-1 leading-relaxed"
+                                                    />
+                                                ) : (
+                                                    <p className="text-xs text-surface-500 dark:text-surface-400 mt-1 break-words whitespace-pre-wrap leading-relaxed">
+                                                        {renderMessageWithLinks(n.message)}
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
