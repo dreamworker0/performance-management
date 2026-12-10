@@ -176,6 +176,20 @@ describe('NotificationBell — 의견 답변은 서식대로', () => {
         }
     });
 
+    // 카드는 단추가 아니라 클릭만 받는 div이고 keydown 처리가 없다. 링크에서 누른 Enter는 브라우저가
+    // 링크 click으로 바꿔 주므로 위 테스트(click 전파 막기)로 덮인다. keydown 자체는 막지 않는다 —
+    // 막으면 바깥(문서·창)의 키 처리가 링크 위에서만 먹통이 된다.
+    // 지킬 것은 하나: 링크가 단추(role=button) 안에 들어가 상호작용 요소가 겹치지 않는 것.
+    it('답변 안의 링크는 단추 안에 들어 있지 않다', async () => {
+        api.getNotifications.mockResolvedValueOnce([reply]);
+        render(<NotificationBell />);
+        await waitFor(() => expect(api.getUnreadNotifications).toHaveBeenCalled());
+        fireEvent.click(screen.getByRole('button', { name: '알림' }));
+
+        const link = await screen.findByRole('link', { name: '사용 설명서' });
+        expect(link.closest('button, [role="button"]')).toBeNull();
+    });
+
     it('관리자 공지는 지금처럼 글자 그대로 보인다', async () => {
         api.getNotifications.mockResolvedValueOnce([{ ...N('a', true), message: '**별표** 그대로' }]);
         render(<NotificationBell />);
