@@ -55,32 +55,36 @@ interface InlineMatch {
 /** 맨 주소 — 끝에 붙은 문장부호(.,)!?)는 주소에서 뺀다 */
 const URL_RE = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]]/;
 
-function findFirst(text: string): InlineMatch | null {
+/**
+ * allowLinks=false는 링크 글자 안을 읽을 때다. 거기서 다시 링크(맨 주소 포함)를 만들면 a 안에 a가 들어가고,
+ * `[https://a.kr](https://b.kr)`처럼 보이는 주소와 실제로 가는 주소가 다른 위장 링크가 된다.
+ */
+function findFirst(text: string, allowLinks: boolean): InlineMatch | null {
     const candidates: InlineMatch[] = [];
 
     const code = /`([^`\n]+)`/.exec(text);
     if (code) candidates.push({ index: code.index, length: code[0].length, node: { type: 'code', text: code[1] } });
 
-    const link = /\[([^\]\n]+)\]\(([^)\s]+)\)/.exec(text);
+    const link = allowLinks ? /\[([^\]\n]+)\]\(([^)\s]+)\)/.exec(text) : null;
     if (link) {
         candidates.push(isSafeHref(link[2])
-            ? { index: link.index, length: link[0].length, node: { type: 'link', href: link[2], children: parseInline(link[1]) } }
+            ? { index: link.index, length: link[0].length, node: { type: 'link', href: link[2], children: parseInline(link[1], false) } }
             // 안전하지 않은 주소는 글자 그대로 둔다(대괄호까지) — 무엇을 적었는지는 보이게
             : { index: link.index, length: link[0].length, node: { type: 'text', text: link[0] } });
     }
 
     const strong = /\*\*(?=\S)([^\n]*?\S)\*\*/.exec(text);
-    if (strong) candidates.push({ index: strong.index, length: strong[0].length, node: { type: 'strong', children: parseInline(strong[1]) } });
+    if (strong) candidates.push({ index: strong.index, length: strong[0].length, node: { type: 'strong', children: parseInline(strong[1], allowLinks) } });
 
     // 기울임은 별표 하나 — 굵게(**)의 별표와 헷갈리지 않게 앞뒤가 별표가 아닌 경우만,
     // 그리고 '* 항목'처럼 공백이 붙은 별표는 기울임이 아니다.
     const em = /(^|[^*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\*)/.exec(text);
     if (em) {
         const lead = em[1].length;
-        candidates.push({ index: em.index + lead, length: em[0].length - lead, node: { type: 'em', children: parseInline(em[2]) } });
+        candidates.push({ index: em.index + lead, length: em[0].length - lead, node: { type: 'em', children: parseInline(em[2], allowLinks) } });
     }
 
-    const url = URL_RE.exec(text);
+    const url = allowLinks ? URL_RE.exec(text) : null;
     if (url) candidates.push({ index: url.index, length: url[0].length, node: { type: 'link', href: url[0], children: [{ type: 'text', text: url[0] }] } });
 
     if (candidates.length === 0) return null;
@@ -88,11 +92,11 @@ function findFirst(text: string): InlineMatch | null {
     return candidates.reduce((best, c) => (c.index < best.index ? c : best));
 }
 
-export function parseInline(text: string): MdInline[] {
+export function parseInline(text: string, allowLinks = true): MdInline[] {
     const out: MdInline[] = [];
     let rest = text;
     while (rest) {
-        const m = findFirst(rest);
+        const m = findFirst(rest, allowLinks);
         if (!m) {
             out.push({ type: 'text', text: rest });
             break;

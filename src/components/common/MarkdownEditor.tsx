@@ -85,6 +85,13 @@ export default function MarkdownEditor({
             toast(`글자 수 제한(${maxLength}자)을 넘어서 서식을 넣지 않았어요.`, { icon: '⚠️' });
             return;
         }
+        // 글이 그대로면 다시 그려지지 않아 아래 레이아웃 이펙트가 돌지 않는다. 그때 걸어 둔 선택은
+        // 다음 입력 때 커서를 옛 자리로 끌어가므로, 바로 걸고 끝낸다.
+        if (result.text === value) {
+            el.focus();
+            el.setSelectionRange(result.selectionStart, result.selectionEnd);
+            return;
+        }
         pendingSelection.current = [result.selectionStart, result.selectionEnd];
         onChange(result.text);
     };

@@ -50,6 +50,23 @@ describe('parseInline', () => {
         expect(parseInline('`**그대로**`')).toEqual([{ type: 'code', text: '**그대로**' }]);
     });
 
+    it('링크 글자 안에서는 링크를 다시 만들지 않는다 — 보이는 주소와 가는 주소가 다른 위장 링크 방지', () => {
+        expect(parseInline('[https://a.kr](https://b.kr)')).toEqual([
+            { type: 'link', href: 'https://b.kr', children: [{ type: 'text', text: 'https://a.kr' }] },
+        ]);
+        // 굵게처럼 링크가 아닌 서식은 링크 글자 안에서도 산다 — 그 안의 주소도 링크가 되지 않는다
+        expect(parseInline('[**https://a.kr** 안내](https://b.kr)')).toEqual([
+            {
+                type: 'link',
+                href: 'https://b.kr',
+                children: [
+                    { type: 'strong', children: [{ type: 'text', text: 'https://a.kr' }] },
+                    { type: 'text', text: ' 안내' },
+                ],
+            },
+        ]);
+    });
+
     it('굵게 안의 링크도 읽는다', () => {
         expect(parseInline('**https://a.kr 참고**')).toEqual([
             {

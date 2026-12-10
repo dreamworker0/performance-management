@@ -49,7 +49,8 @@ export function toggleWrap(text: string, start: number, end: number, marker: str
 
 /** 선택이 걸친 줄 전체의 [시작, 끝) */
 function lineRange(text: string, start: number, end: number): [number, number] {
-    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    // start가 0이면 lastIndexOf(…, -1)이 0번 자리의 줄바꿈을 찾아 다음 줄로 넘어간다 — 맨 앞은 0이다
+    const lineStart = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
     // 줄 끝에서 선택이 끝나면(다음 줄 맨 앞) 그 다음 줄은 넣지 않는다
     const effectiveEnd = end > start && text[end - 1] === '\n' ? end - 1 : end;
     const nl = text.indexOf('\n', effectiveEnd);
@@ -73,7 +74,9 @@ export function toggleLinePrefix(text: string, start: number, end: number, style
     const [from, to] = lineRange(text, start, end);
     const lines = text.slice(from, to).split('\n');
     const re = LINE_PREFIX_RE[style];
-    const allHave = lines.every(l => !l.trim() || re.test(l));
+    // 떼기는 글이 있는 줄이 하나라도 있고 그 줄들에 모두 기호가 있을 때만이다. 빈 줄 하나뿐이면
+    // (빈 칸에서 새 목록을 시작) 붙이는 쪽이다 — 아니면 단추가 아무 일도 하지 않는다.
+    const allHave = lines.some(l => l.trim()) && lines.every(l => !l.trim() || re.test(l));
 
     let n = 0;
     const next = lines.map(l => {

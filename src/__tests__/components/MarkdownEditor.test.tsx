@@ -58,6 +58,29 @@ describe('MarkdownEditor', () => {
         expect(textarea().value).toBe('- 첫째');
     });
 
+    it('빈 칸에서 [목록]을 누르면 기호가 붙고 커서가 그 뒤에 온다', () => {
+        render(<Harness />);
+        const el = textarea();
+        el.setSelectionRange(0, 0);
+        fireEvent.click(screen.getByRole('button', { name: '목록' }));
+        expect(el.value).toBe('- ');
+        expect([el.selectionStart, el.selectionEnd]).toEqual([2, 2]);
+    });
+
+    it('단추가 글을 바꾸지 않았을 때 남은 선택 범위가 다음 입력에서 커서를 끌어가지 않는다', () => {
+        // 빈 줄만 고른 채 [목록] — 붙일 줄이 없어 글이 그대로다
+        render(<Harness initial={'가\n\n\n나'} />);
+        const el = textarea();
+        el.setSelectionRange(2, 4);
+        fireEvent.click(screen.getByRole('button', { name: '목록' }));
+        expect(el.value).toBe('가\n\n\n나');
+
+        // 이어서 글을 치면 커서는 친 자리(끝)에 있어야 한다 — 옛 선택으로 튀면 안 된다
+        fireEvent.change(el, { target: { value: '가\n\n\n나다' } });
+        expect(el.value).toBe('가\n\n\n나다');
+        expect([el.selectionStart, el.selectionEnd]).toEqual([6, 6]);
+    });
+
     it('[링크]는 주소 자리를 선택해 둔다', () => {
         render(<Harness initial="안내" />);
         const el = textarea();

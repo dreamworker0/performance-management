@@ -37,6 +37,19 @@ describe('toggleLinePrefix', () => {
         expect(r.selectionStart).toBe(r.text.length);
     });
 
+    it('빈 칸·빈 줄에서도 기호를 붙인다 — 새 목록을 시작하는 가장 흔한 쓰임새', () => {
+        const empty = toggleLinePrefix('', 0, 0, 'bullet');
+        expect(empty.text).toBe('- ');
+        expect(empty.selectionStart).toBe(2);
+        expect(toggleLinePrefix('첫째\n', 3, 3, 'ordered').text).toBe('첫째\n1. ');
+        expect(toggleLinePrefix('', 0, 0, 'heading').text).toBe('## ');
+        expect(toggleLinePrefix('', 0, 0, 'quote').text).toBe('> ');
+    });
+
+    it('맨 앞 빈 줄에 커서가 있으면 그 줄에 붙인다 — 다음 줄로 넘어가지 않는다', () => {
+        expect(toggleLinePrefix('\n둘째', 0, 0, 'bullet').text).toBe('- \n둘째');
+    });
+
     it('여러 줄에 번호를 1부터 매긴다 (빈 줄은 건너뛴다)', () => {
         const text = '가\n\n나\n다';
         expect(toggleLinePrefix(text, 0, text.length, 'ordered').text).toBe('1. 가\n\n2. 나\n3. 다');

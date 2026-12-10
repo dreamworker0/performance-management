@@ -34,6 +34,13 @@ describe('MarkdownText', () => {
         expect(container.textContent).toContain('<img src=x');
     });
 
+    it('링크 글자가 주소여도 a 안에 a가 생기지 않는다', () => {
+        const { container } = render(<MarkdownText text="[https://a.kr](https://b.kr)" />);
+        expect(container.querySelectorAll('a')).toHaveLength(1);
+        expect(container.querySelector('a a')).toBeNull();
+        expect(screen.getByRole('link')).toHaveAttribute('href', 'https://b.kr');
+    });
+
     it('javascript: 링크는 a 태그가 되지 않는다', () => {
         render(<MarkdownText text="[누르기](javascript:alert(1))" />);
         expect(screen.queryByRole('link')).toBeNull();
