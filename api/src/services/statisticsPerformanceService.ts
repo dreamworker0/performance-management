@@ -460,6 +460,11 @@ export async function getPerformanceOverview(
       uniqueClients: 0, individualTotal: 0, aggregateTotal: 0,
       breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 },
       age: [], income: [], byCategory: [], byDepth: {}, extra: [],
+      unique: {
+        persons: 0,
+        breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 },
+        age: [], income: [], extra: [],
+      },
     };
   }
   const leafIds = leaves.map((l) => l.id);
@@ -538,19 +543,25 @@ export async function getPerformanceOverview(
     catMap.set(id, { name: m.name, path: m.path, total: 0, unique: new Set() });
   });
 
+  // 실인원 기준 분포용 — 이용자마다 유료·무료로 한 번이라도 왔는지.
+  const personPay = new Map<string, { paid: boolean; free: boolean }>();
+
   for (const rec of personRows) {
     const cat = catMap.get(rec.categoryId);
     if (!cat) continue;
     const n = rec._count._all;
     individualTotal += n;
     cat.total += n;
+    const paid = rec.isPaid === true;
     if (rec.clientId) {
       uniqueClients.add(rec.clientId);
       cat.unique.add(rec.clientId);
+      const pay = personPay.get(rec.clientId) ?? { paid: false, free: false };
+      if (paid) pay.paid = true; else pay.free = true;
+      personPay.set(rec.clientId, pay);
     }
     const profile = rec.clientId ? profileOf.get(rec.clientId) ?? null : null;
     const gender = profile?.gender ?? null;
-    const paid = rec.isPaid === true;
     const gKey: keyof GBucket = gender === 'male' ? 'male' : gender === 'female' ? 'female' : 'unknown';
 
     if (paid && gender === 'male') breakdown.paidMale += n;
@@ -599,18 +610,61 @@ export async function getPerformanceOverview(
     }
   }
 
-  const age = AGE_BAND_ORDER
+  const toAgeList = (m: Map<string, GBucket>) => AGE_BAND_ORDER
     .map((band) => {
-      const b = ageMap.get(band)!;
+      const b = m.get(band)!;
       return { band, male: b.male, female: b.female, unknown: b.unknown, total: b.male + b.female + b.unknown };
     })
     .filter((b) => b.total > 0);
-
-  const income = Array.from(incomeMap.entries())
+  const toIncomeList = (m: Map<string, GBucket>) => Array.from(m.entries())
     .map(([name, b]) => ({ name, male: b.male, female: b.female, unknown: b.unknown, total: b.male + b.female + b.unknown }))
     .filter((b) => b.total > 0)
     // 동률은 이름순으로 고정한다 — 예전에는 DB 가 준 행 순서에 따라 동률끼리 순서가 흔들렸다.
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
+  const age = toAgeList(ageMap);
+  const income = toIncomeList(incomeMap);
+
+  /**
+   * 실인원 기준 분포 — 위 분포는 전부 연인원(행) 가중이라, 사람마다 한 번씩 다시 센다.
+   * 단체는 성별·나이·소득이 없으므로 들어가지 않는다(그래서 persons ≤ uniqueClients).
+   * 유료와 무료를 모두 이용한 사람은 breakdown 의 양쪽에 1씩 들어간다 — 표 탭의
+   * 유/무료 실인원과 같은 규칙이다. 성별·나이·소득·추가 필드는 사람당 한 번이다.
+   */
+  const uBreakdown = { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 };
+  const uAgeMap = new Map<string, GBucket>();
+  AGE_BAND_ORDER.forEach((b) => uAgeMap.set(b, { male: 0, female: 0, unknown: 0 }));
+  const uIncomeMap = new Map<string, GBucket>();
+  const uExtraMaps = initExtraMaps(analyzeFields);
+  for (const [clientId, pay] of personPay) {
+    const profile = profileOf.get(clientId) ?? null;
+    const gender = profile?.gender ?? null;
+    const gKey: keyof GBucket = gender === 'male' ? 'male' : gender === 'female' ? 'female' : 'unknown';
+    const suffix = gKey === 'male' ? 'Male' : gKey === 'female' ? 'Female' : 'Unknown';
+    if (pay.paid) uBreakdown[`paid${suffix}`] += 1;
+    if (pay.free) uBreakdown[`free${suffix}`] += 1;
+
+    const band = ageBandLabel(profile?.birthDate ?? null, refDate);
+    const ageB = uAgeMap.get(band) ?? { male: 0, female: 0, unknown: 0 };
+    ageB[gKey] += 1;
+    uAgeMap.set(band, ageB);
+
+    const incomeName = profile?.incomeBracket?.name ?? '미지정';
+    const incB = uIncomeMap.get(incomeName) ?? { male: 0, female: 0, unknown: 0 };
+    incB[gKey] += 1;
+    uIncomeMap.set(incomeName, incB);
+
+    if (analyzeFields.length > 0) {
+      accumulateExtra(analyzeFields, uExtraMaps, profile?.extraValues, gKey);
+    }
+  }
+  const unique = {
+    persons: personPay.size,
+    breakdown: uBreakdown,
+    age: toAgeList(uAgeMap),
+    income: toIncomeList(uIncomeMap),
+    extra: buildExtraResponse(analyzeFields, uExtraMaps),
+  };
 
   const byCategory = Array.from(catMap.values())
     .map((c) => ({ name: c.name, path: c.path, total: c.total, unique: c.unique.size }))
@@ -627,5 +681,6 @@ export async function getPerformanceOverview(
     byCategory,
     byDepth: buildOverviewByDepth(catMap.values()),
     extra: buildExtraResponse(analyzeFields, extraMaps),
+    unique,
   };
 }

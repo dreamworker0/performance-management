@@ -362,7 +362,13 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
   const handleClearAll = () => { setCheckedIds(new Set()); setOnlyMine(false); };
   const handleSelectAll = () => { setCheckedIds(new Set(collectAllLeaves(tree).map((n) => n.id))); setOnlyMine(false); };
 
-  const b = data?.breakdown;
+  // 분포 그래프의 기준. 실인원은 서버가 사람마다 한 번씩 다시 센 값(unique)을 쓴다.
+  const [basis, setBasis] = useState<'total' | 'unique'>('total');
+  const dist = basis === 'unique' && data?.unique ? data.unique : data;
+  const distSub = basis === 'unique' && data?.unique ? '개인 실인원 기준 · 단체 제외' : '개별 연인원 기준';
+  const distWord = basis === 'unique' && data?.unique ? '개인 실인원' : '개별 연인원';
+
+  const b = dist?.breakdown;
   const genderDonut = useMemo(() => {
     if (!b) return [];
     return [
@@ -388,8 +394,8 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
     ];
   }, [b]);
 
-  const ageBars = useMemo<Array<GenderBand & { label: string }>>(() => data ? data.age.map((a) => ({ ...a, label: a.band })) : [], [data]);
-  const incomeBars = useMemo<Array<GenderBand & { label: string }>>(() => data ? data.income.map((a) => ({ ...a, label: a.name })) : [], [data]);
+  const ageBars = useMemo<Array<GenderBand & { label: string }>>(() => dist ? dist.age.map((a) => ({ ...a, label: a.band })) : [], [dist]);
+  const incomeBars = useMemo<Array<GenderBand & { label: string }>>(() => dist ? dist.income.map((a) => ({ ...a, label: a.name })) : [], [dist]);
 
   const categoryRows = useMemo(() => {
     if (!data) return [];
@@ -534,20 +540,36 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
               <StatCard label="대량 연인원" value={data!.aggregateTotal} unit="명" icon="📣" color="orange" sub="집계·단체 실적 합" />
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <Card icon="🧑‍🤝‍🧑" title="성별 분포" subtitle="개별 연인원 기준"><DonutWithLegend data={genderDonut} /></Card>
-              <Card icon="💳" title="유료 / 무료 분포" subtitle="개별 연인원 기준"><DonutWithLegend data={paidDonut} /></Card>
+            {/* 분포 기준 전환 — 예전 서버 응답(unique 없음)이면 연인원만 있으므로 감춘다. */}
+            {data!.unique && (
+              <div className="glass-card p-3 flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">📈 아래 분포 기준:</span>
+                <div className="flex bg-surface-100 dark:bg-surface-950 p-0.5 rounded-xl border border-surface-200 dark:border-surface-800">
+                  <GroupLevelButton active={basis === 'total'} onClick={() => setBasis('total')}>연인원 기준</GroupLevelButton>
+                  <GroupLevelButton active={basis === 'unique'} onClick={() => setBasis('unique')}>실인원 기준</GroupLevelButton>
+                </div>
+                {basis === 'unique' && (
+                  <span className="text-xs text-surface-500 dark:text-surface-400">
+                    한 사람을 한 번씩 셉니다(개인 {data!.unique.persons.toLocaleString()}명, 단체 제외). 유료·무료를 모두 이용한 사람은 양쪽에 셉니다.
+                  </span>
+                )}
+              </div>
+            )}
 
-              <Card icon="🎂" title="나이대별 인원" subtitle="개별 연인원 · 성별 구성"><GenderBarList items={ageBars} /></Card>
-              <Card icon="💰" title="소득구분별 인원" subtitle="개별 연인원 · 성별 구성"><GenderBarList items={incomeBars} /></Card>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <Card icon="🧑‍🤝‍🧑" title="성별 분포" subtitle={distSub}><DonutWithLegend data={genderDonut} /></Card>
+              <Card icon="💳" title="유료 / 무료 분포" subtitle={distSub}><DonutWithLegend data={paidDonut} /></Card>
+
+              <Card icon="🎂" title="나이대별 인원" subtitle={`${distWord} · 성별 구성`}><GenderBarList items={ageBars} /></Card>
+              <Card icon="💰" title="소득구분별 인원" subtitle={`${distWord} · 성별 구성`}><GenderBarList items={incomeBars} /></Card>
             </div>
 
-            <Card icon="💳" title="유료 / 무료 × 성별" subtitle="개별 연인원">
+            <Card icon="💳" title="유료 / 무료 × 성별" subtitle={distWord}>
               <GenderBarList items={paidGenderBars} />
             </Card>
 
-            {/* 기관 추가 필드 분포 (개별 연인원) */}
-            <ExtraFieldCards extra={data!.extra} />
+            {/* 기관 추가 필드 분포 (고른 기준) */}
+            <ExtraFieldCards extra={dist!.extra} />
           </>
         )}
       </main>
