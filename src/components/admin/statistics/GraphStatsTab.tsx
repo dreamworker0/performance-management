@@ -604,8 +604,17 @@ function MemberGraphs() {
 
   return (
     <main className="flex-1 overflow-auto p-4 space-y-4">
+      {/* 화면 위 기간 칸은 이 서브탭에 쓰이지 않는다. 그런데 칸이 그대로 보여서 전체 회원수를
+          그 기간의 실인원과 비교하고 "숫자가 안 맞는다"는 문의가 왔다(2026-12). */}
+      <p
+        role="note"
+        className="rounded-xl border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-950/40 px-4 py-3 text-sm text-surface-700 dark:text-surface-300"
+      >
+        ℹ️ 회원 통계는 위의 기간과 관계없이 <strong className="font-semibold">지금 기관에 등록된 이용자 전체</strong>를 셉니다.
+        실적 통계의 <strong className="font-semibold">실인원</strong>은 선택한 기간·사업에서 실제로 실적이 있는 이용자·단체만 세므로, 두 숫자는 다를 수 있습니다.
+      </p>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard label="전체 회원수" value={data.total} unit="명" icon="👥" color="blue" sub="등록된 전체 이용자" />
+        <StatCard label="전체 회원수" value={data.total} unit="명" icon="👥" color="blue" sub="기간 무관 · 등록된 전체 이용자" />
         <StatCard label="남성" value={data.gender.male} unit="명" icon="👨" color="purple" />
         <StatCard label="여성" value={data.gender.female} unit="명" icon="👩" color="pink" />
       </div>

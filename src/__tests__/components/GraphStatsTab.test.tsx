@@ -151,6 +151,17 @@ describe('GraphStatsTab — 회원 통계 서브탭', () => {
     expect(toast.success).toHaveBeenCalledTimes(2);
   });
 
+  // 화면 위 기간 칸이 그대로 보여서, 전체 회원수(등록 이용자 전부)를 그 기간의 실인원과
+  // 비교하고 "숫자가 안 맞는다"는 문의가 왔다(2026-12). 기간과 무관하다는 것을 화면에 밝힌다.
+  it('기간과 관계없는 전체 등록 기준이라고 안내한다', async () => {
+    await openMemberTab();
+
+    const notice = await screen.findByRole('note');
+    expect(notice).toHaveTextContent('위의 기간과 관계없이');
+    expect(notice).toHaveTextContent('실인원');
+    expect(screen.getByText('기간 무관 · 등록된 전체 이용자')).toBeInTheDocument();
+  });
+
   it('못 불러오면 알리지 않고, 서버가 준 사유를 그대로 띄운다', async () => {
     mockGetMemberStats.mockRejectedValue(new Error('통계 범위가 너무 넓습니다.'));
     await openMemberTab();
