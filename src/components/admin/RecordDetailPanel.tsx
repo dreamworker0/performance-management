@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import type { PerformanceRecord } from '../../types/performance';
-import { RECORD_TYPE_LABEL } from '../../types/performance';
+import { RECORD_TYPE_LABEL, readStaffEdu, parseStaffEdu, STAFF_EDU_KEYS, STAFF_EDU_TOPIC_MAX } from '../../types/performance';
 import { GENDER_LABEL, computeAge } from '../../types/client';
 import type { CategoryNode } from '../../types/category';
 import {
@@ -42,6 +42,9 @@ interface EditForm {
   freeFemaleCount: string;
   paidMaleCount: string;
   paidFemaleCount: string;
+  /** 직원교육 시간·구분(STAFF만) */
+  eduHours: string;
+  eduTopic: string;
 }
 
 function toForm(record: PerformanceRecord): EditForm {
@@ -56,6 +59,8 @@ function toForm(record: PerformanceRecord): EditForm {
     freeFemaleCount: String(record.freeFemaleCount ?? 0),
     paidMaleCount: String(record.paidMaleCount ?? 0),
     paidFemaleCount: String(record.paidFemaleCount ?? 0),
+    eduHours: String(readStaffEdu(record.extraValues).hours ?? ''),
+    eduTopic: readStaffEdu(record.extraValues).topic ?? '',
   };
 }
 
@@ -152,6 +157,16 @@ export default function RecordDetailPanel({
       if (form.paidMaleCount !== original.paidMaleCount) payload.paidMaleCount = Number(form.paidMaleCount);
       if (form.paidFemaleCount !== original.paidFemaleCount) payload.paidFemaleCount = Number(form.paidFemaleCount);
     }
+    // 직원교육 칸 — extraValues 는 서버가 통째로 바꾸므로 다른 키는 그대로 두고 합쳐 보낸다.
+    if (record.recordType === 'STAFF' && (form.eduHours !== original.eduHours || form.eduTopic !== original.eduTopic)) {
+      const edu = parseStaffEdu(form.eduHours, form.eduTopic);
+      if ('values' in edu) {
+        const next: Record<string, string | number> = { ...(record.extraValues ?? {}) };
+        delete next[STAFF_EDU_KEYS.hours];
+        delete next[STAFF_EDU_KEYS.topic];
+        payload.extraValues = { ...next, ...edu.values };
+      }
+    }
 
     return Object.keys(payload).length === 0 ? null : payload;
   }
@@ -172,6 +187,10 @@ export default function RecordDetailPanel({
       }
     }
     if (form.note.length > 500) return '메모는 500자를 넘을 수 없습니다.';
+    if (record.recordType === 'STAFF') {
+      const edu = parseStaffEdu(form.eduHours, form.eduTopic);
+      if ('error' in edu) return edu.error;
+    }
     return null;
   }
 
@@ -431,6 +450,40 @@ export default function RecordDetailPanel({
           <Section title="직원 정보">
             <div className="grid grid-cols-2 gap-3">
               <InfoRow label="이름" value={record.participant?.name ?? '-'} colSpan />
+              {editing ? (
+                <>
+                  <label className="block">
+                    <span className="text-xs text-surface-500 dark:text-surface-400">교육 시간(시간)</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0.1}
+                      max={24}
+                      step={0.1}
+                      aria-label="교육 시간(시간)"
+                      value={form.eduHours}
+                      onChange={(e) => setField('eduHours', e.target.value)}
+                      className={INPUT_CLASS}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs text-surface-500 dark:text-surface-400">교육 구분</span>
+                    <input
+                      type="text"
+                      aria-label="교육 구분"
+                      maxLength={STAFF_EDU_TOPIC_MAX}
+                      value={form.eduTopic}
+                      onChange={(e) => setField('eduTopic', e.target.value)}
+                      className={INPUT_CLASS}
+                    />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <InfoRow label="교육 시간" value={eduHoursLabel(readStaffEdu(record.extraValues).hours)} />
+                  <InfoRow label="교육 구분" value={readStaffEdu(record.extraValues).topic ?? '-'} />
+                </>
+              )}
             </div>
           </Section>
         )}
@@ -480,6 +533,10 @@ export default function RecordDetailPanel({
       </div>
     </div>
   );
+}
+
+function eduHoursLabel(hours: number | null): string {
+  return hours === null ? '-' : `${hours}시간`;
 }
 
 function paidLabel(isPaid: boolean | null): string {

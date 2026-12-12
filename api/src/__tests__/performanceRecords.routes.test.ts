@@ -1520,3 +1520,15 @@ describe('POST /api/performance-records/export', () => {
     spy.mockRestore();
   });
 });
+
+// 직원교육 칸(2026-12): 상세에서 고칠 때도 일괄 등록과 같은 규칙으로 막는다.
+describe('PATCH /api/performance-records/:id — 교육 칸 검증', () => {
+  it.each([
+    ['0시간', { eduHours: 0 }],
+    ['24시간 초과', { eduHours: 30 }],
+    ['50자 넘는 구분', { eduTopic: 'a'.repeat(51) }],
+  ])('잘못된 교육 칸(%s)은 400', async (_label, extraValues) => {
+    const res = await request(adminApp).patch('/api/performance-records/rec1').send({ extraValues });
+    expect(res.status).toBe(400);
+  });
+});

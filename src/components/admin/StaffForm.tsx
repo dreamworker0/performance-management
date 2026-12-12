@@ -1,11 +1,13 @@
 /**
  * StaffForm — 직원 대상(STAFF) 실적 입력 폼. 직원을 다중 선택해서 일괄 등록.
  * 유료/무료·활동은 개별 입력과 같은 항목이며, 이 등록 묶음에 공통으로 붙는다.
+ * 교육 시간·구분(2026-12)도 같다 — 같은 교육이면 참석자 모두 시간이 같다. 사람마다 다르면 따로 입력한다.
  */
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getUsers } from '../../lib/api/users';
-import { createBulkRecords } from '../../lib/api/performance';
+import { createBulkRecords, getPerformanceRecords } from '../../lib/api/performance';
+import { parseStaffEdu, readStaffEdu, STAFF_EDU_TOPIC_MAX } from '../../types/performance';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 import { EditField } from './RecordEntryFormHelpers';
 
@@ -24,11 +26,32 @@ export function StaffForm({
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [isPaid, setIsPaid] = useState<'null' | 'true' | 'false'>('null');
   const [note, setNote] = useState('');
+  const [eduHours, setEduHours] = useState('');
+  const [eduTopic, setEduTopic] = useState('');
+  // 예전에 쓴 교육 구분 — 고를 수 있게 보여 줘서 "학습모임"·"학습 모임"처럼 표기가 흩어지지 않게 한다.
+  const [topicOptions, setTopicOptions] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
 
   // 체크한 직원·적어 둔 활동이 있으면 메뉴 이동 전에 묻는다.
-  useUnsavedGuard(checked.size > 0 || note.trim() !== '', '직원 실적 입력');
+  useUnsavedGuard(checked.size > 0 || note.trim() !== '' || eduHours !== '' || eduTopic.trim() !== '', '직원 실적 입력');
+
+  useEffect(() => {
+    let alive = true;
+    getPerformanceRecords({ recordType: 'STAFF', limit: '500' })
+      .then((rows) => {
+        if (!alive) return;
+        const seen = new Set<string>();
+        for (const r of rows) {
+          const { topic } = readStaffEdu(r.extraValues);
+          if (topic) seen.add(topic);
+        }
+        setTopicOptions([...seen]);
+      })
+      // 고를 목록이 없어도 손으로 적을 수 있다 — 알리지 않는다.
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     getUsers()
@@ -51,6 +74,12 @@ export function StaffForm({
       toast.error('체크된 직원이 없습니다.');
       return;
     }
+    const edu = parseStaffEdu(eduHours, eduTopic);
+    if ('error' in edu) {
+      toast.error(edu.error);
+      return;
+    }
+    const hasEdu = Object.keys(edu.values).length > 0;
     setSaving(true);
     try {
       const result = await createBulkRecords({
@@ -62,11 +91,14 @@ export function StaffForm({
           participantUserId,
           isPaid: isPaid === 'null' ? null : isPaid === 'true',
           note: note.trim() || null,
+          ...(hasEdu && { extraValues: edu.values }),
         })),
       });
       toast.success(`${result.added}건 등록 (중복 ${result.requested - result.added}건 제외)`);
       setChecked(new Set());
       setNote('');
+      setEduHours('');
+      setEduTopic('');
       onSaved(!keepOpen);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : '등록에 실패했습니다.');
@@ -129,6 +161,35 @@ export function StaffForm({
             <option value="false">무료</option>
             <option value="true">유료</option>
           </select>
+        </EditField>
+        <EditField label="교육 시간(시간)">
+          <input
+            type="number"
+            inputMode="decimal"
+            min={0.1}
+            max={24}
+            step={0.1}
+            value={eduHours}
+            onChange={(e) => setEduHours(e.target.value)}
+            aria-label="교육 시간(시간)"
+            placeholder="예: 1.5"
+            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+          />
+        </EditField>
+        <EditField label="교육 구분">
+          <input
+            type="text"
+            list="staff-edu-topics"
+            maxLength={STAFF_EDU_TOPIC_MAX}
+            value={eduTopic}
+            onChange={(e) => setEduTopic(e.target.value)}
+            aria-label="교육 구분"
+            placeholder="예: 학습모임"
+            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+          />
+          <datalist id="staff-edu-topics">
+            {topicOptions.map((t) => <option key={t} value={t} />)}
+          </datalist>
         </EditField>
         <EditField label="활동" colSpan>
           <textarea

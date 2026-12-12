@@ -186,3 +186,65 @@ describe('RecordDetailPanel 수정', () => {
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('rec-1', { headCount: 12 }));
   });
 });
+
+// 직원교육 시간·구분(2026-12) — 입력 뒤에도 상세에서 보고 고칠 수 있어야 한다.
+describe('RecordDetailPanel — 직원교육 시간·구분', () => {
+  const staffRecord: PerformanceRecord = {
+    ...RECORD,
+    recordType: 'STAFF',
+    clientId: null,
+    client: null,
+    participantUserId: 'u1',
+    participant: { id: 'u1', name: '김은희' },
+    extraValues: { eduHours: 1.5, eduTopic: '학습모임', other: 'x' },
+  };
+
+  it('교육 시간·구분을 보여 준다', () => {
+    renderPanel({ record: staffRecord });
+    expect(screen.getByText('1.5시간')).toBeInTheDocument();
+    expect(screen.getByText('학습모임')).toBeInTheDocument();
+  });
+
+  it('시간을 고치면 다른 추가 값은 그대로 두고 합쳐서 보낸다', async () => {
+    mockUpdate.mockResolvedValue(staffRecord);
+    renderPanel({ record: staffRecord });
+
+    fireEvent.click(screen.getByRole('button', { name: /실적 수정/ }));
+    fireEvent.change(screen.getByLabelText('교육 시간(시간)'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('rec-1', {
+      extraValues: { eduHours: 4, eduTopic: '학습모임', other: 'x' },
+    }));
+  });
+
+  it('비우면 그 키를 지운다', async () => {
+    mockUpdate.mockResolvedValue(staffRecord);
+    renderPanel({ record: staffRecord });
+
+    fireEvent.click(screen.getByRole('button', { name: /실적 수정/ }));
+    fireEvent.change(screen.getByLabelText('교육 구분'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('rec-1', {
+      extraValues: { eduHours: 1.5, other: 'x' },
+    }));
+  });
+
+  it('잘못된 시간은 요청 전에 막는다', async () => {
+    renderPanel({ record: staffRecord });
+
+    fireEvent.click(screen.getByRole('button', { name: /실적 수정/ }));
+    fireEvent.change(screen.getByLabelText('교육 시간(시간)'), { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('교육 시간은 0보다 크고 24시간 이하로 적어 주세요.'));
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('개별 실적에는 교육 칸이 없다', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: /실적 수정/ }));
+    expect(screen.queryByLabelText('교육 시간(시간)')).not.toBeInTheDocument();
+  });
+});
