@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { compactSearchTerm, findSpacelessClientIds } from '../lib/spacelessSearch.js';
 import { generateClientNumber } from '../lib/clientNumber.js';
+import { phoneSearchCondition } from '../lib/phoneSearchIndex.js';
 import { birthDateToISO, nameKey, normalizePhone, parseBirthDate } from '../lib/clientMatch.js';
 import { isClientInTeamScope, teamScopedClientIds } from './clientScope.js';
 import { ageBandToBirthDateRange, AGE_FILTER_NONE, type AgeBand, type ClientAgeFilter } from '../lib/ageBand.js';
@@ -49,7 +50,10 @@ export async function getClientsList(
 ) {
   const scopedClientIds = await teamScopedClientIds(organizationId, role, uid, teamId);
   const compactSearch = compactSearchTerm(search);
-  const searchIds = compactSearch ? await findSpacelessClientIds(organizationId, compactSearch) : null;
+  const nameIds = compactSearch ? await findSpacelessClientIds(organizationId, compactSearch) : null;
+  // 숫자만 친 검색어는 연락처(뒷자리 4개·전체 번호)로도 찾는다 — 암호문 대신 검색 표식으로 비교한다.
+  const phoneIds = await findClientIdsByPhone(organizationId, search);
+  const searchIds = nameIds === null ? null : [...new Set([...nameIds, ...phoneIds])];
 
   // 연령대는 생년월일 범위로 바꾼다. 범위 조건이라 생년월일이 없는 이용자는
   // 자연히 빠진다 — 나이를 모르는 사람을 특정 연령대에 넣을 수는 없다.
@@ -137,6 +141,17 @@ export async function getClientsList(
     });
     return maskProfilePhones(clients, role);
   }
+}
+
+/** 연락처 검색 — 검색어가 번호처럼 보일 때만 찾고, 아니면 빈 배열. */
+async function findClientIdsByPhone(organizationId: string, search: string | undefined): Promise<string[]> {
+  const condition = phoneSearchCondition(search);
+  if (!condition) return [];
+  const rows = await prisma.clientProfile.findMany({
+    where: { ...condition, client: { organizationId } },
+    select: { clientId: true },
+  });
+  return rows.map((r) => r.clientId);
 }
 
 /** 페이지 없이 부를 때의 상한. 자동완성은 20건이면 되므로 검색은 더 좁힌다. */

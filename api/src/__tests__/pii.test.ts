@@ -161,6 +161,33 @@ describe('Prisma 쓰기 변환 — encryptProfileWriteData / encryptNestedProfil
     expect(isEncryptedPII(data.phone.set)).toBe(true);
   });
 
+  it('연락처를 쓰면 검색 표식을 함께 채운다 — 원문은 남기지 않는다', () => {
+    const data: Record<string, unknown> = { phone: '010-1234-5678' };
+    encryptProfileWriteData(data);
+    expect(data.phoneHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(data.phoneLast4Hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(data)).not.toContain('5678');
+  });
+
+  it('연락처를 지우면 검색 표식도 지운다', () => {
+    const data: Record<string, unknown> = { phone: null };
+    encryptProfileWriteData(data);
+    expect(data.phoneHash).toBeNull();
+    expect(data.phoneLast4Hash).toBeNull();
+  });
+
+  it('연락처를 건드리지 않는 쓰기는 표식도 건드리지 않는다', () => {
+    const data: Record<string, unknown> = { address: '서울' };
+    encryptProfileWriteData(data);
+    expect('phoneHash' in data).toBe(false);
+  });
+
+  it('이미 암호문인 연락처(재암호화 배치)는 표식을 건드리지 않는다', () => {
+    const data: Record<string, unknown> = { phone: encryptPII('010-1234-5678') };
+    encryptProfileWriteData(data);
+    expect('phoneHash' in data).toBe(false);
+  });
+
   it('null 값과 PII 필드가 없는 데이터는 그대로 둔다', () => {
     const data: Record<string, unknown> = { phone: null, note: '메모' };
     encryptProfileWriteData(data);
