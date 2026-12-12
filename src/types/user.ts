@@ -70,7 +70,7 @@ export function getSystemDefaultPermissions(role: UserRole): AdminPagePermission
  * ───────────────────────────────────────────────────────────── */
 
 /** 핸드폰 화면 일반직원 공통 페이지 키 (강사·영양사 전용 페이지는 비대상) */
-export const MOBILE_PAGE_KEYS = ['today', 'input', 'my-records', 'stats'] as const;
+export const MOBILE_PAGE_KEYS = ['today', 'input', 'my-records', 'stats', 'clients'] as const;
 
 export type MobilePageKey = (typeof MOBILE_PAGE_KEYS)[number];
 

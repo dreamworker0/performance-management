@@ -16,7 +16,7 @@ import { useAdminAccess } from '../../hooks/useAdminAccess';
 import {
     HomeOutlineIcon, DocumentTextIcon, PencilIcon, ChartBarIcon,
     EllipsisHorizontalIcon, ClipboardDocumentCheckIcon, CalendarIcon,
-    HomeIcon, ArrowsRightLeftIcon,
+    HomeIcon, ArrowsRightLeftIcon, UsersGroupIcon,
 } from '../icons';
 
 const TodayDashboard = lazyWithRetry(() => import('./TodayDashboard'));
@@ -28,6 +28,8 @@ const InstructorMonthlyAttendancePage = lazyWithRetry(() => import('./Instructor
 const MyStatsPage = lazyWithRetry(() => import('./MyStatsPage'));
 const NutritionistDailyLogPage = lazyWithRetry(() => import('./NutritionistDailyLogPage'));
 const NutritionistLogListPage = lazyWithRetry(() => import('./NutritionistLogListPage'));
+const ClientLookupPage = lazyWithRetry(() => import('./ClientLookupPage'));
+const ClientLookupDetailPage = lazyWithRetry(() => import('./ClientLookupDetailPage'));
 
 export default function EmployeeLayout() {
     const { userData, isSuperAdmin, getMobilePagePermission } = useAuth();
@@ -53,10 +55,11 @@ export default function EmployeeLayout() {
         input: getMobilePagePermission('input') === 'show',
         'my-records': getMobilePagePermission('my-records') === 'show',
         stats: getMobilePagePermission('stats') === 'show',
+        clients: getMobilePagePermission('clients') === 'show',
     }), [getMobilePagePermission]);
     // 빈 경로·숨김 페이지 진입 시 보낼 첫 노출 페이지 (모두 숨김이면 더보기)
     const firstVisiblePath =
-        (['today', 'input', 'my-records', 'stats'] as const).find((k) => mobileVisible[k]) ?? 'more';
+        (['today', 'input', 'my-records', 'stats', 'clients'] as const).find((k) => mobileVisible[k]) ?? 'more';
 
     const [orgName, setOrgName] = useState('');
     useBackButton();
@@ -137,6 +140,9 @@ export default function EmployeeLayout() {
                                 <Route path="input" element={mobileVisible.input ? <EmployeeRecordEntryPage /> : <Navigate to={firstVisiblePath} replace />} />
                                 <Route path="my-records" element={mobileVisible['my-records'] ? <MyRecords /> : <Navigate to={firstVisiblePath} replace />} />
                                 <Route path="stats" element={mobileVisible.stats ? <MyStatsPage /> : <Navigate to={firstVisiblePath} replace />} />
+                                {/* 이용자 찾기 — 밖에서 전화·문자를 하려고(2026-12). 조회 전용, 서버가 권한을 다시 본다. */}
+                                <Route path="clients" element={mobileVisible.clients ? <ClientLookupPage /> : <Navigate to={firstVisiblePath} replace />} />
+                                <Route path="clients/:id" element={mobileVisible.clients ? <ClientLookupDetailPage /> : <Navigate to={firstVisiblePath} replace />} />
                                 <Route path="more" element={<MorePage />} />
                                 <Route path="" element={<Navigate to={firstVisiblePath} replace />} />
                                 <Route path="*" element={<Navigate to={firstVisiblePath} replace />} />
@@ -236,7 +242,7 @@ export default function EmployeeLayout() {
                                 to={item.to}
                                 onClick={(e) => navClick(e, item.to)}
                                 className={({ isActive }) =>
-                                    `flex flex-col items-center gap-1 w-16 py-1.5 rounded-xl transition-all duration-200 ${isActive
+                                    `flex flex-col items-center gap-1 flex-1 min-w-0 max-w-16 py-1.5 rounded-xl transition-all duration-200 ${isActive
                                         ? 'text-primary-600 font-bold'
                                         : 'text-surface-400 hover:text-surface-600 hover:bg-surface-100/50 dark:hover:bg-surface-800/50 font-medium'
                                     }`
@@ -245,7 +251,7 @@ export default function EmployeeLayout() {
                                 {({ isActive }) => (
                                     <>
                                         <div className={isActive ? 'scale-110 transition-transform' : 'transition-transform'}>{item.icon}</div>
-                                        <span className={`text-[10px] ${isActive ? 'tracking-tight' : ''}`}>{item.label}</span>
+                                        <span className={`text-[10px] whitespace-nowrap ${isActive ? 'tracking-tight' : ''}`}>{item.label}</span>
                                     </>
                                 )}
                             </NavLink>
@@ -256,12 +262,14 @@ export default function EmployeeLayout() {
                             { to: '/employee/my-records', label: '내 실적', icon: <DocumentTextIcon className="w-6 h-6" />, show: mobileVisible['my-records'] },
                         ].filter((t) => t.show);
                         const rightTabs = [
+                            { to: '/employee/clients', label: '이용자', icon: <UsersGroupIcon className="w-6 h-6" />, show: mobileVisible.clients },
                             { to: '/employee/stats', label: '내 통계', icon: <ChartBarIcon className="w-6 h-6" />, show: mobileVisible.stats },
                             { to: '/employee/more', label: '더보기', icon: <EllipsisHorizontalIcon className="w-6 h-6" />, show: true },
                         ].filter((t) => t.show);
 
                         return (
-                            <div className="flex items-center h-[68px] max-w-lg mx-auto px-4 relative">
+                            // 탭이 다섯 개(이용자 탭 추가)면 375px 폭에서 고정 폭 64px로는 넘친다 — 칸을 나눠 갖게 한다.
+                            <div className="flex items-center h-[68px] max-w-lg mx-auto px-2 relative">
                                 <div className="flex flex-1 justify-around">{leftTabs.map(renderTab)}</div>
                                 {mobileVisible.input && <div className="w-14 shrink-0" aria-hidden="true" />}
                                 <div className="flex flex-1 justify-around">{rightTabs.map(renderTab)}</div>

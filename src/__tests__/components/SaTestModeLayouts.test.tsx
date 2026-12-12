@@ -102,7 +102,7 @@ describe('EmployeeLayout — 체험 역할에 맞는 하단 탭', () => {
     it('직원으로 체험하면 직원 탭이 나온다', () => {
         localStorage.setItem(SA_TEST_ROLE_KEY, 'employee');
         renderEmployee();
-        expect(tabLabels()).toEqual(['오늘 현황', '내 실적', '내 통계', '더보기']);
+        expect(tabLabels()).toEqual(['오늘 현황', '내 실적', '이용자', '내 통계', '더보기']);
     });
 
     it('실제 강사는 체험과 상관없이 강사 탭이다', () => {

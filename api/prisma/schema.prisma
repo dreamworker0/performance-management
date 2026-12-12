@@ -578,6 +578,7 @@ enum AuditAction {
   PERFORMANCE_EXPORT // 실적 내보내기(엑셀) — 사유를 함께 남긴다
   ORGANIZATION_PURGE // 기관 영구 삭제(데이터 파기) — 표별 지운 건수를 남긴다
   PARTNER_MERGE // 중복 단체 병합 — 실적을 다른 단체로 옮기고 원본을 지운다
+  CLIENT_DETAIL_VIEW // 비관리자의 이용자 상세 열람 — 목록에서 가린 연락처가 상세에서 풀린다
 }
 
 model AuditLog {

@@ -45,3 +45,16 @@ describe('resolveMobilePermissions', () => {
     expect(resolveMobilePermissions('nutritionist', null)).toEqual(getDefaultMobilePermissions());
   });
 });
+
+// 서버(api/src/routes/usersPermissionRoutes.ts)가 같은 키 목록으로 저장값을 검증한다.
+// 한쪽에만 키를 더하면 설정 화면에서 저장이 400으로 막힌다.
+describe('휴대폰 메뉴 키 — 화면과 서버가 같다', () => {
+  it('이용자 탭(clients)이 있고 서버 목록과 같다', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('api/src/routes/usersPermissionRoutes.ts', 'utf-8');
+    const m = /const MOBILE_PAGE_KEYS = \[([^\]]+)\]/.exec(src);
+    const serverKeys = m![1].split(',').map((s) => s.trim().replace(/'/g, '')).filter(Boolean);
+    expect([...MOBILE_PAGE_KEYS]).toContain('clients');
+    expect(serverKeys).toEqual([...MOBILE_PAGE_KEYS]);
+  });
+});
