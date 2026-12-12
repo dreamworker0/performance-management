@@ -332,3 +332,29 @@ describe('GET /api/performance-records/counts — 유형별 건수', () => {
     expect(arg.where.OR).toBeDefined();
   });
 });
+
+// "내 실적" 화면은 기관 전체 최근 1000건을 받아 화면에서 내 것만 골랐다. 실적이 많은 기관에서는
+// 내가 입력한 예전 실적이 상한 밖으로 밀려 보이지 않았다(2026-12). 서버가 내 것만 돌려준다.
+describe('GET /api/performance-records — 내가 입력한 것만(mine=1)', () => {
+  it('mine=1이면 요청한 사람이 입력한 실적으로 좁힌다', async () => {
+    await request(adminApp).get('/api/performance-records?mine=1&from=2026-12-01&to=2026-12-31');
+
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg & { where: { createdById?: string } };
+    expect(arg.where.organizationId).toBe('org1');
+    expect(arg.where.createdById).toBe('admin-uid');
+    expect(arg.where.date).toBeDefined();
+  });
+
+  it('mine이 없으면 지금처럼 좁히지 않는다', async () => {
+    await request(adminApp).get('/api/performance-records');
+
+    const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as FindManyArg & { where: { createdById?: string } };
+    expect(arg.where.createdById).toBeUndefined();
+  });
+
+  it('mine에 다른 값을 넣으면 400 — 남의 uid를 넣는 통로가 아니다', async () => {
+    const res = await request(adminApp).get('/api/performance-records?mine=other-uid');
+    expect(res.status).toBe(400);
+    expect(prisma.performanceRecord.findMany).not.toHaveBeenCalled();
+  });
+});

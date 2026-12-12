@@ -49,6 +49,8 @@ const ListQuerySchema = z.object({
   offset: z.preprocess(blankToUndefined, z.string().regex(/^\d+$/, '숫자여야 합니다.').optional()),
   // 목록이 1000건에서 잘리므로 검색은 화면이 아니라 DB가 한다.
   search: z.preprocess(blankToUndefined, z.string().trim().max(100).optional()),
+  // "내 실적" 화면 — 요청한 사람이 입력한 것만. 값은 '1'뿐이다(남의 uid를 받는 통로가 아니다).
+  mine: z.preprocess(blankToUndefined, z.enum(['1']).optional()),
 });
 
 const IndividualSchema = z.object({
