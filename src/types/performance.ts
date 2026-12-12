@@ -86,3 +86,46 @@ export interface AttendanceMatrix {
   colTotals: number[];
   grandTotal: number;
 }
+
+/* ─────────────────────────────────────────────────────────────
+ * 직원교육 시간·구분 (2026-12 요청)
+ * 기관이 교육 시간을 합산해 평가에 낸다. 새 열 없이 STAFF 실적의 extraValues 에 고정 키로 담는다.
+ * 서버 검증(api/src/routes/performanceRecords.ts StaffEduExtrasSchema)과 키·범위가 같다.
+ * ───────────────────────────────────────────────────────────── */
+export const STAFF_EDU_KEYS = { hours: 'eduHours', topic: 'eduTopic' } as const;
+export const STAFF_EDU_HOURS_MAX = 24;
+export const STAFF_EDU_TOPIC_MAX = 50;
+
+export interface StaffEduValues {
+  eduHours?: number;
+  eduTopic?: string;
+}
+
+/** 실적에서 교육 시간·구분을 꺼낸다. 없거나 모양이 다르면 null. */
+export function readStaffEdu(extraValues: Record<string, string | number> | null | undefined): { hours: number | null; topic: string | null } {
+  const h = extraValues?.[STAFF_EDU_KEYS.hours];
+  const t = extraValues?.[STAFF_EDU_KEYS.topic];
+  return {
+    hours: typeof h === 'number' && Number.isFinite(h) ? h : null,
+    topic: typeof t === 'string' && t.trim() ? t.trim() : null,
+  };
+}
+
+/**
+ * 화면 입력(문자열)을 교육 칸 값으로 바꾼다. 시간은 소수 첫째 자리로 반올림한다(1.5·1.4시간 등).
+ * 잘못된 시간이면 { error }.
+ */
+export function parseStaffEdu(hoursInput: string, topicInput: string): { values: StaffEduValues } | { error: string } {
+  const values: StaffEduValues = {};
+  const h = hoursInput.trim();
+  if (h !== '') {
+    const n = Math.round(Number(h) * 10) / 10;
+    if (!Number.isFinite(n) || n <= 0 || n > STAFF_EDU_HOURS_MAX) {
+      return { error: '교육 시간은 0보다 크고 24시간 이하로 적어 주세요.' };
+    }
+    values.eduHours = n;
+  }
+  const t = topicInput.trim();
+  if (t !== '') values.eduTopic = t.slice(0, STAFF_EDU_TOPIC_MAX);
+  return { values };
+}

@@ -1,5 +1,5 @@
 import type { PerformanceRecord } from '../types/performance';
-import { RECORD_TYPE_LABEL } from '../types/performance';
+import { RECORD_TYPE_LABEL, readStaffEdu } from '../types/performance';
 import type { CategoryStatRow, CategoryRosterRow, CategoryRosterPartnerRow } from './api/statistics';
 import { GENDER_LABEL } from '../types/client';
 
@@ -42,6 +42,7 @@ export async function downloadPerformanceExcel(
       let targetCode = '-';
       let detail = '-';
       let headCount = 0;
+      const edu = rec.recordType === 'STAFF' ? readStaffEdu(rec.extraValues) : { hours: null, topic: null };
 
       if (rec.recordType === 'INDIVIDUAL' || rec.recordType === 'ATTENDANCE') {
         targetName = rec.client?.name || '-';
@@ -78,6 +79,9 @@ export async function downloadPerformanceExcel(
         '상세정보': detail,
         '참가인원(명)': headCount,
         '활동': rec.note || '', // 실적 입력 화면의 칸 이름과 맞춘다
+        // 직원교육 시간·구분(2026-12) — 시간은 숫자로 넣어야 엑셀에서 바로 합계가 된다.
+        '교육시간': edu.hours ?? '',
+        '교육구분': edu.topic ?? '',
         '등록자': rec.createdBy?.name || '',
       };
     });
@@ -95,6 +99,8 @@ export async function downloadPerformanceExcel(
         '상세정보',
         '참가인원(명)',
         '활동',
+        '교육시간',
+        '교육구분',
         '등록자',
       ],
     });
@@ -109,6 +115,8 @@ export async function downloadPerformanceExcel(
       { wch: 25 }, // 상세정보
       { wch: 12 }, // 참가인원(명)
       { wch: 25 }, // 활동
+      { wch: 10 }, // 교육시간
+      { wch: 14 }, // 교육구분
       { wch: 12 }, // 등록자
     ];
 

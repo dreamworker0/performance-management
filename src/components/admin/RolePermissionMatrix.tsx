@@ -54,6 +54,7 @@ const MOBILE_PAGE_LABELS: Record<MobilePageKey, string> = {
   input: '✏️ 실적 등록',
   'my-records': '📄 내 실적',
   stats: '📊 내 통계',
+  clients: '👥 이용자 찾기',
 };
 
 const LEVEL_OPTIONS: { value: AdminPagePermissionLevel; label: string }[] = [

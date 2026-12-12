@@ -96,3 +96,16 @@ describe('PUT /api/users/mobile-permissions', () => {
     expect(res.status).toBe(403);
   });
 });
+
+// 휴대폰 직원 화면에 "이용자" 탭을 더했다(2026-12). 기관이 다른 탭처럼 숨길 수 있어야 한다.
+describe('PUT /api/users/mobile-permissions — 이용자 탭', () => {
+  it('clients 키(이용자 탭)도 저장한다', async () => {
+    const tpl = { employee: { clients: 'hide' } };
+    vi.mocked(prisma.organization.update).mockResolvedValueOnce({ mobilePagePermissionTemplates: tpl } as never);
+    const res = await request(adminApp).put('/api/users/mobile-permissions').send(tpl);
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.organization.update)).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { mobilePagePermissionTemplates: tpl } }),
+    );
+  });
+});

@@ -100,6 +100,45 @@ describe('이용자 상세 GET /clients/:id — 원문 그대로', () => {
     expect(res.body.profile.phone).toBe(PHONE);
     expect(res.body.profile.address).toBe('서울시 어딘가');
   });
+
+  // 목록에서 가린 연락처가 상세에서 풀린다 — 관리자가 아닌 사람이 연 것은 누가 언제 누구를 봤는지 남긴다.
+  // (2026-12 휴대폰 "이용자 찾기" 탭이 생기며 직원이 상세를 여는 길이 넓어졌다)
+  it('관리자가 아니면 상세 열람을 감사 로그에 남긴다 — 개인정보 원문 없이', async () => {
+    vi.mocked(prisma.auditLog.create).mockClear();
+    vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({ ...clientRow('c1'), organizationId: 'org1', statusChanges: [] } as never);
+
+    const res = await request(makeApp('employee')).get('/api/clients/c1');
+
+    expect(res.status).toBe(200);
+    expect(prisma.auditLog.create).toHaveBeenCalledTimes(1);
+    const data = vi.mocked(prisma.auditLog.create).mock.calls[0]![0].data;
+    expect(data).toMatchObject({
+      organizationId: 'org1', action: 'CLIENT_DETAIL_VIEW', actorUid: 'employee-uid',
+      targetType: 'Client', targetId: 'c1',
+    });
+    expect(JSON.stringify(data)).not.toContain(PHONE);
+    expect(JSON.stringify(data)).not.toContain('홍길동');
+  });
+
+  it('관리자는 목록에서도 원문을 보므로 상세 열람을 따로 남기지 않는다', async () => {
+    vi.mocked(prisma.auditLog.create).mockClear();
+    vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({ ...clientRow('c1'), organizationId: 'org1', statusChanges: [] } as never);
+
+    const res = await request(makeApp('admin')).get('/api/clients/c1');
+
+    expect(res.status).toBe(200);
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('못 찾은 이용자(404)는 남기지 않는다', async () => {
+    vi.mocked(prisma.auditLog.create).mockClear();
+    vi.mocked(prisma.client.findFirst).mockResolvedValueOnce(null as never);
+
+    const res = await request(makeApp('employee')).get('/api/clients/nope');
+
+    expect(res.status).toBe(404);
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
 });
 
 describe('중복 확인 POST /clients/check-duplicate', () => {
