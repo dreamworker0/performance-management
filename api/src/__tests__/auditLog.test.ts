@@ -75,9 +75,14 @@ describe('recordAudit — 5개 고위험 행위', () => {
     // PARTNER_MERGE 는 2026-10-10 에 늘렸다(사용자 확정). 단체에 유형을 여러 개 붙이게 되면서
     // 유형마다 따로 등록해 둔 같은 단체를 합치는 기능이 생겼다. 실적을 다른 단체로 옮기고 원본을
     // 지우는 되돌리기 어려운 행위라 이용자 병합(CLIENT_MERGE)과 같은 기준으로 남긴다.
+    //
+    // CLIENT_DETAIL_VIEW 는 2026-12-12 에 늘렸다(사용자 확정). 휴대폰 직원 화면에 "이용자 찾기"
+    // 탭이 생겨 직원이 상세(연락처·주소 원문)를 여는 길이 넓어졌다. 목록에서는 가리는 연락처가
+    // 상세에서 풀리므로, 관리자가 아닌 사람이 연 것만 남긴다(routes/clients.ts GET /:id).
     expect(Object.keys(AuditAction).sort()).toEqual([
       'CLIENT_BULK_CREATE',
       'CLIENT_DELETE',
+      'CLIENT_DETAIL_VIEW',
       'CLIENT_MERGE',
       'CLIENT_PII_EXPORT',
       'ORGANIZATION_DECISION',
