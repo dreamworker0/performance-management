@@ -41,7 +41,8 @@ export function exportPerformanceRecords(
  * 실적은 아예 걸리지 않는다 — 9월 한 달이 1000건을 넘자 같은 사람 실적 2건 중 1건만
  * 나오는 일이 실제로 있었다.
  */
-export type ListRecordsQuery = ListRecordsParams & { search?: string };
+/** mine: '1'이면 요청한 사람이 입력한 실적만("내 실적" 화면). */
+export type ListRecordsQuery = ListRecordsParams & { search?: string; mine?: '1' };
 
 export function getPerformanceRecords(params: ListRecordsQuery = {}): Promise<PerformanceRecord[]> {
   const q = new URLSearchParams();

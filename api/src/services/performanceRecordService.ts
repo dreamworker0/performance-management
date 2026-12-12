@@ -34,11 +34,11 @@ export async function getPerformanceRecordsList(
   role: Role,
   uid: string,
   teamId: string | null,
-  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string; search?: string },
+  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string; search?: string; mine?: string },
   /** 내보내기 전용 — 목록 화면은 기본값(최신순·1000건)을 쓴다. */
   opts: { leafIds?: string[]; sort?: 'asc' | 'desc'; maxTake?: number } = {},
 ) {
-  const { categoryId, clientId, recordType, from, to, mode, limit, offset, search } = query;
+  const { categoryId, clientId, recordType, from, to, mode, limit, offset, search, mine } = query;
   const maxTake = opts.maxTake ?? 1000;
 
   const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
@@ -54,6 +54,9 @@ export async function getPerformanceRecordsList(
       ...(recordType && { recordType: recordType as never }),
       // 한 이용자만 보는 화면(통계의 이용자별 서비스 현황)이 그 사람 것만 내보낼 때 쓴다.
       ...(clientId && { clientId }),
+      // "내 실적" 화면 — 기관 전체 1000건을 받아 화면에서 고르면 예전 내 실적이 상한 밖으로 밀린다.
+      // 역할 범위(scopedCategoryFilter)는 그대로 두고 그 안에서 더 좁히기만 한다.
+      ...(mine === '1' && { createdById: uid }),
       ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
       ...(await buildSearchFilter(organizationId, search)),
     },

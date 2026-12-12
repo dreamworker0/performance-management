@@ -249,4 +249,56 @@ describe('useMyRecords', () => {
     expect(mockToast.error).toHaveBeenCalledWith('실적 기록을 불러오는데 실패했습니다.');
     expect(result.current.records).toHaveLength(0);
   });
+
+  // 월 단위로만 고를 수 있어 특정 날짜·기간 실적을 찾기 어렵다는 요청(2026-12).
+  // 또 기관 전체 최근 1000건에서 내 것을 고르던 탓에 예전 내 실적이 빠질 수 있었다.
+  describe('기간으로 서버에서 받아 오기', () => {
+    it('처음 목록은 내가 입력한 것만 서버에 요청한다(mine=1)', async () => {
+      const { result } = renderHook(() => useMyRecords());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      expect(mockGetPerformanceRecords).toHaveBeenCalledWith({ mine: '1' });
+    });
+
+    it('월을 고르면 그 달 첫날~마지막 날을 서버에 요청한다', async () => {
+      const { result } = renderHook(() => useMyRecords());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.setSelectedMonth('2026-02'));
+
+      await waitFor(() =>
+        expect(mockGetPerformanceRecords).toHaveBeenCalledWith({ mine: '1', from: '2026-02-01', to: '2026-02-28' }),
+      );
+    });
+
+    it('기간 직접 지정 — 시작일~종료일을 서버에 요청하고 그 안의 실적만 보여 준다', async () => {
+      const { result } = renderHook(() => useMyRecords());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.setSelectedMonth('custom'));
+      act(() => result.current.setCustomFrom('2026-05-12'));
+      act(() => result.current.setCustomTo('2026-06-21'));
+
+      await waitFor(() =>
+        expect(mockGetPerformanceRecords).toHaveBeenCalledWith({ mine: '1', from: '2026-05-12', to: '2026-06-21' }),
+      );
+      await waitFor(() => expect(result.current.rangeLoading).toBe(false));
+      // rec2(05-15)·rec3(06-20)만 — rec1(05-10)·rec4(06-25)는 기간 밖
+      expect(result.current.finalRecords.map(r => r.id).sort()).toEqual(['rec2', 'rec3']);
+      expect(result.current.rangeError).toBeNull();
+    });
+
+    it('시작일이 종료일보다 늦으면 요청하지 않고 이유를 알려 준다', async () => {
+      const { result } = renderHook(() => useMyRecords());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => result.current.setSelectedMonth('custom'));
+      act(() => result.current.setCustomFrom('2026-06-30'));
+      act(() => result.current.setCustomTo('2026-06-01'));
+
+      expect(result.current.rangeError).toBe('시작일이 종료일보다 늦습니다.');
+      expect(mockGetPerformanceRecords).not.toHaveBeenCalledWith({ mine: '1', from: '2026-06-30', to: '2026-06-01' });
+      expect(result.current.finalRecords).toHaveLength(0);
+    });
+  });
 });
