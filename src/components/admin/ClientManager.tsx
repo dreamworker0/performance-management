@@ -109,21 +109,23 @@ export default function ClientManager() {
 
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      {/* 휴대폰 폭에서는 단추 줄이 제목 아래로 내려가고 넘치면 다음 줄로 간다.
+          예전에는 한 줄에 억지로 넣어 제목·단추 글자가 한 글자씩 세로로 쌓였다(2026-12 제보). */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
           <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">이용자 관리</h1>
           <span className="text-xs px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
             {/* 페이지 길이가 아니라 조건에 맞는 전체 건수를 보여준다 */}
             {Object.keys(filters).length > 0 ? '조회' : '전체'}: {total}명
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* 대량 일괄 등록/업로드 — 기관 전역 작업이라 관리자 전용 */}
           {!isTeamLeader && (
             <>
               <button
                 onClick={() => { resetBulk(); setShowBulk(true); }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
@@ -132,7 +134,7 @@ export default function ClientManager() {
               </button>
               <button
                 onClick={async () => { await ensureMastersLoaded(); setShowBulkRegister(true); }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
                 title="표에 직접 입력하거나 엑셀에서 셀 단위로 붙여넣기"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -143,7 +145,7 @@ export default function ClientManager() {
               {/* 중복 정리 — 기관 전체 이용자를 훑고 되돌리기 어려운 작업이라 관리자 전용 */}
               <button
                 onClick={() => setShowDuplicates(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-900 dark:text-surface-100 text-sm font-medium rounded border border-surface-300 dark:border-surface-600"
                 title="이름과 생년월일이 같은 이용자를 찾아 합칩니다"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -155,7 +157,7 @@ export default function ClientManager() {
           )}
           <button
             onClick={openCreate}
-            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
+            className="whitespace-nowrap px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
           >
             + 신규 등록
           </button>
