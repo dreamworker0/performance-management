@@ -23,6 +23,10 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'node',
       globals: true,
+      // 루트(vitest.config.js)와 api(CI의 --testTimeout=20000)와 같은 20초. 기본 5초로는 같은 PC에서
+      // 셀프호스티드 러너가 돌 때 helpers.test.ts 가 시간 초과로 한 번 실패했다(2026-10-16).
+      // CI functions 잡은 플래그 없이 npm test 를 부르므로 여기 값이 로컬·CI 양쪽에 적용된다.
+      testTimeout: 20000,
       include: emulator ? ['src/**/*.emulator.test.ts'] : ['src/**/__tests__/**/*.test.ts'],
       exclude: emulator ? ['node_modules/**', 'lib/**'] : ['node_modules/**', 'lib/**', '**/*emulator*'],
     },
