@@ -261,6 +261,52 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
       expect(res.status).toBe(400);
       expect(vi.mocked(prisma.performanceRecord.createMany)).not.toHaveBeenCalled();
     });
+
+    // 직원교육은 기관이 교육 시간을 합산해 평가에 낸다(2026-12 요청) — 시간·구분을 실적에 함께 남긴다.
+    it('교육 시간·교육 구분(extraValues)을 함께 저장한다', async () => {
+      vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafInternal as never);
+      vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u1' }, { id: 'u2' }] as never);
+      vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 2 } as never);
+
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'STAFF',
+          categoryId: leafInternal.id,
+          date: '2026-08-27',
+          entries: [
+            { participantUserId: 'u1', extraValues: { eduHours: 1.5, eduTopic: '  학습모임 ' } },
+            { participantUserId: 'u2' },
+          ],
+        });
+
+      expect(res.status).toBe(201);
+      const createArg = vi.mocked(prisma.performanceRecord.createMany).mock.calls[0]?.[0] as {
+        data: Array<{ extraValues?: unknown }>;
+      };
+      expect(createArg.data[0].extraValues).toEqual({ eduHours: 1.5, eduTopic: '학습모임' });
+      expect(createArg.data[1].extraValues).toBeUndefined();
+    });
+
+    it.each([
+      ['0시간', { eduHours: 0 }],
+      ['음수', { eduHours: -1 }],
+      ['24시간 초과', { eduHours: 25 }],
+      ['숫자가 아닌 시간', { eduHours: '4' }],
+      ['50자 넘는 구분', { eduTopic: 'a'.repeat(51) }],
+      ['모르는 키', { foo: 'bar' }],
+    ])('교육 칸이 잘못되면(%s) Zod 거부(400)', async (_label, extraValues) => {
+      const res = await request(adminApp)
+        .post('/api/performance-records/bulk')
+        .send({
+          recordType: 'STAFF',
+          categoryId: leafInternal.id,
+          date: '2026-01-01',
+          entries: [{ participantUserId: 'u1', extraValues }],
+        });
+      expect(res.status).toBe(400);
+      expect(vi.mocked(prisma.performanceRecord.createMany)).not.toHaveBeenCalled();
+    });
   });
 
   describe('카테고리·권한 격리', () => {

@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { PerformanceRecord, Enrollment, AttendanceMatrix, RecordType } from '../../types/performance';
+import type { PerformanceRecord, Enrollment, AttendanceMatrix, RecordType, StaffEduValues } from '../../types/performance';
 
 // ── Performance Records ──────────────────────────────────────────
 
@@ -42,7 +42,7 @@ export function exportPerformanceRecords(
  * 나오는 일이 실제로 있었다.
  */
 /** mine: '1'이면 요청한 사람이 입력한 실적만("내 실적" 화면). */
-export type ListRecordsQuery = ListRecordsParams & { search?: string; mine?: '1' };
+export type ListRecordsQuery = ListRecordsParams & { search?: string; mine?: '1'; limit?: string };
 
 export function getPerformanceRecords(params: ListRecordsQuery = {}): Promise<PerformanceRecord[]> {
   const q = new URLSearchParams();
@@ -156,6 +156,8 @@ export interface BulkAttendanceInput {
     isPaid?: boolean | null;
     /** 활동 */
     note?: string | null;
+    /** 직원교육 시간·구분(STAFF). 키는 types/performance.ts STAFF_EDU_KEYS */
+    extraValues?: StaffEduValues;
     /** 오프라인 임시 보관 표시용 */
     clientName?: string;
     participantName?: string;
@@ -414,6 +416,8 @@ export function bulkUpdatePerformanceRecords(
 
 /** 실적 수정으로 고칠 수 있는 값. 대상(이용자·단체·직원)과 유형은 바꿀 수 없다. */
 export interface UpdatePerformanceRecordInput {
+  /** 통째로 바꾼다 — 기존 값과 합쳐서 보낼 것 */
+  extraValues?: Record<string, string | number>;
   categoryId?: string;
   date?: string;
   session?: number;

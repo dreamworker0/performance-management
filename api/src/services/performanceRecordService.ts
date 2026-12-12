@@ -276,6 +276,10 @@ export async function createPerformanceRecordSingle(
   }
 }
 
+function hasKeys(v: unknown): boolean {
+  return typeof v === 'object' && v !== null && Object.keys(v).length > 0;
+}
+
 export async function createBulkAttendance(
   organizationId: string,
   role: Role,
@@ -319,6 +323,8 @@ export async function createBulkAttendance(
     participantUserId: body.recordType === 'STAFF' ? (e.participantUserId as string)! : null,
     isPaid: (e.isPaid as boolean | null) ?? null,
     note: (e.note as string | null | undefined) || null,
+    // 직원교육 시간·구분. 비었으면 넣지 않는다(DB 기본값 null).
+    extraValues: hasKeys(e.extraValues) ? (e.extraValues as never) : undefined,
     createdById: uid,
   }));
 

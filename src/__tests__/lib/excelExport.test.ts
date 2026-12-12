@@ -158,6 +158,35 @@ describe('downloadPerformanceExcel', () => {
     expect(row['참가인원(명)']).toBe(1);
   });
 
+  // 기관이 엑셀에서 교육 시간을 합산해 평가에 낸다(2026-12) — 시간은 숫자 칸이어야 합계가 된다.
+  it('STAFF 유형: 교육 시간(숫자)·교육 구분 열을 채운다', async () => {
+    const rec = makeRecord({
+      recordType: 'STAFF',
+      participant: { id: 'p1', name: '직원A' },
+      extraValues: { eduHours: 1.5, eduTopic: '학습모임' },
+    });
+
+    await downloadPerformanceExcel([rec]);
+
+    const rows = (jsonToSheet.mock.calls[0] as unknown as unknown[])[0] as Record<string, unknown>[];
+    expect(rows[0]['교육시간']).toBe(1.5);
+    expect(rows[0]['교육구분']).toBe('학습모임');
+    const opts = (jsonToSheet.mock.calls[0] as unknown as unknown[])[1] as { header: string[] };
+    expect(opts.header).toContain('교육시간');
+    expect(opts.header).toContain('교육구분');
+  });
+
+  it('교육 칸이 없는 실적은 교육 열을 비워 둔다', async () => {
+    const rec = makeRecord({ recordType: 'INDIVIDUAL', extraValues: { eduHours: 3 } });
+
+    await downloadPerformanceExcel([rec]);
+
+    const rows = (jsonToSheet.mock.calls[0] as unknown as unknown[])[0] as Record<string, unknown>[];
+    // 직원 실적이 아니면 같은 키가 있어도 쓰지 않는다
+    expect(rows[0]['교육시간']).toBe('');
+    expect(rows[0]['교육구분']).toBe('');
+  });
+
   it('STAFF 유형: participant 없으면 대상자 "-"', async () => {
     const rec = makeRecord({ recordType: 'STAFF', participant: null });
 
