@@ -1,6 +1,7 @@
 import { RECORD_TYPE_LABEL } from '../../types/performance';
 import { SkeletonBox, SkeletonList } from '../common/Skeleton';
-import { useMyRecords } from './hooks/useMyRecords';
+import { useMyRecords, CUSTOM_PERIOD } from './hooks/useMyRecords';
+import { DATE_INPUT_MAX } from '../../lib/dateUtils';
 
 export default function MyRecords() {
     const {
@@ -11,6 +12,12 @@ export default function MyRecords() {
         setSearchQuery,
         selectedMonth,
         setSelectedMonth,
+        customFrom,
+        setCustomFrom,
+        customTo,
+        setCustomTo,
+        rangeError,
+        rangeLoading,
         selectedCategory,
         setSelectedCategory,
         showSearch,
@@ -68,9 +75,13 @@ export default function MyRecords() {
                         className="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm font-medium text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition-colors cursor-pointer dark:[color-scheme:dark]"
                     >
                         <option value="all">📅 전체 월</option>
-                        {monthOptions.map(m => (
+                        {/* 고른 달에 실적이 없어도 선택칸이 엉뚱한 값으로 보이지 않게 남긴다 */}
+                        {(selectedMonth !== 'all' && selectedMonth !== CUSTOM_PERIOD && !monthOptions.includes(selectedMonth)
+                            ? [selectedMonth, ...monthOptions] : monthOptions
+                        ).map(m => (
                             <option key={m} value={m}>{formatMonthLabel(m)}</option>
                         ))}
+                        <option value={CUSTOM_PERIOD}>📆 기간 직접 지정</option>
                     </select>
                     <svg className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-400 pointer-events-none" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                 </div>
@@ -89,7 +100,36 @@ export default function MyRecords() {
                 </div>
             </div>
 
-            <p className="text-sm text-surface-500 dark:text-surface-400 mb-3 font-medium">
+            {/* 기간 직접 지정 — 하루만 보려면 두 칸에 같은 날짜 */}
+            {selectedMonth === CUSTOM_PERIOD && (
+                <div className="mb-3 animate-fade-in">
+                    <div className="flex items-center gap-2">
+                        <input
+                            type="date"
+                            aria-label="시작일"
+                            max={DATE_INPUT_MAX}
+                            value={customFrom}
+                            onChange={e => setCustomFrom(e.target.value)}
+                            className="flex-1 min-w-0 min-h-12 px-3 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 dark:[color-scheme:dark]"
+                        />
+                        <span className="text-surface-400 text-sm shrink-0">~</span>
+                        <input
+                            type="date"
+                            aria-label="종료일"
+                            max={DATE_INPUT_MAX}
+                            value={customTo}
+                            onChange={e => setCustomTo(e.target.value)}
+                            className="flex-1 min-w-0 min-h-12 px-3 rounded-xl bg-surface-100 dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 dark:[color-scheme:dark]"
+                        />
+                    </div>
+                    {rangeError
+                        ? <p role="alert" className="mt-1.5 text-xs font-medium text-danger-600 dark:text-danger-400">{rangeError}</p>
+                        : <p className="mt-1.5 text-xs text-surface-400 dark:text-surface-500">하루만 보려면 두 칸에 같은 날짜를 고르세요.</p>}
+                </div>
+            )}
+
+            <p className="text-sm text-surface-500 dark:text-surface-400 mb-3 font-medium" aria-live="polite">
+                {rangeLoading && <span className="mr-1">불러오는 중…</span>}
                 {(selectedMonth !== 'all' || selectedCategory !== 'all' || searchQuery)
                     ? `필터 결과 ${finalRecords.length}건`
                     : `총 ${records.length}건`} · 수혜 {totalParticipants.toLocaleString()}명
