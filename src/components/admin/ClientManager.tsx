@@ -172,7 +172,7 @@ export default function ClientManager() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onBlur={() => { setCurrentPage(1); load(1); }}
-            placeholder={showClientNumber ? '이름 또는 이용자번호로 검색' : '이름으로 검색'}
+            placeholder={showClientNumber ? '이름, 이용자번호, 연락처(뒷자리 4개)로 검색' : '이름, 연락처(뒷자리 4개)로 검색'}
             className="w-full px-4 py-2.5 border border-surface-300 dark:border-surface-600 rounded-lg bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </form>

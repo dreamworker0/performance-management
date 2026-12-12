@@ -22,7 +22,7 @@ triggers:
 | 상황 | 동작 | 대응 |
 |---|---|---|
 | `$queryRaw` / `$executeRaw` | 확장을 **타지 않는다** — 암호문 그대로 읽고, 쓰면 평문 저장됨 | raw로 PII를 읽을 땐 `decryptPII()` 직접 호출, 쓰기는 raw 금지 |
-| DB에서 phone/address로 `where` 등치·LIKE 검색 | 암호문이라 **매칭 불가** (랜덤 IV라 같은 평문도 매번 다른 암호문) | JS단 비교(복호화 후) 또는 별도 해시 컬럼 설계 |
+| DB에서 phone/address로 `where` 등치·LIKE 검색 | 암호문이라 **매칭 불가** (랜덤 IV라 같은 평문도 매번 다른 암호문) | 연락처는 검색 표식 `phoneHash`·`phoneLast4Hash`로 찾는다(`api/src/lib/phoneSearchIndex.ts`, 쓰기 때 Prisma 확장이 자동으로 채움). 주소는 JS단 비교(복호화 후) |
 | pg_dump 백업 | 암호문 그대로 덤프됨 | 복구에 `PII_ENCRYPTION_KEY` 필수 — 키 없으면 백업도 무용지물 |
 | `birthDate` | **의도적으로 평문** — 중복 이용자 탐지의 DB 필터와 연령 통계가 의존 | 암호화 대상에 넣지 말 것 |
 
