@@ -329,6 +329,9 @@ model ClientProfile {
   // phone/address는 AES-256-GCM 암호문(enc:v1:...)으로 저장 — 평문보다 길어 TEXT 사용 (lib/pii.ts)
   phone           String?
   address         String?
+  // 연락처 검색용 표식 — 원문으로 되돌릴 수 없는 HMAC(lib/phoneSearchIndex.ts). 암호문은 비교할 수 없어서 따로 둔다.
+  phoneHash       String?        @db.VarChar(64)
+  phoneLast4Hash  String?        @db.VarChar(64)
   adminDistrictId String?
   incomeBracketId String?
   note            String?        @db.VarChar(500)
@@ -341,6 +344,8 @@ model ClientProfile {
 
   @@index([adminDistrictId])
   @@index([incomeBracketId])
+  @@index([phoneHash])
+  @@index([phoneLast4Hash])
   @@map("client_profiles")
 }
 

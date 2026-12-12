@@ -39,7 +39,7 @@ export default function ClientLookupPage() {
                     aria-label="이용자 검색"
                     value={term}
                     onChange={(e) => setTerm(e.target.value)}
-                    placeholder="이름 또는 이용자번호"
+                    placeholder="이름, 이용자번호, 연락처 뒷자리"
                     enterKeyHint="search"
                     className="w-full min-h-12 pl-10 pr-3 rounded-xl bg-surface-100 dark:bg-surface-800 text-base text-surface-900 dark:text-surface-100 placeholder-surface-400 border border-surface-200 dark:border-surface-700 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
                 />
@@ -48,7 +48,7 @@ export default function ClientLookupPage() {
             {!term.trim() ? (
                 <div className="glass-card p-8 text-center">
                     <div className="text-4xl mb-3">🔎</div>
-                    <p className="text-sm text-surface-500 dark:text-surface-400">이름이나 이용자번호를 입력하세요.</p>
+                    <p className="text-sm text-surface-500 dark:text-surface-400">이름이나 이용자번호를 입력하세요. 연락처 뒷자리 4개로도 찾을 수 있어요.</p>
                     <p className="text-xs text-surface-400 dark:text-surface-500 mt-1">이용자를 누르면 연락처를 보고 바로 전화·문자할 수 있습니다.</p>
                 </div>
             ) : searching && results.length === 0 ? (

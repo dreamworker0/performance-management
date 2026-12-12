@@ -13,6 +13,8 @@
  * 주의:
  *  - 실행 전 DB 백업을 확인할 것. 복호화 불가 행이 있으면 건드리지 않고 건너뛰며 보고한다.
  *  - 배치 도중에도 서비스는 정상 동작한다(읽기는 구키 폴백, 쓰기는 신키).
+ *  - 연락처 검색 표식은 키에서 파생되므로, 완주 뒤 scripts/backfill-phone-search-index.ts 를 이어서 돌린다
+ *    (그 전까지는 검색이 구키 표식도 함께 찾으므로 끊기지 않는다 — lib/phoneSearchIndex.ts).
  */
 import { PrismaClient } from '@prisma/client';
 import { decryptPII, encryptPII, isEncryptedPII } from '../src/lib/pii.js';
