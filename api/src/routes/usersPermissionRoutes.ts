@@ -77,7 +77,7 @@ router.put('/role-permissions', requireAdmin, async (req: Request, res: Response
 });
 
 // ── 기관 직책별 핸드폰 화면 페이지 표시/숨김 기본값 (관리자) ──────
-const MOBILE_PAGE_KEYS = ['today', 'input', 'my-records', 'stats'] as const;
+const MOBILE_PAGE_KEYS = ['today', 'input', 'my-records', 'stats', 'clients'] as const;
 const MobilePageVisibilitySchema = z.enum(['show', 'hide']);
 const MobileRolePermissionTemplatesSchema = z.partialRecord(
   z.enum(OVERRIDABLE_ROLES),

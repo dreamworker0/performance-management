@@ -42,7 +42,7 @@ export function exportPerformanceRecords(
  * 나오는 일이 실제로 있었다.
  */
 /** mine: '1'이면 요청한 사람이 입력한 실적만("내 실적" 화면). */
-export type ListRecordsQuery = ListRecordsParams & { search?: string; mine?: '1' };
+export type ListRecordsQuery = ListRecordsParams & { search?: string; mine?: '1'; limit?: string };
 
 export function getPerformanceRecords(params: ListRecordsQuery = {}): Promise<PerformanceRecord[]> {
   const q = new URLSearchParams();
