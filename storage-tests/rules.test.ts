@@ -36,6 +36,7 @@ beforeAll(async () => {
     const img = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
     await uploadBytes(ref(s, 'organizations/orgA/license.jpg'), img, { contentType: 'image/jpeg' });
     await uploadBytes(ref(s, 'feedbacks/user-a/shot.jpg'), img, { contentType: 'image/jpeg' });
+    await uploadBytes(ref(s, 'feedbacks/ocr-report/user-a/old.jpg'), img, { contentType: 'image/jpeg' });
     // 덮어쓰기·삭제 시도의 표적. 이미 존재해야 update/delete 로 평가된다.
     await uploadBytes(ref(s, 'mealServicePhotos/orgA/2026-09-12_1_0.jpg'), img, { contentType: 'image/jpeg' });
   });
@@ -114,6 +115,35 @@ describe('feedbacks/{userId} — 피드백 이미지', () => {
     await assertFails(
       uploadBytes(ref(storage('user-a', orgAMember), 'feedbacks/user-a/big.jpg'), oversized, imageMeta),
     );
+  });
+
+  // 2026-12-13 보안 점검 #4 — 기관과 무관한 구글 계정이 무제한 올려 요금을 늘리던 틈
+  it('기관 소속 클레임이 없는 로그인 사용자는 본인 폴더라도 올릴 수 없다', async () => {
+    await assertFails(
+      uploadBytes(ref(storage('stranger'), 'feedbacks/stranger/a.jpg'), smallImage, imageMeta),
+    );
+  });
+
+  it('기관 소속이 없는 슈퍼관리자도 본인 폴더에 올릴 수 있다', async () => {
+    // orgId 없이 슈퍼관리자 클레임만 — 소속 조건이 아니라 슈퍼관리자 분기로 통과하는지 본다
+    await assertSucceeds(
+      uploadBytes(ref(storage('sa', { role: 'superAdmin' }), 'feedbacks/sa/a.jpg'), smallImage, imageMeta),
+    );
+  });
+
+  it('OCR 오류 신고 폴더는 누구도 새로 올릴 수 없다', async () => {
+    await assertFails(
+      uploadBytes(ref(storage('user-a', orgAMember), 'feedbacks/ocr-report/user-a/a.jpg'), smallImage, imageMeta),
+    );
+    await assertFails(
+      uploadBytes(ref(storage('stranger'), 'feedbacks/ocr-report/stranger/a.jpg'), smallImage, imageMeta),
+    );
+  });
+
+  it('이미 올라간 OCR 오류 신고 이미지는 본인과 슈퍼관리자가 계속 읽을 수 있다', async () => {
+    await assertSucceeds(getBytes(ref(storage('user-a', orgAMember), 'feedbacks/ocr-report/user-a/old.jpg')));
+    await assertSucceeds(getBytes(ref(storage('sa', superAdmin), 'feedbacks/ocr-report/user-a/old.jpg')));
+    await assertFails(getBytes(ref(storage('user-b', orgBMember), 'feedbacks/ocr-report/user-a/old.jpg')));
   });
 
   it('본인 폴더는 본인과 슈퍼관리자만 읽을 수 있다', async () => {
