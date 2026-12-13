@@ -107,12 +107,24 @@ describe('autoVerifyApplication', () => {
     expect(mirrorOrgUpdate).toHaveBeenCalledWith('org1', expect.objectContaining({ aiVerified: true }));
   });
 
-  it('기관명이 달라도 비영리 서류면 승인한다(차량운행일지와 같은 기준)', async () => {
+  // 2026-12-13 보안 점검 #1 — 기관명을 따지지 않으면 남의 고유번호를 적은 그림으로 그 기관 관리자가 될 수 있었다.
+  it('기관명이 다르면 비영리 서류라도 승인하지 않고 대기(수동 심사)', async () => {
     geminiReturns({
       documentType: '고유번호증', uniqueNumber: '210-82-06228', extractedName: '다른단체', nameMatch: false,
     });
 
-    expect(await autoVerifyApplication(org, file, logger)).toBe('approved');
+    expect(await autoVerifyApplication(org, file, logger)).toBe('pending');
+    expect(approveApplication).not.toHaveBeenCalled();
+    expect(rejectApplication).not.toHaveBeenCalled();
+    const saved = vi.mocked(prisma.organization.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(saved).toMatchObject({ aiVerified: false });
+  });
+
+  it('AI가 nameMatch를 빠뜨리면(그림 속 지시문 등) 승인하지 않는다', async () => {
+    geminiReturns({ documentType: '고유번호증', uniqueNumber: '210-82-06228' });
+
+    expect(await autoVerifyApplication(org, file, logger)).toBe('pending');
+    expect(approveApplication).not.toHaveBeenCalled();
   });
 
   it('영리 사업자등록증 → 자동 거절(autoRejected) + 사유', async () => {
@@ -125,18 +137,21 @@ describe('autoVerifyApplication', () => {
     expect(approveApplication).not.toHaveBeenCalled();
   });
 
-  it('같은 고유번호로 대기·승인된 다른 기관이 있으면 자동 거절', async () => {
-    geminiReturns({ documentType: '고유번호증', uniqueNumber: '210-82-06228' });
+  // 2026-12-13 보안 점검 #1 — 먼저 등록된 쪽이 가짜일 수 있어, 거절하며 "기관 관리자에게 초대 코드를
+  // 요청하라"고 안내하면 진짜 기관을 가로챈 사람에게 보내게 된다. 사람이 가린다.
+  it('같은 고유번호로 대기·승인된 다른 기관이 있으면 거절하지 않고 대기 + 중복 표시', async () => {
+    geminiReturns({ documentType: '고유번호증', uniqueNumber: '210-82-06228', nameMatch: true });
     vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce({ status: 'approved' } as never);
 
     const outcome = await autoVerifyApplication(org, file, logger);
 
-    expect(outcome).toBe('rejected');
+    expect(outcome).toBe('pending');
     const where = vi.mocked(prisma.organization.findFirst).mock.calls[0][0]!.where as Record<string, unknown>;
     expect(where).toMatchObject({ id: { not: 'org1' }, status: { in: ['pending', 'approved'] }, purgedAt: null });
-    const reason = rejectApplication.mock.calls[0][2] as string;
-    expect(reason).toContain('210-82-06228');
-    expect(reason).toContain('승인된');
+    expect(rejectApplication).not.toHaveBeenCalled();
+    expect(approveApplication).not.toHaveBeenCalled();
+    const saved = vi.mocked(prisma.organization.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(saved).toMatchObject({ aiVerified: false, aiVerifyDetail: expect.objectContaining({ duplicateUniqueNumber: 'approved' }) });
   });
 
   it('이름이 교회면 AI를 부르지 않고 자동 거절', async () => {

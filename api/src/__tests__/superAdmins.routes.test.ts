@@ -62,9 +62,9 @@ describe('/api/super-admins — 슈퍼관리자 관리 (PG 정본)', () => {
   });
 
   it('POST: 이메일로 사용자를 찾아 superAdmin으로 승격하고 클레임을 갱신한다', async () => {
-    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{
       id: 'u2', email: 'new@x.kr', role: 'employee', organizationId: 'org1',
-    } as never);
+    }] as never);
     vi.mocked(prisma.user.update).mockResolvedValueOnce({ id: 'u2' } as never);
 
     const res = await request(makeApp(sa)).post('/api/super-admins').send({ email: 'new@x.kr' });
@@ -77,15 +77,29 @@ describe('/api/super-admins — 슈퍼관리자 관리 (PG 정본)', () => {
   });
 
   it('POST: 미가입 이메일은 404', async () => {
-    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(null);
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([] as never);
 
     const res = await request(makeApp(sa)).post('/api/super-admins').send({ email: 'ghost@x.kr' });
 
     expect(res.status).toBe(404);
   });
 
+  // 2026-12-13 보안 점검 #2 — 대소문자만 바꿔 같은 이메일을 등록해 둔 다른 계정이 승격되던 틈
+  it('POST: 대소문자만 다른 같은 이메일 계정이 둘 이상이면 409, 아무도 승격하지 않는다', async () => {
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([
+      { id: 'real', email: 'new@x.kr', role: 'employee', organizationId: 'org1' },
+      { id: 'fake', email: 'New@x.kr', role: 'employee', organizationId: null },
+    ] as never);
+
+    const res = await request(makeApp(sa)).post('/api/super-admins').send({ email: 'new@x.kr' });
+
+    expect(res.status).toBe(409);
+    expect(vi.mocked(prisma.user.update)).not.toHaveBeenCalled();
+    expect(setCustomUserClaims).not.toHaveBeenCalled();
+  });
+
   it('POST: 이미 superAdmin이면 409', async () => {
-    vi.mocked(prisma.user.findFirst).mockResolvedValueOnce({ id: 'u2', role: 'superAdmin' } as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u2', role: 'superAdmin' }] as never);
 
     const res = await request(makeApp(sa)).post('/api/super-admins').send({ email: 'a@x.kr' });
 

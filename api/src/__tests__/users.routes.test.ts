@@ -27,10 +27,11 @@ import { createUserHandler } from '../routes/users.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 
-function makeApp(uid: string) {
+// verifyToken이 넣어 주는 값 흉내 — 이메일은 구글이 확인한 토큰 값이다.
+function makeApp(uid: string, authEmail: string | null = 'member@example.or.kr', authProvider = 'google.com') {
   const app = express();
   app.use(express.json());
-  app.use((req, _res, next) => { Object.assign(req, { uid }); next(); });
+  app.use((req, _res, next) => { Object.assign(req, { uid, authEmail, authProvider }); next(); });
   app.post('/api/users', createUserHandler);
   app.use(errorHandler);
   return app;
@@ -175,6 +176,31 @@ describe('POST /api/users — 가입 등록 (Firestore 가입 문서가 정본)'
     const res = await request(makeApp('other')).post('/api/users').send(body);
     expect(res.status).toBe(403);
     expect(userGet).not.toHaveBeenCalled();
+  });
+
+  // 2026-12-13 보안 점검 #2 — body 이메일을 믿으면 남의 이메일로 계정을 먼저 만들어
+  // 진짜 주인의 가입을 막거나 슈퍼관리자 승격을 가로챌 수 있었다.
+  it('body가 남의 이메일을 보내도 구글 토큰의 이메일로 저장한다', async () => {
+    userGet.mockResolvedValueOnce(joinDoc(null));
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.user.create).mockResolvedValueOnce({ id: 'u1' } as never);
+
+    const res = await request(makeApp('u1', 'me@google.test'))
+      .post('/api/users')
+      .send({ ...body, email: 'NewStaff@agency.kr' });
+
+    expect(res.status).toBe(201);
+    const created = vi.mocked(prisma.user.create).mock.calls[0][0].data as Record<string, unknown>;
+    expect(created.email).toBe('me@google.test');
+  });
+
+  it('토큰에 이메일이 없거나 익명 로그인이면 403, 계정을 만들지 않는다', async () => {
+    for (const app of [makeApp('u1', null), makeApp('u1', 'x@y.kr', 'anonymous')]) {
+      const res = await request(app).post('/api/users').send(body);
+      expect(res.status).toBe(403);
+    }
+    expect(userGet).not.toHaveBeenCalled();
+    expect(vi.mocked(prisma.user.create)).not.toHaveBeenCalled();
   });
 
   it('기존 사용자가 다른 기관으로 재가입하면 소속·팀·역할을 갱신하고 이전 차단을 해제한다', async () => {
