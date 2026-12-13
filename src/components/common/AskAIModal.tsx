@@ -147,7 +147,8 @@ const AskAIModal: React.FC<AskAIModalProps> = ({ isOpen, onClose }) => {
         } catch (err: unknown) {
             const error = err as { code?: string; message?: string };
             if (error.code === 'functions/resource-exhausted') {
-                setError('질문이 너무 많습니다. 잠시 후 다시 시도해주세요.');
+                // 서버가 분당 제한·하루 상한 중 어느 쪽인지 문구로 알려준다.
+                setError(error.message || '질문이 너무 많습니다. 잠시 후 다시 시도해주세요.');
             } else {
                 setError('답변을 가져오지 못했습니다. 다시 시도해주세요.');
             }
