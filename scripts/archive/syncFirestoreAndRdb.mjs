@@ -99,56 +99,7 @@ async function run() {
         console.log(`✅ Firebase Auth Custom Claims (orgId=${orgId}) 강제 동기화 완료!`);
     }
 
-    // 3. 김대호 님(socialprism.kim@gmail.com)의 중복/모순 가입 상태 청소 (가입 409 Conflict 및 로그인 403 무한 루프 해소)
-    console.log(`\n🧹 김대호 님 (socialprism.kim@gmail.com)의 정합성 락 해제를 위한 Firestore/Claims 전체 순회 초기화 시작...`);
-    const targetEmail = "socialprism.kim@gmail.com";
-    
-    const { getAuth } = await import("firebase-admin/auth");
-    const authAdmin = getAuth();
-
-    // Firestore 전체 순회 매칭
-    const allUsersSnap = await db.collection("users").get();
-    let foundFirestore = false;
-    for (const doc of allUsersSnap.docs) {
-        const data = doc.data() || {};
-        if (data.email && data.email.toLowerCase() === targetEmail.toLowerCase()) {
-            console.log(`🗑️ 필터링 매칭 성공! 김대호 님 Firestore user 문서 삭제 중 (UID: ${doc.id})`);
-            await db.collection("users").doc(doc.id).delete();
-            foundFirestore = true;
-            try {
-                await authAdmin.setCustomUserClaims(doc.id, null);
-                console.log(`✅ 김대호 님 Firebase Auth Custom Claims 초기화 완료!`);
-            } catch (authErr) {
-                console.warn(`Claims 초기화 경고:`, authErr);
-            }
-        }
-    }
-    if (!foundFirestore) {
-        console.log(`ℹ️ Firestore users 컬렉션에서 김대호 님의 이메일 매칭 문서를 찾지 못했습니다.`);
-    }
-
-    // Auth 전체 순회 매칭
-    try {
-        let pageToken;
-        let foundAuth = false;
-        do {
-            const listUsersResult = await authAdmin.listUsers(1000, pageToken);
-            for (const userRecord of listUsersResult.users) {
-                if (userRecord.email && userRecord.email.toLowerCase() === targetEmail.toLowerCase()) {
-                    console.log(`👤 Auth 매칭 성공! UID: ${userRecord.uid}`);
-                    await authAdmin.setCustomUserClaims(userRecord.uid, null);
-                    console.log(`✅ 김대호 님 Firebase Auth Custom Claims 초기화 완료!`);
-                    foundAuth = true;
-                }
-            }
-            pageToken = listUsersResult.pageToken;
-        } while (pageToken);
-        if (!foundAuth) {
-            console.log(`ℹ️ Firebase Auth 서비스에서 김대호 님의 이메일 매칭 계정을 찾지 못했습니다.`);
-        }
-    } catch (authListErr) {
-        console.error(`❌ Auth 전체 순회 중 에러 발생:`, authListErr);
-    }
+    // 3. (삭제) 특정 개인 계정의 가입 상태를 손으로 정리하던 일회성 구간 — 실명·이메일이 들어 있어 공개 저장소에서 뺐다(2026-12-13).
 
     console.log(`\n🎉 [Firestore <-> PostgreSQL RDB] 모든 데이터가 [${orgId}] (초대코드: ${inviteCode}) 기준으로 완벽하게 싱크로 및 정비되었습니다!`);
 }
