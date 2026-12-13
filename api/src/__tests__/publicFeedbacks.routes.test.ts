@@ -14,6 +14,7 @@ vi.mock('../lib/discord.js', () => ({
 
 import router from '../routes/publicFeedbacks.js';
 import { prisma } from '../lib/prisma.js';
+import { sendDiscordAlert } from '../lib/discord.js';
 
 // 레이트리미터가 모듈 레벨 MemoryStore를 공유하므로 테스트마다 고유 IP를 부여해 격리한다.
 // 운영처럼 Firebase Hosting 을 거친 모양(X-Forwarded-For: "클라이언트, Hosting[, peer]")으로 넣는다.
@@ -50,6 +51,29 @@ describe('POST /api/public-feedbacks — 비로그인 공개 문의', () => {
     const res = await request(makeApp()).post('/api/public-feedbacks').send(validBody);
     expect(res.status).toBe(201);
     expect(prisma.feedback.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('Discord 알림에는 이메일 원문 대신 가린 이메일을 보낸다', async () => {
+    await request(makeApp()).post('/api/public-feedbacks').send(validBody);
+    const alert = vi.mocked(sendDiscordAlert).mock.calls[0]?.[0];
+    expect(JSON.stringify(alert)).not.toContain('hong@example.com');
+    // '*' 는 Discord 서식 글자라 역슬래시로 무력화된 채 들어간다.
+    expect(alert?.fields?.find((f) => f.name === '이메일')?.value).toBe('ho\\*\\*\\*@example.com');
+  });
+
+  it('본문·이름의 [글자](주소) 위장 링크는 Discord에서 링크로 바뀌지 않게 막는다', async () => {
+    await request(makeApp()).post('/api/public-feedbacks').send({
+      ...validBody,
+      userName: '[관리자](https://evil.example)',
+      message: '확인 부탁드립니다 [공식 안내](https://evil.example/login) **긴급**',
+    });
+    const alert = vi.mocked(sendDiscordAlert).mock.calls[0]?.[0];
+    const texts = [alert?.description ?? '', ...(alert?.fields ?? []).map((f) => f.value)];
+    for (const t of texts) {
+      // 앞에 역슬래시가 없는 [ ] ( ) * 가 남으면 Discord 가 서식으로 해석한다.
+      expect(t).not.toMatch(/(^|[^\\])[[\]()*]/);
+    }
+    expect(alert?.description).toContain('공식 안내');
   });
 
   it('필수 필드 누락 시 400을 반환한다', async () => {
