@@ -116,6 +116,28 @@ describe('feedbacks/{userId} — 피드백 이미지', () => {
     );
   });
 
+  // 2026-12-13 보안 점검 #4 — 기관과 무관한 구글 계정이 무제한 올려 요금을 늘리던 틈
+  it('기관 소속 클레임이 없는 로그인 사용자는 본인 폴더라도 올릴 수 없다', async () => {
+    await assertFails(
+      uploadBytes(ref(storage('stranger'), 'feedbacks/stranger/a.jpg'), smallImage, imageMeta),
+    );
+  });
+
+  it('슈퍼관리자는 본인 폴더에 올릴 수 있다', async () => {
+    await assertSucceeds(
+      uploadBytes(ref(storage('sa', superAdmin), 'feedbacks/sa/a.jpg'), smallImage, imageMeta),
+    );
+  });
+
+  it('OCR 오류 신고 폴더는 누구도 새로 올릴 수 없다', async () => {
+    await assertFails(
+      uploadBytes(ref(storage('user-a', orgAMember), 'feedbacks/ocr-report/user-a/a.jpg'), smallImage, imageMeta),
+    );
+    await assertFails(
+      uploadBytes(ref(storage('stranger'), 'feedbacks/ocr-report/stranger/a.jpg'), smallImage, imageMeta),
+    );
+  });
+
   it('본인 폴더는 본인과 슈퍼관리자만 읽을 수 있다', async () => {
     await assertSucceeds(getBytes(ref(storage('user-a', orgAMember), 'feedbacks/user-a/shot.jpg')));
     await assertSucceeds(getBytes(ref(storage('sa', superAdmin), 'feedbacks/user-a/shot.jpg')));
