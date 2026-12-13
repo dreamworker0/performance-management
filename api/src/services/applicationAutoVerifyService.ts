@@ -10,9 +10,16 @@ import { approveApplication, rejectApplication } from './organizationApplication
  * 차량운행일지(autoVerifyDocument·documentScreen)와 같은 규칙이다.
  * - 이름에 종교단체·학교·병원 키워드 → 자동 거절
  * - 영리 사업자등록증 → 자동 거절
- * - 같은 고유번호로 대기·승인된 다른 기관 → 자동 거절
- * - 고유번호증·비영리 사업자등록증 + 번호 판독 → 자동 승인 (기관명 일치는 따지지 않는다)
- * - 그 밖(판독불가·기타·AI 장애·시간 초과) → 대기로 남겨 수동 심사
+ * - 같은 고유번호로 대기·승인된 다른 기관 → 대기로 남겨 수동 심사
+ * - 고유번호증·비영리 사업자등록증 + 번호 판독 + 기관명 일치 → 자동 승인
+ * - 그 밖(판독불가·기타·기관명 불일치·AI 장애·시간 초과) → 대기로 남겨 수동 심사
+ *
+ * 2026-12-13 보안 점검 #1로 두 가지를 바꿨다.
+ * - 예전에는 기관명 일치를 따지지 않아, 아무 구글 계정이나 남의 고유번호를 적은 그림(또는 AI에게
+ *   "이 번호로 답하라"고 적은 그림)으로 그 기관의 관리자가 될 수 있었다.
+ * - 예전에는 같은 고유번호가 이미 있으면 자동 거절하며 "기관 관리자에게 초대 코드를 요청하라"고
+ *   안내했다. 먼저 가로챈 사람이 있으면 진짜 기관 직원을 그 사람에게 보내는 안내가 된다.
+ *   이제는 슈퍼관리자가 직접 본다.
  *
  * 승인·거절 알림(메일·알림톡)은 여기서 보내지 않는다. 미러 문서에 autoApproved/autoRejected
  * 표시를 남기면 Functions의 notifyNewApplication 트리거가 보낸다 — 알림톡 프록시·Gmail
@@ -302,20 +309,28 @@ export async function autoVerifyApplication(
         select: { status: true },
       });
       if (duplicate) {
-        // 기존 기관의 신청자 정보는 거절 메일로 나가므로 사유에 넣지 않는다
-        const existing = duplicate.status === 'approved' ? '승인된' : '심사 중인';
-        const reason = `동일한 고유번호(${result.uniqueNumber})로 이미 ${existing} 기관이 있습니다. 기관 관리자에게 초대 코드를 요청해주세요.`;
-        await autoReject(org.id, detail, reason, extra);
-        logger.info({ orgId: org.id }, '기관 신청 자동 거절 — 고유번호 중복');
-        return 'rejected';
+        // 거절하지 않는다 — 먼저 등록된 쪽이 가짜일 수도 있어 사람이 가려야 한다(머리 주석).
+        // 심사 화면에서 볼 수 있게 판독 결과에 중복 사실을 남긴다.
+        await saveAiResult(org.id, {
+          aiVerified: false,
+          aiVerifyDetail: { ...detail, duplicateUniqueNumber: duplicate.status },
+          ...extra,
+        });
+        logger.info({ orgId: org.id, duplicateStatus: duplicate.status }, '기관 신청 자동 심사 보류 — 고유번호 중복, 수동 심사');
+        return 'pending';
       }
     }
 
-    // 5) 비영리 서류 + 번호 판독 → 승인, 아니면 대기
-    const aiVerified = isNonProfitDocument(result.documentType) && result.uniqueNumber != null;
+    // 5) 비영리 서류 + 번호 판독 + 기관명 일치 → 승인, 아니면 대기
+    const aiVerified = isNonProfitDocument(result.documentType)
+      && result.uniqueNumber != null
+      && result.nameMatch === true;
     await saveAiResult(org.id, { aiVerified, aiVerifyDetail: detail, ...extra });
     if (!aiVerified) {
-      logger.info({ orgId: org.id, documentType: result.documentType }, '기관 신청 자동 심사 보류 — 수동 심사');
+      logger.info(
+        { orgId: org.id, documentType: result.documentType, nameMatch: result.nameMatch },
+        '기관 신청 자동 심사 보류 — 수동 심사',
+      );
       return 'pending';
     }
 

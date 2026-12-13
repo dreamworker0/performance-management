@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Request } from 'express';
 import express from 'express';
 import request from 'supertest';
-import { createAuthFailureLimiter, generalRateLimitKey } from '../middleware/rateLimits.js';
+import { createAuthFailureLimiter, createApplicationIpLimiter, generalRateLimitKey } from '../middleware/rateLimits.js';
 
 // 전역 limiter는 서명 검증 전 토큰 해시로 버킷을 나눈다. 요청마다 다른 가짜 Bearer를 붙이면
 // 매번 새 버킷이라 제한이 없었다. 인증 실패(401)만 IP로 세는 limiter가 이를 막는다.
@@ -14,6 +14,19 @@ function makeApp(max: number) {
   app.get('/denied', (_req, res) => res.status(401).json({ error: '유효하지 않은 토큰입니다.' }));
   return app;
 }
+
+// 2026-12-13 보안 점검 #3 — 구글 계정을 여러 개 만들면 uid당 3회 제한을 계정 수만큼 늘릴 수 있었다.
+describe('기관 신청 IP limiter', () => {
+  it('같은 IP에서 시간당 10회를 넘으면 429', async () => {
+    const app = express();
+    app.set('trust proxy', false);
+    app.post('/apply', ...createApplicationIpLimiter(), (_req, res) => res.status(201).json({ ok: true }));
+    for (let i = 0; i < 10; i++) {
+      expect((await request(app).post('/apply')).status).toBe(201);
+    }
+    expect((await request(app).post('/apply')).status).toBe(429);
+  });
+});
 
 describe('인증 실패 limiter', () => {
   it('같은 IP의 401이 한도를 넘으면 토큰이 매번 달라도 429로 막는다', async () => {

@@ -65,6 +65,21 @@ export function createPublicFeedbackLimiter(): RequestHandler[] {
 }
 
 /**
+ * 기관 신청 — uid당 시간당 3회(routes/index.ts)에 더해 IP당 시간당 10회.
+ * 구글 계정은 얼마든지 새로 만들 수 있어 uid 제한만으로는 신청(=서류 저장·AI 판독·메일·알림톡)을
+ * 계정 수만큼 늘릴 수 있었다(2026-12-13 보안 점검 #3).
+ */
+export function createApplicationIpLimiter(): RequestHandler[] {
+  return createIpLimiters({
+    prefix: 'orgapp',
+    windowMs: 60 * 60_000,
+    max: 10,
+    peerMax: 100,
+    message: { error: '신청 시도가 너무 많습니다. 1시간 후 다시 시도해주세요.' },
+  });
+}
+
+/**
  * 전역 limiter 키.
  * 인증된 요청은 토큰 해시(사람별), 토큰이 없는 요청만 실제 클라이언트 IP로 나눈다.
  * 토큰 없는 /api 요청은 공개 문의(자체 2겹 limiter)를 빼면 전부 401로 끝나 인증 실패 limiter의

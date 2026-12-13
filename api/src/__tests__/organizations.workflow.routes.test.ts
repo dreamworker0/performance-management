@@ -75,10 +75,11 @@ function makeApp(auth: { uid: string; role: Role; organizationId: string | null 
 }
 
 // verifyToken 경로(신청) 전용 앱
-function makeApplicantApp(uid: string) {
+// verifyToken이 넣어 주는 값 흉내 — 신청 이메일은 구글이 확인한 토큰 이메일로 고정된다.
+function makeApplicantApp(uid: string, authEmail: string | null = 'apply@test.or.kr', authProvider = 'google.com') {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
-  app.use((req, _res, next) => { Object.assign(req, { uid }); next(); });
+  app.use((req, _res, next) => { Object.assign(req, { uid, authEmail, authProvider }); next(); });
   app.post('/api/organizations/applications', createApplicationHandler);
   app.get('/api/organizations/applications/mine', myApplicationHandler);
   app.use(errorHandler);
@@ -172,6 +173,30 @@ describe('기관 신청 접수 — POST /organizations/applications', () => {
       .send(validApplication);
 
     expect(res.status).toBe(409);
+    expect(vi.mocked(prisma.organization.create)).not.toHaveBeenCalled();
+  });
+
+  // 2026-12-13 보안 점검 #3 — 신청서에 남의 주소를 적어 그 사람에게 메일을 보내게 하거나
+  // 그 사람의 신청을 409로 막던 틈. 신청 이메일은 구글 토큰 이메일로 고정한다.
+  it('body의 신청 이메일 대신 구글 토큰 이메일로 신청한다', async () => {
+    vi.mocked(prisma.organization.findFirst).mockResolvedValueOnce(null);
+    vi.mocked(prisma.organization.create).mockResolvedValueOnce({ id: 'newOrg', createdAt: new Date() } as never);
+
+    await request(makeApplicantApp('applicant1', 'Me@Google.test'))
+      .post('/api/organizations/applications')
+      .send({ ...validApplication, applicantEmail: 'victim@other.kr' });
+
+    const dupWhere = vi.mocked(prisma.organization.findFirst).mock.calls[0][0]!.where as Record<string, unknown>;
+    expect(dupWhere.applicantEmail).toBe('me@google.test');
+    const created = vi.mocked(prisma.organization.create).mock.calls[0][0].data as Record<string, unknown>;
+    expect(created.applicantEmail).toBe('me@google.test');
+  });
+
+  it('토큰에 이메일이 없거나 익명 로그인이면 403, 신청 행을 만들지 않는다', async () => {
+    for (const app of [makeApplicantApp('applicant1', null), makeApplicantApp('applicant1', 'x@y.kr', 'anonymous')]) {
+      const res = await request(app).post('/api/organizations/applications').send(validApplication);
+      expect(res.status).toBe(403);
+    }
     expect(vi.mocked(prisma.organization.create)).not.toHaveBeenCalled();
   });
 
