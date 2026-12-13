@@ -28,7 +28,7 @@ const SA_TEST_SELF_PATHS = new Set(['/api/users/me', '/api/users/me/fcm-token'])
 /** verifyToken이 주입하는 필드 — DB 미등록 사용자용 가입 라우트에서 사용 */
 export interface TokenVerifiedRequest extends Request {
   uid: string;
-  /** 토큰의 이메일 (없으면 null — 익명 등) */
+  /** 토큰의 확인된 이메일 (없거나 확인 안 됐으면 null — 익명·미확인 등) */
   authEmail: string | null;
   /** 토큰의 표시 이름 */
   authName: string;
@@ -59,7 +59,10 @@ export async function verifyToken(
     const decoded = await auth.verifyIdToken(token, true);
     const r = req as TokenVerifiedRequest;
     r.uid = decoded.uid;
-    r.authEmail = decoded.email ?? null;
+    // 이메일은 확인된 것만 믿는다. 이메일·비밀번호 로그인이 켜져 있으면 남의 이메일로 계정을 만들어
+    // 확인 안 된 이메일이 든 토큰을 받을 수 있다 — 그 값으로 가입·신청·초대 코드 매칭을 하면
+    // 남을 사칭할 수 있다(2026-12-13 보안 점검 #2·#3). 구글 로그인은 항상 email_verified=true다.
+    r.authEmail = decoded.email && decoded.email_verified === true ? decoded.email : null;
     r.authName = (decoded.name as string | undefined) ?? '';
     r.authProvider = decoded.firebase?.sign_in_provider ?? '';
     next();
