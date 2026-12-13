@@ -84,6 +84,19 @@ describe('Auth Middleware', () => {
       await verifyToken(req as Request, res as Response, next);
       expect(auth.verifyIdToken).toHaveBeenCalledWith('valid-token', true);
     });
+
+    // 2026-12-13 보안 점검 #2·#3 — 확인 안 된 이메일로 가입·신청·초대 코드 매칭을 하면 남을 사칭할 수 있다.
+    it('확인된 이메일만 authEmail로 넣고, 확인 안 된 이메일은 null로 둔다', async () => {
+      req.headers = { authorization: 'Bearer valid-token' };
+      vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'u1', email: 'me@google.test', email_verified: true } as never);
+      await verifyToken(req as Request, res as Response, next);
+      expect((req as never as { authEmail: string | null }).authEmail).toBe('me@google.test');
+
+      const req2: Partial<Request> = { headers: { authorization: 'Bearer valid-token' } };
+      vi.mocked(auth.verifyIdToken).mockResolvedValue({ uid: 'u2', email: 'victim@agency.kr', email_verified: false } as never);
+      await verifyToken(req2 as Request, res as Response, next);
+      expect((req2 as never as { authEmail: string | null }).authEmail).toBeNull();
+    });
   });
 
   describe('authenticate', () => {

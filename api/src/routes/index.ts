@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { authenticate, verifyToken, requireSuperAdmin } from '../middleware/auth.js';
 import { orgGuard } from '../middleware/orgGuard.js';
+import { createApplicationIpLimiter } from '../middleware/rateLimits.js';
 import counselingRouter from './counseling.js';
 import organizationsRouter, { createApplicationHandler, myApplicationHandler } from './organizations.js';
 import usersRouter, { createUserHandler, leaveOrgHandler, joinOrgHandler, meHandler } from './users.js';
@@ -62,7 +63,7 @@ const applicationLimiter = rateLimit({
   keyGenerator: (req) => (req as unknown as { uid: string }).uid,
   message: { error: '신청 시도가 너무 많습니다. 1시간 후 다시 시도해주세요.' },
 });
-router.post('/organizations/applications', verifyToken, applicationLimiter, createApplicationHandler);
+router.post('/organizations/applications', verifyToken, applicationLimiter, ...createApplicationIpLimiter(), createApplicationHandler);
 router.get('/organizations/applications/mine', verifyToken, myApplicationHandler);
 
 // 기관 탈퇴도 토큰만 검증한다(무소속·삭제 기관 사용자도 호출해야 하므로 authenticate 앞).

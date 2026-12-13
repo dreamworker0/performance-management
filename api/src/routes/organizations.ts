@@ -156,7 +156,10 @@ router.get('/applications', requireSuperAdmin, async (req: Request, res: Respons
 const ApplicationSchema = z.object({
   orgName: z.string().trim().min(1).max(100),
   applicantName: z.string().trim().min(1).max(50),
-  applicantEmail: z.string().trim().email().max(255),
+  // 화면이 보내도 쓰지 않는다 — 신청 이메일은 구글이 확인해 준 로그인 이메일로 고정한다(아래 핸들러).
+  // 예전에는 이 값을 그대로 믿어, 남의 주소를 적어 그 사람에게 거절·승인 메일을 보내게 하거나
+  // 그 사람의 신청을 "이미 신청한 기관이 있습니다"로 막을 수 있었다(2026-12-13 보안 점검 #3).
+  applicantEmail: z.string().trim().max(255).optional(),
   // 승인 안내·미사용 알림 등 카카오 알림톡이 이 번호로 간다 — 유선·대표번호는 받지 못하므로
   // 휴대폰(010·011·016~019)만 받는다. 화면(src/lib/phone.ts isMobileNumber)과 같은 규칙.
   // 숫자·하이픈만 허용 — 발송 함수(functions/src/sendAlimtalk.ts)가 하이픈만 지우고 보내므로
@@ -179,8 +182,11 @@ export async function createApplicationHandler(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const r = req as Request & { uid: string };
-    const payload = ApplicationSchema.parse(req.body);
+    const r = req as Request & { uid: string; authEmail?: string | null; authProvider?: string };
+    if (r.authProvider === 'anonymous' || !r.authEmail) {
+      res.status(403).json({ error: 'Google 계정으로 로그인 후 다시 시도해주세요.' }); return;
+    }
+    const payload = { ...ApplicationSchema.parse(req.body), applicantEmail: r.authEmail };
     const result = await createApplication(r.uid, payload, getLogger(req));
 
     getLogger(req).info({ orgId: result.orgId, email: maskEmail(result.email) }, '기관 신청 완료');
