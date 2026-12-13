@@ -210,14 +210,17 @@ export async function updateCategoryNode(
         data: { name: data.name, path: newPath, ...cleanData },
       });
       // 후손 path 일괄 갱신 — 같은 회계연도 안에서만.
-      // ⚠️ ${oldPath.length + 1}은 Prisma가 bigint로 바인딩하는데 Postgres엔
+      // ⚠️ 정수 인자는 Prisma가 bigint로 바인딩하는데 Postgres엔
       // substring(varchar, bigint) 오버로드가 없어 42883 오류가 난다 → ::int 캐스트 필수.
+      // LIKE 대신 LEFT 비교 — 이름의 '_'·'%'가 와일드카드로 먹혀 다른 사업의 후손까지
+      // 바뀌는 일을 막는다(categoryMoveService와 같은 방식). 길이는 글자(코드 포인트) 단위.
+      const oldPrefix = `${oldPath}/`;
       await tx.$executeRaw`
         UPDATE categories
-        SET path = ${newPath} || SUBSTRING(path FROM ${oldPath.length + 1}::int)
+        SET path = ${newPath} || SUBSTRING(path FROM ${Array.from(oldPath).length + 1}::int)
         WHERE "organizationId" = ${organizationId}
           AND "fiscalYear" = ${existing.fiscalYear}
-          AND path LIKE ${oldPath + '/%'}
+          AND LEFT(path, ${Array.from(oldPrefix).length}::int) = ${oldPrefix}
       `;
       return await tx.category.findFirst({ where: { id, organizationId } });
     });

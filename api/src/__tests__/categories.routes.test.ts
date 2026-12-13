@@ -360,6 +360,28 @@ describe('PATCH /api/categories/:id — 팀장 메타 수정 권한', () => {
     expect(sql).toContain('::int');
   });
 
+  it('이름에 _ % 가 있어도 후손 경로는 와일드카드 없이 정확한 접두어로만 고른다', async () => {
+    // 'a_b' 를 LIKE 'a_b/%' 로 찾으면 '_' 가 아무 글자나 맞춰 형제 'axb' 의 후손까지 바뀐다.
+    vi.mocked(prisma.category.findFirst)
+      .mockResolvedValueOnce(leaf({ name: '50%_사업', path: '/2026/관/항/50%_사업' }))
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(leaf({ name: '새이름', path: '/2026/관/항/새이름' }));
+    vi.mocked(prisma.category.updateMany).mockResolvedValue({ count: 1 } as never);
+    vi.mocked(prisma.$executeRaw).mockResolvedValue(1 as never);
+
+    const res = await request(adminApp)
+      .patch('/api/categories/cat-1')
+      .send({ name: '새이름' });
+
+    expect(res.status).toBe(200);
+    const rawCall = vi.mocked(prisma.$executeRaw).mock.calls[0];
+    const sql = (rawCall?.[0] as unknown as string[]).join('?');
+    expect(sql).not.toMatch(/\bLIKE\b/);
+    expect(sql).toContain('LEFT(path, ');
+    // 접두어는 와일드카드 없이 '경로 + /' 그대로 바인딩된다.
+    expect(rawCall?.slice(1)).toContain('/2026/관/항/50%_사업/');
+  });
+
   it('이름 변경 중복 검사도 같은 부모 안에서만 한다', async () => {
     vi.mocked(prisma.category.findFirst)
       .mockResolvedValueOnce(leaf())   // existing (parentId 'p1')
