@@ -72,7 +72,7 @@ service firebase.storage {
     // 일반 피드백 이미지 업로드 (본인 폴더만)
     // 기관 소속(orgId 클레임)이 있는 사람만 올린다. 예전에는 로그인만 하면 기관과 무관한 구글 계정도
     // 파일을 무제한 올리고 반복해서 내려받아 저장·전송 요금을 늘릴 수 있었다(2026-12-13 보안 점검 #4).
-    // 피드백 화면(FeedbackForm)은 기관 설정·직원 더보기 화면에만 있어 소속 사용자만 쓴다.
+    // 피드백 화면(FeedbackForm)은 기관 설정·개인 설정·직원 더보기 화면에만 있어 소속 사용자만 쓴다.
     match /feedbacks/{userId}/{fileName} {
       allow read: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();
       allow write: if request.auth != null
