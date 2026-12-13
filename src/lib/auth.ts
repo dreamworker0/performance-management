@@ -1,6 +1,8 @@
 import { signInWithPopup, signInWithRedirect, signOut, getRedirectResult } from 'firebase/auth';
 import type { AuthError } from 'firebase/auth';
 import { auth, googleProvider } from './firebase';
+import { useOfflineQueueStore } from '../store/useOfflineQueueStore';
+import { useConfirmStore } from '../store/useConfirmStore';
 
 /**
  * Google 로그인.
@@ -54,9 +56,30 @@ export const handleRedirectResult = async () => {
     }
 };
 
-export const logout = async () => {
+/**
+ * 사용자가 직접 누르는 로그아웃. 로그아웃했으면 true, 취소했으면 false.
+ *
+ * 아직 안 보낸 실적 임시저장(이용자 이름·메모)이 있으면 먼저 묻고, 로그아웃을 고르면
+ * 이 브라우저에서 지운다 — 복지관 공용 PC에서 다음 사람에게 남지 않게 한다.
+ * 세션 만료·401 같은 자동 로그아웃은 auth.signOut()을 직접 불러 이 확인을 거치지 않으므로
+ * 임시저장이 보존된다(같은 사람이 다시 로그인하면 복원).
+ */
+export const logout = async (): Promise<boolean> => {
+    const { queue, clearQueue } = useOfflineQueueStore.getState();
+    if (queue.length > 0) {
+        const answer = await useConfirmStore.getState().confirm({
+            title: '보내지 않은 실적이 있습니다',
+            message: `인터넷이 끊겨 이 브라우저에만 보관된 실적 ${queue.length}건이 아직 서버로 가지 않았습니다.\n로그아웃하면 이 브라우저에서 지워집니다. 먼저 인터넷에 연결해 보내는 것을 권합니다.`,
+            confirmText: '지우고 로그아웃',
+            cancelText: '취소',
+            confirmColor: 'danger',
+        });
+        if (answer !== true) return false;
+        clearQueue();
+    }
     try {
         await signOut(auth);
+        return true;
     } catch (error) {
         console.error('로그아웃 실패:', error);
         throw error;
