@@ -65,7 +65,8 @@ export const handleRedirectResult = async () => {
  * 임시저장이 보존된다(같은 사람이 다시 로그인하면 복원).
  */
 export const logout = async (): Promise<boolean> => {
-    const { queue, clearQueue } = useOfflineQueueStore.getState();
+    const { queue, ownerUid, discardFor } = useOfflineQueueStore.getState();
+    let discardUid: string | null = null;
     if (queue.length > 0) {
         const answer = await useConfirmStore.getState().confirm({
             title: '보내지 않은 실적이 있습니다',
@@ -75,10 +76,13 @@ export const logout = async (): Promise<boolean> => {
             confirmColor: 'danger',
         });
         if (answer !== true) return false;
-        clearQueue();
+        discardUid = ownerUid;
     }
     try {
         await signOut(auth);
+        // 로그아웃이 성공한 뒤에 지운다 — 실패하면 로그인도 임시저장도 그대로 남는다.
+        // signOut 도중 인증 리스너가 ownerUid를 비울 수 있으므로 미리 잡아 둔 uid로 지운다.
+        if (discardUid) discardFor(discardUid);
         return true;
     } catch (error) {
         console.error('로그아웃 실패:', error);

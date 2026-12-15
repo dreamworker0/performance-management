@@ -28,7 +28,8 @@ const call = (fn: unknown, req: unknown) => (fn as Handler)(req);
 const codeOf = async (p: Promise<unknown>) => p.then(() => 'ok', (e: { code?: string }) => e.code ?? 'error');
 
 beforeEach(() => {
-    rateLimit.mockClear();
+    // mockReset — 한 테스트가 중간에 실패해도 바꿔 둔 구현이 다음 테스트로 새지 않게 매번 되돌린다
+    rateLimit.mockReset().mockResolvedValue(undefined);
     getUser.mockReset();
 });
 
@@ -76,7 +77,8 @@ describe('askAI 하루 상한', () => {
         const err = await call(askAI, req).catch((e: { code?: string; message?: string }) => e) as { code?: string; message?: string };
         expect(err.code).toBe('resource-exhausted');
         expect(err.message).toContain('오늘');
-        rateLimit.mockReset().mockResolvedValue(undefined);
+        // 사람별 한도에서 막히면 기관 카운터는 건드리지 않는다 — 한 사람이 기관 몫을 혼자 소진하지 못하게
+        expect(rateLimit.mock.calls.some((c) => c[0] === 'askAIOrgDaily')).toBe(false);
     });
 });
 
