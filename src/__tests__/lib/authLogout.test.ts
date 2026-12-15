@@ -65,4 +65,28 @@ describe('logout — 안 보낸 실적 임시저장', () => {
     expect(localStorage.getItem(keyFor('user-a'))).toContain('김복지');
     expect(mockSignOut).not.toHaveBeenCalled();
   });
+  it('로그아웃이 실패하면 임시저장을 지우지 않는다(로그인도, 실적도 그대로)', async () => {
+    addDraft();
+    mockSignOut.mockReset().mockRejectedValue(new Error('network'));
+    const pending = logout();
+    await vi.waitFor(() => expect(useConfirmStore.getState().open).toBe(true));
+    useConfirmStore.getState().handleConfirm();
+
+    await expect(pending).rejects.toThrow('network');
+    expect(localStorage.getItem(keyFor('user-a'))).toContain('김복지');
+  });
+
+  it('로그아웃 도중 인증 리스너가 소유자를 비워도 그 사람의 임시저장을 지운다', async () => {
+    addDraft();
+    // 실제 앱에서는 signOut이 끝나기 전에 onAuthStateChanged → setOwner(null)이 돈다
+    mockSignOut.mockReset().mockImplementation(async () => {
+      useOfflineQueueStore.getState().setOwner(null);
+    });
+    const pending = logout();
+    await vi.waitFor(() => expect(useConfirmStore.getState().open).toBe(true));
+    useConfirmStore.getState().handleConfirm();
+
+    await expect(pending).resolves.toBe(true);
+    expect(localStorage.getItem(keyFor('user-a'))).toBeNull();
+  });
 });

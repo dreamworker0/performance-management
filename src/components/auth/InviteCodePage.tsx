@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { logout } from '../../lib/auth';
 
 export default function InviteCodePage() {
@@ -169,8 +170,13 @@ export default function InviteCodePage() {
                                 <p className="text-sm text-amber-800 dark:text-amber-200 mb-3 font-medium">안전한 사용을 위해 로그인이 필요합니다.</p>
                                 <button
                                     onClick={() => {
-                                        if (code) localStorage.setItem('pendingInviteCode', code);
-                                        logout().then(() => navigate('/login'));
+                                        logout()
+                                            .then((ok) => {
+                                                if (!ok) return;
+                                                if (code) localStorage.setItem('pendingInviteCode', code);
+                                                navigate('/login');
+                                            })
+                                            .catch(() => toast.error('로그아웃하지 못했습니다. 잠시 후 다시 시도해주세요.'));
                                     }}
                                     className="btn-primary w-full shadow-sm text-sm"
                                 >
