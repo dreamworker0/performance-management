@@ -81,7 +81,7 @@ export const logout = async (): Promise<boolean> => {
     try {
         await signOut(auth);
         // 로그아웃이 성공한 뒤에 지운다 — 실패하면 로그인도 임시저장도 그대로 남는다.
-        // signOut 도중 인증 리스너가 ownerUid를 비우므로 미리 잡아 둔 uid로 지운다.
+        // signOut 도중 인증 리스너가 ownerUid를 비울 수 있으므로 미리 잡아 둔 uid로 지운다.
         if (discardUid) discardFor(discardUid);
         return true;
     } catch (error) {
