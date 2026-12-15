@@ -344,6 +344,30 @@ export function createBulkIndividual(
   return postBulkChunks('/performance-records/bulk-individual', rows, onProgress);
 }
 
+/** 동명이인 후보 한 명 — 연락처는 끝 4자리만 온다. */
+export interface BulkNameCandidate {
+  clientNumber: string;
+  name: string;
+  birthDate: string | null;
+  phoneLast4: string | null;
+  district: string | null;
+  status: string;
+}
+
+export interface BulkNameCandidateResult {
+  name: string;
+  candidates: BulkNameCandidate[];
+}
+
+/** 엑셀 이름마다 이름이 같거나 끝글자(A·B·숫자)만 다른 이용자 후보를 받는다. */
+export async function fetchBulkNameCandidates(names: string[]): Promise<BulkNameCandidateResult[]> {
+  const res = await apiFetch<{ results: BulkNameCandidateResult[] }>(
+    '/performance-records/bulk-individual/name-candidates',
+    { method: 'POST', body: JSON.stringify({ names }) },
+  );
+  return res.results;
+}
+
 // ── 대량 단체(PARTNER) 일괄 등록 ─────────────────────────────────
 export interface BulkPartnerRow {
   categoryId: string;

@@ -116,3 +116,22 @@ export function parseBirthDate(value: string | Date | null | undefined): Date | 
 
   return new Date(`${trimmed}T00:00:00.000Z`);
 }
+
+/**
+ * 동명이인 구분 글자를 뗀 이름 키 — '홍길동A'·'홍길동 B'·'홍길동(2)' → '홍길동'.
+ *
+ * 현장에서는 이름이 같은 이용자를 끝에 A·B·숫자를 붙여 나눠 등록한다. 실적 엑셀에는 그 끝글자가
+ * 빠지거나 다르게 적혀 오므로, 일괄 등록 화면이 "같은 사람인가요?"를 묻는 후보를 이 키로 모은다.
+ * 사람을 자동으로 고르는 데는 쓰지 않는다 — 후보를 보여 주는 데만 쓴다.
+ *
+ * 한글 뒤에 붙은 영문·숫자 1~3자(구분 기호·괄호 허용)만 뗀다. 외국인 이름처럼 한글로 끝나지
+ * 않는 이름이나, 떼고 나면 한 글자만 남는 이름은 그대로 둔다.
+ */
+const DISAMBIGUATION_SUFFIX = /^(.*[가-힣])[-_.(]?[A-Za-z0-9]{1,3}\)?$/;
+
+export function baseNameKey(name: string): string {
+  const key = nameKey(name.normalize('NFKC'));
+  const m = DISAMBIGUATION_SUFFIX.exec(key);
+  if (!m || m[1]!.length < 2) return key;
+  return m[1]!;
+}
