@@ -170,7 +170,7 @@ export default function InviteCodePage() {
                                 <button
                                     onClick={() => {
                                         if (code) localStorage.setItem('pendingInviteCode', code);
-                                        logout().then(() => navigate('/login'));
+                                        logout().then((ok) => { if (ok) navigate('/login'); });
                                     }}
                                     className="btn-primary w-full shadow-sm text-sm"
                                 >

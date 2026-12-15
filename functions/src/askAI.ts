@@ -78,6 +78,8 @@ export const askAI = onCall(
 
         // 하루 상한 — 분당 제한만으로는 하루 종일 돌리면 사람당 7,200회까지 Gemini를 부를 수 있었다.
         // 사람별 30회, 기관별 300회. 하루 경계는 UTC 자정(한국 시간 오전 9시)이다.
+        // 순서는 사람 → 기관이다. 기관을 먼저 세면 자기 한도를 다 쓴 사람이 계속 누를 때마다
+        // 기관 카운터만 올라가 혼자서 기관 몫 300회를 소진할 수 있다(2026-12-15 PR 리뷰 제안을 검토하고 유지).
         try {
             await checkRateLimitByUid("askAIDaily", uid, ASK_AI_DAILY_PER_USER, 86400);
             if (typeof token.orgId === "string" && token.orgId) {
