@@ -12,6 +12,8 @@ export interface NameCandidate {
   status: string;
 }
 
+const CANDIDATE_ROWS_MAX = 5000;
+
 export interface NameCandidateResult {
   name: string;
   candidates: NameCandidate[];
@@ -43,6 +45,8 @@ export async function findNameCandidates(
       },
     },
     orderBy: [{ name: 'asc' }, { clientNumber: 'asc' }],
+    // 두 글자 이름이 많으면 startsWith가 넓게 걸린다 — 응답이 끝없이 커지지 않게 상한을 둔다.
+    take: CANDIDATE_ROWS_MAX,
   });
 
   const byBase = new Map<string, NameCandidate[]>();

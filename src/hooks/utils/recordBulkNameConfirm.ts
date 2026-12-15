@@ -37,6 +37,17 @@ function compact(name: string): string {
   return name.normalize('NFC').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
 }
 
+/**
+ * 엑셀 이름에 이미 구분 글자(A·B·숫자)가 붙어 있는가 — '홍길동A'·'홍길동 2'·'홍길동(1)'.
+ * 서버 clientMatch.baseNameKey와 같은 규칙이다. 구분 글자까지 정확히 적었고 그 이름이 한 명뿐이면
+ * 묻지 않는다(현장에서 이미 구분해 적은 것이므로). 질문은 끝글자가 빠졌거나 다를 때만 남는다.
+ */
+const DISAMBIGUATION_SUFFIX = /^(.*[가-힣])[-_.(]?[A-Za-z0-9]{1,3}\)?$/;
+function hasDisambiguationSuffix(name: string): boolean {
+  const m = DISAMBIGUATION_SUFFIX.exec(compact(name.normalize('NFKC')));
+  return !!m && m[1]!.length >= 2;
+}
+
 function needsLookup(r: ParsedRow): r is ParsedRow & { clientName: string } {
   return !r.error && !r.clientNumber && !!r.clientName;
 }
@@ -69,6 +80,8 @@ export function buildNameQuestions(rows: ParsedRow[], results: BulkNameCandidate
     const exact = candidates.filter((c) => compact(c.name) === compact(name));
     // 예전과 같은 경우 — 이름이 정확히 같은 사람이 단 한 명이고 다른 후보가 없다.
     if (candidates.length === 1 && exact.length === 1) continue;
+    // 엑셀에 구분 글자까지 정확히 적었다 — '홍길동A'라고 썼으면 홍길동A다.
+    if (exact.length === 1 && hasDisambiguationSuffix(name)) continue;
 
     const key = `${name}|${birthDate ?? ''}`;
     const q = questions.get(key);

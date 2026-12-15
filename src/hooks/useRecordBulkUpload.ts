@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -56,6 +56,9 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   const [nameSet, setNameSet] = useState<NameQuestionSet | null>(null);
   const [nameAnswers, setNameAnswers] = useState<Record<string, string>>({});
   const [checkingNames, setCheckingNames] = useState(false);
+  // 후보 조회 차례 — 조회 중에 초기화하거나 다른 파일을 올리면 늦게 온 결과를 버린다.
+  // 버리지 않으면 이전 파일의 답이 새 파일의 같은 엑셀 행 번호에 붙어 다른 사람 실적이 된다.
+  const nameLookupSeq = useRef(0);
 
   const leaves = useMemo(
     () => categories.filter((c) => c.isLeaf && c.isActive),
@@ -74,6 +77,8 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   }, [leaves]);
 
   function reset() {
+    nameLookupSeq.current += 1;
+    setCheckingNames(false);
     setRows([]);
     setFileName('');
     setSkipResult(null);
@@ -88,6 +93,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   // 엑셀의 이름마다 이름이 같거나 끝글자만 다른 이용자를 받아 물어볼 것을 만든다.
   // 실패해도 업로드는 막지 않는다 — 예전처럼 서버가 이름으로 찾는다.
   async function checkNames(parsed: ParsedRow[]) {
+    const seq = ++nameLookupSeq.current;
     const names = namesToCheck(parsed);
     if (names.length === 0) return;
     setCheckingNames(true);
@@ -96,13 +102,15 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
         Array.from({ length: Math.ceil(names.length / NAME_LOOKUP_CHUNK) }, (_, i) =>
           fetchBulkNameCandidates(names.slice(i * NAME_LOOKUP_CHUNK, (i + 1) * NAME_LOOKUP_CHUNK))),
       )).flat();
+      if (seq !== nameLookupSeq.current) return;
       const set = buildNameQuestions(parsed, results);
       setNameSet(set);
       setNameAnswers(initialAnswers(set));
     } catch {
+      if (seq !== nameLookupSeq.current) return;
       toast('동명이인 후보를 불러오지 못했습니다. 이름으로 바로 등록을 시도합니다.', { icon: '⚠️' });
     } finally {
-      setCheckingNames(false);
+      if (seq === nameLookupSeq.current) setCheckingNames(false);
     }
   }
 

@@ -78,6 +78,16 @@ describe('buildNameQuestions', () => {
     expect(r.questions[1]!.candidates.map((c) => c.clientNumber)).toEqual(['C-1', 'C-2']);
   });
 
+  it('엑셀에 구분 글자까지 정확히 적었으면(홍길동A) 묻지 않는다', () => {
+    const r = buildNameQuestions([row(2, '홍길동A')], [{ name: '홍길동A', candidates: [cand('C-1', '홍길동A'), cand('C-2', '홍길동B')] }]);
+    expect(r.questions).toEqual([]);
+  });
+
+  it('구분 글자가 없는 "홍길동"은 정확히 같은 사람이 있어도 홍길동A가 있으면 묻는다', () => {
+    const r = buildNameQuestions([row(2, '홍길동')], [{ name: '홍길동', candidates: [cand('C-1', '홍길동'), cand('C-2', '홍길동A')] }]);
+    expect(r.questions).toHaveLength(1);
+  });
+
   it('후보가 없으면 묻지 않는다(서버가 "찾을 수 없습니다"로 알린다)', () => {
     const r = buildNameQuestions([row(2, '없는사람')], [{ name: '없는사람', candidates: [] }]);
     expect(r.questions).toEqual([]);
