@@ -7,6 +7,7 @@ import { DateParam, blankToUndefined } from '../lib/dateParam.js';
 import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import { recordPerformanceChange, describeBulkPatch } from '../services/performanceChangeLogService.js';
 import { parseBulkRows, readRowOffset } from '../lib/bulkRows.js';
+import { findNameCandidates } from '../services/clientNameCandidateService.js';
 import {
   getPerformanceRecordsList,
   getPerformanceRecordsForExport,
@@ -403,6 +404,27 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
       recordCount: result.added,
     });
     res.status(201).json({ added: result.added, requested: result.requested, skipped: result.skipped });
+  } catch (err) {
+    if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
+    next(err);
+  }
+});
+
+// ── 일괄 등록 전 동명이인 후보 조회 ──────────────────────────────
+// 엑셀의 이름이 여러 이용자와 맞거나 끝글자(A·B·숫자)만 다를 때, 화면이 "같은 사람인가요?"를
+// 묻는 데 쓴다. 고르는 것은 사람이고, 고른 결과는 이용자번호로 bulk-individual에 보낸다.
+const NameCandidatesSchema = z.object({
+  names: z.array(z.string().trim().min(1).max(50)).min(1).max(1000),
+});
+
+router.post('/bulk-individual/name-candidates', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const parsed = NameCandidatesSchema.safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: '이름 목록이 올바르지 않습니다.' }); return; }
+    const results = await findNameCandidates(r.organizationId, parsed.data.names);
+    res.json({ results });
   } catch (err) {
     if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
     next(err);

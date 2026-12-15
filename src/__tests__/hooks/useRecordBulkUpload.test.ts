@@ -23,6 +23,8 @@ vi.mock('../../lib/api/performance', () => ({
   createBulkIndividual: vi.fn(),
   createBulkAggregate: vi.fn(),
   createBulkPartner: vi.fn(),
+  // 동명이인 후보 — 이 파일은 후보 없음(묻지 않음)으로 둔다. 확인 흐름은 recordBulkNameConfirm·모달 테스트가 본다.
+  fetchBulkNameCandidates: vi.fn(async () => []),
 }));
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
@@ -167,5 +169,46 @@ describe('useRecordBulkUpload — parseFile (끌어다 놓기 경로)', () => {
     expect(result.current.fileName).toBe('실적.xlsx');
     expect(result.current.rows).toHaveLength(1);
     expect(result.current.parsing).toBe(false);
+  });
+});
+
+describe('useRecordBulkUpload — 동명이인 후보 조회 경합', () => {
+  const hongCandidates = [{
+    name: '홍길동',
+    candidates: [
+      { clientNumber: 'C-1', name: '홍길동A', birthDate: null, phoneLast4: null, district: null, status: 'active' },
+      { clientNumber: 'C-2', name: '홍길동B', birthDate: null, phoneLast4: null, district: null, status: 'active' },
+    ],
+  }];
+
+  it('조회 중에 초기화하면 늦게 온 결과를 버린다(다른 파일 행에 섞이지 않게)', async () => {
+    vi.mocked(XLSX.utils.sheet_to_json).mockReturnValue([
+      { 세부사업명: '한글교실', 날짜: '2026-07-02', 이름: '홍길동' },
+    ] as never);
+    let resolveLookup: (v: typeof hongCandidates) => void = () => {};
+    vi.mocked(perfApi.fetchBulkNameCandidates).mockImplementationOnce(
+      () => new Promise((r) => { resolveLookup = r; }),
+    );
+    const { result } = renderHook(() => useRecordBulkUpload({ categories, onClose: vi.fn() }));
+
+    let pending: Promise<void> = Promise.resolve();
+    act(() => { pending = result.current.handleFile(fileEvent()); });
+    await vi.waitFor(() => expect(perfApi.fetchBulkNameCandidates).toHaveBeenCalled());
+    act(() => result.current.reset());
+    await act(async () => { resolveLookup(hongCandidates); await pending; });
+
+    expect(result.current.nameSet).toBeNull();
+    expect(result.current.checkingNames).toBe(false);
+  });
+
+  it('조회가 끝나면 물어볼 이름이 생긴다', async () => {
+    vi.mocked(XLSX.utils.sheet_to_json).mockReturnValue([
+      { 세부사업명: '한글교실', 날짜: '2026-07-02', 이름: '홍길동' },
+    ] as never);
+    vi.mocked(perfApi.fetchBulkNameCandidates).mockResolvedValueOnce(hongCandidates);
+    const { result } = renderHook(() => useRecordBulkUpload({ categories, onClose: vi.fn() }));
+    await act(async () => { await result.current.handleFile(fileEvent()); });
+    expect(result.current.nameSet?.questions).toHaveLength(1);
+    expect(result.current.nameUnanswered).toBe(1);
   });
 });
