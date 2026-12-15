@@ -23,6 +23,8 @@ vi.mock('../../lib/api/performance', () => ({
   createBulkIndividual: vi.fn(),
   createBulkAggregate: vi.fn(),
   createBulkPartner: vi.fn(),
+  // 동명이인 후보 — 이 파일은 후보 없음(묻지 않음)으로 둔다. 확인 흐름은 recordBulkNameConfirm·모달 테스트가 본다.
+  fetchBulkNameCandidates: vi.fn(async () => []),
 }));
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));

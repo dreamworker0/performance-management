@@ -16,6 +16,7 @@ import { useRecordBulkUpload } from '../../hooks/useRecordBulkUpload';
 import { useExcelDrop } from '../../hooks/useExcelDrop';
 import toast from 'react-hot-toast';
 import RecordBulkSkippedNotice from './RecordBulkSkippedNotice';
+import RecordBulkNameConfirm from './RecordBulkNameConfirm';
 import { useDialog } from '../../hooks/useDialog';
 
 interface Props {
@@ -62,6 +63,12 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
     leaves,
     errorCount,
     validCount,
+    nameSet,
+    nameAnswers,
+    setNameAnswer,
+    checkingNames,
+    nameUnanswered,
+    nameExcluded,
     reset,
     close,
     switchType,
@@ -220,7 +227,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
               </p>
               {uploadType === 'INDIVIDUAL' && (
                 <p className="text-xs text-surface-500">
-                  <strong>이용자번호</strong>가 있으면 그것만으로 식별됩니다. 없을 때는 <strong>이름</strong>만 입력해도 되지만, 동명이인이 있으면 <strong>생년월일</strong>(YYYY-MM-DD)까지 채워야 식별됩니다. 유료여부는 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">유료</code>·<code className="px-1 rounded bg-surface-100 dark:bg-surface-800">무료</code>·공란(무관).
+                  <strong>이용자번호</strong>가 있으면 그것만으로 식별됩니다. 없을 때는 <strong>이름</strong>만 입력해도 됩니다. 이름이 같거나 끝글자(A·B·숫자)만 다른 이용자가 있으면 올린 뒤 누구인지 한 번 묻습니다(<strong>생년월일</strong>을 채우면 묻지 않고 가려집니다). 유료여부는 <code className="px-1 rounded bg-surface-100 dark:bg-surface-800">유료</code>·<code className="px-1 rounded bg-surface-100 dark:bg-surface-800">무료</code>·공란(무관).
                 </p>
               )}
               {uploadType === 'AGGREGATE' && (
@@ -275,6 +282,14 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
             </div>
           </div>
 
+          {/* 동명이인 확인 — 이름만으로 사람이 정해지지 않을 때 */}
+          {checkingNames && (
+            <p className="text-xs text-surface-500" role="status">같은 이름의 이용자를 확인하는 중...</p>
+          )}
+          {nameSet && (
+            <RecordBulkNameConfirm set={nameSet} answers={nameAnswers} onAnswer={setNameAnswer} disabled={saving} />
+          )}
+
           {/* 미리보기 */}
           {rows.length > 0 && (
             <div className="border border-surface-200 dark:border-surface-700 rounded overflow-hidden">
@@ -282,6 +297,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
                 <p className="text-xs text-surface-600 dark:text-surface-400">
                   정상 <strong className="text-emerald-600 dark:text-emerald-400">{validCount}</strong>행 · 오류{' '}
                   <strong className={errorCount > 0 ? 'text-rose-600 dark:text-rose-400' : ''}>{errorCount}</strong>행
+                  {nameExcluded > 0 && <> · 제외 <strong>{nameExcluded}</strong>행(이 중에 없음)</>}
                 </p>
                 <button
                   onClick={reset}
@@ -400,14 +416,16 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
           </button>
           <button
             onClick={submit}
-            disabled={saving || rows.length === 0 || errorCount > 0}
+            disabled={saving || rows.length === 0 || errorCount > 0 || checkingNames || nameUnanswered > 0}
             className="px-4 py-2 text-sm font-medium rounded bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-white"
           >
             {saving
               ? savedProgress
                 ? `등록 중... ${savedProgress.done.toLocaleString('ko-KR')}/${savedProgress.total.toLocaleString('ko-KR')}`
                 : '등록 중...'
-              : `${validCount}건 등록`}
+              : nameUnanswered > 0
+                ? `누구인지 ${nameUnanswered}명 더 골라 주세요`
+                : `${validCount}건 등록`}
           </button>
         </div>
       </div>
