@@ -107,7 +107,7 @@ function renderSheet(log: MealLogPrintable, approvalLine: ApprovalEntry[]): stri
     <tr class="row-photo"><th colspan="2">식단사진</th><td colspan="4" class="photo">${photoHtml}</td></tr>
     <tr class="row-personnel"><th colspan="2">수행인력</th>${textCell(log.personnel)}</tr>
     <tr class="row-issues"><th colspan="2">문제점 및 건의사항</th>${textCell(log.issues)}</tr>
-    <tr class="row-unreceived"><th colspan="2">도시락/밀반찬<br>미수령 사유</th>${textCell(log.unreceivedReason)}</tr>
+    <tr class="row-unreceived"><th colspan="2">도시락/밑반찬<br>미수령 사유</th>${textCell(log.unreceivedReason)}</tr>
     <tr class="row-notes"><th colspan="2">기타사항</th>${textCell(log.notes)}</tr>
   </table>
 </section>`;

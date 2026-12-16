@@ -52,7 +52,7 @@ describe('buildMealLogPrintHtml', () => {
   it('양식의 항목과 일지 내용을 모두 그린다', () => {
     const html = buildMealLogPrintHtml({ logs: [log()], approvalLine: LINE });
     for (const label of ['식사배달서비스 운영일지', '일자', '재적인원', '금일실적', '금월실적', '실적누계', '이용자',
-      '금일메뉴', '식단사진', '수행인력', '문제점 및 건의사항', '미수령 사유', '기타사항']) {
+      '금일메뉴', '식단사진', '수행인력', '문제점 및 건의사항', '도시락/밑반찬', '미수령 사유', '기타사항']) {
       expect(html).toContain(label);
     }
     expect(html).toContain('2026년 11월 30일 월요일');
