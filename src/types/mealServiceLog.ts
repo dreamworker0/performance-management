@@ -16,7 +16,7 @@ export interface MealServiceLog extends FirestoreDoc {
     photoUrls: string[];          // 식단사진 URL (1장)
     personnel: string;            // 수행인력
     issues: string;               // 문제점 및 건의사항
-    unreceivedReason: string;     // 도시락/밀반찬 미수령 사유
+    unreceivedReason: string;     // 도시락/밑반찬 미수령 사유
     notes: string;                // 기타사항
 
     // 메타
