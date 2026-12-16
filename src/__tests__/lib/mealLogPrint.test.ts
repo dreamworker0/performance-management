@@ -103,7 +103,10 @@ describe('buildMealLogPrintHtml', () => {
 });
 
 describe('printMealLogs', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('일지가 없으면 창을 열지 않는다', () => {
     const open = vi.spyOn(window, 'open');
@@ -135,6 +138,23 @@ describe('printMealLogs', () => {
     expect(write.mock.calls[0]![0]).toContain('운영일지');
     await vi.runAllTimersAsync();
     expect(print).toHaveBeenCalled();
-    vi.useRealTimers();
+  });
+
+  it('사진을 시간 안에 못 불러오면 알리고 그래도 인쇄 창은 연다', async () => {
+    vi.useFakeTimers();
+    const print = vi.fn();
+    const img = { complete: false, addEventListener: vi.fn() };
+    const fakeWin = {
+      document: { open: vi.fn(), write: vi.fn(), close: vi.fn(), readyState: 'complete', images: [img] },
+      focus: vi.fn(),
+      print,
+      addEventListener: vi.fn(),
+    };
+    vi.spyOn(window, 'open').mockReturnValue(fakeWin as unknown as Window);
+    const onError = vi.fn();
+    printMealLogs({ logs: [log()], approvalLine: LINE }, { onError, imageWaitMs: 1000 });
+    await vi.runAllTimersAsync();
+    expect(onError.mock.calls[0]![0]).toContain('사진');
+    expect(print).toHaveBeenCalled();
   });
 });

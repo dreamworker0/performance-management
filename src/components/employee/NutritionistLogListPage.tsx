@@ -24,7 +24,8 @@ export default function NutritionistLogListPage() {
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [photoModal, setPhotoModal] = useState<string | null>(null);
     // 결재란 칸 제목은 기관 설정(결재 라인)을 따른다
-    const { organization } = useMyOrganization();
+    // 기관 정보를 받기 전에는 결재란 설정을 모르므로(숨김 기관에 기본 결재란이 찍힌다) 인쇄를 막는다
+    const { organization, loading: orgLoading } = useMyOrganization();
 
     const handlePrint = (targets: MealServiceLog[]) => {
         printMealLogs(
@@ -120,7 +121,8 @@ export default function NutritionistLogListPage() {
                     <button
                         type="button"
                         onClick={() => handlePrint(filteredLogs)}
-                        className="min-h-[48px] px-4 text-sm bg-primary-50 hover:bg-primary-100 dark:bg-primary-900/30 dark:hover:bg-primary-900/50 text-primary-700 dark:text-primary-300 rounded-xl transition-colors font-semibold"
+                        disabled={orgLoading}
+                        className="min-h-[48px] px-4 text-sm bg-primary-50 hover:bg-primary-100 dark:bg-primary-900/30 dark:hover:bg-primary-900/50 text-primary-700 dark:text-primary-300 rounded-xl transition-colors font-semibold disabled:opacity-50"
                     >
                         🖨 {filteredLogs.length}건 인쇄
                     </button>
@@ -198,7 +200,8 @@ export default function NutritionistLogListPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => handlePrint([log])}
-                                                className="flex-1 min-h-[48px] text-xs bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-700 dark:text-surface-300 rounded-xl transition-colors font-semibold flex items-center justify-center gap-1.5"
+                                                disabled={orgLoading}
+                                                className="flex-1 min-h-[48px] text-xs bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-700 dark:text-surface-300 rounded-xl transition-colors font-semibold disabled:opacity-50 flex items-center justify-center gap-1.5"
                                             >
                                                 🖨 인쇄
                                             </button>

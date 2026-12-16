@@ -157,7 +157,8 @@ export function buildMealLogPrintHtml({ logs, approvalLine }: MealLogPrintOption
   .row-photo > * { height: 86mm; }
   td.photo { text-align: center; padding: 2mm; }
   td.photo img { max-width: 100%; max-height: 82mm; object-fit: contain; vertical-align: middle; margin: 0 1mm; }
-  td.photo img + img { max-width: 48%; }
+  /* 여러 장이면 한 줄에 두 장씩, 두 줄까지 칸 안에 들어가게 줄인다 */
+  td.photo img:not(:only-child) { max-width: 48%; max-height: 40mm; margin: 0.5mm; }
   .row-personnel > * { height: 26mm; }
   .row-issues > * { height: 20mm; }
   .row-unreceived > * { height: 24mm; }
@@ -179,15 +180,16 @@ ${sheets}
 /** 사진이 다 그려진 뒤에 인쇄한다. 끝까지 안 오는 사진이 있어도 이 시간 뒤에는 인쇄 창을 연다 */
 const IMAGE_WAIT_MS = 8000;
 
-function waitForImages(doc: Document, timeoutMs: number): Promise<void> {
+/** 사진이 다 불러와지면 true, 시간이 다 돼서 기다림을 그만뒀으면 false */
+function waitForImages(doc: Document, timeoutMs: number): Promise<boolean> {
   const pending = Array.from(doc.images).filter((img) => !img.complete);
-  if (pending.length === 0) return Promise.resolve();
+  if (pending.length === 0) return Promise.resolve(true);
   const all = Promise.all(pending.map((img) => new Promise<void>((resolve) => {
     img.addEventListener('load', () => resolve(), { once: true });
     img.addEventListener('error', () => resolve(), { once: true });
   })));
-  const timeout = new Promise<void>((resolve) => setTimeout(resolve, timeoutMs));
-  return Promise.race([all.then(() => undefined), timeout]);
+  const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), timeoutMs));
+  return Promise.race([all.then(() => true), timeout]);
 }
 
 /**
@@ -212,7 +214,8 @@ export function printMealLogs(
   win.document.write(html);
   win.document.close();
   const doPrint = () => {
-    void waitForImages(win.document, imageWaitMs).then(() => {
+    void waitForImages(win.document, imageWaitMs).then((allLoaded) => {
+      if (!allLoaded) onError?.('일부 식단사진을 아직 불러오지 못했습니다. 인쇄 미리보기에서 사진이 빠졌으면 창을 닫고 다시 눌러 주세요.');
       setTimeout(() => { win.focus(); win.print(); }, 300);
     });
   };
