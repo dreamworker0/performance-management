@@ -30,7 +30,8 @@ const TABS: Array<{ type: RecordType | ''; label: string }> = [
 
 type PanelMode =
   | { type: 'empty' }
-  | { type: 'create' }
+  // seq — [+ 실적 입력]을 누를 때마다 바뀐다. 그때 고른 사업으로 패널을 새로 열기 위해서다.
+  | { type: 'create'; seq: number }
   | { type: 'view'; record: PerformanceRecord };
 
 export default function RecordEntryPage() {
@@ -86,7 +87,7 @@ export default function RecordEntryPage() {
   );
 
   function openCreate() {
-    setPanel({ type: 'create' });
+    setPanel({ type: 'create', seq: Date.now() });
   }
 
   function selectRecord(r: PerformanceRecord) {
@@ -482,7 +483,11 @@ export default function RecordEntryPage() {
         <aside className="lg:sticky lg:top-4 lg:self-start">
           {panel.type === 'create' ? (
             <RecordCreatePanel
+              // 누를 때마다 새로 연다 — 필터를 바꾼 뒤 다시 누르면 새 사업으로 열린다.
+              // 필터만 바꿔서는 다시 열지 않는다(입력하던 내용이 지워지지 않게).
+              key={panel.seq}
               categories={categories}
+              initialCategoryId={categoryFilter}
               onClose={closePanel}
               onSaved={(shouldClose) => {
                 fetchRecords();
