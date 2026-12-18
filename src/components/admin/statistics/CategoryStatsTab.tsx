@@ -10,6 +10,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { useMyOrganization } from '../../../hooks/useMyOrganization';
 import { useStatsTab } from './shared/useStatsTab';
 import { printCategoryStatsReport, resolveApprovalLine } from '../../../lib/categoryStatsPrint';
+import { buildGroupedEntries } from './shared/categoryStatsGroups';
 
 interface Props {
   tree: CategoryTreeItem[];
@@ -287,80 +288,6 @@ function GroupLevelButton({ active, onClick, children }: { active: boolean; onCl
 }
 
 // ── 그룹핑 테이블 ─────────────────────────────────────────────
-
-/** path에서 상위 분류 그룹 키를 추출 (마지막 세그먼트 제외) */
-function groupKey(path: string): string {
-  const parts = path.split('/').filter(Boolean);
-  return parts.length > 1 ? parts.slice(0, -1).join(' > ') : '기타';
-}
-
-interface GroupedRow {
-  type: 'row';
-  row: CategoryStatRow;
-}
-interface SubtotalRow {
-  type: 'subtotal';
-  label: string;
-  sessions: number;
-  uniquePaidMale: number;
-  uniquePaidFemale: number;
-  uniqueFreeMale: number;
-  uniqueFreeFemale: number;
-  uniqueClientTotal: number;
-  totalPaidMale: number;
-  totalPaidFemale: number;
-  totalFreeMale: number;
-  totalFreeFemale: number;
-  totalUnknown: number;
-  partnerCount: number;
-  partnerHead: number;
-  staffSessions: number;
-  staffCount: number;
-  targetTotalPeople: number | null;
-}
-type TableEntry = GroupedRow | SubtotalRow;
-
-function buildGroupedEntries(rows: CategoryStatRow[], showGroups: boolean): TableEntry[] {
-  if (!showGroups) return rows.map((r) => ({ type: 'row' as const, row: r }));
-
-  const groups = new Map<string, CategoryStatRow[]>();
-  for (const r of rows) {
-    const key = groupKey(r.path);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(r);
-  }
-
-  const entries: TableEntry[] = [];
-  for (const [label, items] of groups) {
-    for (const r of items) entries.push({ type: 'row', row: r });
-    // 소계
-    if (items.length > 1) {
-      entries.push({
-        type: 'subtotal',
-        label: `${label} 소계`,
-        sessions: items.reduce((s, r) => s + r.sessions, 0),
-        uniquePaidMale: items.reduce((s, r) => s + r.uniquePaidMale, 0),
-        uniquePaidFemale: items.reduce((s, r) => s + r.uniquePaidFemale, 0),
-        uniqueFreeMale: items.reduce((s, r) => s + r.uniqueFreeMale, 0),
-        uniqueFreeFemale: items.reduce((s, r) => s + r.uniqueFreeFemale, 0),
-        uniqueClientTotal: items.reduce((s, r) => s + r.uniqueClientTotal, 0),
-        totalPaidMale: items.reduce((s, r) => s + r.totalPaidMale, 0),
-        totalPaidFemale: items.reduce((s, r) => s + r.totalPaidFemale, 0),
-        totalFreeMale: items.reduce((s, r) => s + r.totalFreeMale, 0),
-        totalFreeFemale: items.reduce((s, r) => s + r.totalFreeFemale, 0),
-        totalUnknown: items.reduce((s, r) => s + r.totalUnknown, 0),
-        partnerCount: items.reduce((s, r) => s + r.partnerCount, 0),
-        partnerHead: items.reduce((s, r) => s + r.partnerHead, 0),
-        staffSessions: items.reduce((s, r) => s + r.staffSessions, 0),
-        staffCount: items.reduce((s, r) => s + r.staffCount, 0),
-        targetTotalPeople: items.some((r) => r.target.totalPeople !== null)
-          ? items.reduce((s, r) => s + (r.target.totalPeople ?? 0), 0)
-          : null,
-      });
-    }
-  }
-  return entries;
-}
 
 function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLeafLevel, headerCols }: { rows: CategoryStatRow[]; showGroups: boolean; hierarchyColsCount: number; isLeafLevel: boolean; headerCols: string[] }) {
   const entries = useMemo(() => buildGroupedEntries(rows, showGroups), [rows, showGroups]);
