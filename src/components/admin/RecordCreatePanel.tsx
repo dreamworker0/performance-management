@@ -21,15 +21,23 @@ import { matchesSearch } from '../../lib/searchMatch';
 // 통합 검색: 사업·이용자·단체·직원을 한 검색창에서 동시에 찾는다.
 export default function RecordCreatePanel({
   categories,
+  initialCategoryId,
   onClose,
   onSaved,
 }: {
   categories: CategoryNode[];
+  /**
+   * 목록 위쪽 "사업" 필터에서 고른 사업. 입력할 수 있는 사업이면 검색을 건너뛰고 그 사업 입력 화면으로 연다.
+   * 같은 사업을 두 번 찾게 하던 불편(2026-12-18 제보). 뒤로 가면 지금처럼 통합 검색으로 돌아간다.
+   */
+  initialCategoryId?: string;
   onClose: () => void;
   onSaved: (shouldClose?: boolean) => void;
 }) {
   const [search, setSearch] = useState('');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(() =>
+    initialCategoryId && categories.some((c) => c.id === initialCategoryId) ? initialCategoryId : null,
+  );
   const [selectedClients, setSelectedClients] = useState<ClientListItem[]>([]);
   const [pickCategoryMode, setPickCategoryMode] = useState(false);
   const [selectedPartner, setSelectedPartner] = useState<Partner | null>(null);
