@@ -42,6 +42,18 @@ describe('PATCH·DELETE /api/master/* — 기관 격리', () => {
 
     expect(res.status).toBe(200);
     expect(prisma.team.findFirst).toHaveBeenCalledWith({ where: { id: 't1', organizationId: 'org1' } });
+    // 쓰기도 where 로 기관을 묶는다 — 앞 조회와 별개로 쿼리 자체를 잠근다
+    expect(prisma.team.update).toHaveBeenCalledWith({ where: { id: 't1', organizationId: 'org1' }, data: { name: '새이름' } });
+  });
+
+  it('삭제도 where 로 기관을 묶는다', async () => {
+    vi.mocked(prisma.team.findFirst).mockResolvedValueOnce({ id: 't1', organizationId: 'org1' } as never);
+    vi.mocked(prisma.team.delete).mockResolvedValueOnce({ id: 't1' } as never);
+
+    const res = await request(adminApp).delete('/api/master/teams/t1');
+
+    expect(res.status).toBe(204);
+    expect(prisma.team.delete).toHaveBeenCalledWith({ where: { id: 't1', organizationId: 'org1' } });
   });
 
   it('다른 기관 항목이면 404 이고 수정하지 않는다', async () => {

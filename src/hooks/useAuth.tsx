@@ -6,7 +6,8 @@ import { refreshToken, refreshTokenSilently } from '../lib/tokenRefresh';
 import { handleRedirectResult } from '../lib/auth';
 import { setSentryUser } from '../lib/sentry';
 import { getMe } from '../lib/api/users';
-import { ApiError, clearApiCache } from '../lib/api/client';
+import { ApiError, clearApiCache, API_FORBIDDEN_EVENT } from '../lib/api/client';
+import { clearUserImageCache } from '../lib/swCaches';
 import { useOfflineQueueStore } from '../store/useOfflineQueueStore';
 import type { User as UserDoc, AdminPageKey, AdminPagePermissionLevel, MobilePageKey, MobilePageVisibility } from '../types/user';
 import { resolveRolePermissions, resolveMobilePermissions } from '../types/user';
@@ -115,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     // 중간 로그아웃 이벤트 없이 계정이 곧바로 바뀐 경우에도 이전 사용자의 캐시를 파기한다.
                     if (prevUidRef.current && prevUidRef.current !== firebaseUser.uid) {
                         clearApiCache();
+                        void clearUserImageCache();
                     }
                     prevUidRef.current = firebaseUser.uid;
                     // 오프라인 실적 보관함을 현재 사용자 것으로 전환 (uid별 키에서 복원)
@@ -126,6 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 } else {
                     // 로그아웃 — 다음 계정이 이전 사용자의 데이터를 보지 못하도록 모든 캐시를 비운다.
                     clearApiCache();
+                    void clearUserImageCache();
                     useOfflineQueueStore.getState().setOwner(null);
                     prevUidRef.current = null;
                     setUser(null);
@@ -143,6 +146,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
         };
         document.addEventListener('visibilitychange', handleVisibilityChange);
+
+        // API 403 → 역할을 다시 읽는다. 다른 관리자가 이 계정의 역할을 낮췄을 수 있다
+        // (client.ts API_FORBIDDEN_EVENT 주석). 화면 하나가 여러 API를 동시에 부르므로
+        // 10초에 한 번만 읽는다. 역할이 그대로면 아무것도 바뀌지 않는다.
+        let lastForbiddenRefresh = 0;
+        const handleForbidden = () => {
+            const u = auth.currentUser;
+            if (!u || u.isAnonymous) return;
+            const now = Date.now();
+            if (now - lastForbiddenRefresh < 10_000) return;
+            lastForbiddenRefresh = now;
+            void fetchUserData(u);
+        };
+        window.addEventListener(API_FORBIDDEN_EVENT, handleForbidden);
 
         // 주기적 토큰 검증 — 관리자가 사용자를 삭제(auth.deleteUser)했을 때
         // 해당 사용자의 탭이 idle 상태여도 30초 안에 자동 로그아웃되도록 한다.
@@ -171,6 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             clearTimeout(timeout);
             clearInterval(tokenCheckInterval);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener(API_FORBIDDEN_EVENT, handleForbidden);
             if (unsubscribeAuth) unsubscribeAuth();
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps

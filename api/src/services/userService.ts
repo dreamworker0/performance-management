@@ -416,6 +416,50 @@ export async function restoreUser(params: { email: string; organizationId: strin
 
 // ── 변경·삭제 ───────────────────────────────────────────────────
 
+/**
+ * superAdmin 계정은 직원 관리 경로(역할 변경·정보 수정·삭제)로 바꾸지 않는다.
+ *
+ * superAdmin 도 기관에 가입할 수 있고 승격해도 소속이 남는다(superAdminService.promoteSuperAdmin).
+ * 그래서 그 기관 admin 의 "같은 기관" 조건을 통과해 운영자를 강등·차단·삭제할 수 있었다
+ * (2026-10-17 권한 감사). 슈퍼관리자 변경은 마지막 1명 보호와 세션 회수가 있는
+ * /api/super-admins 한 곳에서만 한다 — superAdmin 행위자도 마찬가지다.
+ */
+function assertNotSuperAdminTarget(target: { role: string }): void {
+  if (target.role === 'superAdmin') {
+    throw httpError(403, '슈퍼관리자 계정은 슈퍼관리자 관리 화면에서만 바꿀 수 있습니다.');
+  }
+}
+
+/** 로그인을 막는 재직 상태 — authenticate 가 403 으로 거른다. 휴직(onLeave)은 로그인된다. */
+const BLOCKED_STATUSES = ['disabled', 'resigned'] as const;
+const isBlockedStatus = (s: string | null | undefined) => (BLOCKED_STATUSES as readonly string[]).includes(s ?? '');
+
+/**
+ * 기관에는 로그인할 수 있는 admin 이 최소 1명 남아야 한다.
+ *
+ * 대상이 지금 활성 admin 이고 이번 변경으로 admin 이 아니게 되면(역할 변경·차단·삭제) 대상을 뺀
+ * 활성 admin 을 세어 0 이면 409 다. 자기 강등도 같은 규칙이다 — 예전에는 마지막 admin 이 스스로
+ * 내려가거나 superAdmin 이 지워 기관이 관리자 없이 남았다(2026-10-17 권한 감사).
+ * 두 admin 이 동시에 서로를 내리는 경쟁은 막지 않는다(드물고, superAdmin 이 복구할 수 있다).
+ */
+async function assertKeepsActiveAdmin(target: { id: string; role: string; status: string | null; organizationId: string | null }) {
+  if (target.role !== 'admin' || isBlockedStatus(target.status) || !target.organizationId) return;
+  const others = await prisma.user.count({
+    where: {
+      organizationId: target.organizationId,
+      role: 'admin',
+      status: { notIn: [...BLOCKED_STATUSES] },
+      id: { not: target.id },
+    },
+  });
+  if (others === 0) {
+    throw httpError(409, '기관의 마지막 관리자입니다. 다른 관리자를 먼저 지정한 뒤 다시 시도해주세요.');
+  }
+}
+
+/** 팀장이 정보를 고칠 수 있는 직책 — 자기보다 아래뿐이다. 다른 팀장·admin 은 관리자 몫이다. */
+const TEAM_LEADER_EDITABLE_ROLES: readonly string[] = ['employee', 'instructor', 'nutritionist'];
+
 /** 역할 변경. 기관 격리: 일반 admin은 같은 기관만, superAdmin은 교차 기관 허용. */
 export async function changeUserRole(params: {
   targetId: string;
@@ -433,8 +477,10 @@ export async function changeUserRole(params: {
   if (actorRole !== 'superAdmin' && target.organizationId !== actorOrganizationId) {
     throw httpError(404, '사용자를 찾을 수 없습니다.');
   }
+  assertNotSuperAdminTarget(target);
+  if (role !== 'admin') await assertKeepsActiveAdmin(target);
 
-  const updated = await prisma.user.update({ where: { id: targetId }, data: { role } });
+  const updated = await prisma.user.update({ where: { id: targetId, organizationId: target.organizationId }, data: { role } });
 
   // 클레임 orgId는 항상 대상 본인의 기관으로 설정한다.
   // (superAdmin은 organizationId=null이므로 actor 기준으로 쓰면 클레임이 깨진다.)
@@ -464,8 +510,10 @@ export async function deleteUserCompletely(params: {
   if (actorRole !== 'superAdmin' && target.organizationId !== actorOrganizationId) {
     throw httpError(403, '다른 기관의 직원을 삭제할 권한이 없습니다.');
   }
+  assertNotSuperAdminTarget(target);
+  await assertKeepsActiveAdmin(target);
 
-  await prisma.user.delete({ where: { id: targetId } });
+  await prisma.user.delete({ where: { id: targetId, organizationId: target.organizationId } });
 
   // Firestore 잔존 문서 정리는 best-effort — 없으면 no-op이고, 실패해도 삭제는 끝났다.
   try {
@@ -490,15 +538,20 @@ export interface UserProfilePatch {
  * 직원 정보 통합 수정 (관리자 / 팀장).
  * 팀장은 자기 팀 소속 직원의 연락처·상태·이름만 수정 가능 —
  * 직책·소속 팀 변경은 팀 경계를 바꾸는 권한 상승이라 관리자 전용.
+ * 팀장이 고치는 대상은 자기보다 아래 직책(employee·instructor·nutritionist)이고, 자기 자신은
+ * 이름·연락처만 고친다 — 예전에는 같은 팀에 속한 admin 을 차단해 관리자를 잠글 수 있었다.
+ *
+ * 응답과 함께 바뀌기 전 역할을 돌려준다 — 라우트가 역할 변경 감사 로그를 남기는 데 쓴다.
  */
 export async function updateUserProfile(params: {
   targetId: string;
   patch: UserProfilePatch;
+  actorUid: string;
   actorRole: string;
   actorOrganizationId: string | null;
   actorTeamId: string | null;
 }) {
-  const { targetId, patch, actorRole, actorOrganizationId, actorTeamId } = params;
+  const { targetId, patch, actorUid, actorRole, actorOrganizationId, actorTeamId } = params;
   const { name, role, teamId, phone, status } = patch;
 
   // User.organizationId 는 nullable 이라 actorOrganizationId 가 null 이면 IS NULL 로 걸린다 —
@@ -507,6 +560,7 @@ export async function updateUserProfile(params: {
   if (!target || target.organizationId !== actorOrganizationId) {
     throw httpError(404, '사용자를 찾을 수 없습니다.');
   }
+  assertNotSuperAdminTarget(target);
 
   if (actorRole === 'teamLeader') {
     if (!actorTeamId || target.teamId !== actorTeamId) {
@@ -514,6 +568,13 @@ export async function updateUserProfile(params: {
     }
     if (role !== undefined || teamId !== undefined) {
       throw httpError(403, '직책·소속 팀 변경은 관리자만 할 수 있습니다.');
+    }
+    const isSelf = target.id === actorUid;
+    if (!isSelf && !TEAM_LEADER_EDITABLE_ROLES.includes(target.role)) {
+      throw httpError(403, '팀장은 직원·강사·영양사 정보만 수정할 수 있습니다.');
+    }
+    if (isSelf && status !== undefined) {
+      throw httpError(403, '본인의 재직 상태는 관리자만 바꿀 수 있습니다.');
     }
   }
 
@@ -528,6 +589,10 @@ export async function updateUserProfile(params: {
     }
   }
 
+  if ((role !== undefined && role !== 'admin') || isBlockedStatus(status)) {
+    await assertKeepsActiveAdmin(target);
+  }
+
   // 차단 상태로 바뀌는 순간을 남긴다 — 복원 시 되돌린다.
   const disabledAtData =
     status === undefined
@@ -535,7 +600,7 @@ export async function updateUserProfile(params: {
       : { disabledAt: status === 'disabled' || status === 'resigned' ? new Date() : null };
 
   const updated = await prisma.user.update({
-    where: { id: targetId },
+    where: { id: targetId, organizationId: actorOrganizationId },
     data: {
       ...(name !== undefined && { name }),
       ...(role !== undefined && { role }),
@@ -550,12 +615,11 @@ export async function updateUserProfile(params: {
   // Firestore·Storage 규칙은 PG가 아니라 클레임(orgId·role)만 보므로, 차단 상태면 클레임을 비우고
   // 세션을 회수해야 퇴사자가 규칙 기반 자원에 계속 접근하지 못한다. 이미 차단된 대상에 같은 요청을
   // 다시 보내도 회수를 되풀이해 실패 뒤 재시도가 가능하다.
-  const isBlocked = (s: string | null | undefined) => s === 'disabled' || s === 'resigned';
   try {
-    if (isBlocked(status)) {
+    if (isBlockedStatus(status)) {
       await auth.setCustomUserClaims(targetId, {});
       await auth.revokeRefreshTokens(targetId);
-    } else if (role || (status !== undefined && isBlocked(target.status))) {
+    } else if (role || (status !== undefined && isBlockedStatus(target.status))) {
       await auth.setCustomUserClaims(targetId, { role: updated.role, orgId: target.organizationId });
     }
   } catch (claimErr) {
@@ -564,5 +628,5 @@ export async function updateUserProfile(params: {
     throw httpError(500, '변경은 반영되었으나 로그인 권한 정리에 실패했습니다. 다시 시도해주세요.');
   }
 
-  return updated;
+  return { user: updated, previousRole: target.role };
 }

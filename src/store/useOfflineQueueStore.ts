@@ -32,6 +32,8 @@ interface OfflineQueueState {
   addToQueue: (draft: Omit<PerformanceDraft, 'id' | 'createdAt'>) => void;
   removeFromQueue: (id: string) => void;
   clearQueue: () => void;
+  /** 특정 사용자의 보관분을 지운다 — 로그아웃 뒤 ownerUid가 이미 비워졌어도 쓸 수 있게 uid를 직접 받는다. */
+  discardFor: (uid: string) => void;
 }
 
 // 소유자 구분 없이 저장하던 이전 버전의 고정 키 — 최초 로그인 사용자에게 1회 귀속 후 제거
@@ -104,5 +106,9 @@ export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => ({
   clearQueue: () => set((state) => {
     if (state.ownerUid) localStorage.removeItem(keyFor(state.ownerUid));
     return { queue: [] };
+  }),
+  discardFor: (uid) => set((state) => {
+    localStorage.removeItem(keyFor(uid));
+    return state.ownerUid === uid ? { queue: [] } : state;
   }),
 }));

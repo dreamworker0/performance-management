@@ -44,8 +44,8 @@ description: 보안 책임자(CSO) 모드. 실적관리 PWA의 보안 감사를 
 
 - **하이브리드 백엔드 3표면**
   - **Cloud Run** (`api/`, Express + Prisma + Neon PostgreSQL) — 신규 도메인 CRUD. 모든 멀티테넌트 데이터가 여기 있다.
-  - **Cloud Functions** (`functions/`, asia-northeast3) — 사이드이펙트만. 신청·승인 알림(이메일·알림톡·디스코드), OCR, 공휴일 동기화, Firestore 백업·야간 배치, AI 질의·헬스체크. **총 14개이고 정본은 `functions/src/index.ts`다.** 가입·승인 워크플로와 Custom Claims 설정, FCM 발송은 여기 없다 — 전부 Cloud Run이다.
-  - **Firestore** — 레거시 1도메인만 남았다: 인앱 알림 이력(`notifications`). 추가로 API가 유지하는 기관 서버 미러(`organizations`). 피드백·슈퍼관리자 캐시·FCM 토큰·`users`·직원 사전 등록(`preRegistered`)·급식 운영일지(`mealServiceLogs`)·공휴일 캐시(`system/holidays`·`customHolidays`)는 PG로 이관돼 rules가 전면 차단한다([docs/FIRESTORE_BOUNDARY.md](../../../docs/FIRESTORE_BOUNDARY.md)).
+  - **Cloud Functions** (`functions/`, asia-northeast3) — 사이드이펙트만. 신청·승인 알림(이메일·알림톡·디스코드), OCR, Firestore 백업·야간 배치, AI 질의·헬스체크. **총 12개이고 정본은 `functions/src/index.ts`다.** 가입·승인 워크플로와 Custom Claims 설정, FCM 발송은 여기 없다 — 전부 Cloud Run이다.
+  - **Firestore** — 화면이 읽는 도메인은 없다. API가 유지하는 기관 서버 미러(`organizations`)와 서버 전용 문서(`system/alimtalkLogs`·`_rateLimits`)만 남았다. 피드백·슈퍼관리자 캐시·FCM 토큰·`users`·직원 사전 등록(`preRegistered`)·급식 운영일지(`mealServiceLogs`)·공휴일 캐시(`system/holidays`·`customHolidays`)·인앱 알림(`notifications`)은 PG로 이관돼 rules가 전면 차단한다([docs/FIRESTORE_BOUNDARY.md](../../../docs/FIRESTORE_BOUNDARY.md)).
 - **프론트엔드** — React 19 + Vite, Firebase Auth로 로그인. `/api/*`는 Hosting rewrite로 Cloud Run에 전달.
 - **신뢰 경계**
   - 미인증 사용자 ↔ Firebase Auth ↔ `api/src/middleware/auth.ts`(토큰 검증 + `organizationId` 주입 + 역할 게이트).
@@ -163,7 +163,7 @@ grep -nE '^\.env' .gitignore
 - `request.auth != null`만 검사하고 `organizationId`/소유권을 검사하지 않는 규칙 → 인증된 타 기관 사용자가 교차 접근.
 - Storage: 임의 경로 업로드, 파일 크기·MIME 미제한, 공개 다운로드 URL.
 - 신규 도메인 데이터(실적·이용자)가 실수로 Firestore에 들어가 규칙으로만 보호되는지(원칙상 PostgreSQL이어야 함 — `docs/FIRESTORE_BOUNDARY.md`).
-- 클라이언트가 `src/lib/firestore/` 모듈을 우회해 직접 `getDocs/onSnapshot`을 호출하는지(절대 규칙 #7 위반).
+- 클라이언트가 `firebase/firestore`를 다시 import하는지(절대 규칙 #7 — 2026-10-16 A5로 프론트에서 걷어냈다. ESLint GUARD-4가 `src/` 전체에서 막는다).
 
 **심각도:** 인증 없는 read/write 규칙 = CRITICAL. `organizationId` 미검사 규칙으로 교차 기관 접근 = CRITICAL. 무제한 Storage 업로드 = HIGH.
 

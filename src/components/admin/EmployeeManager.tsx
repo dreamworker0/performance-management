@@ -36,7 +36,7 @@ export default function EmployeeManager() {
         fetchData
     } = useEmployeeManager();
     const { userData } = useAuth();
-    const selfUid = userData?.uid;
+    const selfUid = userData?.id;
     // 팀장은 자기 팀원만 조회·수정한다. 직책·소속 팀 변경, 권한 매트릭스, 계정 삭제,
     // 기관 전체 관리(사전등록·부서/팀·초대코드)는 관리자 전용이라 UI에서 숨긴다.
     const isTeamLeader = userData?.role === 'teamLeader';

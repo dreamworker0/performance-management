@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import { requireAdmin, requireRole } from '../middleware/auth.js';
+import { requireAdmin, requireAnyPagePermission, requireRole } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { currentFiscalYear } from '../lib/fiscalYear.js';
 import {
@@ -13,6 +13,7 @@ import {
   deleteCategoryNode,
   getAttendanceMatrix
 } from '../services/categoryService.js';
+import { moveCategoryNode } from '../services/categoryMoveService.js';
 import {
   bulkRegisterCategories,
   bulkDeleteCategories,
@@ -399,6 +400,26 @@ router.patch('/:id', requireRole('superAdmin', 'admin', 'teamLeader'), async (re
   }
 });
 
+// ── 분류 이동 (다른 상위 항목 아래로. 실적은 사업과 함께 옮겨진다) ──────
+// 트리 골격 변경이라 관리자 전용. dryRun 이면 바꾸지 않고 함께 옮겨질 실적 건수만 돌려준다.
+const CategoryMoveSchema = z.object({
+  parentId: z.string().min(1).nullable(),
+  dryRun: z.boolean().optional(),
+});
+
+router.post('/:id/move', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const { parentId, dryRun } = CategoryMoveSchema.parse(req.body);
+    const result = await moveCategoryNode(r.organizationId, req.params.id as string, parentId, {
+      dryRun,
+      actorUid: r.uid,
+    });
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
 // ── 삭제 (자식 있으면 거부 + 부모의 isLeaf 재계산) ───────────────
 router.delete('/:id', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -469,7 +490,8 @@ router.post('/copy-from-year', requireAdmin, async (req: Request, res: Response,
 });
 
 // ── 출석부 매트릭스 (명단 × 1~31일) ─────────────────────────────
-router.get('/:id/attendance-matrix', async (req: Request, res: Response, next: NextFunction) => {
+// 명단이 실리므로 GET /enrollments 와 같은 기준으로 막는다(출석 입력은 records 권한으로 통과).
+router.get('/:id/attendance-matrix', requireAnyPagePermission(['enrollments', 'read'], ['records', 'read']), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }

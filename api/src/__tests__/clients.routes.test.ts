@@ -19,7 +19,7 @@ vi.mock('../lib/prisma.js', () => ({
     programEnrollment: { findMany: vi.fn(), findFirst: vi.fn() },
     counselingRecord: { count: vi.fn() },
     auditLog: { create: vi.fn() },
-    clientProfile: { upsert: vi.fn(), updateMany: vi.fn() },
+    clientProfile: { upsert: vi.fn(), updateMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     clientStatusChange: { create: vi.fn() },
     adminDistrict: { findFirst: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
@@ -104,6 +104,43 @@ describe('clients routes', () => {
       };
       expect(arg.where.organizationId).toBe('org1');
       expect(arg.where.OR).toEqual([{ id: { in: ['c1'] } }]);
+    });
+
+    it('뒷자리 4자리로 찾으면 연락처 검색 표식으로도 찾아 이름 결과와 합친다', async () => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ id: 'c1' }] as never);
+      vi.mocked(prisma.clientProfile.findMany).mockResolvedValueOnce([{ clientId: 'c2' }] as never);
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+
+      await request(adminApp).get('/api/clients').query({ search: '5678' });
+
+      const profileArg = vi.mocked(prisma.clientProfile.findMany).mock.calls[0]?.[0] as {
+        where: { phoneLast4Hash?: { in: string[] }; client: { organizationId: string } };
+      };
+      // 다른 기관 이용자는 걸리지 않는다(절대 규칙 1)
+      expect(profileArg.where.client.organizationId).toBe('org1');
+      expect(profileArg.where.phoneLast4Hash?.in[0]).toMatch(/^[0-9a-f]{64}$/);
+      // 원문 번호는 쿼리에 실리지 않는다
+      expect(JSON.stringify(profileArg)).not.toContain('5678');
+      const arg = vi.mocked(prisma.client.findMany).mock.calls[0]?.[0] as { where: { OR?: unknown } };
+      expect(arg.where.OR).toEqual([{ id: { in: ['c1', 'c2'] } }]);
+    });
+
+    it('전체 번호는 하이픈이 있든 없든 같은 표식으로 찾는다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValue([]);
+      await request(adminApp).get('/api/clients').query({ search: '010-1234-5678' });
+      await request(adminApp).get('/api/clients').query({ search: '01012345678' });
+
+      const calls = vi.mocked(prisma.clientProfile.findMany).mock.calls.map(
+        (c) => (c[0] as { where: { phoneHash?: { in: string[] } } }).where.phoneHash?.in,
+      );
+      expect(calls[0]).toBeDefined();
+      expect(calls[0]).toEqual(calls[1]);
+    });
+
+    it('이름 검색어는 연락처 조회를 하지 않는다', async () => {
+      vi.mocked(prisma.client.findMany).mockResolvedValueOnce([]);
+      await request(adminApp).get('/api/clients').query({ search: '홍길동' });
+      expect(prisma.clientProfile.findMany).not.toHaveBeenCalled();
     });
 
     it('admin은 필터 없이 전체 이용자를 조회한다', async () => {

@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh\"",
             "timeout": 600
           }
         ]
@@ -48,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/block-secrets.mjs",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-secrets.mjs\"",
             "timeout": 5
           }
         ]
@@ -58,7 +58,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/deploy-gate.mjs",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/deploy-gate.mjs\"",
             "timeout": 5
           }
         ]
@@ -70,7 +70,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/fetch-in-components.mjs",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/fetch-in-components.mjs\"",
             "timeout": 5
           }
         ]
@@ -80,7 +80,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/router-prisma.mjs",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/router-prisma.mjs\"",
             "timeout": 5
           }
         ]

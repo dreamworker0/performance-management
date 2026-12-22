@@ -187,7 +187,7 @@ export default function NutritionistDailyLogPage() {
 
                         {/* 미수령 사유 */}
                         <div className="glass-card p-4">
-                            <label className="text-xs font-semibold text-surface-500 dark:text-surface-400 block mb-1.5">도시락/밀반찬 미수령 사유</label>
+                            <label className="text-xs font-semibold text-surface-500 dark:text-surface-400 block mb-1.5">도시락/밑반찬 미수령 사유</label>
                             <input
                                 type="text"
                                 value={form.unreceivedReason}

@@ -1,10 +1,12 @@
 /**
  * useOrgApplication — 기관 사용 신청 폼 로직 훅
- * 폼 상태, 파일 처리(검증/압축/드래그), 제출(익명로그인+업로드+OCR) 관리
+ * 폼 상태, 파일 처리(검증/압축/드래그), 제출(로그인 토큰으로 REST 접수) 관리
+ * 로그인한 사용자만 쓴다 — 비로그인 /apply는 ApplyLoginRedirect가 로그인으로 보낸다.
  */
 import { useState, useRef, useCallback } from 'react';
 import { auth as firebaseAuth } from '../lib/firebase';
 import imageCompression from 'browser-image-compression';
+import { isMobileNumber, toDialableNumber } from '../lib/phone';
 
 // 허용 파일 타입
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf'];
@@ -131,8 +133,14 @@ export default function useOrgApplication() {
     const handleSubmit = useCallback(async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
-        if (!form.orgName || !form.applicantName || !form.applicantEmail) {
+        if (!form.orgName || !form.applicantName || !form.applicantEmail || !form.applicantPhone) {
             setError('필수 항목을 모두 입력해주세요.');
+            return;
+        }
+
+        // 알림톡이 신청자 번호로 가므로 유선·대표번호는 받지 않는다(서버도 같은 규칙).
+        if (!isMobileNumber(toDialableNumber(form.applicantPhone))) {
+            setError('카카오톡을 받을 휴대폰 번호(010 등)를 입력해주세요. 사무실 전화번호로는 안내를 받을 수 없습니다.');
             return;
         }
 
@@ -193,6 +201,9 @@ export default function useOrgApplication() {
                 const errorMsg = err.message;
                 if (errorMsg.includes('resource-exhausted') || errorMsg.includes('요청이 너무 많습니다')) {
                     setError('요청 횟수를 초과했습니다. 나중에 다시 시도해주세요.');
+                } else if (errorMsg.includes('로그인')) {
+                    // 토큰 없음('로그인이 필요합니다.')·세션 만료(401) — 신청 API는 로그인을 요구한다.
+                    setError('로그인이 만료되어 신청서를 보내지 못했습니다. 다시 로그인한 뒤 입력한 내용과 첨부 서류를 새로 넣어 신청해주세요.');
                 } else if (errorMsg.includes('already-exists') || errorMsg.includes('이미 신청한')) {
                     setError('이미 신청한 기관이 있습니다. 이메일로 발송된 초대 코드를 확인하거나, 문의해주세요.');
                 } else {

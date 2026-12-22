@@ -4,7 +4,9 @@ import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { useAuth } from '../../hooks/useAuth';
 import { logout } from '../../lib/auth';
 import { SA_TEST_ROLE_KEY } from '../../App';
+import { resolveEffectiveRole } from '../../lib/saTestMode';
 import NotificationBell from '../common/NotificationBell';
+import SaTestModeBanner from '../common/SaTestModeBanner';
 import ErrorBoundary from '../common/ErrorBoundary';
 import AdminNotice from './AdminNotice';
 import { useTheme } from '../../hooks/useTheme';
@@ -16,10 +18,12 @@ import {
     DashboardIcon, UsersGroupIcon, UserCircleIcon, BuildingIcon,
     GlobeIcon, PencilIcon, ClipboardCheckIcon, ChartBarIcon,
     MenuIcon, CreditCardIcon, CogIcon, MoonIcon, SunIcon,
-    LogoutIcon, ArrowsRightLeftIcon, UserIcon,
+    LogoutIcon, ArrowsRightLeftIcon, UserIcon, CloseIcon,
 } from '../icons';
 
 const SIDEBAR_COLLAPSED_KEY = 'admin-sidebar-collapsed';
+/** 메뉴 아래 "Ctrl+클릭하면 새 탭" 안내를 닫았는지 (브라우저별로 기억) */
+const NEWTAB_TIP_DISMISSED_KEY = 'admin-newtab-tip-dismissed';
 
 const RecordsDashboard = lazyWithRetry(() => import('./RecordsDashboard'));
 const EmployeeManager = lazyWithRetry(() => import('./EmployeeManager'));
@@ -76,6 +80,14 @@ export default function AdminLayout() {
         if (typeof window === 'undefined') return false;
         return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
     });
+    const [newTabTipDismissed, setNewTabTipDismissed] = useState(() => {
+        if (typeof window === 'undefined') return true;
+        return localStorage.getItem(NEWTAB_TIP_DISMISSED_KEY) === 'true';
+    });
+    const dismissNewTabTip = () => {
+        localStorage.setItem(NEWTAB_TIP_DISMISSED_KEY, 'true');
+        setNewTabTipDismissed(true);
+    };
     const toggleCollapsed = () => {
         setCollapsed((prev) => {
             const next = !prev;
@@ -95,6 +107,9 @@ export default function AdminLayout() {
     // 메뉴 이동은 전부 여기를 지난다 — 입력 중인 내용이 있으면 옮기기 전에 묻는다.
     // 사이드바는 먼저 닫는다. "계속 입력"을 골랐을 때 가려져 있던 폼으로 바로 돌아간다.
     const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, to: string) => {
+        // Ctrl·Cmd·Shift+클릭은 브라우저에 맡긴다 — 새 탭(창)으로 열어 화면 여러 개를 나란히 본다.
+        // 새 탭은 따로 뜨는 화면이라 지금 화면의 입력 내용은 그대로 남으므로 물을 것이 없다.
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
         if (location.pathname === to) {
             e.preventDefault();
             return;
@@ -178,10 +193,13 @@ export default function AdminLayout() {
         },
     ];
 
+    // 메뉴·라우트는 유효 역할로 고른다 — 체험 중에는 userData.role이 'superAdmin'이라
+    // 팀장으로 체험해도 결제 관리·감사 로그가 보였다(서버는 팀장으로 보고 막는다).
+    const role = resolveEffectiveRole(userData?.role, isSuperAdmin);
     // 결제 관리는 관리자(+슈퍼관리자) 전용. 팀장은 그 외 전체 메뉴를 본다.
-    const isAdmin = !userData || userData.role === 'admin' || isSuperAdmin;
+    const isAdmin = !userData || role === 'admin' || role === 'superAdmin';
     // 전체 권한(관리자/팀장/슈퍼관리자)은 메뉴 전체 노출, 그 외(직원/강사/영양사)는 권한 필터.
-    const isFullAccess = isAdmin || userData?.role === 'teamLeader';
+    const isFullAccess = isAdmin || role === 'teamLeader';
     const visibleMenuItems = (isFullAccess
         ? menuItems
         : menuItems.filter(item => {
@@ -230,9 +248,23 @@ export default function AdminLayout() {
                     {visibleMenuItems.map((item) => (
                         <NavItem key={item.to} {...item} collapsed={collapsed} onClick={handleNavClick} />
                     ))}
-
-
                 </nav>
+
+                {/* 새 탭 안내 — 마우스·키보드가 있는 넓은 화면에서만. 접힌 메뉴에는 자리가 없다 */}
+                {!newTabTipDismissed && !collapsed && (
+                    <div className="hidden lg:flex items-start gap-1.5 mx-3 mb-2 px-3 py-2 rounded-xl bg-surface-50 dark:bg-surface-800/60 text-xs text-surface-500 dark:text-surface-400">
+                        <span className="flex-1 leading-relaxed">💡 메뉴를 <b className="font-semibold text-surface-700 dark:text-surface-300">Ctrl+클릭</b>하면 새 탭으로 열려 화면 여러 개를 나란히 볼 수 있어요.</span>
+                        <button
+                            type="button"
+                            onClick={dismissNewTabTip}
+                            aria-label="새 탭 안내 닫기"
+                            title="닫기"
+                            className="shrink-0 -m-1 p-1 rounded-lg text-surface-400 hover:text-surface-600 dark:hover:text-surface-200"
+                        >
+                            <CloseIcon className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                )}
 
                 <div className="p-3 border-t border-surface-100 dark:border-surface-700 space-y-1">
                     {collapsed ? (
@@ -274,50 +306,53 @@ export default function AdminLayout() {
 
             {/* 메인 콘텐츠 */}
             <main className="flex-1 flex flex-col min-w-0" role="main">
-                <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 px-4 lg:px-6 h-14 flex items-center justify-between safe-top">
-                    <button onClick={() => setSidebarOpen(true)} className="btn-icon lg:hidden" aria-label="메뉴 열기">
-                        <MenuIcon className="w-5 h-5" />
-                    </button>
-                    <div className="flex-1" />
-                    <div className="flex items-center gap-2">
-                        {isSuperAdmin && (
+                <header className="sticky top-0 z-30 bg-white/80 dark:bg-surface-900/80 backdrop-blur-md border-b border-surface-100 dark:border-surface-700 safe-top">
+                    <SaTestModeBanner />
+                    <div className="px-4 lg:px-6 h-14 flex items-center justify-between">
+                        <button onClick={() => setSidebarOpen(true)} className="btn-icon lg:hidden" aria-label="메뉴 열기">
+                            <MenuIcon className="w-5 h-5" />
+                        </button>
+                        <div className="flex-1" />
+                        <div className="flex items-center gap-2">
+                            {isSuperAdmin && (
+                                <button
+                                    onClick={() => {
+                                        startTransition(() => {
+                                            localStorage.removeItem(SA_TEST_ROLE_KEY);
+                                            window.location.href = '/super-admin';
+                                        });
+                                    }}
+                                    className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
+                                    title="슈퍼관리자 화면으로 복귀"
+                                >
+                                    ⚡ 슈퍼관리자
+                                </button>
+                            )}
                             <button
                                 onClick={() => {
-                                    startTransition(() => {
-                                        localStorage.removeItem(SA_TEST_ROLE_KEY);
-                                        window.location.href = '/super-admin';
-                                    });
-                                }}
-                                className="flex items-center gap-1 text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors font-medium"
-                                title="슈퍼관리자 화면으로 복귀"
-                            >
-                                ⚡ 슈퍼관리자
-                            </button>
-                        )}
-                        <button
-                            onClick={() => {
-                                if (isSuperAdmin) {
-                                    localStorage.setItem(SA_TEST_ROLE_KEY, 'employee');
-                                    startTransition(() => {
-                                        window.location.href = '/employee';
-                                    });
-                                } else {
-                                    void confirmLeaveUnsaved().then((ok) => {
-                                        if (!ok) return;
+                                    if (isSuperAdmin) {
+                                        localStorage.setItem(SA_TEST_ROLE_KEY, 'employee');
                                         startTransition(() => {
-                                            navigate('/employee');
+                                            window.location.href = '/employee';
                                         });
-                                    });
-                                }
-                            }}
-                            className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600 dark:hover:text-primary-400"
-                            title="모바일 화면으로 전환"
-                        >
-                            <ArrowsRightLeftIcon className="w-5 h-5" />
-                        </button>
+                                    } else {
+                                        void confirmLeaveUnsaved().then((ok) => {
+                                            if (!ok) return;
+                                            startTransition(() => {
+                                                navigate('/employee');
+                                            });
+                                        });
+                                    }
+                                }}
+                                className="btn-icon text-surface-500 dark:text-surface-400 hover:text-primary-600 dark:hover:text-primary-400"
+                                title="모바일 화면으로 전환"
+                            >
+                                <ArrowsRightLeftIcon className="w-5 h-5" />
+                            </button>
 
-                        <AdminNotice />
-                        <NotificationBell />
+                            <AdminNotice />
+                            <NotificationBell />
+                        </div>
                     </div>
                 </header>
 

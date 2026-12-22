@@ -138,6 +138,18 @@ describe('GET /api/exports/performance.csv — 입력 검증', () => {
       .query({ from: '2026-01-01', to: '2026-12-31' });
     expect(res.status).toBe(200);
   });
+
+  it('없는 사업 id면 404 — 기관 전체 실적을 내보내지 않는다', async () => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(null as never);
+
+    const res = await request(adminApp)
+      .get('/api/exports/performance.csv')
+      .query({ from: '2026-01-01', to: '2026-12-31', categoryId: 'missing' });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toContain('사업');
+    expect(vi.mocked(prisma.performanceRecord.findMany)).not.toHaveBeenCalled();
+  });
 });
 
 describe('GET /api/exports/performance.csv — 역할 스코프(기관 내 권한 경계)', () => {

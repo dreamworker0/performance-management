@@ -77,6 +77,7 @@ model Organization {
   preRegisteredEmployees        PreRegisteredEmployee[]
   mealServiceLogs               MealServiceLog[]
   customHolidays                CustomHoliday[]
+  inAppNotifications            InAppNotification[]
 
   @@map("organizations")
 }
@@ -115,6 +116,7 @@ model User {
   performanceCreated      PerformanceRecord[]  @relation("PerformanceCreator")
   performanceParticipated PerformanceRecord[]  @relation("PerformanceParticipant")
   enrollmentsRegistered   ProgramEnrollment[]  @relation("EnrollmentRegistrar")
+  inAppNotifications      InAppNotification[]
   leadingTeam             Team?                @relation("TeamLeader")
   organization            Organization?        @relation(fields: [organizationId], references: [id])
   team                    Team?                @relation("TeamMembers", fields: [teamId], references: [id])
@@ -327,6 +329,9 @@ model ClientProfile {
   // phone/address는 AES-256-GCM 암호문(enc:v1:...)으로 저장 — 평문보다 길어 TEXT 사용 (lib/pii.ts)
   phone           String?
   address         String?
+  // 연락처 검색용 표식 — 원문으로 되돌릴 수 없는 HMAC(lib/phoneSearchIndex.ts). 암호문은 비교할 수 없어서 따로 둔다.
+  phoneHash       String?        @db.VarChar(64)
+  phoneLast4Hash  String?        @db.VarChar(64)
   adminDistrictId String?
   incomeBracketId String?
   note            String?        @db.VarChar(500)
@@ -339,6 +344,8 @@ model ClientProfile {
 
   @@index([adminDistrictId])
   @@index([incomeBracketId])
+  @@index([phoneHash])
+  @@index([phoneLast4Hash])
   @@map("client_profiles")
 }
 
@@ -576,6 +583,7 @@ enum AuditAction {
   PERFORMANCE_EXPORT // 실적 내보내기(엑셀) — 사유를 함께 남긴다
   ORGANIZATION_PURGE // 기관 영구 삭제(데이터 파기) — 표별 지운 건수를 남긴다
   PARTNER_MERGE // 중복 단체 병합 — 실적을 다른 단체로 옮기고 원본을 지운다
+  CLIENT_DETAIL_VIEW // 비관리자의 이용자 상세 열람 — 목록에서 가린 연락처가 상세에서 풀린다
 }
 
 model AuditLog {
@@ -733,4 +741,26 @@ model CustomHoliday {
   /// 같은 기관에 같은 날짜를 두 번 넣지 않는다
   @@unique([organizationId, date])
   @@map("custom_holidays")
+}
+
+/// 인앱 알림 — 알림 종(NotificationBell)에 뜨는 개인 알림. Firestore notifications 를 대체한다
+/// (2026-10-16, Firestore 종결 A4). 만드는 쪽은 서버뿐(관리자 공지·피드백 답변 — lib/notification.ts)이고
+/// 받는 사람은 본인 것만 읽음·삭제한다. 실시간 구독(onSnapshot) 대신 화면이 보일 때 폴링한다.
+model InAppNotification {
+  id             String       @id @default(cuid())
+  organizationId String
+  /// 받는 사람 — User.id(Firebase uid)
+  targetUid      String
+  /// admin_notice · feedback_reply 등
+  type           String       @db.VarChar(40)
+  title          String       @db.VarChar(200)
+  message        String       @db.VarChar(2000)
+  read           Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  target         User         @relation(fields: [targetUid], references: [id], onDelete: Cascade)
+
+  /// 알림 종의 두 조회(미읽음 10건 · 최근 20건)가 모두 이 인덱스의 앞부분을 쓴다
+  @@index([targetUid, organizationId, read, createdAt(sort: Desc)])
+  @@map("in_app_notifications")
 }

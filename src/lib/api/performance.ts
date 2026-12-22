@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { PerformanceRecord, Enrollment, AttendanceMatrix, RecordType } from '../../types/performance';
+import type { PerformanceRecord, Enrollment, AttendanceMatrix, RecordType, StaffEduValues } from '../../types/performance';
 
 // ── Performance Records ──────────────────────────────────────────
 
@@ -41,7 +41,8 @@ export function exportPerformanceRecords(
  * 실적은 아예 걸리지 않는다 — 9월 한 달이 1000건을 넘자 같은 사람 실적 2건 중 1건만
  * 나오는 일이 실제로 있었다.
  */
-export type ListRecordsQuery = ListRecordsParams & { search?: string };
+/** mine: '1'이면 요청한 사람이 입력한 실적만("내 실적" 화면). */
+export type ListRecordsQuery = ListRecordsParams & { search?: string; mine?: '1'; limit?: string };
 
 export function getPerformanceRecords(params: ListRecordsQuery = {}): Promise<PerformanceRecord[]> {
   const q = new URLSearchParams();
@@ -155,6 +156,8 @@ export interface BulkAttendanceInput {
     isPaid?: boolean | null;
     /** 활동 */
     note?: string | null;
+    /** 직원교육 시간·구분(STAFF). 키는 types/performance.ts STAFF_EDU_KEYS */
+    extraValues?: StaffEduValues;
     /** 오프라인 임시 보관 표시용 */
     clientName?: string;
     participantName?: string;
@@ -341,6 +344,30 @@ export function createBulkIndividual(
   return postBulkChunks('/performance-records/bulk-individual', rows, onProgress);
 }
 
+/** 동명이인 후보 한 명 — 연락처는 끝 4자리만 온다. */
+export interface BulkNameCandidate {
+  clientNumber: string;
+  name: string;
+  birthDate: string | null;
+  phoneLast4: string | null;
+  district: string | null;
+  status: string;
+}
+
+export interface BulkNameCandidateResult {
+  name: string;
+  candidates: BulkNameCandidate[];
+}
+
+/** 엑셀 이름마다 이름이 같거나 끝글자(A·B·숫자)만 다른 이용자 후보를 받는다. */
+export async function fetchBulkNameCandidates(names: string[]): Promise<BulkNameCandidateResult[]> {
+  const res = await apiFetch<{ results: BulkNameCandidateResult[] }>(
+    '/performance-records/bulk-individual/name-candidates',
+    { method: 'POST', body: JSON.stringify({ names }) },
+  );
+  return res.results;
+}
+
 // ── 대량 단체(PARTNER) 일괄 등록 ─────────────────────────────────
 export interface BulkPartnerRow {
   categoryId: string;
@@ -413,6 +440,8 @@ export function bulkUpdatePerformanceRecords(
 
 /** 실적 수정으로 고칠 수 있는 값. 대상(이용자·단체·직원)과 유형은 바꿀 수 없다. */
 export interface UpdatePerformanceRecordInput {
+  /** 통째로 바꾼다 — 기존 값과 합쳐서 보낼 것 */
+  extraValues?: Record<string, string | number>;
   categoryId?: string;
   date?: string;
   session?: number;

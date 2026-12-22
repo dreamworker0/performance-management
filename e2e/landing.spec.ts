@@ -73,10 +73,11 @@ test.describe('랜딩 페이지', () => {
         await expect(page.getByText(/© 2026/)).toBeVisible();
     });
 
-    test('도입 신청 CTA 클릭 시 신청 페이지로 이동한다', async ({ page }) => {
+    // 비로그인 방문자는 신청 전에 로그인한다 — 신청 API가 로그인 토큰을 요구한다(e2e/org-application.spec.ts).
+    test('도입 신청 CTA 클릭 시 로그인 화면으로 이동한다', async ({ page }) => {
         const ctaBtn = page.getByRole('button', { name: /도입 신청/ }).first();
         await ctaBtn.click();
-        await expect(page).toHaveURL(/\/apply/);
+        await expect(page).toHaveURL(/\/login$/);
     });
 
     test('직원 로그인 버튼 클릭 시 로그인 페이지로 이동한다', async ({ page }) => {

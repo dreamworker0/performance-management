@@ -21,16 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 # ── 어느 러너에서 도는가 ───────────────────────────────────────────
-# 이 PC의 WSL 셀프호스티드 러너에서 돈다(2026-09-14~). 배경과 전체 배치는
-# ci.yml 상단의 같은 주석 참고.
-#
-# CI(CI_RUNNER)와 변수를 나눠 둔 이유 — PC가 꺼져 있을 때 **배포만** 호스티드로
-# 되돌릴 수 있어야 하기 때문이다. `gh variable delete DEPLOY_RUNNER` 한 줄이면
-# 빈 변수가 falsy 로 평가돼 ubuntu-latest 로 즉시 복귀한다(워크플로 수정 불필요).
-
-# setup-node 의 `cache: npm` 도 같은 맥락에서 뺐다 — 이유는 ci.yml 상단 참고.
-
-# 테스트에 붙은 --testTimeout=20000 은 러너 3대가 한 머신을 공유하기 때문이다 — ci.yml 상단 참고.
+# GitHub 호스티드(ubuntu-latest) 고정이다. 이유와 setup-node 의 `cache: npm` 을 뺀 배경은 ci.yml 상단 참고.
+# 테스트에 붙은 --testTimeout=20000 의 이유도 ci.yml 상단에 있다.
 
 jobs:
   # ── 문서 전용 변경인가 ─────────────────────────────────────────────
@@ -52,7 +44,7 @@ jobs:
   # 반대로 실수하면 고친 것이 운영에 안 나간 채 초록으로 끝난다.
   changes:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
@@ -134,7 +126,7 @@ jobs:
     # 문서만 바뀐 커밋은 건너뛴다 — 위 changes 잡 참고.
     needs: [changes]
     if: ${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && needs.changes.outputs.docs-only != 'true' }}
-    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # 15분이던 시절 실제로 15분 16초가 걸려 배포가 통째로 취소된 적이 있다(2026-09-04).
     # 취소는 실패처럼 보이지만 원인이 로그에 남지 않아 진단이 더 어렵다. 여유를 둔다.
     timeout-minutes: 25
@@ -148,7 +140,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node 22
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -278,7 +270,7 @@ jobs:
         run: |
           log="$RUNNER_TEMP/functions-deploy.log"
           deploy_functions_once() {
-            npx firebase-tools deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed 2>&1 | tee "$log"
+            npx --yes firebase-tools@15.31.0 deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed 2>&1 | tee "$log"
             return "${PIPESTATUS[0]}"
           }
           deploy_functions_once && exit 0
@@ -297,7 +289,7 @@ jobs:
       - name: Deploy Hosting
         run: |
           set +e
-          out="$(npx firebase-tools deploy --only hosting --project performance-management-e52ed 2>&1)"
+          out="$(npx --yes firebase-tools@15.31.0 deploy --only hosting --project performance-management-e52ed 2>&1)"
           code=$?
           printf '%s\n' "$out"
           if [ "$code" -ne 0 ] && printf '%s' "$out" | grep -q "is the current active version"; then
@@ -338,13 +330,9 @@ jobs:
 
       # 위 "Firebase 자격증명 설정" 이 만든 키 파일을 지운다. 이 파일은 $GITHUB_ENV 로
       # 여러 스텝이 공유하므로 스텝 안 trap 으로는 못 지우고, 잡 끝에 always() 로 둔다.
-      # 호스티드 러너는 VM 째 폐기되지만 셀프호스티드(CI_RUNNER/DEPLOY_RUNNER)는 /tmp 에
-      # 운영 서비스 계정 키가 잡마다 하나씩 쌓인다(2026-09-24 발견).
       - name: Firebase 자격증명 정리
         if: always()
         run: rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}"
 
-      # Cloud Run API(api/)는 이 파이프라인에 포함하지 않는다 — Prisma 마이그레이션 선행이
-      # 필요하고, 프론트 전용 push마다 컨테이너를 재빌드할 이유가 없다. 배포는 별도 수동:
-      #   gcloud run deploy performance-management-api --source ./api --region asia-northeast3
+      # Cloud Run API(api/)는 이 워크플로가 아니라 deploy-api.yml 이 CI 성공 뒤 자동 배포한다.
       # 절차: .agent/workflows/cloud-run-deploy.md

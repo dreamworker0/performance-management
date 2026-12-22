@@ -36,16 +36,16 @@ description: Cloud Functions, 프론트엔드 빌드 및 배포 시 발생하는
 **원인**: TypeScript 컴파일 결과를 GCP(Cloud Build)가 인식하지 못하거나, `main` 진입점이 잘못됨.
 **해결책**:
 1. `functions/package.json`에서 `gcp-build: ""` 스크립트 추가 확인 (Cloud Build 이중 빌드 방지).
-2. `functions/package.json`의 `main` 속성이 트랜스파일 결과물(`lib/functions/src/index.js` 또는 `lib/index.js`)을 올바르게 가리키는지 확인.
+2. `functions/package.json`의 `main` 속성이 트랜스파일 결과물(`lib/functions/src/index.js`)을 올바르게 가리키는지 확인.
 3. 로컬에서 사전에 `cd functions && npm run build`를 통해 `lib` 폴더가 정상 생성되었는지 검증.
 
 ### 2.4 auth/invalid-api-key 에러 (Vitest 로컬 테스트)
 **증상**: `npm test` 시 "Firebase: Error (auth/invalid-api-key)." 등 인증 에러 발생.
 **원인**: 테스트 환경(Vitest)에 Firebase 초기화에 필요한 `VITE_FIREBASE_API_KEY` 환경변수가 제대로 로딩되지 않거나 Mocking되지 않음.
 **해결책**:
-- `vite.config.ts`의 test 섹션에서 `env` 변수를 명시적으로 로드하거나 Mock 설정(`vi.mock`)을 통해 Firebase 초기화 부분을 모의(Mock) 객체로 우회한다.
+- `vitest.config.js`의 test 섹션에서 `env` 변수를 명시적으로 로드하거나 Mock 설정(`vi.mock`)을 통해 Firebase 초기화 부분을 모의(Mock) 객체로 우회한다.
 
 ## 3. 롤백 전략 (긴급 복구 시)
 앱 배포 직후 치명적인 오류(예: 인증·보안 규칙 변경 후 대량 로그인 실패, 5xx 급증)가 발생하면, 즉각적인 문제 분석보다 **원복(Rollback)**이 우선입니다.
-- **프론트엔드 롤백**: `firebase hosting:rollback` 명령 실행
+- **프론트엔드 롤백**: Firebase Console → Hosting → 릴리즈 기록에서 이전 버전을 롤백한다(CLI에는 되돌리기 전용 명령이 없다). 상세는 [ROLLBACK.md](../../../ROLLBACK.md)
 - **수동 원복 후 배포**: 문제가 발생한 커밋 이전으로 `git revert`를 수행한 후, `/deploy` 워크플로우를 재실행합니다.

@@ -106,7 +106,7 @@ firebase functions:log --only ocrDocument,autoVerifyDocument
 
 ### 4.1 백업 확인
 
-- **자동 백업**: `backupFirestore` 함수가 매일 18:00 KST 실행
+- **자동 백업**: `backupFirestore` 함수가 매일 03:00 KST 실행
 - **저장 위치**: Cloud Storage → `backups/firestore/YYYY-MM-DD/HH-MM-SS/` (날짜 폴더 아래 실행 시각별)
 - **포함 컬렉션**: organizations, users, categories, clients, performance_records, notifications
 
@@ -117,11 +117,9 @@ firebase functions:log --only ocrDocument,autoVerifyDocument
 
 ### 4.2 야간 정리 배치
 
-- `dailyNightlyBatch` 함수가 매일 19:30 KST 실행
-- 두 가지 작업을 서브작업별 try/catch로 격리 실행:
-  1. **purgeOrgs** — soft-delete 유예기간이 지난 기관 문서 영구 삭제
-  2. **cleanupCertificateImages** — 승인 후 30일 경과한 기관 인증서 이미지 스토리지 삭제
-- 기관 삭제는 30일 유예 후 이 배치의 `purgeOrgs` 작업으로 영구 삭제되며, 인증서 이미지는 승인 후 30일이 지나면 `cleanupCertificateImages` 작업으로 정리됩니다.
+- `dailyNightlyBatch` 함수가 매일 04:30 KST 실행 — **cleanupCertificateImages** 하나만 한다: 승인 후 30일 지난 기관의 고유번호증 사본을 Storage에서 지우고 Firestore 미러의 URL을 비운다.
+- 이어서 04:40 KST에 Cloud Scheduler `data-retention-daily`가 Cloud Run 보관 기한 정리(`api/src/services/retentionService.ts`)를 부른다. 삭제 30일·반려 90일 지난 기관 파기, 파기 기관의 감사 로그(2년)·결제(5년) 정리, 그리고 정본 PG의 고유번호증 사본 URL 정리를 같은 30일 기준으로 한다.
+- 예전 배치의 `purgeOrgs`(Firestore 문서만 지움)는 2026-10-05에 보관 기한 정리로 옮겨 없어졌다.
 
 ### 4.3 데이터 복구 (수동)
 

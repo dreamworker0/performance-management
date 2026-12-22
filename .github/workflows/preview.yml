@@ -15,15 +15,12 @@ permissions:
   id-token: write
 
 # ── 어느 러너에서 도는가 ───────────────────────────────────────────
-# 이 PC의 WSL 셀프호스티드 러너에서 돈다(2026-09-14~). 배경과 전체 배치,
-# 되돌리는 법은 ci.yml 상단의 같은 주석에 있다.
-
-# setup-node 의 `cache: npm` 도 같은 맥락에서 뺐다 — 이유는 ci.yml 상단 참고.
+# GitHub 호스티드(ubuntu-latest) 고정이다. 이유와 setup-node 의 `cache: npm` 을 뺀 배경은 ci.yml 상단 참고.
 
 jobs:
   preview:
     if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # npm이 느린 날 설치만으로 10분을 먹어 Deploy 스텝이 취소된 적이 있다(2026-09-04).
     timeout-minutes: 20
 
@@ -31,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node 22
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -83,7 +80,7 @@ jobs:
           # --json 결과(stdout)만 담는다. stderr(진행 로그)를 섞으면 JSON 파싱이 깨진다.
           # 실패 시에도 --json은 에러를 stdout(JSON)으로 내보내므로 echo로 확인 가능.
           deploy() {
-            npx firebase-tools hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json
+            npx --yes firebase-tools@15.31.0 hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json
           }
           out="$(deploy)"
           code=$?
@@ -139,8 +136,6 @@ jobs:
 
       # 위 "Firebase 자격증명 설정" 이 만든 키 파일을 지운다. 이 파일은 $GITHUB_ENV 로
       # 여러 스텝이 공유하므로 스텝 안 trap 으로는 못 지우고, 잡 끝에 always() 로 둔다.
-      # 호스티드 러너는 VM 째 폐기되지만 셀프호스티드(CI_RUNNER/DEPLOY_RUNNER)는 /tmp 에
-      # 운영 서비스 계정 키가 잡마다 하나씩 쌓인다(2026-09-24 발견).
       - name: Firebase 자격증명 정리
         if: always()
         run: rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}"
@@ -152,18 +147,16 @@ jobs:
   # 50개를 손으로 지워 풀었다 — 되풀이하지 않도록 닫는 시점에 정리한다.
   cleanup:
     if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
       # firebase.json이 있어야 hosting 명령이 대상 사이트를 찾는다.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # WSL 셀프호스티드 러너에는 리눅스 node 가 없고 PATH 에 Windows 의 nodejs 가 있다. 이 단계가
-      # 없으면 아래 npx 가 Windows npx 로 빠져 C:\Windows 에서 돌고 "could not locate firebase.json"
-      # 으로 실패한다(2026-09-24~10-05 내내 그랬다). 계약 테스트가 모든 잡에 강제한다.
+      # npx 를 쓰는 잡은 setup-node 를 먼저 둔다(계약 테스트가 강제).
       - name: Setup Node 22
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -191,7 +184,7 @@ jobs:
       - name: 미리보기 채널 삭제
         run: |
           set +e
-          out="$(npx --yes firebase-tools hosting:channel:delete "pr${{ github.event.number }}" --project performance-management-e52ed --force 2>&1)"
+          out="$(npx --yes firebase-tools@15.31.0 hosting:channel:delete "pr${{ github.event.number }}" --project performance-management-e52ed --force 2>&1)"
           code=$?
           echo "$out"
           # 채널을 만든 적 없는 PR도 닫힌다(dependabot PR, 빌드가 깨져 배포까지 못 간 PR).
@@ -207,8 +200,6 @@ jobs:
 
       # 위 "Firebase 자격증명 설정" 이 만든 키 파일을 지운다. 이 파일은 $GITHUB_ENV 로
       # 여러 스텝이 공유하므로 스텝 안 trap 으로는 못 지우고, 잡 끝에 always() 로 둔다.
-      # 호스티드 러너는 VM 째 폐기되지만 셀프호스티드(CI_RUNNER/DEPLOY_RUNNER)는 /tmp 에
-      # 운영 서비스 계정 키가 잡마다 하나씩 쌓인다(2026-09-24 발견).
       - name: Firebase 자격증명 정리
         if: always()
         run: rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}"

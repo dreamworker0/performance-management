@@ -141,7 +141,14 @@ export async function listApplications(status: 'pending' | 'rejected') {
 }
 
 // ── 승인 ─────────────────────────────────────────────────────────
-export async function approveApplication(actorUid: string, orgId: string) {
+// autoApproved: 자동 심사(applicationAutoVerifyService)가 승인했는지. 미러에 남기면
+// Functions notifyNewApplication이 승인 메일·알림톡을 보낸다. 수동 승인은 화면이 직접
+// 보내므로 false로 덮어 이중 발송을 막는다.
+export async function approveApplication(
+  actorUid: string,
+  orgId: string,
+  opts: { autoApproved?: boolean } = {},
+) {
   const target = await prisma.organization.findFirst({ where: { id: orgId, purgedAt: null } });
   if (!target) {
     throw { status: 404, message: '기관을 찾을 수 없습니다.' };
@@ -153,6 +160,7 @@ export async function approveApplication(actorUid: string, orgId: string) {
   });
   await mirrorOrgUpdate(orgId, {
     status: 'approved', approvedAt, inviteCode, rejectedAt: null, rejectReason: null,
+    autoApproved: opts.autoApproved === true,
   });
 
   const org = await prisma.organization.findUnique({ where: { id: orgId } });
@@ -166,20 +174,28 @@ export async function approveApplication(actorUid: string, orgId: string) {
     actorUid,
     targetType: 'Organization',
     targetId: orgId,
-    metadata: { decision: 'approved' },
+    metadata: { decision: 'approved', auto: opts.autoApproved === true },
   });
 
   return org;
 }
 
 // ── 거절 ─────────────────────────────────────────────────────────
-export async function rejectApplication(actorUid: string, orgId: string, reason: string) {
+// autoRejected: 자동 심사가 거절했는지. 미러에 남기면 Functions가 거절 메일을 보낸다.
+export async function rejectApplication(
+  actorUid: string,
+  orgId: string,
+  reason: string,
+  opts: { autoRejected?: boolean } = {},
+) {
   const rejectedAt = new Date();
   const org = await prisma.organization.update({
     where: { id: orgId },
     data: { status: 'rejected', rejectedAt, rejectReason: reason },
   });
-  await mirrorOrgUpdate(orgId, { status: 'rejected', rejectedAt, rejectReason: reason });
+  await mirrorOrgUpdate(orgId, {
+    status: 'rejected', rejectedAt, rejectReason: reason, autoRejected: opts.autoRejected === true,
+  });
 
   // 거절 사유는 슈퍼관리자가 직접 쓴 문장이라 개인정보가 섞일 수 있다 —
   // 사유 원문은 organizations 테이블에 이미 있으므로 여기엔 길이만 남긴다.
@@ -189,7 +205,7 @@ export async function rejectApplication(actorUid: string, orgId: string, reason:
     actorUid,
     targetType: 'Organization',
     targetId: orgId,
-    metadata: { decision: 'rejected', reasonLength: reason.length },
+    metadata: { decision: 'rejected', reasonLength: reason.length, auto: opts.autoRejected === true },
   });
 
   return org;
@@ -201,7 +217,9 @@ export async function restoreApplication(orgId: string) {
     where: { id: orgId },
     data: { status: 'pending', rejectedAt: null, rejectReason: null },
   });
-  await mirrorOrgUpdate(orgId, { status: 'pending', rejectedAt: null, rejectReason: null });
+  await mirrorOrgUpdate(orgId, {
+    status: 'pending', rejectedAt: null, rejectReason: null, autoRejected: false, autoApproved: false,
+  });
   return org;
 }
 

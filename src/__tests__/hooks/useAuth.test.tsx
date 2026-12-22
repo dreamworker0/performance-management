@@ -4,7 +4,6 @@ import { ReactNode } from 'react';
 
 // Firebase 모킹
 const mockOnAuthStateChanged = vi.fn();
-const mockOnSnapshot = vi.fn();
 
 vi.mock('../../lib/firebase', () => ({
     default: {},
@@ -16,12 +15,6 @@ vi.mock('firebase/auth', () => ({
     getAuth: vi.fn(() => ({ currentUser: null })),
     onAuthStateChanged: (...args: unknown[]) => mockOnAuthStateChanged(...args),
     GoogleAuthProvider: vi.fn(),
-}));
-vi.mock('firebase/firestore', () => ({
-    getFirestore: vi.fn(() => ({})),
-    doc: vi.fn(),
-    getDoc: vi.fn().mockResolvedValue({ exists: () => false }),
-    onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
 }));
 vi.mock('../../lib/tokenRefresh', () => ({
     refreshTokenSilently: vi.fn(),
@@ -51,7 +44,6 @@ beforeEach(() => {
         callback(null);
         return vi.fn(); // unsubscribe
     });
-    mockOnSnapshot.mockReturnValue(vi.fn());
 });
 
 describe('useAuth 기본 동작', () => {
@@ -91,5 +83,34 @@ describe('useAuth 역할별 분기', () => {
         validRoles.forEach(role => {
             expect(['superAdmin', 'admin', 'employee']).toContain(role);
         });
+    });
+});
+
+// 서비스 워커가 Firebase Storage 이미지(고유번호증·급식 사진·피드백 첨부)를 브라우저 캐시에
+// 7일 동안 둔다(src/sw.ts 'firebase-storage'). 로그아웃해도 남아서 복지관 공용 PC에서는
+// 다음 사람이 개발자 도구로 볼 수 있었다. 로그아웃하면 API 캐시와 함께 지운다.
+describe('useAuth 로그아웃 — 증빙 이미지 캐시', () => {
+    it('로그아웃 상태가 되면 firebase-storage 캐시를 지운다', async () => {
+        const del = vi.fn().mockResolvedValue(true);
+        vi.stubGlobal('caches', { delete: del });
+        try {
+            const { result } = renderHook(() => useAuth(), { wrapper: createWrapper() });
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            expect(del).toHaveBeenCalledWith('firebase-storage');
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('Cache Storage가 없는 브라우저에서도 로그아웃은 그대로 끝난다', async () => {
+        vi.stubGlobal('caches', undefined);
+        try {
+            const { result } = renderHook(() => useAuth(), { wrapper: createWrapper() });
+            await waitFor(() => expect(result.current.loading).toBe(false));
+            expect(result.current.user).toBeNull();
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });

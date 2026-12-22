@@ -56,7 +56,32 @@ describe('PATCH /api/organizations/me — 기관 정보 쓰기 단일 창구', (
     );
   });
 
-  it('Firestore 전용 필드(adminEmail·approvalLine 등)는 PG에 넣지 않고 미러에만 보낸다', async () => {
+  // 결재 라인은 PG에도 쓴다 — 화면(GET /me)이 PG를 읽기 때문이다. 예전에는 미러에만 써서
+  // 기관 설정에서 바꾼 결재 라인이 새로고침하면 되돌아갔고, 결재용 출력에도 반영되지 않았다.
+  it('결재 라인(approvalLine·hideApprovalLine)은 PG에 저장하고 미러에도 보낸다', async () => {
+    vi.mocked(prisma.organization.update).mockResolvedValueOnce({ id: 'org1' } as never);
+    fsUpdate.mockResolvedValueOnce(undefined);
+
+    const res = await request(makeApp(admin))
+      .patch('/api/organizations/me')
+      .send({
+        approvalLine: [{ title: '담당' }, { title: '팀장' }, { title: '관장' }],
+        hideApprovalLine: false,
+      });
+
+    expect(res.status).toBe(200);
+    const pgData = vi.mocked(prisma.organization.update).mock.calls[0][0].data as Record<string, unknown>;
+    expect(pgData.approvalLine).toEqual([{ title: '담당' }, { title: '팀장' }, { title: '관장' }]);
+    expect(pgData.hideApprovalLine).toBe(false);
+    expect(fsUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        approvalLine: [{ title: '담당' }, { title: '팀장' }, { title: '관장' }],
+        hideApprovalLine: false,
+      }),
+    );
+  });
+
+  it('Firestore 전용 필드(adminEmail)는 PG에 넣지 않고 미러에만 보낸다', async () => {
     vi.mocked(prisma.organization.update).mockResolvedValueOnce({ id: 'org1' } as never);
     fsUpdate.mockResolvedValueOnce(undefined);
 
@@ -72,8 +97,6 @@ describe('PATCH /api/organizations/me — 기관 정보 쓰기 단일 창구', (
     expect(res.status).toBe(200);
     const pgData = vi.mocked(prisma.organization.update).mock.calls[0][0].data as Record<string, unknown>;
     expect(pgData.adminEmail).toBeUndefined();
-    expect(pgData.approvalLine).toBeUndefined();
-    expect(pgData.hideApprovalLine).toBeUndefined();
     expect(fsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         adminEmail: 'admin@x.or.kr',

@@ -20,7 +20,21 @@ vi.mock('firebase-functions/v2/firestore', () => ({
     onDocumentWritten: (_doc: string, handler: any) => handler,
 }));
 
+vi.mock('../sendAlimtalk', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../sendAlimtalk')>()),
+    sendApprovalAlimtalk: vi.fn().mockResolvedValue({ success: true }),
+}));
+
+vi.mock('../verifyHelpers', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../verifyHelpers')>()),
+    sendApprovalEmailServer: vi.fn().mockResolvedValue(true),
+    sendRejectionEmail: vi.fn().mockResolvedValue(true),
+}));
+
+import * as nodemailer from 'nodemailer';
 import { sendDiscordAlert } from '../discord';
+import { sendApprovalAlimtalk } from '../sendAlimtalk';
+import { sendApprovalEmailServer, sendRejectionEmail } from '../verifyHelpers';
 import { notifyNewApplication, maskEmail } from '../notifyNewApplication';
 
 /** onDocumentWritten mock 덕분에 notifyNewApplication은 핸들러 함수 그 자체다. */
@@ -190,6 +204,108 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
 
             await fireEvent({ status: 'pending' }, { ...APPLICANT, status: 'approved' });
             expect(lastDiscordPayload()).not.toContain('홍길동');
+        });
+    });
+
+    // 신청서는 로그인 없이 누구나 낸다. 그 값을 그대로 HTML 에 넣으면 슈퍼관리자에게 가는
+    // 메일에 링크·마크업을 심을 수 있다(승인·거절 메일은 이미 escapeHtml 을 쓴다).
+    describe('관리자 신청 알림 메일 HTML 이스케이프', () => {
+        const ENV_KEYS = ['GMAIL_USER', 'GMAIL_APP_PASSWORD', 'ADMIN_NOTIFY_EMAIL'] as const;
+
+        beforeEach(() => {
+            vi.clearAllMocks();
+            process.env.GMAIL_USER = 'sender@test.kr';
+            process.env.GMAIL_APP_PASSWORD = 'pw';
+            process.env.ADMIN_NOTIFY_EMAIL = 'admin@test.kr';
+        });
+        afterEach(() => {
+            for (const k of ENV_KEYS) delete process.env[k];
+        });
+
+        function lastMailHtml(): string {
+            const results = (nodemailer.createTransport as Mock).mock.results;
+            const transporter = results[results.length - 1]!.value as { sendMail: Mock };
+            return (transporter.sendMail.mock.calls[0]![0] as { html: string }).html;
+        }
+
+        it('기관명·신청자·이메일·연락처의 마크업을 글자로 바꿔 넣는다', async () => {
+            await fireEvent(null, {
+                status: 'pending',
+                name: '<a href="https://evil.example">복지관</a>',
+                applicantName: '<b>홍길동</b>',
+                applicantEmail: '"><img src=x>@test.kr',
+                applicantPhone: '<script>1</script>',
+            });
+
+            const html = lastMailHtml();
+            expect(html).not.toContain('<a href="https://evil.example">');
+            expect(html).not.toContain('<b>홍길동</b>');
+            expect(html).not.toContain('<img src=x>');
+            expect(html).not.toContain('<script>');
+            expect(html).toContain('&lt;a href=&quot;https://evil.example&quot;&gt;복지관&lt;/a&gt;');
+            expect(html).toContain('&lt;b&gt;홍길동&lt;/b&gt;');
+        });
+    });
+
+    describe('자동 심사 결과 알림 (Cloud Run 자동 심사 → 미러 표시)', () => {
+        const APPLICANT = {
+            name: '행복복지관',
+            applicantName: '홍길동',
+            applicantEmail: 'apply@test.or.kr',
+            applicantPhone: '010-1234-5678',
+        };
+
+        beforeEach(() => {
+            vi.clearAllMocks();
+        });
+
+        it('자동 승인이면 승인 알림톡과 메일을 보낸다', async () => {
+            await fireEvent(
+                { ...APPLICANT, status: 'pending' },
+                { ...APPLICANT, status: 'approved', inviteCode: 'ABC123', autoApproved: true },
+            );
+
+            expect(sendApprovalAlimtalk).toHaveBeenCalledWith('010-1234-5678', '홍길동', '행복복지관', 'ABC123');
+            expect(sendApprovalEmailServer).toHaveBeenCalledWith('apply@test.or.kr', '행복복지관', 'ABC123', '홍길동');
+        });
+
+        it('수동 승인(autoApproved=false)이면 보내지 않는다 — 화면이 이미 보낸다', async () => {
+            await fireEvent(
+                { ...APPLICANT, status: 'pending' },
+                { ...APPLICANT, status: 'approved', inviteCode: 'ABC123', autoApproved: false },
+            );
+
+            expect(sendApprovalAlimtalk).not.toHaveBeenCalled();
+            expect(sendApprovalEmailServer).not.toHaveBeenCalled();
+        });
+
+        it('수동·일괄 등록(표시 없음)으로 바로 승인된 기관에도 보내지 않는다', async () => {
+            await fireEvent(null, { ...APPLICANT, status: 'approved', inviteCode: 'ABC123' });
+
+            expect(sendApprovalAlimtalk).not.toHaveBeenCalled();
+        });
+
+        it('자동 거절이면 사유를 담아 거절 메일을 보낸다', async () => {
+            await fireEvent(
+                { ...APPLICANT, status: 'pending' },
+                {
+                    ...APPLICANT, status: 'rejected', autoRejected: true,
+                    aiVerifyDetail: { rejected: true, reason: '종교단체는 현재 서비스 대상이 아닙니다.' },
+                },
+            );
+
+            expect(sendRejectionEmail).toHaveBeenCalledWith(
+                'apply@test.or.kr', '행복복지관', '종교단체는 현재 서비스 대상이 아닙니다.',
+            );
+        });
+
+        it('수동 거절이면 거절 메일을 보내지 않는다', async () => {
+            await fireEvent(
+                { ...APPLICANT, status: 'pending' },
+                { ...APPLICANT, status: 'rejected', autoRejected: false },
+            );
+
+            expect(sendRejectionEmail).not.toHaveBeenCalled();
         });
     });
 

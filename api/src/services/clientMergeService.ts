@@ -320,7 +320,14 @@ export async function findDuplicateGroups(organizationId: string): Promise<Dupli
             status: true,
             createdAt: true,
             profile: { select: { birthDate: true, phone: true } },
-            _count: { select: { performanceRecords: true, counselingRecords: true } },
+            // 중첩 _count에는 soft delete 확장이 닿지 않아 deletedAt 조건을 직접 건다.
+            // 빠뜨리면 삭제된 실적까지 세어 병합 미리보기(planMerge)의 이전 건수와 어긋난다.
+            _count: {
+                select: {
+                    performanceRecords: { where: { deletedAt: null } },
+                    counselingRecords: true,
+                },
+            },
         },
         orderBy: { createdAt: 'asc' },
     });

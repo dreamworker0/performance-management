@@ -393,7 +393,7 @@ describe('미리보기 채널 정리 계약', () => {
 // preview.yml 의 cleanup 잡이 이 상태로 2026-09-24 부터 PR 이 닫힐 때마다 "could not locate
 // firebase.json" 으로 실패했다(채널은 7일 만료로만 정리되고 있었다 — 2026-10-05 발견).
 describe('셀프호스티드 러너 Node 계약', () => {
-  const workflowFiles = ['ci.yml', 'deploy-api.yml', 'deploy.yml', 'pg-backup.yml', 'preview.yml'] as const;
+  const workflowFiles = ['automerge.yml', 'ci.yml', 'deploy-api.yml', 'deploy.yml', 'pg-backup.yml', 'pr-review.yml', 'preview.yml'] as const;
 
   function jobsOf(workflow: string): { name: string; body: string }[] {
     const lines = workflow.split('\n');
@@ -449,6 +449,9 @@ describe('브라우저 검증(CI browser 잡) 계약', () => {
 
   it('셀프호스티드 전제: 포트를 러너별로 나누고, 띄운 프로세스는 자기 그룹만 끈다', () => {
     expect(browserJob).toContain('RUNNER_NAME');
+    // 호스티드 러너 이름에도 숫자가 있다("GitHub Actions 1000020053") — 그대로 쓰면 포트가 65535 를 넘는다.
+    // 러너 이름의 숫자는 셀프호스티드일 때만 쓴다.
+    expect(browserJob).toContain('"${RUNNER_ENVIRONMENT:-}" = "self-hosted"');
     for (const v of ['E2E_AUTH_PORT', 'E2E_API_PORT', 'E2E_PREVIEW_PORT', 'LH_PORT']) {
       expect(browserJob, `${v} 포트 배정이 없습니다.`).toContain(v);
     }
@@ -650,6 +653,13 @@ describe('운영 문서 계약', () => {
     expectTermsInOrder(additiveSection, ['migrate_only', 'deploy_only']);
   });
 
+  it('롤백 문서가 없는 명령(hosting:rollback)을 안내하지 않는다', () => {
+    // firebase CLI 에 그런 명령은 없다. 장애가 난 순간에야 드러나는 종류의 오류다.
+    for (const doc of ['ROLLBACK.md', '.agent/workflows/rollback.md', '.agent/skills/troubleshoot-deployment/SKILL.md']) {
+      expect(read(doc), doc).not.toMatch(/firebase hosting:rollback/);
+    }
+  });
+
   it('폐기된 차량·예약·캘린더 장애 항목이 없다', () => {
     expect(operations).not.toMatch(/티맵|TMap|TMAP|예약↔캘린더|requireReservationApproval/);
   });
@@ -739,6 +749,27 @@ describe('배포 워크플로 공급망·출처 계약', () => {
 //      이어서 걸려 있던 deploy_only 가 그대로 돌아 테이블 없는 API 가 나갔다.
 //   ② Deploy 의 Functions·Rules 가 "Failed to make request to firebasestorage.googleapis.com".
 // 코드는 맞았고 네트워크만 흔들렸다. 그 두 지점만 네트워크에 덜 기대게 고정한다.
+// 2026-12-18 firebase-tools 16.x 가 나오면서(JDK 25 요구) 버전을 적지 않은 규칙 테스트가 코드 변경
+// 없이 깨졌다. 배포·미리보기도 같은 방식으로 부르고 있었다. 전부 한 버전으로 고정한다.
+describe('firebase-tools 버전 고정 계약', () => {
+  const files = [
+    'package.json',
+    ...readdirSync(resolve(root, '.github/workflows')).filter((f) => f.endsWith('.yml')).map((f) => `.github/workflows/${f}`),
+  ];
+  const calls = files.flatMap((file) =>
+    read(file)
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*#/.test(line))
+      .flatMap((line) => [...line.matchAll(/npx\s+(?:-\S+\s+)*firebase(?:-tools)?(@\S+)?/g)].map((m) => ({ file, version: m[1] }))),
+  );
+
+  it('npx 로 부르는 곳은 모두 같은 버전을 적는다', () => {
+    expect(calls.length).toBeGreaterThanOrEqual(7);
+    expect(calls.filter((c) => !/^@\d+\.\d+\.\d+$/.test(c.version ?? ''))).toEqual([]);
+    expect(new Set(calls.map((c) => c.version)).size).toBe(1);
+  });
+});
+
 describe('셀프호스티드 네트워크 내성 계약', () => {
   const deployApi = read('.github/workflows/deploy-api.yml');
   const deployWeb = read('.github/workflows/deploy.yml');
@@ -763,5 +794,132 @@ describe('셀프호스티드 네트워크 내성 계약', () => {
     // Hosting 을 막지 않는 기존 구조(continue-on-error + 마지막에 실패 반영)는 그대로다
     expect(step).toContain('continue-on-error: true');
     expect(deployWeb).toContain("if: steps.deploy_functions.outcome == 'failure'");
+  });
+});
+
+// 도입 당시(2026-11-02) 비공개 저장소라 GitHub 자동 머지·브랜치 보호(필수 체크)를 쓸 수 없어 라벨 기반
+// 워크플로로 대신했다. 2026-12-22 master 보호 규칙을 켠 뒤에도 이 방식을 계속 쓴다.
+// 머지는 master 를 바꾸는 쓰기 권한 작업이므로 무엇에 반응하고 무엇을 머지하는지를 고정한다.
+describe('automerge 라벨 워크플로 계약', () => {
+  const wf = read('.github/workflows/automerge.yml');
+  const ciName = /^name:\s*(.+)$/m.exec(read('.github/workflows/ci.yml'))![1]!.trim();
+
+  it('CI 워크플로가 끝났을 때와 라벨이 붙었을 때 반응한다 — CI 이름을 정확히 참조한다', () => {
+    expect(wf).toContain(`workflows: ["${ciName}"]`);
+    expect(wf).toMatch(/types:\s*\[completed\]/);
+    expect(wf).toMatch(/pull_request_target:\s*\n\s*types:\s*\[labeled\]/);
+  });
+
+  it('PR 이벤트로 돈 CI 가 성공했을 때만 머지를 시도한다', () => {
+    expect(wf).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(wf).toContain("github.event.workflow_run.event == 'pull_request'");
+  });
+
+  it('PR 코드를 체크아웃하지 않는다 — 쓰기 토큰과 함께 남의 코드를 실행하지 않는다', () => {
+    expect(wf).not.toContain('actions/checkout');
+    expect(wf).not.toMatch(/^\s*-?\s*run:.*\b(npm|npx|node)\b/m);
+  });
+
+  it('CI 가 검증한 그 커밋일 때만, 라벨이 있는 같은 저장소의 PR만 머지한다', () => {
+    expect(wf).toContain("const LABEL = 'automerge'");
+    expect(wf).toMatch(/head\.repo\?\.full_name\s*!==/);
+    expect(wf).toMatch(/pr\.draft/);
+    // 머지 API 에 sha 를 넘겨, 그사이 새 커밋이 올라왔으면 GitHub 가 거부하게 한다
+    expect(wf).toMatch(/pulls\.merge\(\{[^}]*sha:\s*headSha/s);
+    expect(wf).toContain("merge_method: 'squash'");
+  });
+
+  it('라벨 경로는 그 커밋의 CI 가 이미 성공했는지 확인한 뒤에만 머지한다', () => {
+    expect(wf).toMatch(/workflow_id:\s*'ci\.yml'/);
+    expect(wf).toMatch(/head_sha:\s*headSha/);
+    expect(wf).toMatch(/conclusion\s*!==\s*'success'/);
+  });
+
+  it('GITHUB_TOKEN 이 아닌 별도 토큰으로 머지한다 — 기본 토큰의 push 는 master CI·배포를 일으키지 않는다', () => {
+    expect(wf).not.toMatch(/github-token:\s*\$\{\{\s*(secrets\.GITHUB_TOKEN|github\.token)/);
+    // 머지 호출은 한 곳뿐이고, 그 단계가 AUTOMERGE_TOKEN 을 쓴다
+    expect(wf.match(/pulls\.merge\(/g)?.length).toBe(1);
+    expectTermsInOrder(wf, ['github-token: ${{ secrets.AUTOMERGE_TOKEN }}', 'pulls.merge(']);
+  });
+
+  it('머지할 PR 이 있을 때만 머지 토큰을 요구한다 — 라벨 없는 PR 의 CI 마다 실패로 남지 않게', () => {
+    expect(wf).toMatch(/core\.setOutput\('prs'/);
+    expect(wf.match(/if: steps\.pick\.outputs\.prs != '\[\]'/g)?.length).toBe(2);
+  });
+});
+
+// 2026-12-05 저장소를 공개로 바꾼 날 붙인 AI 리뷰. 시크릿(API 키)과 쓰기 토큰을 다루면서 PR 코드를
+// 실행하므로, 포크 PR·셀프호스티드 러너에 닿지 않는다는 전제를 문자열로 고정한다.
+describe('AI PR 리뷰 워크플로 계약', () => {
+  const wf = read('.github/workflows/pr-review.yml');
+  // 주석 속 설명("pull_request_target 으로 바꾸면…")은 설정이 아니다
+  const body = wf.split(/\r?\n/).filter((l) => !l.trim().startsWith('#')).join('\n');
+
+  it('pull_request 로만 돈다 — pull_request_target 은 포크 코드를 시크릿과 함께 실행한다', () => {
+    expect(body).toMatch(/^on:\s*\n\s+pull_request:/m);
+    expect(body).not.toContain('pull_request_target');
+    expect(body).not.toContain('workflow_run');
+  });
+
+  it('같은 저장소의 PR 만, dependabot·초안은 빼고 리뷰한다', () => {
+    expect(body).toContain('github.event.pull_request.head.repo.full_name == github.repository');
+    // github.actor 는 "이벤트를 일으킨 사람"이다 — 사람이 dependabot PR 에 review:again 을 붙이면
+    // 그 사람이 actor 가 되어 걸러지지 않는다. PR 작성자로 판별한다(PR #334 AI 리뷰 지적).
+    expect(body).toContain("github.event.pull_request.user.login != 'dependabot[bot]'");
+    expect(body).not.toContain('github.actor');
+    expect(body).toContain('!github.event.pull_request.draft');
+  });
+
+  it('겹친 실행 정리는 잡 수준에서 한다 — 건너뛸 라벨 이벤트가 진행 중인 리뷰를 취소하지 않게', () => {
+    // 워크플로 최상위 concurrency 는 잡 if 로 건너뛸 실행도 그룹에 넣는다. 라벨을 단 채로 PR 을
+    // 열면 opened 직후 labeled 가 와서 opened 리뷰를 취소하고, 자신은 건너뛴다(PR #334 AI 리뷰 지적).
+    expect(body).not.toMatch(/^concurrency:/m);
+    expect(body).toMatch(/^ {4}concurrency:\n {6}group: pr-review-/m);
+  });
+
+  it('체크아웃 자격 증명을 남기지 않는다 — npm ci 의 설치 스크립트가 토큰을 읽지 못하게', () => {
+    expect(body).toMatch(/actions\/checkout@[0-9a-f]{40}[^\n]*\n(?: {8}.+\n)*? {8}with:\n {10}persist-credentials: false/);
+  });
+
+  it('GitHub 호스티드 러너에 고정한다 — CI_RUNNER·DEPLOY_RUNNER 변수를 따르지 않는다', () => {
+    const runsOn = [...body.matchAll(/runs-on:\s*(.+)/g)].map((m) => m[1]!.trim());
+    expect(runsOn).toEqual(['ubuntu-latest']);
+    expect(body).not.toMatch(/self-hosted|vars\.(CI|DEPLOY)_RUNNER/);
+  });
+
+  it('토큰 권한은 읽기 + PR 코멘트뿐이다', () => {
+    expect(body).toMatch(/^permissions:\n {2}contents: read\n {2}pull-requests: write\n(?! )/m);
+  });
+
+  it('push 마다 돌지 않는다 — 열릴 때와 review:again 라벨일 때만', () => {
+    expect(body).toContain('types: [opened, reopened, ready_for_review, labeled]');
+    expect(body).not.toContain('synchronize');
+    expect(body).toContain("github.event.label.name == 'review:again'");
+  });
+
+  it('API 키가 없으면 설치·실행 없이 성공으로 끝난다', () => {
+    expect(body).toContain("secrets.ANTHROPIC_API_KEY != ''");
+    expect(body).toContain("secrets.GEMINI_API_KEY != ''");
+    // 체크아웃·setup-node·설치·실행 네 단계가 모두 키 게이트 뒤에 있다
+    expect(body.match(/if: steps\.keys\.outputs\.any == 'true'/g)?.length).toBe(4);
+    // 한쪽 키만 있을 때도, 고른 모델의 키가 없으면 실패가 아니라 건너뛴다
+    expect(read('scripts/pr-review.ts')).toMatch(/if \(!apiKey\) \{[\s\S]*?return;/);
+  });
+});
+
+describe('러너 고정 — 공개 저장소는 GitHub 호스티드에서만 돈다(2026-12-05)', () => {
+  // 저장소가 공개라 아무나 PR 을 열 수 있다. runs-on 이 변수(CI_RUNNER·DEPLOY_RUNNER)를 따르면
+  // 변수 하나만 다시 만들어도 PR 코드가 사용자 PC 의 셀프호스티드 러너에서 돈다.
+  // 그래서 모든 잡의 runs-on 을 ubuntu-latest 로 박아 둔다.
+  const workflows = readdirSync(resolve(root, '.github/workflows')).filter((f) => /\.ya?ml$/.test(f));
+
+  it.each(workflows)('%s 의 모든 잡이 ubuntu-latest 에서 돈다', (file) => {
+    const body = read(`.github/workflows/${file}`);
+    const runsOn = [...body.matchAll(/^\s*runs-on:\s*(.+?)\s*$/gm)].map((m) => m[1]);
+    expect(runsOn.length, `${file} 에 runs-on 이 없습니다.`).toBeGreaterThan(0);
+    for (const value of runsOn) expect(value, `${file}: runs-on 은 ubuntu-latest 여야 합니다.`).toBe('ubuntu-latest');
+    // 주석에서 옛 변수 이름을 설명하는 것은 괜찮다 — 실행되는 줄만 본다
+    const code = body.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
+    expect(code).not.toMatch(/vars\.(CI|DEPLOY)_RUNNER/);
   });
 });

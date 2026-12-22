@@ -20,9 +20,9 @@
    - **가입·승인 워크플로와 Custom Claims 설정은 Cloud Run에 있다**(2026-07-06 이관). **FCM 발송도 Cloud Run**이다(`api/src/lib/notification.ts`) — `functions/`에는 messaging 코드가 한 줄도 없다. 실제 목록은 항상 `functions/src/index.ts`가 정본이다
 3. **저장소**
    - PostgreSQL (Neon, ap-southeast-1): 신규 도메인(실적·이용자·사업·단체)
-   - Firestore: 기관 신청서·승인 워크플로(서버 미러), 인앱 알림 이력
-     — 피드백·슈퍼관리자 대시보드 집계·FCM 토큰(`users.fcmToken`)·직원 사전 등록(2026-10-14)·급식 운영일지(2026-10-15)·공휴일 캐시(2026-10-16)는 PG로 이관 완료([docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md))
-     — 남은 1개를 끊는 데 무엇이 드는지는 [docs/plans/2026-09-12-firestore-exit-plan.md](docs/plans/2026-09-12-firestore-exit-plan.md). **`firebase-db` 청크에는 `firebase/storage`가 같이 들어 있어 Firestore를 다 걷어내도 통째로 사라지지 않는다**(실측)
+   - Firestore: 기관 신청서·승인 워크플로(서버 미러) — 화면은 Firestore를 읽지 않는다
+     — 피드백·슈퍼관리자 대시보드 집계·FCM 토큰(`users.fcmToken`)·직원 사전 등록(2026-10-14)·급식 운영일지(2026-10-15)·공휴일 캐시·인앱 알림(2026-10-16)은 PG로 이관 완료([docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md))
+     — 프론트의 Firestore SDK는 걷어냈다(2026-10-16 A5 — `firebase-db` 청크 gzip 약 153KB → 8KB, Storage만 남음). 서버 미러를 끊는 데 무엇이 드는지는 [docs/plans/2026-09-12-firestore-exit-plan.md](docs/plans/2026-09-12-firestore-exit-plan.md)
 
 **배포**
 - Firebase Hosting → `/api/*` 요청은 Cloud Run `performance-management-api` 서비스로 rewrite
@@ -31,7 +31,8 @@
 
 **환경 제약**
 - **Node 22 LTS 권장** (Functions·Cloud Run 런타임과 일치). `fnm use 22` 후 작업. 과거 Node 24에서 발생하던 Rollup 빌드 실패는 Vite 8 전환으로 해소됨(Node 24 빌드 가능).
-- API 환경변수: 민감값(`DATABASE_URL`, `KAKAO_REST_API_KEY`, `SENTRY_DSN_API`, `PII_ENCRYPTION_KEY`, `HOLIDAY_API_KEY`)은 Secret Manager 시크릿 참조, 비민감값(`FIREBASE_PROJECT_ID`, `CORS_ORIGINS`)은 평문 env-vars
+- API 환경변수: 민감값(`DATABASE_URL`, `KAKAO_REST_API_KEY`, `SENTRY_DSN_API`, `PII_ENCRYPTION_KEY`, `HOLIDAY_API_KEY`)은 Secret Manager 시크릿 참조, 비민감값(`FIREBASE_PROJECT_ID`, `CORS_ORIGINS`, `SA_TEST_ORG_ID`)은 평문 env-vars
+  - `SA_TEST_ORG_ID`: 슈퍼관리자 체험 모드가 쓰는 **데모 기관** id. 없으면 체험 모드는 503으로 닫힌다(실제 기관 데이터를 열지 않는다). 체험 모드는 조회만 한다. 설정 방법은 [.agent/workflows/cloud-run-deploy.md](.agent/workflows/cloud-run-deploy.md) 환경변수 표
   - `HOLIDAY_API_KEY`는 `/api/holiday` (옛 중계)와 `/api/holidays`(PG 공휴일 캐시)가 사용. Functions·Cloud Run 양쪽에 모두 필요(알림톡 공휴일 판단은 Functions, 공휴일 캐시는 Cloud Run).
 - `PII_ENCRYPTION_KEY`: 이용자 연락처·주소 AES-256-GCM 암호화 키 (`api/src/lib/pii.ts`). **분실 시 암호문 복구 불가** — Secret Manager가 원본.
 - Functions 환경변수: `GEMINI_API_KEY`, `EMAILJS_*`, `HOLIDAY_API_KEY`, `ALIMTALK_PROXY_*`
@@ -51,7 +52,7 @@
 | `npm test` | Vitest 단위 |
 | `npm run test:e2e` | Playwright |
 | `npm run audit` | 보안 감사 |
-| `git push origin master` | **프로덕션 배포 (1차 경로)** — CI 검증 후 Hosting+Functions+Rules 자동 배포. **Cloud Run API도 CI 성공 시 자동 배포된다**(2026-09-04~) — 단 `api/`가 실제로 바뀐 경우에만, 그리고 운영에 미적용 Prisma 마이그레이션이 섞이면 `migration-guard`가 자동 경로를 끊고 수동 순서를 요구한다. 수동·비상 경로는 [.agent/workflows/cloud-run-deploy.md](.agent/workflows/cloud-run-deploy.md), 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
+| `gh pr merge <번호> --squash --delete-branch` | **프로덕션 배포 (1차 경로)** — `master`는 보호돼 있어 PR로만 바꾼다(직접 push 불가, CI 통과 필수). 머지하면 CI 검증 후 Hosting+Functions+Rules 자동 배포. **Cloud Run API도 CI 성공 시 자동 배포된다**(2026-09-04~) — 단 `api/`가 실제로 바뀐 경우에만, 그리고 운영에 미적용 Prisma 마이그레이션이 섞이면 `migration-guard`가 자동 경로를 끊고 수동 순서를 요구한다. 수동·비상 경로는 [.agent/workflows/cloud-run-deploy.md](.agent/workflows/cloud-run-deploy.md), 모니터링·롤백은 [.agent/workflows/push-deploy.md](.agent/workflows/push-deploy.md) |
 | `firebase deploy --only hosting` | 프론트엔드 수동 배포 (비상용) |
 
 > **새 세션·새 워크트리라면 먼저** [.agent/workflows/setup.md §5](.agent/workflows/setup.md)를 본다. `node_modules`가 **루트·api·functions 세 곳** 다 필요하고, `npm run build`는 `.env`, E2E는 Playwright 브라우저, 규칙 테스트는 Java가 있어야 한다. 루트만 설치하면 `cd api && npx vitest run`부터 막힌다.
@@ -65,7 +66,6 @@
 **프론트엔드**
 - `src/components/` — 역할별 분리: `auth/`, `superAdmin/`, `admin/`, `employee/`, `common/`
 - `src/lib/api/` — Cloud Run API 클라이언트. `index.ts`를 통해 export. 신규 도메인(실적·이용자·사업)은 **반드시 여기**를 통한다.
-- `src/lib/firestore/` — Firestore 직접 접근 모듈. **레거시 도메인 전용**(알림). 신규 도메인 코드에서는 import 금지.
 - `src/types/` — 도메인별 타입. 신규 5유형 실적은 `types/performance.ts`, 상담은 `types/records.ts`. (Program/Meal/Visit 타입과 그 API 클라이언트는 M3에서 모델이 삭제되며 함께 제거됐다.)
 - `src/hooks/` — 비즈니스 로직을 컴포넌트에서 분리
   - 조회 훅의 `loading`·`error`·`refresh` 뼈대는 [src/hooks/useAsyncData.ts](src/hooks/useAsyncData.ts)를 쓴다. 언마운트 뒤 setState 없음 · 경쟁 응답은 마지막 요청만 반영 · `refresh()`가 옛 값을 되살리지 않음 세 가지를 보장한다. **캐시가 아니다** — 캐시와 무효화는 `apiFetch`의 `invalidateApiPath()` 한 곳이 정본이다.
@@ -93,7 +93,7 @@
 4. **커밋 메시지는 한국어 + Conventional Commits** — `feat:`, `fix:`, `chore:`, `refactor:`. commitlint로 강제됨.
 5. **민감 정보 금지** — `.env`/`.env.local`, `DATABASE_URL`은 절대 커밋·노출 금지.
 6. **API 클라이언트는 `src/lib/api/`만 사용** — 컴포넌트에서 `fetch` 직접 호출 금지. `apiFetch` 래퍼 사용.
-7. **Firestore 접근은 `src/lib/firestore/` 모듈 경유** — 신규 도메인은 절대 Firestore에서 읽지 않는다. 레거시 도메인(기관 신청, 피드백 등)도 컴포넌트에서 직접 `getDocs/onSnapshot` 호출하지 말고 모듈에 캡슐화한다. 종착지 결정은 [docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md) 참고.
+7. **프론트는 Firestore를 쓰지 않는다** — 2026-10-16(A5)로 `firebase/firestore`·`src/lib/firestore/`를 걷어냈다. 데이터는 전부 `src/lib/api/`의 Cloud Run API로 읽고 쓴다. 다시 들이면 로그인 사용자가 매 세션 받던 청크(gzip 약 146KB)가 되살아나므로 ESLint GUARD-4가 `src/` 전체에서 막는다. Firestore에 남은 서버 미러(`organizations` 등)는 API·Functions가 admin SDK로 다룬다. 경계는 [docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md).
 8. **새 Prisma 마이그레이션은 멱등하게 쓴다** — `ADD/DROP COLUMN`, `CREATE/DROP TABLE`, `CREATE/DROP INDEX`는 `IF NOT EXISTS`/`IF EXISTS`로, 문법이 없는 `CREATE TYPE`·`ADD CONSTRAINT`는 `DO $$` 블록으로 감싼다. `scripts/check-migration-ddl.ts`가 CI에서 강제한다(기존 27개는 동결). **`prisma migrate dev` 생성물은 가드를 붙이지 않으므로 손으로 고쳐야 한다.** 이유: 운영 `_prisma_migrations`에 롤백 처리된 실패가 5건 있고 그중 하나가 42701(duplicate_column)이다 — 실패한 마이그레이션은 이후 전부를 막는다.
 9. **고위험 행위는 감사 로그를 남긴다** — 실적 일괄 삭제·이용자 PII 내보내기·권한 변경·기관 승인/거절·이용자 일괄 등록 5종. `api/src/services/auditLogService.ts`의 `recordAudit`을 본 작업 성공 뒤에 부른다(throw하지 않는다). **`metadata`에 PII 원문 금지** — `api/src/__tests__/auditLog.test.ts`가 호출부를 정적으로 검사한다.
 10. **모달 오버레이는 `useDialog`를 붙인다** — `fixed inset-0`로 대화상자를 직접 그릴 때 [src/hooks/useDialog.ts](src/hooks/useDialog.ts)가 `role="dialog"`·`aria-modal`·Escape·포커스 트랩·포커스 복원·배경 스크롤 잠금을 준다. 새 모달은 공용 [Modal](src/components/common/Modal.tsx) 프리미티브를 우선 쓰고, 배경·애니메이션이 달라 못 쓸 때만 훅을 직접 붙인다. `src/__tests__/hooks/useDialog.test.tsx`가 모든 `fixed inset-0` 오버레이를 정적으로 검사한다(모달이 아닌 것은 그 파일의 예외 목록에 이유와 함께 적는다).

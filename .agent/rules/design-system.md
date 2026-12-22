@@ -11,7 +11,7 @@ description: 실적관리 프로그램 디자인 시스템 규칙. 새 컴포넌
 
 ## 1. 색상 팔레트
 
-> `tailwind.config.js`에 정의된 커스텀 색상만 사용한다. Tailwind 기본 `blue`, `green`, `slate` 등을 직접 쓰지 않는다.
+> `src/index.css`의 `@theme`에 정의된 커스텀 색상만 사용한다. Tailwind 기본 `blue`, `green`, `slate` 등을 직접 쓰지 않는다.
 
 | 토큰 | 용도 | 실제 색상 |
 |------|------|-----------|
@@ -167,7 +167,7 @@ badge-neutral  — 중립 (회색)
 
 ## 6. 애니메이션 & 상호작용
 
-### 6.1 Tailwind 커스텀 애니메이션 (tailwind.config.js)
+### 6.1 Tailwind 커스텀 애니메이션 (`src/index.css`의 `@theme`)
 | 클래스 | 용도 |
 |--------|------|
 | `animate-fade-in` | 페이지/섹션 진입 |

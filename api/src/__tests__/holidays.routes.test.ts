@@ -20,7 +20,10 @@ vi.mock('firebase-admin/firestore', () => ({
 }));
 
 import router from '../routes/holidays.js';
-import { getNationalHolidays, parsePublicHolidayResponse, FRESH_MS, EMPTY_FRESH_MS } from '../services/holidayService.js';
+import {
+  getNationalHolidays, parsePublicHolidayResponse, fetchPublicHolidays, resetHolidayFetchBackoff,
+  FRESH_MS, EMPTY_FRESH_MS, FETCH_TIMEOUT_MS, RETRY_AFTER_MS,
+} from '../services/holidayService.js';
 import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import type { Role } from '../middleware/auth.js';
@@ -49,6 +52,7 @@ beforeEach(() => {
     prisma.customHoliday.findMany, prisma.customHoliday.create, prisma.customHoliday.deleteMany,
   ]) vi.mocked(fn).mockReset();
   fetchYear.mockReset();
+  resetHolidayFetchBackoff();
 });
 
 describe('getNationalHolidays — lazy 캐시', () => {
@@ -108,6 +112,71 @@ describe('getNationalHolidays — lazy 캐시', () => {
     fetchYear.mockRejectedValueOnce(new Error('timeout'));
 
     await expect(getNationalHolidays(2026, { fetchYear, now: () => NOW })).rejects.toMatchObject({ status: 502 });
+  });
+});
+
+// 2026-10-16 운영에서 Cloud Run 이 apis.data.go.kr 에 연결하지 못했다(매번 10초 ConnectTimeout).
+// 캐시가 오래되면 공휴일 요청마다 10초씩 기다리게 되므로, 짧게 끊고 한동안 다시 묻지 않는다.
+describe('공공데이터 장애 — 짧게 끊고 한동안 다시 묻지 않는다', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+  it('공공데이터 요청에 타임아웃 신호를 건다(기본 10초 연결 대기를 기다리지 않는다)', async () => {
+    expect(FETCH_TIMEOUT_MS).toBeLessThanOrEqual(5_000);
+    vi.stubEnv('HOLIDAY_API_KEY', 'test-key');
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => publicBody('') });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchPublicHolidays(2026);
+
+    expect(fetchMock.mock.calls[0]![1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('실패한 뒤 RETRY_AFTER_MS 동안은 외부 API 를 다시 부르지 않고 PG 값을 바로 준다', async () => {
+    for (let i = 0; i < 2; i++) {
+      vi.mocked(prisma.holidayYear.findUnique).mockResolvedValueOnce({ year: 2026, fetchedAt: new Date(0) } as never);
+      vi.mocked(prisma.holiday.findMany).mockResolvedValueOnce(ROWS as never);
+    }
+    fetchYear.mockRejectedValueOnce(new Error('timeout'));
+
+    await getNationalHolidays(2026, { fetchYear, now: () => NOW });
+    const again = await getNationalHolidays(2026, { fetchYear, now: () => new Date(NOW.getTime() + RETRY_AFTER_MS - 1) });
+
+    expect(fetchYear).toHaveBeenCalledTimes(1);
+    expect(again).toEqual({ '2026-10-03': '개천절', '2026-10-09': '한글날' });
+  });
+
+  it('RETRY_AFTER_MS 가 지나면 다시 시도한다', async () => {
+    for (let i = 0; i < 2; i++) {
+      vi.mocked(prisma.holidayYear.findUnique).mockResolvedValueOnce({ year: 2026, fetchedAt: new Date(0) } as never);
+      vi.mocked(prisma.holiday.findMany).mockResolvedValueOnce(ROWS as never);
+    }
+    fetchYear.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({ '2026-10-03': '개천절' });
+
+    await getNationalHolidays(2026, { fetchYear, now: () => NOW });
+    await getNationalHolidays(2026, { fetchYear, now: () => new Date(NOW.getTime() + RETRY_AFTER_MS) });
+
+    expect(fetchYear).toHaveBeenCalledTimes(2);
+  });
+
+  it('PG 에도 없으면 쉬는 동안 곧바로 502 — 요청마다 외부 API 를 기다리지 않는다', async () => {
+    for (let i = 0; i < 2; i++) {
+      vi.mocked(prisma.holidayYear.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(prisma.holiday.findMany).mockResolvedValueOnce([] as never);
+    }
+    fetchYear.mockRejectedValueOnce(new Error('timeout'));
+
+    await expect(getNationalHolidays(2026, { fetchYear, now: () => NOW })).rejects.toMatchObject({ status: 502 });
+    await expect(getNationalHolidays(2026, { fetchYear, now: () => NOW })).rejects.toMatchObject({ status: 502 });
+    expect(fetchYear).toHaveBeenCalledTimes(1);
+  });
+
+  it('쉬는 기간은 연도별이다 — 2026 실패가 2027 조회를 막지 않는다', async () => {
+    vi.mocked(prisma.holidayYear.findUnique).mockResolvedValueOnce({ year: 2026, fetchedAt: new Date(0) } as never).mockResolvedValueOnce(null);
+    vi.mocked(prisma.holiday.findMany).mockResolvedValueOnce(ROWS as never).mockResolvedValueOnce([] as never);
+    fetchYear.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({ '2027-01-01': '1월1일' });
+
+    await getNationalHolidays(2026, { fetchYear, now: () => NOW });
+    expect(await getNationalHolidays(2027, { fetchYear, now: () => NOW })).toEqual({ '2027-01-01': '1월1일' });
   });
 });
 

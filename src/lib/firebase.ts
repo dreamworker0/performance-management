@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
 import { authReady as _authReady } from './firebaseAuth';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, getFirestore, clearIndexedDbPersistence, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { initializeAppCheck, ReCaptchaV3Provider, onTokenChanged } from 'firebase/app-check';
@@ -118,186 +117,18 @@ export const auth = getAuth(app);
 // 중복 호출 대신 기존 Promise를 재수출하여 ~200-500ms 절감.
 export const authReady = _authReady;
 
-// IndexedDB / Firestore 비동기 에러 억제 (Sentry 노이즈 방지)
-function isFirestorePersistenceError(msg: string) {
-    if (!msg) return false;
-    return (
-        msg.includes('INTERNAL ASSERTION FAILED') ||
-        msg.includes('QuotaExceededError') ||
-        msg.includes('Encountered full disk') ||
-        msg.includes('Failed to obtain exclusive access') ||
-        msg.includes('Internal error opening backing store') ||
-        msg.includes('indexedDB.open') ||
-        (msg.includes('AbortError') && !msg.includes('fetch')) ||
-        msg.includes('UnknownError') ||
-        msg.includes('Failed to delete record from object store') ||
-        msg.includes("Cannot read properties of null (reading 'Te')") ||
-        msg.includes('mutating the [[Prototype]]') ||
-        msg.includes('A mutation operation was attempted on a database that did not allow mutations') ||
-        msg.includes('The object can not be found here') ||
-        msg.includes('The node to be removed is not a child of this node') ||
-        msg.includes('BloomFilter') ||
-        msg.includes('BloomFilterError')
-    );
-}
-
-// QuotaExceeded 전용: 사용자가 저장공간을 확보하도록 1회만 안내
-let quotaAlertShown = false;
-function showQuotaAlert(msg: string) {
-    if (quotaAlertShown) return;
-    if (msg.includes('QuotaExceededError') || msg.includes('Encountered full disk')) {
-        quotaAlertShown = true;
-        // 비-React 모듈이지만 react-hot-toast의 toast()는 명령형 API라 호출 가능.
-        // 드문 에러 경로이므로 동적 import로 부트스트랩 번들과 분리한다.
-        void import('react-hot-toast').then(({ default: toast }) => {
-            toast.error('기기 저장공간이 부족합니다. 불필요한 앱이나 파일을 삭제한 후 다시 시도해주세요.', { duration: 8000 });
-        });
-    }
-}
-
-function isCacheCorruptionError(msg: string) {
-    if (!msg) return false;
-    return (
-        msg.includes('Failed to obtain exclusive access') ||
-        msg.includes('Internal error opening backing store') ||
-        msg.includes('A mutation operation was attempted on a database that did not allow mutations') ||
-        msg.includes('BloomFilter') ||
-        msg.includes('BloomFilterError') ||
-        msg.includes('indexedDB.open')
-    );
-}
-
-let isRecoveringCache = false;
-async function attemptCacheRecovery() {
-    if (isRecoveringCache || typeof window === 'undefined') return;
-    isRecoveringCache = true;
-    console.warn('[Firestore] 로컬 캐시 꼬임 감지. 자동 복구를 시작합니다.');
+// === 예전 Firestore 로컬 캐시 정리 ===
+// 2026-10-16 Firestore 종결 A5 — 화면이 Firestore 를 더는 쓰지 않아 SDK 와 초기화(영속 캐시·IndexedDB
+// 오류 억제·캐시 꼬임 자동 복구)를 걷어냈다. 예전 SDK 가 기기에 남긴 영속 캐시(IndexedDB, 최대 25MB)는
+// 아무도 지우지 않으므로 유휴 시점에 지운다. 없으면 아무 일도 없고, 실패해도 앱 동작과 무관하다.
+function clearLegacyFirestoreCache() {
+    if (typeof window === 'undefined' || !window.indexedDB || import.meta.env.MODE === 'test') return;
     try {
-        if (typeof db !== 'undefined' && db) {
-            await clearIndexedDbPersistence(db);
-        }
-        console.warn('[Firestore] 복구 완료. 페이지를 새로고침합니다.');
-        if (!sessionStorage.getItem('firestore_recovered')) {
-            sessionStorage.setItem('firestore_recovered', 'true');
-            window.location.reload();
-        } else {
-            void import('react-hot-toast').then(({ default: toast }) => {
-                toast.error('오프라인 데이터 로딩 중 문제가 지속됩니다. 브라우저 방문 기록(캐시·쿠키)을 비운 후 다시 시도해주세요.', { duration: 8000 });
-            });
-            sessionStorage.removeItem('firestore_recovered');
-        }
-    } catch (err) {
-        console.error('[Firestore] 캐시 자동 복구 실패:', err);
-    } finally {
-        isRecoveringCache = false;
-    }
+        window.indexedDB.deleteDatabase(`firestore/[DEFAULT]/${firebaseConfig.projectId}/main`);
+    } catch { /* 지우지 못해도 무관 */ }
 }
+scheduleIdle(clearLegacyFirestoreCache);
 
-if (typeof window !== 'undefined') {
-    window.addEventListener('error', (event) => {
-        const msg = event?.message || '';
-        if (isFirestorePersistenceError(msg)) {
-            console.warn('[Firestore] 지속성 에러 억제:', msg);
-            if (isCacheCorruptionError(msg)) {
-                attemptCacheRecovery();
-            } else {
-                showQuotaAlert(msg);
-            }
-            event.preventDefault();
-            return true;
-        }
-    });
-    window.addEventListener('unhandledrejection', (event) => {
-        const msg = event?.reason?.message || String(event?.reason || '');
-        if (isFirestorePersistenceError(msg)) {
-            console.warn('[Firestore] 지속성 에러 억제:', msg);
-            if (isCacheCorruptionError(msg)) {
-                attemptCacheRecovery();
-            } else {
-                showQuotaAlert(msg);
-            }
-            event.preventDefault();
-        }
-        // permission-denied 에러는 useAuth의 onSnapshot에서 재시도/로그아웃으로
-        // 이미 처리되므로 unhandledrejection으로 Sentry에 중복 리포트되지 않도록 억제
-        if (event?.reason?.code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
-            console.warn('[Firestore] 권한 에러 억제 (앱 로직에서 처리됨):', msg);
-            event.preventDefault();
-        }
-    });
-}
-
-// IndexedDB 가용성 사전 검사 (프라이빗 모드, 비정상 스토리지 등 감지)
-async function checkIndexedDBAvailability() {
-    if (typeof window === 'undefined' || !window.indexedDB) return false;
-    try {
-        const testRequest = window.indexedDB.open('__idb_test__');
-        return await new Promise((resolve) => {
-            testRequest.onsuccess = () => {
-                testRequest.result.close();
-                window.indexedDB.deleteDatabase('__idb_test__');
-                resolve(true);
-            };
-            testRequest.onerror = () => resolve(false);
-            // 일부 환경에서는 onblocked가 발생
-            testRequest.onblocked = () => resolve(false);
-            // 타임아웃 (2초 이내 응답 없으면 불가 판정)
-            setTimeout(() => resolve(false), 2000);
-        });
-    } catch {
-        return false;
-    }
-}
-
-// Firestore 초기화 (동기 시도 후 비동기 IndexedDB 검사 필요 시 재초기화)
-let db: ReturnType<typeof getFirestore>;
-
-function initFirestoreSync() {
-    try {
-        if (typeof window === 'undefined') {
-            return initializeFirestore(app, { localCache: memoryLocalCache() });
-        }
-        return initializeFirestore(app, {
-            localCache: persistentLocalCache({
-                cacheSizeBytes: 25 * 1024 * 1024, // 25MB 제한 (저사양 기기 QuotaExceeded 예방)
-                tabManager: persistentMultipleTabManager(),
-            }),
-        });
-    } catch (err) {
-        const errObj = err as { message?: string; code?: string };
-        const errMsg = errObj?.message || '';
-        if (errObj?.code === 'failed-precondition' || errMsg.includes('already initialized')) {
-            return getFirestore(app);
-        }
-        console.warn('[Firestore] persistent 초기화 실패, memoryLocalCache 대체:', err);
-        try {
-            return initializeFirestore(app, { localCache: memoryLocalCache() });
-        } catch {
-            try { return getFirestore(app); } catch { return null; }
-        }
-    }
-}
-
-// 1단계: 동기적으로 먼저 초기화 (페이지 로드 즉시 사용 가능)
-db = initFirestoreSync()!;
-
-// 2단계: 비동기로 IndexedDB 검사 후 사용 불가 시 memoryLocalCache로 재초기화
-checkIndexedDBAvailability().then((available) => {
-    if (!available && db) {
-        if (typeof window !== 'undefined') {
-            console.warn('[Firestore] IndexedDB 사용 불가 → memoryLocalCache로 재초기화');
-        }
-        try {
-            db = initializeFirestore(app, { localCache: memoryLocalCache() });
-        } catch {
-            // 이미 초기화된 경우 기존 인스턴스 유지 (에러를 글로벌 핸들러에서 억제)
-            db = getFirestore(app);
-        }
-    }
-    return db;
-});
-
-export { db };
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 export const firebaseFunctions = getFunctions(app, 'asia-northeast3');
@@ -314,7 +145,6 @@ if (isLocalhost && useEmulator) {
     if (!window.__FIREBASE_EMULATORS_CONNECTED__) {
         try {
             connectAuthEmulator(auth, 'http://localhost:9099');
-            connectFirestoreEmulator(db, 'localhost', 8080);
             connectStorageEmulator(storage, 'localhost', 9199);
             connectFunctionsEmulator(firebaseFunctions, 'localhost', 5001);
             // @ts-expect-error -- window.__FIREBASE_EMULATORS_CONNECTED__ 글로벌 바인딩 허용

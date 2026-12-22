@@ -181,7 +181,7 @@ describe('PATCH /api/partners/:id — 유형을 통째로 바꾼다', () => {
       skipDuplicates: true,
     });
     expect(db.partnerOrganization.update).toHaveBeenCalledWith({
-      where: { id: 'p1' },
+      where: { id: 'p1', organizationId: 'org1' },
       data: { partnerTypeId: DONOR.id },
     });
   });
@@ -272,7 +272,7 @@ describe('POST /api/partners/merge — 유형마다 따로 등록한 같은 단�
       skipDuplicates: true,
     });
     expect(db.partnerOrganization.update).toHaveBeenCalledWith({
-      where: { id: 'p-keep' },
+      where: { id: 'p-keep', organizationId: 'org1' },
       data: { contactName: '김사장', phone: '010-1234-5678' },
     });
     expect(db.partnerOrganization.deleteMany).toHaveBeenCalledWith({ where: { organizationId: 'org1', id: 'p-merge' } });

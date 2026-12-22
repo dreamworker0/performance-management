@@ -8,7 +8,7 @@ description: 문서 갱신, Git 스테이징, 커밋, 푸시를 한번에 실행
 1. Update Documentations 
    - **지시사항**: 에이전트는 본격적인 코드 검증 및 커밋을 시작하기 전, 이번 작업 내역을 바탕으로 다음 항목들을 갱신해야 합니다.
      - **사용자 앱 내 알림 문서**: `업데이트 소식`, `자주 하는 질문`, `사용 설명서` (최근 작업 내역 반영)
-     - **개발/프로젝트 문서**: `구현계획서.md`, `README.md`, `CHANGELOG.md` (가장 마지막 수정 이후의 개선사항 요약 반영)
+     - **개발/프로젝트 문서**: `README.md`, `CHANGELOG.md` (가장 마지막 수정 이후의 개선사항 요약 반영)
    - 작업 내용을 모두 갱신한 후 다음 단계로 넘어갑니다.
 
 ### --- [STEP 1: 코드 검증 및 커밋] ---
@@ -25,7 +25,10 @@ npm run build
 ```
 Working directory: `.`
 
-4. Stage all changes:
+4. Stage all changes. `master`에 있다면 먼저 작업 브랜치를 만든다 (`master`는 보호돼 있어 여기에 커밋하면 push할 수 없다. 이미 작업 브랜치면 건너뛴다):
+```
+git switch -c <브랜치>
+```
 ```
 git add .
 ```
@@ -43,8 +46,9 @@ git commit -m "변경 사항 요약"
 ```
 Working directory: `.`
 
-7. Push to remote:
+7. Push to remote (`master`는 보호돼 있다. 작업 브랜치에서 push하고 PR을 연다):
 ```
-git push
+git push -u origin HEAD
+gh pr create --base master --fill
 ```
 Working directory: `.`

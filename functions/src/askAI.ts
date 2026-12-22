@@ -12,6 +12,10 @@ import { checkRateLimitByUid } from "./rateLimit";
 
 const geminiApiKey = defineString("GEMINI_API_KEY");
 
+/** askAI 하루 상한 — 사람별·기관별. */
+const ASK_AI_DAILY_PER_USER = 30;
+const ASK_AI_DAILY_PER_ORG = 300;
+
 /**
  * 사용 설명서 요약 텍스트 (manualSections.ts의 핵심 내용을 축약)
  * Cloud Function에서는 프론트엔드 모듈을 직접 import할 수 없으므로 텍스트로 관리
@@ -71,6 +75,25 @@ export const askAI = onCall(
 
         // Rate limit: 1분에 5회
         await checkRateLimitByUid("askAI", uid, 5, 60);
+
+        // 하루 상한 — 분당 제한만으로는 하루 종일 돌리면 사람당 7,200회까지 Gemini를 부를 수 있었다.
+        // 사람별 30회, 기관별 300회. 하루 경계는 UTC 자정(한국 시간 오전 9시)이다.
+        // 순서는 사람 → 기관이다. 기관을 먼저 세면 자기 한도를 다 쓴 사람이 계속 누를 때마다
+        // 기관 카운터만 올라가 혼자서 기관 몫 300회를 소진할 수 있다(2026-12-15 PR 리뷰 제안을 검토하고 유지).
+        try {
+            await checkRateLimitByUid("askAIDaily", uid, ASK_AI_DAILY_PER_USER, 86400);
+            if (typeof token.orgId === "string" && token.orgId) {
+                await checkRateLimitByUid("askAIOrgDaily", token.orgId, ASK_AI_DAILY_PER_ORG, 86400);
+            }
+        } catch (err) {
+            if (err instanceof HttpsError && err.code === "resource-exhausted") {
+                throw new HttpsError(
+                    "resource-exhausted",
+                    "오늘 쓸 수 있는 AI 질문 횟수를 다 썼습니다. 내일 오전 9시 이후 다시 시도하시거나 FAQ를 확인해주세요."
+                );
+            }
+            throw err;
+        }
 
         try {
             const faqText = buildFaqPromptText();

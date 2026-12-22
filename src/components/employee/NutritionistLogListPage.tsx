@@ -11,6 +11,9 @@ import { getMyMealServiceLogs, deleteMealServiceLog } from '../../lib/api/mealSe
 import { SkeletonBox, SkeletonList } from '../common/Skeleton';
 import type { MealServiceLog } from '../../types/mealServiceLog';
 import { useDialog } from '../../hooks/useDialog';
+import { useMyOrganization } from '../../hooks/useMyOrganization';
+import { resolveApprovalLine } from '../../lib/categoryStatsPrint';
+import { printMealLogs } from '../../lib/mealLogPrint';
 
 export default function NutritionistLogListPage() {
     const { user, userData } = useAuth();
@@ -20,6 +23,16 @@ export default function NutritionistLogListPage() {
     const [loading, setLoading] = useState(true);
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [photoModal, setPhotoModal] = useState<string | null>(null);
+    // 결재란 칸 제목은 기관 설정(결재 라인)을 따른다
+    // 기관 정보를 받기 전에는 결재란 설정을 모르므로(숨김 기관에 기본 결재란이 찍힌다) 인쇄를 막는다
+    const { organization, loading: orgLoading } = useMyOrganization();
+
+    const handlePrint = (targets: MealServiceLog[]) => {
+        printMealLogs(
+            { logs: targets, approvalLine: resolveApprovalLine(organization?.approvalLine, organization?.hideApprovalLine) },
+            { onError: (msg) => toast.error(msg) },
+        );
+    };
 
     // 사진 확대 오버레이도 모달이다 — Escape 로 닫히고 Tab 이 새어 나가지 않아야 한다.
     const photoDialog = useDialog({
@@ -102,7 +115,19 @@ export default function NutritionistLogListPage() {
                 </div>
             </div>
 
-            <p className="text-sm text-surface-500 dark:text-surface-400 mb-3 font-medium">{filteredLogs.length}건</p>
+            <div className="flex items-center justify-between gap-2 mb-3">
+                <p className="text-sm text-surface-500 dark:text-surface-400 font-medium">{filteredLogs.length}건</p>
+                {filteredLogs.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => handlePrint(filteredLogs)}
+                        disabled={orgLoading}
+                        className="min-h-[48px] px-4 text-sm bg-primary-50 hover:bg-primary-100 dark:bg-primary-900/30 dark:hover:bg-primary-900/50 text-primary-700 dark:text-primary-300 rounded-xl transition-colors font-semibold disabled:opacity-50"
+                    >
+                        🖨 {filteredLogs.length}건 인쇄
+                    </button>
+                )}
+            </div>
 
             {filteredLogs.length === 0 ? (
                 <div className="glass-card p-12 text-center">
@@ -172,6 +197,14 @@ export default function NutritionistLogListPage() {
 
                                         {/* 버튼 그룹 */}
                                         <div className="flex gap-2 border-t border-surface-100 dark:border-surface-800 pt-3 mt-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => handlePrint([log])}
+                                                disabled={orgLoading}
+                                                className="flex-1 min-h-[48px] text-xs bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-700 dark:text-surface-300 rounded-xl transition-colors font-semibold disabled:opacity-50 flex items-center justify-center gap-1.5"
+                                            >
+                                                🖨 인쇄
+                                            </button>
                                             <button
                                                 type="button"
                                                 onClick={() => navigate('/employee/meal-log-entry', { state: { editLog: log } })}

@@ -28,7 +28,8 @@ const call = (fn: unknown, req: unknown) => (fn as Handler)(req);
 const codeOf = async (p: Promise<unknown>) => p.then(() => 'ok', (e: { code?: string }) => e.code ?? 'error');
 
 beforeEach(() => {
-    rateLimit.mockClear();
+    // mockReset — 한 테스트가 중간에 실패해도 바꿔 둔 구현이 다음 테스트로 새지 않게 매번 되돌린다
+    rateLimit.mockReset().mockResolvedValue(undefined);
     getUser.mockReset();
 });
 
@@ -48,6 +49,36 @@ describe('askAI 호출 자격', () => {
     it('슈퍼관리자는 기관 없이도 통과한다', async () => {
         const req = { auth: { uid: 's1', token: { role: 'superAdmin' } }, data: { question: '질문' } };
         expect(await codeOf(call(askAI, req))).not.toBe('permission-denied');
+    });
+});
+
+describe('askAI 하루 상한', () => {
+    it('분당 제한에 더해 사람별·기관별 하루 상한을 센다', async () => {
+        const req = { auth: { uid: 'u1', token: { orgId: 'org1', role: 'employee' } }, data: { question: '질문' } };
+        await codeOf(call(askAI, req));
+        expect(rateLimit).toHaveBeenCalledWith('askAI', 'u1', 5, 60);
+        expect(rateLimit).toHaveBeenCalledWith('askAIDaily', 'u1', 30, 86400);
+        expect(rateLimit).toHaveBeenCalledWith('askAIOrgDaily', 'org1', 300, 86400);
+    });
+
+    it('기관 없는 슈퍼관리자는 기관 상한을 세지 않는다', async () => {
+        const req = { auth: { uid: 's1', token: { role: 'superAdmin' } }, data: { question: '질문' } };
+        await codeOf(call(askAI, req));
+        expect(rateLimit).toHaveBeenCalledWith('askAIDaily', 's1', 30, 86400);
+        expect(rateLimit.mock.calls.some((c) => c[0] === 'askAIOrgDaily')).toBe(false);
+    });
+
+    it('하루 상한을 넘으면 오늘 한도를 다 썼다고 알리고 Gemini를 부르지 않는다', async () => {
+        const { HttpsError } = await import('firebase-functions/v2/https');
+        rateLimit.mockImplementation(async (name: string) => {
+            if (name === 'askAIDaily') throw new HttpsError('resource-exhausted', '요청이 너무 많습니다.');
+        });
+        const req = { auth: { uid: 'u1', token: { orgId: 'org1', role: 'employee' } }, data: { question: '질문' } };
+        const err = await call(askAI, req).catch((e: { code?: string; message?: string }) => e) as { code?: string; message?: string };
+        expect(err.code).toBe('resource-exhausted');
+        expect(err.message).toContain('오늘');
+        // 사람별 한도에서 막히면 기관 카운터는 건드리지 않는다 — 한 사람이 기관 몫을 혼자 소진하지 못하게
+        expect(rateLimit.mock.calls.some((c) => c[0] === 'askAIOrgDaily')).toBe(false);
     });
 });
 

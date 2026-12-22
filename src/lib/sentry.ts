@@ -1,6 +1,53 @@
 import * as Sentry from '@sentry/react';
+import type { Breadcrumb, Event } from '@sentry/react';
 
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN;
+
+/**
+ * 주소의 `?` 뒤(검색어)와 `#` 뒤를 지운다.
+ *
+ * 이용자 검색은 `/api/clients?search=홍길동`·`?search=01012345678`처럼 이름·전화번호가 주소에 실린다.
+ * Sentry는 에러 직전의 요청 주소(빵부스러기)와 성능 기록(span)에 이 주소를 그대로 담아 외부로 보낸다.
+ * 서버 쪽 Sentry(api/src/lib/sentry.ts)는 이미 지우고 있었고 브라우저 쪽만 빠져 있었다
+ * (2026-12-13 보안 점검 #5). 경로는 남겨 어느 화면·API에서 났는지는 계속 알 수 있다.
+ */
+export function stripUrlQuery<T>(value: T): T {
+    if (typeof value !== 'string') return value;
+    return value.replace(/[?#][^\s]*/g, '') as T;
+}
+
+/** 빵부스러기(fetch·xhr·화면 이동·콘솔)에 담긴 주소에서 검색어를 지운다. */
+export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
+    const data = breadcrumb.data;
+    if (data) {
+        for (const key of ['url', 'from', 'to']) {
+            if (key in data) data[key] = stripUrlQuery(data[key]);
+        }
+    }
+    if (breadcrumb.message) breadcrumb.message = stripUrlQuery(breadcrumb.message);
+    return breadcrumb;
+}
+
+/** 에러·성능 이벤트에 담긴 페이지 주소·요청 주소·span 설명에서 검색어를 지운다. */
+export function scrubEvent<E extends Event>(event: E): E {
+    if (event.request) {
+        event.request.url = stripUrlQuery(event.request.url);
+        delete event.request.query_string;
+    }
+    event.breadcrumbs?.forEach(scrubBreadcrumb);
+    event.spans?.forEach((span) => {
+        if (span.description) span.description = stripUrlQuery(span.description);
+        const data = span.data as Record<string, unknown> | undefined;
+        if (data) {
+            for (const key of ['url', 'http.url', 'http.full_url', 'name']) {
+                if (key in data) data[key] = stripUrlQuery(data[key]);
+            }
+            delete data['http.query'];
+            delete data['http.fragment'];
+        }
+    });
+    return event;
+}
 
 export function initSentry() {
     if (!SENTRY_DSN) return;
@@ -23,6 +70,9 @@ export function initSentry() {
         ignoreErrors: [
             // Firebase Analytics Dynamic Config fetch 실패 (광고 차단기, 네트워크 오프라인 등 환경 노이즈)
             /Load failed \(firebase\.googleapis\.com\)/,
+            // 같은 실패의 Chromium 표기 — KakaoTalk 인앱 브라우저(Android) 등에서 SDK 내부 promise가
+            // unhandledrejection으로 샌다(JAVASCRIPT-REACT-6Q). 다른 호스트의 Failed to fetch는 남긴다
+            /Failed to fetch \(firebase\.googleapis\.com\)/,
             /TypeError: Load failed/i,
             'ResizeObserver loop',
             'Non-Error promise rejection',
@@ -108,6 +158,12 @@ export function initSentry() {
             /^chrome-extension:\/\//i,
             /^moz-extension:\/\//i,
         ],
+        beforeBreadcrumb(breadcrumb) {
+            return scrubBreadcrumb(breadcrumb);
+        },
+        beforeSendTransaction(event) {
+            return scrubEvent(event);
+        },
         beforeSend(event) {
             // 개발 환경에서는 전송하지 않음
             if (import.meta.env.DEV) return null;
@@ -138,7 +194,7 @@ export function initSentry() {
                 return null;
             }
 
-            return event;
+            return scrubEvent(event);
         },
     });
 

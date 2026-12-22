@@ -41,6 +41,35 @@ export function updateCategory(id: string, data: UpdateCategoryInput): Promise<C
   return apiFetch(`/categories/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
 }
 
+/** 분류 이동 결과. dryRun 이면 category 가 null 이고 아무것도 바뀌지 않는다. */
+export interface CategoryMoveResult {
+  dryRun: boolean;
+  category: CategoryNode | null;
+  fromPath: string;
+  toPath: string;
+  /** 함께 옮겨지는 활성 실적 수 (하위 사업 포함) */
+  recordCount: number;
+  /** 함께 옮겨지는 출석부 등록 명단 수 */
+  enrollmentCount: number;
+  /** 옮겨지는 항목 수 (자기 + 하위) */
+  movedNodeCount: number;
+  /** 옮길 곳이 사업 단위였다면 true — 옮긴 뒤 상위 항목으로 바뀐다 */
+  targetWasLeaf: boolean;
+  /** 옮긴 뒤 하위가 없어 사업 단위로 돌아가는 원래 상위 항목 */
+  emptiedParent: { id: string; name: string } | null;
+}
+
+/**
+ * 사업(또는 하위가 딸린 분류)을 다른 상위 항목 아래로 옮긴다. 실적은 사업과 함께 옮겨진다.
+ * parentId 가 null 이면 맨 위(1단계)로. dryRun 으로 먼저 함께 옮겨질 실적 건수를 확인한다.
+ */
+export function moveCategory(
+  id: string,
+  data: { parentId: string | null; dryRun?: boolean },
+): Promise<CategoryMoveResult> {
+  return apiFetch(`/categories/${id}/move`, { method: 'POST', body: JSON.stringify(data) });
+}
+
 export function deleteCategory(id: string): Promise<void> {
   return apiFetch(`/categories/${id}`, { method: 'DELETE' });
 }

@@ -209,6 +209,14 @@ export default memo(function OrgAppCard({
                                         <span className="font-mono text-surface-700 dark:text-surface-300">{app.aiVerifyDetail.uniqueNumber}</span>
                                     </div>
                                 )}
+                                {app.aiVerifyDetail.duplicateUniqueNumber && (
+                                    <div className="flex items-center gap-1.5 sm:col-span-2">
+                                        <span className="w-2 h-2 rounded-full bg-red-500 dark:bg-red-400" />
+                                        <span className="font-medium text-red-700 dark:text-red-400">
+                                            같은 번호로 이미 {app.aiVerifyDetail.duplicateUniqueNumber === 'approved' ? '승인된' : '심사 중인'} 기관이 있습니다 — 어느 쪽이 진짜인지 확인해주세요
+                                        </span>
+                                    </div>
+                                )}
                                 {app.aiVerifyDetail.address && (
                                     <div className="flex items-center gap-1.5 sm:col-span-2">
                                         <span className="w-2 h-2 rounded-full bg-green-500 dark:bg-green-400" />
