@@ -43,8 +43,8 @@ git commit -m "변경 사항 요약"
 ```
 Working directory: `.`
 
-7. Push to remote:
+7. Push to remote (`master`는 보호돼 있다. 작업 브랜치에서 push하고 PR을 연다):
 ```
-git push
+git push -u origin HEAD
 ```
 Working directory: `.`

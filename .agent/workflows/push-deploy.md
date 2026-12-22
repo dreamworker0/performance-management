@@ -4,7 +4,7 @@ description: master push 자동 배포 — 모니터링·실패 단계별 진단
 
 # /push-deploy — push 자동 배포 모니터링
 
-`master`에 push하면 GitHub Actions(저장소 `dreamworker0/performance-management`)가 **CI 검증 → Hosting + Functions + Rules 자동 배포**를 수행한다. 이 워크플로는 push 이후의 모니터링과 실패 대응 절차다. 파이프라인 구성은 [rules/ci-cd.md](../rules/ci-cd.md) 참고.
+PR을 머지해 `master`가 바뀌면 GitHub Actions(저장소 `dreamworker0/performance-management`)가 **CI 검증 → Hosting + Functions + Rules 자동 배포**를 수행한다. 이 워크플로는 push 이후의 모니터링과 실패 대응 절차다. 파이프라인 구성은 [rules/ci-cd.md](../rules/ci-cd.md) 참고.
 
 > ⚠️ Cloud Run API(`api/`)는 **이 워크플로(`Deploy`)가 아니라 별도 워크플로(`Deploy API — Cloud Run`)**로
 > 나간다. 같은 CI 성공을 받아 나란히 도는 두 번째 사슬이므로, push 후에는 두 run을 **모두** 확인한다.
@@ -18,11 +18,11 @@ description: master push 자동 배포 — 모니터링·실패 단계별 진단
 ## 1. push 후 모니터링
 
 ```
-gh run list --limit 2
+gh run list --branch master --limit 5
 gh run watch <Deploy 실행 ID> --exit-status
 ```
 
-CI(린트·테스트·빌드)와 Deploy(프로덕션 배포)가 병렬로 돈다. **둘 다** success여야 한다.
+CI가 성공한 뒤에 Deploy와 Deploy API가 시작된다. **셋 다** 확인한다.
 
 ## 2. 실패 시 진단
 
