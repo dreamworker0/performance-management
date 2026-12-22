@@ -9,10 +9,10 @@
 //   - leaf name unique(orgId+year) 제약을 보호: suffix 충돌 시 원래 이름 유지, path만 갱신
 //
 // 실행:
-//   - 드라이런:  npx tsx api/scripts/migrate-flat-categories-to-tree.ts
-//   - 적용:      npx tsx api/scripts/migrate-flat-categories-to-tree.ts --apply
+//   - 드라이런:  npx tsx api/scripts/archive/migrate-flat-categories-to-tree.ts
+//   - 적용:      npx tsx api/scripts/archive/migrate-flat-categories-to-tree.ts --apply
 //   - 범위 한정: --org=<organizationId>  --year=2026  --separator=-
-import { prisma } from '../src/lib/prisma.js';
+import { prisma } from '../../src/lib/prisma.js';
 
 interface Args {
   organizationId?: string;

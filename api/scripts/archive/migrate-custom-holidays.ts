@@ -5,9 +5,9 @@
  * 전국 공휴일(system/holidays)은 옮기지 않는다 — /api/holidays 가 요청 때 공공데이터에서 다시 받는다.
  *
  * 기본은 **dry-run** 이다. 실제로 쓰려면 --apply.
- *   npx tsx scripts/migrate-custom-holidays.ts                          # 전체 dry-run
- *   npx tsx scripts/migrate-custom-holidays.ts --apply                  # 전체 넣기
- *   npx tsx scripts/migrate-custom-holidays.ts --since=<ISO> --apply    # 그 뒤에 만든 것만
+ *   npx tsx scripts/archive/migrate-custom-holidays.ts                          # 전체 dry-run
+ *   npx tsx scripts/archive/migrate-custom-holidays.ts --apply                  # 전체 넣기
+ *   npx tsx scripts/archive/migrate-custom-holidays.ts --since=<ISO> --apply    # 그 뒤에 만든 것만
  *
  * ⚠️ 운영에 돌릴 때는 셸에서 DATABASE_URL 을 운영 값으로 먼저 설정한다 — api/.env 는 개발 브랜치다.
  *   첫 줄의 "대상 PG" 호스트가 ep-summer-sun-… 인지 확인한다.

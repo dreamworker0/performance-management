@@ -97,7 +97,6 @@ export default defineConfig({
           if (id.includes('/xlsx/')) return 'xlsx';
           if (id.includes('/date-fns/')) return 'date-fns';
           if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) return 'recharts';
-          if (id.includes('/leaflet/')) return 'leaflet';
           if (id.includes('/browser-image-compression/')) return 'image-compression';
         },
       },

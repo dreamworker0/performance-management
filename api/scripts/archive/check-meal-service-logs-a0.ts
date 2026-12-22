@@ -13,7 +13,7 @@
  *
  * 메뉴·건의사항 같은 자유 기재 내용은 출력하지 않는다 — 문서 id·길이·개수만 찍는다.
  *
- * 실행 (api/ 에서): npx tsx scripts/check-meal-service-logs-a0.ts
+ * 실행 (api/ 에서): npx tsx scripts/archive/check-meal-service-logs-a0.ts
  *   운영 PG를 보려면 셸에서 DATABASE_URL 을 운영 값으로 먼저 설정한다(api/.env 는 개발 브랜치).
  * 계획: docs/plans/2026-09-12-firestore-exit-plan.md §2-1, §3(A0)
  */

@@ -13,7 +13,7 @@
  *
  * 실행 (api/ 에서):
  *   (api/firebase-service-account.json 이 없으면) gcloud auth application-default login
- *   npx tsx scripts/check-preregistered-a0.ts
+ *   npx tsx scripts/archive/check-preregistered-a0.ts
  * 계획: docs/plans/2026-09-12-firestore-exit-plan.md §2-4, §3(A0)
  */
 import 'dotenv/config';
