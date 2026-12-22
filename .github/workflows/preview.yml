@@ -83,7 +83,7 @@ jobs:
           # --json 결과(stdout)만 담는다. stderr(진행 로그)를 섞으면 JSON 파싱이 깨진다.
           # 실패 시에도 --json은 에러를 stdout(JSON)으로 내보내므로 echo로 확인 가능.
           deploy() {
-            npx firebase-tools hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json
+            npx --yes firebase-tools@15.31.0 hosting:channel:deploy "pr${{ github.event.number }}" --project performance-management-e52ed --expires 7d --json
           }
           out="$(deploy)"
           code=$?
@@ -191,7 +191,7 @@ jobs:
       - name: 미리보기 채널 삭제
         run: |
           set +e
-          out="$(npx --yes firebase-tools hosting:channel:delete "pr${{ github.event.number }}" --project performance-management-e52ed --force 2>&1)"
+          out="$(npx --yes firebase-tools@15.31.0 hosting:channel:delete "pr${{ github.event.number }}" --project performance-management-e52ed --force 2>&1)"
           code=$?
           echo "$out"
           # 채널을 만든 적 없는 PR도 닫힌다(dependabot PR, 빌드가 깨져 배포까지 못 간 PR).

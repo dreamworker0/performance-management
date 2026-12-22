@@ -653,6 +653,13 @@ describe('운영 문서 계약', () => {
     expectTermsInOrder(additiveSection, ['migrate_only', 'deploy_only']);
   });
 
+  it('롤백 문서가 없는 명령(hosting:rollback)을 안내하지 않는다', () => {
+    // firebase CLI 에 그런 명령은 없다. 장애가 난 순간에야 드러나는 종류의 오류다.
+    for (const doc of ['ROLLBACK.md', '.agent/workflows/rollback.md', '.agent/skills/troubleshoot-deployment/SKILL.md']) {
+      expect(read(doc), doc).not.toMatch(/firebase hosting:rollback/);
+    }
+  });
+
   it('폐기된 차량·예약·캘린더 장애 항목이 없다', () => {
     expect(operations).not.toMatch(/티맵|TMap|TMAP|예약↔캘린더|requireReservationApproval/);
   });
@@ -742,6 +749,27 @@ describe('배포 워크플로 공급망·출처 계약', () => {
 //      이어서 걸려 있던 deploy_only 가 그대로 돌아 테이블 없는 API 가 나갔다.
 //   ② Deploy 의 Functions·Rules 가 "Failed to make request to firebasestorage.googleapis.com".
 // 코드는 맞았고 네트워크만 흔들렸다. 그 두 지점만 네트워크에 덜 기대게 고정한다.
+// 2026-12-18 firebase-tools 16.x 가 나오면서(JDK 25 요구) 버전을 적지 않은 규칙 테스트가 코드 변경
+// 없이 깨졌다. 배포·미리보기도 같은 방식으로 부르고 있었다. 전부 한 버전으로 고정한다.
+describe('firebase-tools 버전 고정 계약', () => {
+  const files = [
+    'package.json',
+    ...readdirSync(resolve(root, '.github/workflows')).filter((f) => f.endsWith('.yml')).map((f) => `.github/workflows/${f}`),
+  ];
+  const calls = files.flatMap((file) =>
+    read(file)
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*#/.test(line))
+      .flatMap((line) => [...line.matchAll(/npx\s+(?:-\S+\s+)*firebase(?:-tools)?(@\S+)?/g)].map((m) => ({ file, version: m[1] }))),
+  );
+
+  it('npx 로 부르는 곳은 모두 같은 버전을 적는다', () => {
+    expect(calls.length).toBeGreaterThanOrEqual(7);
+    expect(calls.filter((c) => !/^@\d+\.\d+\.\d+$/.test(c.version ?? ''))).toEqual([]);
+    expect(new Set(calls.map((c) => c.version)).size).toBe(1);
+  });
+});
+
 describe('셀프호스티드 네트워크 내성 계약', () => {
   const deployApi = read('.github/workflows/deploy-api.yml');
   const deployWeb = read('.github/workflows/deploy.yml');

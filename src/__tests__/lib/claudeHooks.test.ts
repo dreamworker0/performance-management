@@ -11,7 +11,7 @@
  * 검사 대상이라, 평문 literal로 쓰면 훅이 테스트 파일 저장을 차단한다(정상 동작).
  */
 import { describe, it, expect, afterAll } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -44,9 +44,24 @@ function runHook(hookFile: string, input: unknown, cwd: string = root): HookOutp
     input: JSON.stringify(input),
     cwd,
     encoding: 'utf8',
+    // 세션의 프로젝트 폴더가 새어 들어오면 그쪽 마커를 읽어 결과가 달라진다
+    env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
   });
   if (!stdout.trim()) return null;
   return JSON.parse(stdout) as HookOutput;
+}
+
+/** runHook 의 비동기판 — 사례가 많은 표는 프로세스를 동시에 띄워 시간을 줄인다. */
+function runHookAsync(hookFile: string, input: unknown, cwd: string): Promise<HookOutput | null> {
+  return new Promise((done, fail) => {
+    const child = execFile(
+      process.execPath,
+      [resolve(root, '.claude/hooks', hookFile)],
+      { cwd, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: '' } },
+      (err, stdout) => (err ? fail(err) : done(stdout.trim() ? (JSON.parse(stdout) as HookOutput) : null)),
+    );
+    child.stdin?.end(JSON.stringify(input));
+  });
 }
 
 const decisionOf = (out: HookOutput | null) => out?.hookSpecificOutput?.permissionDecision;
@@ -111,6 +126,14 @@ describe('settings.json — 훅 matcher 가 셸 도구를 전부 덮는가', () 
 
   it.each(WRITE_TOOLS)('fetch-in-components 가 %s 도구를 덮는다', (tool) => {
     expect(new RegExp(matcherFor('PostToolUse', 'fetch-in-components')).test(tool)).toBe(true);
+  });
+
+  // 상대 경로로 부르면 셸이 다른 폴더에 있을 때 훅 파일을 찾지 못하고 exit 1 로 끝난다.
+  // exit 1 은 차단이 아니라 "경고 후 진행"이라 가드가 조용히 꺼진다(2026-12-22 점검).
+  it('모든 훅을 프로젝트 폴더 기준 경로로 부른다', () => {
+    const commands = Object.values(settings.hooks).flat().flatMap((h) => h.hooks.map((x) => x.command ?? ''));
+    expect(commands.length).toBeGreaterThan(0);
+    for (const command of commands) expect(command).toContain('$CLAUDE_PROJECT_DIR/.claude/hooks/');
   });
 });
 
@@ -183,6 +206,13 @@ describe('block-secrets — 시크릿 평문 차단', () => {
       },
     });
     expect(out).toBeNull();
+  });
+
+  it('노트북 셀(new_source)에 쓰는 시크릿도 차단한다', () => {
+    const out = runHook('block-secrets.mjs', {
+      tool_input: { notebook_path: 'analysis.ipynb', new_source: PEM_BLOCK },
+    });
+    expect(decisionOf(out)).toBe('deny');
   });
 
   it('Bash로 .env에 시크릿을 쓰는 우회를 차단한다', () => {
@@ -261,6 +291,55 @@ describe('deploy-gate — 미검증 직접 배포 차단', () => {
   ])('우회를 차단한다 — %s', (_label, command) => {
     const out = runHook('deploy-gate.mjs', { tool_input: { command } }, gateDir());
     expect(decisionOf(out)).toBe('deny');
+  });
+
+  // 2026-12-22 점검에서 실측으로 통과한 표기들. 하위 명령 앞에 옵션이 끼거나, Windows 실행 파일·
+  // PowerShell 로 부르거나, 괄호·호출 연산자로 감싸면 "명령 머리 + 공백 + deploy" 정규식이 놓쳤다.
+  it.concurrent.each([
+    ['전역 옵션이 앞에 온 firebase', 'firebase --project x deploy'],
+    ['값 없는 전역 옵션', 'firebase --debug deploy --only hosting'],
+    ['npx 긴 옵션', 'npx --yes firebase-tools deploy'],
+    ['npx 패키지 지정', 'npx -p firebase-tools firebase deploy'],
+    ['버전 고정 + 전역 옵션', 'npx --yes firebase-tools@15.31.0 --project x deploy'],
+    ['Windows 실행 파일', 'npx.cmd firebase.cmd deploy'],
+    ['gcloud 전역 옵션', 'gcloud --project x run deploy performance-management-api'],
+    ['gcloud beta 트랙', 'gcloud beta run deploy performance-management-api'],
+    ['gcloud run 뒤 옵션', 'gcloud run --region asia-northeast3 deploy api'],
+    ['서브셸 괄호', '(firebase deploy)'],
+    ['명령 치환', 'out="$(npx firebase-tools deploy --only hosting 2>&1)"'],
+    ['PowerShell 호출 연산자', '& firebase deploy'],
+    ['따옴표로 감싼 실행 파일 경로', '& "C:\\Program Files\\npm\\firebase.cmd" deploy'],
+    ['powershell -Command', "powershell -NoProfile -Command 'firebase deploy'"],
+    ['cmd /c', 'cmd /c firebase deploy'],
+    ['timeout 으로 감싼 배포', 'timeout 600 firebase deploy'],
+    ['백그라운드 뒤 배포', 'sleep 1 & firebase deploy'],
+    ['조건문 안의 배포', 'if true; then firebase deploy; fi'],
+  ])('우회를 차단한다(2026-12-22) — %s', async (_label, command) => {
+    const out = await runHookAsync('deploy-gate.mjs', { tool_input: { command } }, gateDir());
+    expect(decisionOf(out)).toBe('deny');
+  });
+
+  it.concurrent.each([
+    ['미리보기 채널 배포', 'firebase hosting:channel:deploy pr1 --project x'],
+    ['에뮬레이터', 'npx --yes firebase-tools@15.31.0 emulators:start --only auth'],
+    ['Cloud Run 조회', 'gcloud run revisions list --service performance-management-api'],
+    ['함수 로그', 'firebase functions:log --only deployCheck'],
+    ['배포 스크립트 이름을 가진 git 명령', 'git log --oneline -- .github/workflows/deploy.yml'],
+    ['주석', '# firebase deploy 는 하지 않는다\ngit status'],
+    ['배포 뒤 상태 조회', 'gcloud run services describe api && echo deploy'],
+  ])('오탐하지 않는다(2026-12-22) — %s', async (_label, command) => {
+    const out = await runHookAsync('deploy-gate.mjs', { tool_input: { command } }, gateDir());
+    expect(out).toBeNull();
+  });
+
+  // 훅은 5초(settings.json timeout)를 넘기면 차단하지 못한다. 옵션이 많은 명령에서 정규식이
+  // 폭주하면 그것도 우회 경로다.
+  it.concurrent.each([
+    ['firebase', `firebase ${'--a b '.repeat(2000)}x`],
+    ['gcloud', `gcloud ${'--a b '.repeat(500)}x`],
+    ['npx', `npx ${'--a b '.repeat(500)}x`],
+  ])('옵션이 아주 많은 명령도 제때 끝난다 — %s', async (_label, command) => {
+    await expect(runHookAsync('deploy-gate.mjs', { tool_input: { command } }, gateDir())).resolves.toBeNull();
   });
 
   // 위 강화가 오탐으로 번지지 않는지 — 배포를 실행하지 않는 문구는 계속 통과해야 한다.

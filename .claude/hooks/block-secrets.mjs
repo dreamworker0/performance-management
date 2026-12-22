@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // PreToolUse hook: 실제 시크릿 값이 평문으로 박히는 것을 차단.
-// - Write/Edit: 파일 내용(content/new_string)을 검사
+// - Write/Edit/NotebookEdit: 파일 내용(content/new_string/new_source)을 검사
 // - Bash: 명령 문자열(command)을 검사 — echo/cat/tee로 .env에 시크릿을 쓰는 우회 차단
 
 import { stdin } from 'node:process';
@@ -10,11 +10,12 @@ for await (const chunk of stdin) raw += chunk;
 let input;
 try { input = JSON.parse(raw); } catch { process.exit(0); }
 
-const file = input?.tool_input?.file_path ?? '';
+const file = input?.tool_input?.file_path ?? input?.tool_input?.notebook_path ?? '';
 const command = input?.tool_input?.command ?? '';
 const content =
   (input?.tool_input?.content ?? '') + '\n' +
-  (input?.tool_input?.new_string ?? '');
+  (input?.tool_input?.new_string ?? '') + '\n' +
+  (input?.tool_input?.new_source ?? '');
 
 // 문서·예시 파일은 "이름 언급"만 허용 (Write/Edit 한정) — 이름 기반 검사(NAME_CHECKS)를 건너뛴다.
 // 값 자체가 시크릿인 패턴(VALUE_CHECKS)은 문서 파일에도 계속 적용한다.
