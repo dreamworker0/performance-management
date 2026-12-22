@@ -47,5 +47,5 @@ description: Cloud Functions, 프론트엔드 빌드 및 배포 시 발생하는
 
 ## 3. 롤백 전략 (긴급 복구 시)
 앱 배포 직후 치명적인 오류(예: 인증·보안 규칙 변경 후 대량 로그인 실패, 5xx 급증)가 발생하면, 즉각적인 문제 분석보다 **원복(Rollback)**이 우선입니다.
-- **프론트엔드 롤백**: `firebase hosting:rollback` 명령 실행
+- **프론트엔드 롤백**: Firebase Console → Hosting → 릴리즈 기록에서 이전 버전을 롤백한다(CLI에는 되돌리기 전용 명령이 없다). 상세는 [ROLLBACK.md](../../../ROLLBACK.md)
 - **수동 원복 후 배포**: 문제가 발생한 커밋 이전으로 `git revert`를 수행한 후, `/deploy` 워크플로우를 재실행합니다.
