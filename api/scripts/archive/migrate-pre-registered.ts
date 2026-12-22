@@ -3,8 +3,8 @@
  * (Firestore 종결 A2 — docs/plans/2026-09-12-firestore-exit-plan.md §2-4)
  *
  * 기본은 **dry-run** 이다. 무엇을 넣을지 세기만 한다. 실제로 쓰려면 --apply.
- *   npx tsx scripts/migrate-pre-registered.ts            # dry-run
- *   npx tsx scripts/migrate-pre-registered.ts --apply    # PG 에 넣는다
+ *   npx tsx scripts/archive/migrate-pre-registered.ts            # dry-run
+ *   npx tsx scripts/archive/migrate-pre-registered.ts --apply    # PG 에 넣는다
  *
  * 순서: 마이그레이션(migrate_only) → API 배포(deploy_only) → 이 스크립트.
  * 프론트 전환 PR 이 배포된 뒤 **한 번 더** 돌린다 — 그사이 옛 프론트(PWA 캐시)가 Firestore 에
