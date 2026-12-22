@@ -1,13 +1,13 @@
 ---
-description: master push 자동 배포 — 모니터링·실패 단계별 진단·재실행·롤백 (1차 배포 경로)
+description: PR 머지 후 자동 배포 — 모니터링·실패 단계별 진단·재실행·롤백 (1차 배포 경로)
 ---
 
-# /push-deploy — push 자동 배포 모니터링
+# /push-deploy — PR 머지 후 자동 배포 모니터링
 
-`master`에 push하면 GitHub Actions(저장소 `dreamworker0/performance-management`)가 **CI 검증 → Hosting + Functions + Rules 자동 배포**를 수행한다. 이 워크플로는 push 이후의 모니터링과 실패 대응 절차다. 파이프라인 구성은 [rules/ci-cd.md](../rules/ci-cd.md) 참고.
+PR을 머지해 `master`가 바뀌면 GitHub Actions(저장소 `dreamworker0/performance-management`)가 **CI 검증 → Hosting + Functions + Rules 자동 배포**를 수행한다. 이 워크플로는 머지 이후의 모니터링과 실패 대응 절차다. 파이프라인 구성은 [rules/ci-cd.md](../rules/ci-cd.md) 참고.
 
 > ⚠️ Cloud Run API(`api/`)는 **이 워크플로(`Deploy`)가 아니라 별도 워크플로(`Deploy API — Cloud Run`)**로
-> 나간다. 같은 CI 성공을 받아 나란히 도는 두 번째 사슬이므로, push 후에는 두 run을 **모두** 확인한다.
+> 나간다. 같은 CI 성공을 받아 나란히 도는 두 번째 사슬이므로, 머지 후에는 두 run을 **모두** 확인한다.
 > 절차·게이트 조건은 [cloud-run-deploy.md](cloud-run-deploy.md).
 >
 > Prisma 마이그레이션은 여전히 수동이다(CLAUDE.md 절대 규칙 2). 운영에 미적용 마이그레이션이
@@ -15,14 +15,15 @@ description: master push 자동 배포 — 모니터링·실패 단계별 진단
 >
 > 경위(2026-08-07~09-04): `deploy-api.yml`은 오랫동안 존재하지 않는 시크릿(`GCP_SA_KEY`)을 참조해 한 번도 인증에 성공한 적이 없었고, 배포 권한을 `firebase-adminsdk-fbsvc`에 얹는 것은 `firebaseauth.admin`과 임의 코드 배포 권한을 키 하나에 모으는 일이라 보류했다. 최소 권한 배포 전용 SA(`api-deployer@`)가 등록되고 DB 통합 테스트가 CI에 편성되면서 두 보류 사유가 모두 해소돼 자동 배포를 켰다.
 
-## 1. push 후 모니터링
+## 1. 머지 후 모니터링
 
 ```
-gh run list --limit 2
+gh run list --branch master --limit 5
 gh run watch <Deploy 실행 ID> --exit-status
+gh run watch <Deploy API 실행 ID> --exit-status
 ```
 
-CI(린트·테스트·빌드)와 Deploy(프로덕션 배포)가 병렬로 돈다. **둘 다** success여야 한다.
+CI가 성공한 뒤에 Deploy와 Deploy API가 시작된다. **셋 다** 확인한다. `api/`가 바뀌지 않았으면 Deploy API의 `deploy-api` 잡은 건너뛴다(정상).
 
 ## 2. 실패 시 진단
 
