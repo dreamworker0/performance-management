@@ -25,7 +25,7 @@ description: Cloud Functions 코딩 컨벤션. functions/ 디렉터리의 코드
 
 - **1개 파일 = 1개 기능 영역**: 파일 이름이 기능을 대표 (예: `ocrDocument.ts`, `sendAlimtalk.ts`)
 - **index.ts는 등록만**: 비즈니스 로직 없이 `import` + `export` 만 작성
-- **헬퍼 모듈**: 여러 함수에서 공유하는 로직은 별도 파일로 분리 (예: `calendarSync.ts`, `helpers.ts`)
+- **헬퍼 모듈**: 여러 함수에서 공유하는 로직은 별도 파일로 분리 (예: `helpers.ts`, `sendAlimtalk.ts`)
 
 ### 2.2 index.ts 등록 패턴
 
@@ -78,7 +78,7 @@ const db = getFirestore();
 
 ### 3.4 데이터 무결성 및 동시성 제어 활용
 
-- **트랜잭션(Transaction) 필수 적용**: `joinOrganization`, `trackFirstEmployee`, `rateLimit`처럼 데이터 정합성이 중요하거나, 동시에 여러 접근이 일어나 중복/충돌 오류(Race Condition)가 발생할 가능성이 있는 기능(예: 동시 가입 시 중복 처리 방지, "첫 직원" 플래그 선점, 요청 횟수 카운트 등)은 반드시 `db.runTransaction` 내부에서 최신 문서를 읽고 업데이트해야 한다.
+- **트랜잭션(Transaction) 필수 적용**: `rateLimit`처럼 데이터 정합성이 중요하거나, 동시에 여러 접근이 일어나 중복/충돌 오류(Race Condition)가 발생할 가능성이 있는 기능(예: 동시 가입 시 중복 처리 방지, "첫 직원" 플래그 선점, 요청 횟수 카운트 등)은 반드시 `db.runTransaction` 내부에서 최신 문서를 읽고 업데이트해야 한다.
 - **예외 처리와 재시도 대비**: Transaction 실패나 재시도 시의 충돌을 대비하여, 트랜잭션 구문 내부에서 최신 문서를 읽고 조건(이미 가입된 사용자 여부, 현재 요청 카운트 등)을 검증하는 로직을 반드시 포함한다.
 
 ---

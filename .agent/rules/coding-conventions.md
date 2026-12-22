@@ -158,7 +158,7 @@ export default function MainComponent() {
     // 4e. JSX return
 }
 
-// 5. 보조 컴포넌트 (같은 파일 내, 단 800줄 초과 시 파일 분리 필수)
+// 5. 보조 컴포넌트 (같은 파일 내, 단 700줄 초과 시 파일 분리 필수)
 function SubComponent({ props }) { ... }
 ```
 
@@ -273,4 +273,4 @@ showToast('저장되었습니다', 'success');
 3. **console.error**: 에러 로깅 시 한글 설명 포함 (`console.error('실적 저장 실패:', err)`)
 4. **JSX 중복 최소화**: 반복되는 UI 패턴은 함수 또는 서브 컴포넌트로 추출
 5. **하드코딩 금지**: 역할명(`'admin'`, `'employee'`), 이메일은 상수로 관리
-6. **800줄 초과 컴포넌트 금지**: 커스텀 훅 및 서브 컴포넌트로 의무 분할 ([refactoring-guideline](../skills/refactoring-guideline/SKILL.md) 참고)
+6. **700줄 초과 컴포넌트 금지**: 커스텀 훅 및 서브 컴포넌트로 의무 분할 ([refactoring-guideline](../skills/refactoring-guideline/SKILL.md) 참고)

@@ -21,17 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 # ── 어느 러너에서 도는가 ───────────────────────────────────────────
-# **2026-12-05부터 GitHub 호스티드(ubuntu-latest)에서 돈다.** 저장소를 공개로 바꾸며
-# DEPLOY_RUNNER 변수를 지웠고 runs-on 을 ubuntu-latest 로 박았다 — 이유는 ci.yml 상단의 같은 주석.
-#
-# 2026-09-14~12-05 에는 사용자 PC 의 WSL 셀프호스티드 러너에서 돌았다. 그때
-# CI(CI_RUNNER)와 변수를 나눠 둔 이유는 PC가 꺼져 있을 때 **배포만** 호스티드로
-# 되돌릴 수 있어야 했기 때문이다. `gh variable delete DEPLOY_RUNNER` 한 줄이면
-# 빈 변수가 falsy 로 평가돼 ubuntu-latest 로 즉시 복귀한다(워크플로 수정 불필요).
-
-# setup-node 의 `cache: npm` 도 같은 맥락에서 뺐다 — 이유는 ci.yml 상단 참고.
-
-# 테스트에 붙은 --testTimeout=20000 은 러너 3대가 한 머신을 공유하던 시절에 붙였다 — ci.yml 상단 참고.
+# GitHub 호스티드(ubuntu-latest) 고정이다. 이유와 setup-node 의 `cache: npm` 을 뺀 배경은 ci.yml 상단 참고.
+# 테스트에 붙은 --testTimeout=20000 의 이유도 ci.yml 상단에 있다.
 
 jobs:
   # ── 문서 전용 변경인가 ─────────────────────────────────────────────
@@ -339,13 +330,9 @@ jobs:
 
       # 위 "Firebase 자격증명 설정" 이 만든 키 파일을 지운다. 이 파일은 $GITHUB_ENV 로
       # 여러 스텝이 공유하므로 스텝 안 trap 으로는 못 지우고, 잡 끝에 always() 로 둔다.
-      # 호스티드 러너는 VM 째 폐기되지만 셀프호스티드(CI_RUNNER/DEPLOY_RUNNER)는 /tmp 에
-      # 운영 서비스 계정 키가 잡마다 하나씩 쌓인다(2026-09-24 발견).
       - name: Firebase 자격증명 정리
         if: always()
         run: rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}"
 
-      # Cloud Run API(api/)는 이 파이프라인에 포함하지 않는다 — Prisma 마이그레이션 선행이
-      # 필요하고, 프론트 전용 push마다 컨테이너를 재빌드할 이유가 없다. 배포는 별도 수동:
-      #   gcloud run deploy performance-management-api --source ./api --region asia-northeast3
+      # Cloud Run API(api/)는 이 워크플로가 아니라 deploy-api.yml 이 CI 성공 뒤 자동 배포한다.
       # 절차: .agent/workflows/cloud-run-deploy.md
