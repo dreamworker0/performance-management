@@ -20,16 +20,25 @@ description: 실적관리프로그램 프로덕션 배포 — 1차 경로는 pus
 
 2. Commit Changes
    - **지시사항**: 위 문서 갱신이 완료되면 모든 변경점을 스테이징하고 커밋합니다. (커밋 메시지가 필요할 경우 "chore: 배포 전 문서 갱신 및 릴리즈 준비" 사용을 권장)
+   - `master`에 있다면 먼저 작업 브랜치를 만든다 (`master`는 보호돼 있어 여기에 커밋하면 push할 수 없다. 이미 작업 브랜치면 건너뛴다):
+```
+git switch -c <브랜치>
+```
 ```
 git add . ; git commit -m "chore: 배포 전 문서 및 환경 갱신 완료"
 ```
 Working directory: `.`
 
-### --- [STEP 1: push 자동 배포 (1차 경로)] ---
+### --- [STEP 1: PR 머지로 자동 배포 (1차 경로)] ---
 
-3. Push to master:
+3. PR을 만들어 머지 (`master`는 보호돼 있어 직접 push할 수 없다. 작업 브랜치에서 실행):
 ```
-git push origin master
+git push -u origin HEAD
+gh pr create --base master --fill
+```
+CI가 통과하고 사용자가 승인하면 `gh pr create`가 출력한 번호로 머지한다:
+```
+gh pr merge <번호> --squash --delete-branch
 ```
 Working directory: `.`
 

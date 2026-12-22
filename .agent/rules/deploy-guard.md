@@ -12,7 +12,7 @@ Claude Code에서는 `deploy-gate.mjs` 훅이 `firebase deploy` / `gcloud run de
 1. **검증 마커** — `pre-deploy-check`가 전 항목 통과 시 `.claude/.deploy-verified` 마커를 기록(30분 유효). 마커가 신선하면 통과.
 2. **비상 우회** — 명령 앞에 `SKIP_DEPLOY_GATE=1`을 붙이면 게이트를 건너뛴다(비상 배포 전용, 권장하지 않음).
 
-> CI 경유 배포(`git push origin master`, `gh run rerun`)는 CI 파이프라인이 검증하므로 게이트 대상이 아니다. Antigravity는 이 훅의 보호를 받지 못하므로 아래 체크리스트를 **자율적으로** 수행한다.
+> CI 경유 배포(PR 머지, `gh run rerun`)는 CI 파이프라인이 검증하므로 게이트 대상이 아니다. Antigravity는 이 훅의 보호를 받지 못하므로 아래 체크리스트를 **자율적으로** 수행한다.
 
 ---
 
