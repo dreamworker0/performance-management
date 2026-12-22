@@ -26,9 +26,11 @@
 3. **"롤백"** 선택 → 즉시 반영 (캐시 무효화 포함)
 
 ### 방법 B: CLI
+firebase CLI에는 되돌리기 전용 명령이 없다. 이전 **버전 ID**를 라이브 채널로 복제한다.
 ```bash
-firebase hosting:rollback --project performance-management-e52ed
+firebase hosting:clone performance-management-e52ed@<VERSION_ID> performance-management-e52ed:live
 ```
+버전 ID를 CLI로 조회할 수 없으므로(배포 로그나 Hosting REST API에서 찾아야 한다) 급할 때는 방법 A가 낫다.
 
 ### 방법 C: 이전 커밋으로 재배포
 ```bash
@@ -60,7 +62,7 @@ git checkout master                     # 원래 브랜치로 복귀
 ### 특정 함수만 롤백
 ```bash
 # 특정 함수만 재배포
-firebase deploy --only functions:ocrDocument,functions:joinOrganization
+firebase deploy --only functions:ocrDocument,functions:askAI
 ```
 
 ---

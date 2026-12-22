@@ -279,7 +279,7 @@ jobs:
         run: |
           log="$RUNNER_TEMP/functions-deploy.log"
           deploy_functions_once() {
-            npx firebase-tools deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed 2>&1 | tee "$log"
+            npx --yes firebase-tools@15.31.0 deploy --only functions,firestore:rules,storage --force --project performance-management-e52ed 2>&1 | tee "$log"
             return "${PIPESTATUS[0]}"
           }
           deploy_functions_once && exit 0
@@ -298,7 +298,7 @@ jobs:
       - name: Deploy Hosting
         run: |
           set +e
-          out="$(npx firebase-tools deploy --only hosting --project performance-management-e52ed 2>&1)"
+          out="$(npx --yes firebase-tools@15.31.0 deploy --only hosting --project performance-management-e52ed 2>&1)"
           code=$?
           printf '%s\n' "$out"
           if [ "$code" -ne 0 ] && printf '%s' "$out" | grep -q "is the current active version"; then
