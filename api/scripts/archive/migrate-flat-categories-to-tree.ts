@@ -12,7 +12,7 @@
 //   - 드라이런:  npx tsx api/scripts/migrate-flat-categories-to-tree.ts
 //   - 적용:      npx tsx api/scripts/migrate-flat-categories-to-tree.ts --apply
 //   - 범위 한정: --org=<organizationId>  --year=2026  --separator=-
-import { prisma } from '../src/lib/prisma.js';
+import { prisma } from '../../src/lib/prisma.js';
 
 interface Args {
   organizationId?: string;
