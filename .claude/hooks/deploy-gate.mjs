@@ -63,8 +63,13 @@ const runnerPayloads = [...cmd.matchAll(RUNNER_PAYLOAD)]
   .map((m) => m[1] ?? m[2] ?? '')
   .join('\n');
 
-// out="$(npx firebase-tools deploy)" — 큰따옴표 안의 명령 치환도 실행된다.
-const substitutions = [...withoutHeredocs.matchAll(/\$\(([^)]*)\)/g)].map((m) => m[1]).join('\n');
+// out="$(npx firebase-tools deploy)" — 큰따옴표 안의 명령 치환($(…)·백틱)도 실행된다.
+// 홑따옴표 안은 실행되지 않으므로 먼저 지운다(커밋 메시지에 백틱으로 적은 명령 예시).
+const substitutions = [
+  ...withoutHeredocs.replace(/'[^'\n]*'/g, "''").matchAll(/\$\(([^)]*)\)|(?<!\\)`([^`]*)`/g),
+]
+  .map((m) => m[1] ?? m[2])
+  .join('\n');
 
 // 검증을 우회할 수 있는 직접 배포 명령만 게이트 대상.
 // 명령이 시작되는 자리(&&, ;, |, &, 괄호, 줄바꿈 뒤)에서만 인식 → 'echo … deploy' 같은 인자는 제외.

@@ -57,7 +57,8 @@ function runHookAsync(hookFile: string, input: unknown, cwd: string): Promise<Ho
     const child = execFile(
       process.execPath,
       [resolve(root, '.claude/hooks', hookFile)],
-      { cwd, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: '' } },
+      // timeout 은 settings.json 의 훅 제한(5초)과 같다 — 넘기면 실제로도 차단하지 못한다
+      { cwd, encoding: 'utf8', timeout: 5000, env: { ...process.env, CLAUDE_PROJECT_DIR: '' } },
       (err, stdout) => (err ? fail(err) : done(stdout.trim() ? (JSON.parse(stdout) as HookOutput) : null)),
     );
     child.stdin?.end(JSON.stringify(input));
@@ -307,6 +308,7 @@ describe('deploy-gate — 미검증 직접 배포 차단', () => {
     ['gcloud run 뒤 옵션', 'gcloud run --region asia-northeast3 deploy api'],
     ['서브셸 괄호', '(firebase deploy)'],
     ['명령 치환', 'out="$(npx firebase-tools deploy --only hosting 2>&1)"'],
+    ['백틱 명령 치환', 'out="`firebase deploy`"'],
     ['PowerShell 호출 연산자', '& firebase deploy'],
     ['따옴표로 감싼 실행 파일 경로', '& "C:\\Program Files\\npm\\firebase.cmd" deploy'],
     ['powershell -Command', "powershell -NoProfile -Command 'firebase deploy'"],
@@ -326,6 +328,8 @@ describe('deploy-gate — 미검증 직접 배포 차단', () => {
     ['함수 로그', 'firebase functions:log --only deployCheck'],
     ['배포 스크립트 이름을 가진 git 명령', 'git log --oneline -- .github/workflows/deploy.yml'],
     ['주석', '# firebase deploy 는 하지 않는다\ngit status'],
+    ['홑따옴표 안의 백틱 예시', "git commit -m 'docs: `firebase deploy` 설명'"],
+    ['이스케이프한 백틱 예시', 'gh pr comment 1 --body "\\`firebase deploy\\` 는 쓰지 않는다"'],
     ['배포 뒤 상태 조회', 'gcloud run services describe api && echo deploy'],
   ])('오탐하지 않는다(2026-12-22) — %s', async (_label, command) => {
     const out = await runHookAsync('deploy-gate.mjs', { tool_input: { command } }, gateDir());
