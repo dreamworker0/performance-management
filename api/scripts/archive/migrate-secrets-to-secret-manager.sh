@@ -10,7 +10,7 @@
 #
 # 비민감 변수(FIREBASE_PROJECT_ID, CORS_ORIGINS)는 평문 env-var로 유지한다.
 #
-# 실행: bash api/scripts/migrate-secrets-to-secret-manager.sh
+# 실행: bash api/scripts/archive/migrate-secrets-to-secret-manager.sh
 # 사전 조건: gcloud 로그인 + performance-management-e52ed 프로젝트 권한
 set -euo pipefail
 

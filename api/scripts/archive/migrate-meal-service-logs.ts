@@ -3,9 +3,9 @@
  * (Firestore 종결 A1 — docs/plans/2026-09-12-firestore-exit-plan.md §2-1)
  *
  * 기본은 **dry-run** 이다. 실제로 쓰려면 --apply.
- *   npx tsx scripts/migrate-meal-service-logs.ts                         # 전체 dry-run
- *   npx tsx scripts/migrate-meal-service-logs.ts --apply                 # 전체 넣기
- *   npx tsx scripts/migrate-meal-service-logs.ts --since=2026-10-15T09:00:00Z --apply
+ *   npx tsx scripts/archive/migrate-meal-service-logs.ts                         # 전체 dry-run
+ *   npx tsx scripts/archive/migrate-meal-service-logs.ts --apply                 # 전체 넣기
+ *   npx tsx scripts/archive/migrate-meal-service-logs.ts --since=2026-10-15T09:00:00Z --apply
  *
  * ⚠️ 운영에 돌릴 때는 셸에서 DATABASE_URL 을 운영 값으로 먼저 설정한다 — api/.env 는 개발 브랜치다.
  *   첫 줄의 "대상 PG" 호스트가 ep-summer-sun-… 인지 확인한다.

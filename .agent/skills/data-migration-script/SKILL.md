@@ -35,7 +35,7 @@ description: "레거시 Firestore 컬렉션(organizations·users·holidays 등)�
 ```typescript
 // scripts/backfill-meal-personnel.ts
 // 급식일지(mealServiceLogs) 레거시 문서에 personnel 필드가 없으면 기본값을 채운다.
-// (패턴 예시다 — 이 컬렉션은 2026-10-15 PG로 옮겼다. 이관 백필 예는 api/scripts/migrate-meal-service-logs.ts)
+// (패턴 예시다 — 이 컬렉션은 2026-10-15 PG로 옮겼다. 이관 백필 예는 api/scripts/archive/migrate-meal-service-logs.ts)
 import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 

@@ -17,7 +17,7 @@ import {
 
 const router = Router();
 
-// 상담은 전용 화면·메뉴가 없어(프론트 CounselingRecordForm은 미배선) 실적 화면과
+// 상담은 전용 화면·메뉴가 없어 실적 화면과
 // 같은 records 권한으로 집행한다. 열람·수정 범위(본인 / 팀장은 팀원 것 / 관리자는 전체)는
 // counselingService 가 정한다 — 그래도 관리자·팀장은 여러 사람의 상담 내용(평문)을 읽으므로 게이트가 필요하다.
 router.use(requirePagePermission('records'));
