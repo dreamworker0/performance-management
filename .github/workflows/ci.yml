@@ -264,6 +264,11 @@ jobs:
       - name: 마이그레이션 DDL 멱등성 검사
         run: npx tsx scripts/check-migration-ddl.ts
 
+      # api/src/lib 의 자동 생성 사본이 shared/ 정본과 같은지 검사.
+      # api의 pretest·prebuild가 사본을 조용히 덮어써서, 커밋이 뒤처져도 드러나지 않았다(#382).
+      - name: shared 사본 동기화 검사
+        run: node api/scripts/sync-faq.mjs --check
+
   # ── 2. 프론트엔드 단위 테스트 + 빌드 + 번들 예산 ───────────────────
   frontend:
     name: 프론트엔드 (단위·빌드·번들)
