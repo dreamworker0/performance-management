@@ -75,7 +75,7 @@ jobs:
       # 호스티드 러너라 npm 캐시가 이득이다(셀프호스티드에서 cache: npm 을 뺀 이유는 ci.yml 상단 참고).
       - name: Setup Node 22
         if: steps.keys.outputs.any == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
