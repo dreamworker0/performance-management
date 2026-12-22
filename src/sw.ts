@@ -16,6 +16,7 @@ import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from
 import { registerRoute, NavigationRoute } from 'workbox-routing';
 import { CacheFirst, StaleWhileRevalidate } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
+import { STORAGE_IMAGE_CACHE } from './lib/swCaches';
 
 // Navigation Preload 비활성화
 // 이전 버전의 SW에서 활성화된 navigation preload가 브라우저에 남아있으면
@@ -63,7 +64,8 @@ registerRoute(
 registerRoute(
     /^https:\/\/firebasestorage\.googleapis\.com\/.*/i,
     new StaleWhileRevalidate({
-        cacheName: 'firebase-storage',
+        // 로그아웃·계정 전환 때 useAuth 가 지운다(lib/swCaches.ts).
+        cacheName: STORAGE_IMAGE_CACHE,
         plugins: [
             new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 * 7 }),
         ],

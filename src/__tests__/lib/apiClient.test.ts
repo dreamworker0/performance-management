@@ -14,7 +14,7 @@ vi.mock('../../lib/firebase', () => ({
   auth: authState,
 }));
 
-import { apiFetch, apiFetchBlob, clearApiCache } from '../../lib/api/client';
+import { apiFetch, apiFetchBlob, clearApiCache, API_FORBIDDEN_EVENT } from '../../lib/api/client';
 import { getMe } from '../../lib/api/users';
 
 beforeEach(() => {
@@ -110,6 +110,47 @@ describe('apiFetch — SWR 캐시 무효화', () => {
     await apiFetch('/import/categories', { method: 'POST', body: '{}' });
     // 3) 이후 목록 조회는 stale v1이 아니라 임포트가 반영된 v2를 받아야 한다.
     expect(await apiFetch('/categories?year=1')).toEqual(v2);
+  });
+
+  // 실적을 입력한 뒤 통계·진행률 화면으로 가면, 5분 TTL 안에서는 입력 전 숫자가 그대로 나왔다.
+  // 통계 화면 훅(useAsyncData)은 백그라운드 재검증 결과를 다시 그리지 않아 그 화면을 다시
+  // 열기 전까지 옛 숫자가 남는다. 실적을 바꾸는 쓰기는 실적을 집계하는 캐시도 지워야 한다.
+  it.each([
+    ['/performance-records', '/statistics/by-category?year=2026'],
+    ['/performance-records/bulk', '/statistics/performance-overview?year=2026'],
+    ['/performance-records', '/categories/cat-1/progress?year=2026'],
+    ['/performance-records', '/categories/cat-1/attendance-matrix?year=2026&month=11'],
+    ['/enrollments', '/categories/cat-1/attendance-matrix?year=2026&month=11'],
+    ['/clients', '/statistics/by-age?year=2026'],
+    ['/categories', '/statistics/by-category?year=2026'],
+    ['/import/performance-records', '/statistics/by-category?year=2026'],
+  ])('%s 쓰기는 %s 캐시도 무효화한다', async (mutationPath, aggregatePath) => {
+    let call = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      call++;
+      if (call === 1) return Promise.resolve(json({ total: 1 })); // 집계 조회 (cache miss)
+      if (call === 2) return Promise.resolve(json({ ok: true })); // 실적 쓰기
+      return Promise.resolve(json({ total: 2 }));                 // 쓰기 이후 집계 조회
+    });
+
+    expect(await apiFetch(aggregatePath)).toEqual({ total: 1 });
+    await apiFetch(mutationPath, { method: 'POST', body: '{}' });
+    expect(await apiFetch(aggregatePath)).toEqual({ total: 2 });
+  });
+
+  it('실적과 무관한 쓰기는 통계 캐시를 건드리지 않는다', async () => {
+    let call = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      call++;
+      if (call === 1) return Promise.resolve(json({ total: 1 }));
+      if (call === 2) return Promise.resolve(json({ ok: true }));
+      return Promise.resolve(json({ total: 2 }));
+    });
+
+    await apiFetch('/statistics/by-category?year=2026');
+    await apiFetch('/notifications/read-all', { method: 'POST', body: '{}' });
+    // 캐시 적중 — 백그라운드 재검증은 돌지만 반환값은 캐시의 것이다.
+    expect(await apiFetch('/statistics/by-category?year=2026')).toEqual({ total: 1 });
   });
 
   it('mutation 무효화 진행 중 뒤늦게 끝난 revalidate가 삭제된 캐시를 stale 값으로 되살리지 않는다', async () => {
@@ -224,5 +265,46 @@ describe('apiFetch — 계정별 캐시 격리', () => {
     await getMe();
     await getMe();
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
+// 다른 관리자가 이 계정의 역할을 낮추면 열려 있던 탭은 옛 역할로 화면을 그린 채 403을 받는다
+// (Sentry JAVASCRIPT-REACT-6X). 403을 알려 useAuth가 /users/me를 다시 읽게 한다.
+describe('apiFetch — 403 알림 (역할 변경 따라잡기)', () => {
+  const forbidden = () =>
+    new Response(JSON.stringify({ error: '권한이 없습니다.' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+
+  function listen() {
+    const paths: string[] = [];
+    const handler = (e: Event) => paths.push((e as CustomEvent<{ path: string }>).detail.path);
+    window.addEventListener(API_FORBIDDEN_EVENT, handler);
+    return { paths, stop: () => window.removeEventListener(API_FORBIDDEN_EVENT, handler) };
+  }
+
+  it('403을 받으면 ApiError를 그대로 던지고 api:forbidden 이벤트를 알린다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(forbidden());
+    const l = listen();
+    await expect(apiFetch('/users/pre-registered', { cachePolicy: 'network-only' }))
+      .rejects.toMatchObject({ status: 403, message: '권한이 없습니다.' });
+    l.stop();
+    expect(l.paths).toEqual(['/users/pre-registered']);
+  });
+
+  it('/users/me 의 403(퇴사·차단)은 알리지 않는다 — useAuth가 따로 로그아웃 처리한다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(forbidden());
+    const l = listen();
+    await expect(getMe()).rejects.toMatchObject({ status: 403 });
+    l.stop();
+    expect(l.paths).toEqual([]);
+  });
+
+  it('403이 아닌 실패는 알리지 않는다', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'x' }), { status: 400, headers: { 'Content-Type': 'application/json' } }),
+    );
+    const l = listen();
+    await expect(apiFetch('/users', { cachePolicy: 'network-only' })).rejects.toMatchObject({ status: 400 });
+    l.stop();
+    expect(l.paths).toEqual([]);
   });
 });

@@ -4,6 +4,32 @@ import type { Role } from '../middleware/auth.js';
 import { computeProgress } from '../lib/computeProgress.js';
 import { recordCategoryDeletion } from './performanceChangeLogService.js';
 
+/**
+ * 사업 담당자 배열(담당 직원·담당 팀·강사)이 모두 이 기관 소속인지 확인한다. 아니면 400.
+ *
+ * 담당자 배열은 외래키가 아니라 문자열 배열이라 DB 가 막아 주지 않는다 — 다른 기관 직원 id 가
+ * 들어가면 그 직원의 담당 범위(scopeCategoriesForRole)에 남의 기관 사업이 섞일 수 있었다
+ * (2026-10-17 권한 감사 #7). 빈 배열·미지정은 조회하지 않는다.
+ */
+export async function assertCategoryAssigneesInOrg(
+  organizationId: string,
+  input: { userIds?: readonly string[]; teamIds?: readonly string[] },
+): Promise<void> {
+  const userIds = Array.from(new Set(input.userIds ?? []));
+  const teamIds = Array.from(new Set(input.teamIds ?? []));
+  const [users, teams] = await Promise.all([
+    userIds.length > 0
+      ? prisma.user.findMany({ where: { id: { in: userIds }, organizationId }, select: { id: true } })
+      : [],
+    teamIds.length > 0
+      ? prisma.team.findMany({ where: { id: { in: teamIds }, organizationId }, select: { id: true } })
+      : [],
+  ]);
+  if (users.length !== userIds.length || teams.length !== teamIds.length) {
+    throw Object.assign(new Error('담당 직원·팀은 같은 기관 소속만 지정할 수 있습니다.'), { status: 400 });
+  }
+}
+
 export async function getCategoryTree(
   organizationId: string,
   year: number,
@@ -147,6 +173,11 @@ export async function updateCategoryNode(
     }
   }
 
+  await assertCategoryAssigneesInOrg(organizationId, {
+    userIds: [...(data.assignedUserIds ?? []), ...(data.instructorUserIds ?? [])],
+    teamIds: data.assignedTeamIds,
+  });
+
   const cleanData = { ...data };
   delete cleanData.name;
 
@@ -179,14 +210,17 @@ export async function updateCategoryNode(
         data: { name: data.name, path: newPath, ...cleanData },
       });
       // 후손 path 일괄 갱신 — 같은 회계연도 안에서만.
-      // ⚠️ ${oldPath.length + 1}은 Prisma가 bigint로 바인딩하는데 Postgres엔
+      // ⚠️ 정수 인자는 Prisma가 bigint로 바인딩하는데 Postgres엔
       // substring(varchar, bigint) 오버로드가 없어 42883 오류가 난다 → ::int 캐스트 필수.
+      // LIKE 대신 LEFT 비교 — 이름의 '_'·'%'가 와일드카드로 먹혀 다른 사업의 후손까지
+      // 바뀌는 일을 막는다(categoryMoveService와 같은 방식). 길이는 글자(코드 포인트) 단위.
+      const oldPrefix = `${oldPath}/`;
       await tx.$executeRaw`
         UPDATE categories
-        SET path = ${newPath} || SUBSTRING(path FROM ${oldPath.length + 1}::int)
+        SET path = ${newPath} || SUBSTRING(path FROM ${Array.from(oldPath).length + 1}::int)
         WHERE "organizationId" = ${organizationId}
           AND "fiscalYear" = ${existing.fiscalYear}
-          AND path LIKE ${oldPath + '/%'}
+          AND LEFT(path, ${Array.from(oldPrefix).length}::int) = ${oldPrefix}
       `;
       return await tx.category.findFirst({ where: { id, organizationId } });
     });

@@ -197,6 +197,7 @@ export interface OrganizationPurgeCounts {
   preRegisteredEmployees: number;
   mealServiceLogs: number;
   customHolidays: number;
+  inAppNotifications: number;
 }
 
 export interface OrganizationPurgePreview {

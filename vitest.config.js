@@ -9,6 +9,7 @@ const VM_INCOMPATIBLE = [
     'src/__tests__/components/AuthGuard.test.tsx',
     'src/__tests__/components/InviteCodePage.test.tsx',
     'src/__tests__/components/MorePage.test.tsx',
+    'src/__tests__/components/SaTestMode.test.tsx',
     'src/__tests__/lib/inAppBrowser.test.ts',
     'src/__tests__/lib/lazyWithRetry.test.ts',
 ];
@@ -18,6 +19,9 @@ export default defineConfig({
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./src', import.meta.url)),
+            // vite-plugin-pwa 의 가상 모듈 — 테스트 설정에는 PWA 플러그인이 없어 해석되지 않는다.
+            // 빈 스텁으로 잇고, 동작을 보는 테스트(UpdatePrompt)는 vi.mock 으로 갈아 끼운다.
+            'virtual:pwa-register': fileURLToPath(new URL('./src/__tests__/helpers/pwaRegisterStub.ts', import.meta.url)),
         },
     },
     test: {

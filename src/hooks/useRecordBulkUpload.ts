@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -6,6 +6,7 @@ import {
   createBulkAggregate,
   createBulkIndividual,
   createBulkPartner,
+  fetchBulkNameCandidates,
   type BulkAggregateRow,
   type BulkIndividualRow,
   type BulkRowErrorItem,
@@ -14,6 +15,15 @@ import {
 } from '../lib/api/performance';
 import type { CategoryNode } from '../types/category';
 import { parseRow, type UploadType, type ParsedRow } from './utils/recordBulkParse';
+import {
+  applyNameAnswers,
+  buildNameQuestions,
+  excludedRowCount,
+  initialAnswers,
+  namesToCheck,
+  unansweredCount,
+  type NameQuestionSet,
+} from './utils/recordBulkNameConfirm';
 
 interface Params {
   categories: CategoryNode[];
@@ -28,6 +38,9 @@ interface Params {
  * 이 훅은 상태 관리와 API 제출 오케스트레이션만 담당한다.
  * 표 렌더링과 템플릿 다운로드 UI는 RecordBulkUploadModal이 맡는다.
  */
+// 후보 조회 한 번에 보내는 이름 수 — 서버 상한(1,000)과 같다.
+const NAME_LOOKUP_CHUNK = 1000;
+
 export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params) {
   const [uploadType, setUploadType] = useState<UploadType>('INDIVIDUAL');
   const [rows, setRows] = useState<ParsedRow[]>([]);
@@ -39,6 +52,13 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   const [skipResult, setSkipResult] = useState<
     { added: number; requested: number; skipped: BulkSkippedRow[] } | null
   >(null);
+  // 동명이인 확인 — 이름만으로 사람이 정해지지 않는 행을 이름당 한 번 묻는다.
+  const [nameSet, setNameSet] = useState<NameQuestionSet | null>(null);
+  const [nameAnswers, setNameAnswers] = useState<Record<string, string>>({});
+  const [checkingNames, setCheckingNames] = useState(false);
+  // 후보 조회 차례 — 조회 중에 초기화하거나 다른 파일을 올리면 늦게 온 결과를 버린다.
+  // 버리지 않으면 이전 파일의 답이 새 파일의 같은 엑셀 행 번호에 붙어 다른 사람 실적이 된다.
+  const nameLookupSeq = useRef(0);
 
   const leaves = useMemo(
     () => categories.filter((c) => c.isLeaf && c.isActive),
@@ -57,9 +77,41 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   }, [leaves]);
 
   function reset() {
+    nameLookupSeq.current += 1;
+    setCheckingNames(false);
     setRows([]);
     setFileName('');
     setSkipResult(null);
+    setNameSet(null);
+    setNameAnswers({});
+  }
+
+  function setNameAnswer(key: string, clientNumber: string) {
+    setNameAnswers((prev) => ({ ...prev, [key]: clientNumber }));
+  }
+
+  // 엑셀의 이름마다 이름이 같거나 끝글자만 다른 이용자를 받아 물어볼 것을 만든다.
+  // 실패해도 업로드는 막지 않는다 — 예전처럼 서버가 이름으로 찾는다.
+  async function checkNames(parsed: ParsedRow[]) {
+    const seq = ++nameLookupSeq.current;
+    const names = namesToCheck(parsed);
+    if (names.length === 0) return;
+    setCheckingNames(true);
+    try {
+      const results = (await Promise.all(
+        Array.from({ length: Math.ceil(names.length / NAME_LOOKUP_CHUNK) }, (_, i) =>
+          fetchBulkNameCandidates(names.slice(i * NAME_LOOKUP_CHUNK, (i + 1) * NAME_LOOKUP_CHUNK))),
+      )).flat();
+      if (seq !== nameLookupSeq.current) return;
+      const set = buildNameQuestions(parsed, results);
+      setNameSet(set);
+      setNameAnswers(initialAnswers(set));
+    } catch {
+      if (seq !== nameLookupSeq.current) return;
+      toast('동명이인 후보를 불러오지 못했습니다. 이름으로 바로 등록을 시도합니다.', { icon: '⚠️' });
+    } finally {
+      if (seq === nameLookupSeq.current) setCheckingNames(false);
+    }
   }
 
   function close() {
@@ -104,6 +156,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
         setFileName('');
       } else {
         setRows(parsed);
+        if (uploadType === 'INDIVIDUAL') await checkNames(parsed);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '엑셀을 읽지 못했습니다.';
@@ -123,13 +176,22 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
   }
 
   const errorCount = rows.filter((r) => r.error).length;
-  const validCount = rows.length - errorCount;
+  const nameUnanswered = nameSet ? unansweredCount(nameSet, nameAnswers) : 0;
+  const nameExcluded = nameSet ? excludedRowCount(nameSet, nameAnswers) : 0;
+  const validCount = rows.length - errorCount - nameExcluded;
 
   async function submit() {
-    if (rows.length === 0 || errorCount > 0) return;
+    if (rows.length === 0 || errorCount > 0 || nameUnanswered > 0 || checkingNames) return;
+    // "이 중에 없음" 행은 빼고, 고른 사람은 이용자번호로 보낸다.
+    const applied = uploadType === 'INDIVIDUAL' && nameSet
+      ? applyNameAnswers(rows, nameSet, nameAnswers)
+      : { rows, excluded: 0 };
+    const sendRows = applied.rows;
+    if (sendRows.length === 0) { toast.error('등록할 행이 없습니다.'); return; }
+    const excludedNote = applied.excluded > 0 ? ` · ${applied.excluded}건 제외(이 중에 없음)` : '';
     setSaving(true);
     // 1,600행이면 400행씩 네 번 나눠 보낸다 — 그동안 멈춘 것처럼 보이지 않게 진행률을 둔다.
-    setSavedProgress(rows.length > BULK_ROW_CHUNK_SIZE ? { done: 0, total: rows.length } : null);
+    setSavedProgress(sendRows.length > BULK_ROW_CHUNK_SIZE ? { done: 0, total: sendRows.length } : null);
     const onProgress = (done: number, total: number) => {
       if (total > BULK_ROW_CHUNK_SIZE) setSavedProgress({ done, total });
     };
@@ -138,7 +200,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
       let added = 0;
       let skipped: BulkSkippedRow[] = [];
       if (uploadType === 'AGGREGATE') {
-        const payload: BulkAggregateRow[] = rows.map((r) => ({
+        const payload: BulkAggregateRow[] = sendRows.map((r) => ({
           categoryId: r.categoryId as string,
           date: r.date,
           session: r.session,
@@ -151,7 +213,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
         const res = await createBulkAggregate(payload, onProgress);
         added = res.added;
       } else if (uploadType === 'INDIVIDUAL') {
-        const payload: BulkIndividualRow[] = rows.map((r) => ({
+        const payload: BulkIndividualRow[] = sendRows.map((r) => ({
           categoryId: r.categoryId as string,
           date: r.date,
           session: r.session,
@@ -165,7 +227,7 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
         added = res.added;
         skipped = res.skipped ?? [];
       } else {
-        const payload: BulkPartnerRow[] = rows.map((r) => ({
+        const payload: BulkPartnerRow[] = sendRows.map((r) => ({
           categoryId: r.categoryId as string,
           date: r.date,
           session: r.session,
@@ -181,13 +243,15 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
       onCompleted?.(added);
       if (skipped.length > 0) {
         // 어떤 행이 왜 빠졌는지 확인할 시간을 준다 — 토스트만 띄우고 닫으면 놓친다.
-        toast.success(`${added}건 등록 · ${skipped.length}건 중복 제외`);
-        setSkipResult({ added, requested: rows.length, skipped });
+        toast.success(`${added}건 등록 · ${skipped.length}건 중복 제외${excludedNote}`);
+        setSkipResult({ added, requested: sendRows.length, skipped });
         setRows([]);
         setFileName('');
+        setNameSet(null);
+        setNameAnswers({});
         return;
       }
-      toast.success(`${added}건 등록되었습니다.`);
+      toast.success(`${added}건 등록되었습니다.${excludedNote}`);
       reset();
       onClose();
     } catch (err) {
@@ -196,7 +260,10 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
       const rowErrors = (err as { rowErrors?: BulkRowErrorItem[] } | null)?.rowErrors ?? [];
       if (rowErrors.length > 0) {
         const byIndex = new Map(rowErrors.map((e) => [e.index, e.message.replace(/^\d+행:\s*/, '')]));
-        setRows((prev) => prev.map((r, i) => (byIndex.has(i) ? { ...r, error: byIndex.get(i) ?? r.error } : r)));
+        // 서버의 index는 보낸 행 기준이다 — "이 중에 없음"으로 뺀 행이 있으면 엑셀 행 번호로 되돌려 맞춘다.
+        const errorByRow = new Map<number, string>();
+        byIndex.forEach((message, i) => { const sent = sendRows[i]; if (sent) errorByRow.set(sent.rowIndex, message); });
+        setRows((prev) => prev.map((r) => (errorByRow.has(r.rowIndex) ? { ...r, error: errorByRow.get(r.rowIndex) ?? r.error } : r)));
         const saved = msg.match(/\(앞의 .+건은 저장됐습니다.*\)/)?.[0];
         toast.error(`오류 ${rowErrors.length}건이 있습니다. 표시된 행을 엑셀에서 고쳐 다시 올려주세요.${saved ? ` ${saved}` : ''}`);
       } else {
@@ -219,6 +286,12 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
     leaves,
     errorCount,
     validCount,
+    nameSet,
+    nameAnswers,
+    setNameAnswer,
+    checkingNames,
+    nameUnanswered,
+    nameExcluded,
     reset,
     close,
     switchType,

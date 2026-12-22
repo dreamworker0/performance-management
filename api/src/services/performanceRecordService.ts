@@ -34,11 +34,11 @@ export async function getPerformanceRecordsList(
   role: Role,
   uid: string,
   teamId: string | null,
-  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string; search?: string },
+  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string; search?: string; mine?: string },
   /** 내보내기 전용 — 목록 화면은 기본값(최신순·1000건)을 쓴다. */
   opts: { leafIds?: string[]; sort?: 'asc' | 'desc'; maxTake?: number } = {},
 ) {
-  const { categoryId, clientId, recordType, from, to, mode, limit, offset, search } = query;
+  const { categoryId, clientId, recordType, from, to, mode, limit, offset, search, mine } = query;
   const maxTake = opts.maxTake ?? 1000;
 
   const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
@@ -54,6 +54,9 @@ export async function getPerformanceRecordsList(
       ...(recordType && { recordType: recordType as never }),
       // 한 이용자만 보는 화면(통계의 이용자별 서비스 현황)이 그 사람 것만 내보낼 때 쓴다.
       ...(clientId && { clientId }),
+      // "내 실적" 화면 — 기관 전체 1000건을 받아 화면에서 고르면 예전 내 실적이 상한 밖으로 밀린다.
+      // 역할 범위(scopedCategoryFilter)는 그대로 두고 그 안에서 더 좁히기만 한다.
+      ...(mine === '1' && { createdById: uid }),
       ...(from && to && { date: { gte: new Date(from), lte: new Date(to) } }),
       ...(await buildSearchFilter(organizationId, search)),
     },
@@ -273,6 +276,10 @@ export async function createPerformanceRecordSingle(
   }
 }
 
+function hasKeys(v: unknown): boolean {
+  return typeof v === 'object' && v !== null && Object.keys(v).length > 0;
+}
+
 export async function createBulkAttendance(
   organizationId: string,
   role: Role,
@@ -316,6 +323,8 @@ export async function createBulkAttendance(
     participantUserId: body.recordType === 'STAFF' ? (e.participantUserId as string)! : null,
     isPaid: (e.isPaid as boolean | null) ?? null,
     note: (e.note as string | null | undefined) || null,
+    // 직원교육 시간·구분. 비었으면 넣지 않는다(DB 기본값 null).
+    extraValues: hasKeys(e.extraValues) ? (e.extraValues as never) : undefined,
     createdById: uid,
   }));
 
@@ -339,7 +348,7 @@ export async function updatePerformanceRecord(
   id: string,
   data: Partial<PerformanceRecordInput>
 ) {
-  const existing = await prisma.performanceRecord.findFirst({ where: { id } });
+  const existing = await prisma.performanceRecord.findFirst({ where: { id, organizationId } });
   if (!existing || existing.organizationId !== organizationId) {
     throw Object.assign(new Error('실적을 찾을 수 없습니다.'), { status: 404 });
   }
@@ -395,7 +404,7 @@ export async function updatePerformanceRecord(
   let updated;
   try {
     updated = await prisma.performanceRecord.update({
-      where: { id },
+      where: { id, organizationId },
       data: updateData as never,
       include: {
         client: {
@@ -447,7 +456,7 @@ export async function deletePerformanceRecord(
   teamId: string | null,
   id: string
 ) {
-  const existing = await prisma.performanceRecord.findFirst({ where: { id } });
+  const existing = await prisma.performanceRecord.findFirst({ where: { id, organizationId } });
   if (!existing || existing.organizationId !== organizationId) {
     throw Object.assign(new Error('실적을 찾을 수 없습니다.'), { status: 404 });
   }
@@ -466,7 +475,7 @@ export async function deletePerformanceRecord(
   }
 
   // 하드 삭제 대신 soft delete — 감사·복구 목적. 확장이 모든 조회에서 자동 제외한다.
-  await prisma.performanceRecord.update({ where: { id }, data: { deletedAt: new Date() } });
+  await prisma.performanceRecord.update({ where: { id, organizationId }, data: { deletedAt: new Date() } });
 
   await recordPerformanceChange({
     organizationId,

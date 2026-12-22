@@ -75,6 +75,14 @@ function describeDetail(row: PerformanceChangeRow): string {
       ? `이미 삭제된 실적 ${row.recordCount.toLocaleString('ko-KR')}건 영구 정리`
       : '정리한 실적 없음';
   }
+  // 분류 이동은 실적이 사업과 함께 옮겨진다 — 경로 변화와 함께 옮겨진 건수를 한 줄로.
+  if (row.source === 'category-move') {
+    const path = row.changes?.path;
+    const route = path && 'from' in path ? `${String(path.from)} → ${String(path.to)}` : '분류 변경';
+    return row.recordCount > 0
+      ? `${route} · 실적 ${row.recordCount.toLocaleString('ko-KR')}건 함께 이동`
+      : `${route} · 함께 옮긴 실적 없음`;
+  }
   return describeChanges(row.changes);
 }
 

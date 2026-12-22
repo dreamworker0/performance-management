@@ -606,8 +606,9 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
         ['instructor', userR2, undefined],
       ] as const;
       for (const [role, uid, catId] of cases) {
-        // byDepth(그래프 표의 단계별 이름 합치기)는 옛 구현에 없던 필드라 기준선 비교에서 뺀다.
-        const { byDepth, ...next } = await stats.getPerformanceOverview(orgR, role, uid, null, RFROM, RTO, undefined, catId);
+        // byDepth(그래프 표의 단계별 이름 합치기)와 unique(실인원 기준 분포)는 옛 구현에 없던
+        // 필드라 기준선 비교에서 뺀다.
+        const { byDepth, unique, ...next } = await stats.getPerformanceOverview(orgR, role, uid, null, RFROM, RTO, undefined, catId);
         const prev = await legacyOA.getPerformanceOverviewLegacy(orgR, role, uid, null, RFROM, RTO, undefined, catId);
         expect(normalizeIncome(next), `${role}/${catId ?? '전체'}`).toEqual(normalizeIncome(prev));
 
@@ -618,6 +619,15 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
           expect(rows.reduce((s, r) => s + r.total, 0), `${role}/${catId ?? '전체'} depth ${depth}`).toBe(leafTotal);
           for (const r of rows) expect(r.unique).toBeLessThanOrEqual(next.uniqueClients);
         }
+
+        // unique 도 같은 데이터에서 나왔는지 본다 — 개인 실인원은 전체 실인원(단체 포함)을 넘지 않고,
+        // 나이대·소득구분은 사람당 한 번이라 합이 개인 실인원과 같다. 어느 칸도 연인원보다 크지 않다.
+        const label = `${role}/${catId ?? '전체'} unique`;
+        expect(unique.persons, label).toBeLessThanOrEqual(next.uniqueClients);
+        expect(unique.age.reduce((s, a) => s + a.total, 0), label).toBe(unique.persons);
+        expect(unique.income.reduce((s, a) => s + a.total, 0), label).toBe(unique.persons);
+        const totalIncome = new Map(next.income.map((r) => [r.name, r.total]));
+        for (const r of unique.income) expect(r.total, `${label} ${r.name}`).toBeLessThanOrEqual(totalIncome.get(r.name) ?? 0);
       }
       // 픽스처가 분포를 실제로 채웠는지(빈 비교가 아닌지) 본다
       const all = await stats.getPerformanceOverview(orgR, 'admin', userR, null, RFROM, RTO);

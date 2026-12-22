@@ -51,8 +51,8 @@ export default function PartnerManager() {
   return (
     <div className="p-4 space-y-4">
       {/* 상단 헤더 */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
           <h1 className="text-xl font-semibold text-surface-900 dark:text-surface-100">단체 관리</h1>
           <span className="badge-primary text-xs">
             전체: {partners.length}개
@@ -61,7 +61,7 @@ export default function PartnerManager() {
         <button
           onClick={openCreate}
           disabled={types.length === 0}
-          className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
+          className="whitespace-nowrap px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
           title={types.length === 0 ? '마스터 데이터에서 단체유형을 먼저 등록해주세요.' : ''}
         >
           + 신규 등록

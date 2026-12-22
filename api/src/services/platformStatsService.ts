@@ -78,10 +78,12 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
       orderBy: { _count: { organizationId: 'desc' } },
       take: 10,
     }),
+    // 원시 SQL에는 soft delete 확장(lib/prisma.ts)이 deletedAt 조건을 넣어 주지 않는다.
     prisma.$queryRaw<Array<{ month: Date; count: bigint }>>`
       SELECT date_trunc('month', "date") AS month, COUNT(*)::bigint AS count
       FROM "performance_records"
       WHERE "date" >= date_trunc('month', CURRENT_DATE) - INTERVAL '11 months'
+        AND "deletedAt" IS NULL
       GROUP BY 1
       ORDER BY 1 ASC
     `,
@@ -98,7 +100,8 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
       where: { organizationId: { not: null }, status: 'active' },
       _count: { _all: true },
     }),
-    prisma.organization.count(),
+    // 대기·반려·삭제·파기 기관은 빼고 실제로 쓰는 기관만 센다.
+    prisma.organization.count({ where: { status: 'approved', purgedAt: null } }),
     prisma.user.count({ where: { status: 'active' } }),
     prisma.category.count({ where: { isLeaf: true } }),
   ]);

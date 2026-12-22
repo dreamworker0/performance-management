@@ -1,7 +1,7 @@
-import { ReactNode, useMemo } from 'react';
+import { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { SA_TEST_ROLE_KEY } from '../../App';
+import { resolveEffectiveRole } from '../../lib/saTestMode';
 import { logout } from '../../lib/auth';
 import { leaveOrg } from '../../lib/api/users';
 import { resolveRolePermissions, ADMIN_PAGE_KEYS } from '../../types/user';
@@ -68,19 +68,11 @@ export function AuthGuard({
   requireOrgSetup = false,
 }: AuthGuardProps) {
   const { user, userData, isSuperAdmin, orgDeleted } = useAuth();
-  const saTestRole = useMemo(() => (isSuperAdmin ? localStorage.getItem(SA_TEST_ROLE_KEY) : null), [isSuperAdmin]);
+  // 슈퍼관리자 체험 모드면 고른 역할, 아니면 실제 역할 — 레이아웃의 탭·메뉴 분기와 같은 함수를 쓴다.
+  const effectiveRole = resolveEffectiveRole(userData?.role, isSuperAdmin) as UserRole | undefined;
 
   // 1. 비로그인 상태 가드 (Guest 전용 라우트 접근 시 대시보드로 이동)
   if (requireGuest && user) {
-    let effectiveRole = userData?.role as UserRole | undefined;
-    if (isSuperAdmin && saTestRole) {
-      if (saTestRole === 'admin') effectiveRole = 'admin';
-      else if (saTestRole === 'employee') effectiveRole = 'employee';
-      else if (saTestRole === 'teamLeader') effectiveRole = 'teamLeader';
-      else if (saTestRole === 'instructor') effectiveRole = 'instructor';
-      else if (saTestRole === 'nutritionist') effectiveRole = 'nutritionist';
-    }
-
     if (effectiveRole === 'superAdmin') return <Navigate to="/super-admin" replace />;
     if (effectiveRole === 'admin' || effectiveRole === 'teamLeader') return <Navigate to="/admin" replace />;
     if (effectiveRole === 'employee' || effectiveRole === 'instructor' || effectiveRole === 'nutritionist') return <Navigate to="/employee" replace />;
@@ -149,36 +141,26 @@ export function AuthGuard({
 
   // 6. Role 권한 파악
   if (allowedRoles && userData) {
-    // 슈퍼관리자 테스트 모드 적용
-    let effectiveRole = userData.role as UserRole;
-    if (isSuperAdmin) {
-      if (saTestRole === 'admin') effectiveRole = 'admin';
-      else if (saTestRole === 'employee') effectiveRole = 'employee';
-      else if (saTestRole === 'teamLeader') effectiveRole = 'teamLeader';
-      else if (saTestRole === 'instructor') effectiveRole = 'instructor';
-      else if (saTestRole === 'nutritionist') effectiveRole = 'nutritionist';
-      else effectiveRole = 'superAdmin';
-    }
-
-    if (!allowedRoles.includes(effectiveRole)) {
+    const role = effectiveRole as UserRole;
+    if (!allowedRoles.includes(role)) {
       // employee/instructor/nutritionist 등 일반 역할군이 /admin 경로에 접근할 때:
       // 실제 권한 맵 중 하나라도 'read' 또는 'write'가 있으면 통과
       const isAdminRoute = allowedRoles.includes('admin');
       
       const permissions = resolveRolePermissions(
-        effectiveRole,
+        role,
         userData.adminPagePermissions,
         userData.rolePermissionTemplates
       );
       const hasGrantedPages = ADMIN_PAGE_KEYS.some(k => (permissions[k] ?? 'none') !== 'none');
-      const isEmployeeRole = ['employee', 'instructor', 'nutritionist'].includes(effectiveRole);
+      const isEmployeeRole = ['employee', 'instructor', 'nutritionist'].includes(role);
 
       if (isAdminRoute && isEmployeeRole && hasGrantedPages) {
         // 통과 — AdminLayout 내부에서 최종 권한이 있는 페이지만 노출
       } else {
         // 권한 없음 → 자신의 대시보드로 리다이렉트
-        if (effectiveRole === 'superAdmin') return <Navigate to="/super-admin" replace />;
-        if (effectiveRole === 'admin' || effectiveRole === 'teamLeader') return <Navigate to="/admin" replace />;
+        if (role === 'superAdmin') return <Navigate to="/super-admin" replace />;
+        if (role === 'admin' || role === 'teamLeader') return <Navigate to="/admin" replace />;
         return <Navigate to="/employee" replace />;
       }
     }

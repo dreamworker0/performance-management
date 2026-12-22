@@ -1,10 +1,12 @@
 import { prisma } from '../lib/prisma.js';
 import { compactSearchTerm, findSpacelessClientIds } from '../lib/spacelessSearch.js';
 import { generateClientNumber } from '../lib/clientNumber.js';
+import { phoneSearchCondition } from '../lib/phoneSearchIndex.js';
 import { birthDateToISO, nameKey, normalizePhone, parseBirthDate } from '../lib/clientMatch.js';
 import { isClientInTeamScope, teamScopedClientIds } from './clientScope.js';
 import { ageBandToBirthDateRange, AGE_FILTER_NONE, type AgeBand, type ClientAgeFilter } from '../lib/ageBand.js';
 import type { Role } from '../middleware/auth.js';
+import { maskPhone, maskProfilePhones, canSeeFullContact } from '../lib/mask.js';
 
 // ── 공개 API 호환 유지 (routes/clients.ts·테스트는 clientService에서 import) ──
 // 이용자 도메인을 책임별 모듈로 분리하면서, 기존 import 경로를 깨지 않도록
@@ -48,7 +50,10 @@ export async function getClientsList(
 ) {
   const scopedClientIds = await teamScopedClientIds(organizationId, role, uid, teamId);
   const compactSearch = compactSearchTerm(search);
-  const searchIds = compactSearch ? await findSpacelessClientIds(organizationId, compactSearch) : null;
+  const nameIds = compactSearch ? await findSpacelessClientIds(organizationId, compactSearch) : null;
+  // 숫자만 친 검색어는 연락처(뒷자리 4개·전체 번호)로도 찾는다 — 암호문 대신 검색 표식으로 비교한다.
+  const phoneIds = await findClientIdsByPhone(organizationId, search);
+  const searchIds = nameIds === null ? null : [...new Set([...nameIds, ...phoneIds])];
 
   // 연령대는 생년월일 범위로 바꾼다. 범위 조건이라 생년월일이 없는 이용자는
   // 자연히 빠진다 — 나이를 모르는 사람을 특정 연령대에 넣을 수는 없다.
@@ -124,7 +129,7 @@ export async function getClientsList(
       prisma.client.count({ where }),
     ]);
 
-    return { clients, total, page, limit };
+    return { clients: maskProfilePhones(clients, role), total, page, limit };
   } else {
     // 페이지 없는 경로는 옛 PWA 캐시를 위한 방어선이다 — 화면은 모두 페이지(검색·목록)나
     // roster-lite(명단 맞춤)로 옮겼다. 예전에는 최대 1만 건을 가져와 연락처를 전부 복호화했다.
@@ -134,8 +139,19 @@ export async function getClientsList(
       orderBy,
       take: search ? UNPAGED_SEARCH_MAX : UNPAGED_LIST_MAX,
     });
-    return clients;
+    return maskProfilePhones(clients, role);
   }
+}
+
+/** 연락처 검색 — 검색어가 번호처럼 보일 때만 찾고, 아니면 빈 배열. */
+async function findClientIdsByPhone(organizationId: string, search: string | undefined): Promise<string[]> {
+  const condition = phoneSearchCondition(search);
+  if (!condition) return [];
+  const rows = await prisma.clientProfile.findMany({
+    where: { ...condition, client: { organizationId } },
+    select: { clientId: true },
+  });
+  return rows.map((r) => r.clientId);
 }
 
 /** 페이지 없이 부를 때의 상한. 자동완성은 20건이면 되므로 검색은 더 좁힌다. */
@@ -196,7 +212,9 @@ export async function exportClients(
     ...(status ? { status } : {}),
   };
 
-  return await prisma.client.findMany({
+  // 최대 1만 건이 한 번에 나가는 경로 — 관리자가 아니면 연락처를 가린다. 이 파일을 쓰는
+  // "현재 데이터 포함" 일괄 업로드는 관리자 전용이라 원문이 필요한 쪽은 그대로 받는다.
+  const rows = await prisma.client.findMany({
     where,
     select: {
       id: true,
@@ -219,6 +237,7 @@ export async function exportClients(
     orderBy: [{ status: 'asc' as const }, { name: 'asc' as const }],
     take: 10000,
   });
+  return maskProfilePhones(rows, role);
 }
 
 export async function getClientDetail(
@@ -284,7 +303,11 @@ export async function checkClientDuplicate(
   organizationId: string,
   name: string,
   birthDate?: string | null,
-  phone?: string | null
+  phone?: string | null,
+  /** 응답의 후보 연락처를 가릴지 정한다. 일치 여부(phoneMatches)는 원문으로 판단한다. */
+  role: Role = 'employee',
+  /** 팀장·강사의 담당 범위 계산용. 없으면 범위를 보지 않는다(기존 호출부 호환). */
+  actor?: { uid: string; teamId: string | null },
 ): Promise<ClientDuplicateMatch[]> {
   if (!birthDate) return [];
 
@@ -311,16 +334,26 @@ export async function checkClientDuplicate(
 
   const targetName = nameKey(name);
   const normalizedTarget = normalizePhone(phone);
+  const matches = candidates.filter((c) => nameKey(c.name) === targetName);
 
-  return candidates
-    .filter((c) => nameKey(c.name) === targetName)
-    .map((c) => ({
+  // 후보 자체는 담당 범위로 거르지 않는다 — 목적이 "기관 어디에든 같은 사람이 있는가"라서,
+  // 거르면 다른 팀 이용자를 또 등록해 중복이 쌓인다. 대신 팀장·강사에게 범위 밖 후보는
+  // 이름·이용자번호·상태와 연락처 일치 여부만 주고 연락처는 비운다(2026-10-17 권한 감사 #11).
+  const scoped = actor && matches.length > 0
+    ? await teamScopedClientIds(organizationId, role, actor.uid, actor.teamId)
+    : null;
+  const inScope = scoped === null ? null : new Set(scoped);
+
+  return matches.map((c) => ({
     id: c.id,
     clientNumber: c.clientNumber,
     name: c.name,
     status: c.status,
     birthDate: birthDateToISO(c.profile?.birthDate ?? null),
-    phone: c.profile?.phone ?? null,
+    phone:
+      inScope && !inScope.has(c.id)
+        ? null
+        : canSeeFullContact(role) ? c.profile?.phone ?? null : maskPhone(c.profile?.phone ?? null),
     phoneMatches:
       normalizedTarget !== null &&
       normalizePhone(c.profile?.phone ?? null) === normalizedTarget,
@@ -377,7 +410,7 @@ export async function updateClientName(
     throw Object.assign(new Error('담당 팀 사업의 이용자가 아닙니다.'), { status: 403 });
   }
 
-  return await prisma.client.update({ where: { id }, data: { name } });
+  return await prisma.client.update({ where: { id, organizationId }, data: { name } });
 }
 
 export async function deleteClientSingle(organizationId: string, id: string) {
@@ -406,7 +439,7 @@ export async function deleteClientSingle(organizationId: string, id: string) {
   // deleteMany는 soft delete 읽기 확장 대상이 아니므로 삭제분까지 실제로 지워진다.
   await prisma.$transaction([
     prisma.performanceRecord.deleteMany({ where: { organizationId, clientId: id } }),
-    prisma.client.delete({ where: { id } }),
+    prisma.client.delete({ where: { id, organizationId } }),
   ]);
 }
 
@@ -440,7 +473,7 @@ export async function closeClient(
       },
     }),
     prisma.client.update({
-      where: { id },
+      where: { id, organizationId },
       data: {
         status: 'closed',
         closedAt: new Date(),
@@ -525,7 +558,7 @@ export async function reactivateClient(
       },
     }),
     prisma.client.update({
-      where: { id },
+      where: { id, organizationId },
       data: {
         status: 'active',
         closedAt: null,

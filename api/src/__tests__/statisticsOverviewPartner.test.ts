@@ -131,3 +131,61 @@ describe('실적 현황판 — 단체 실적의 실인원', () => {
     expect(res.byCategory[0]).toMatchObject({ total: 4, unique: 2 });
   });
 });
+
+// 그래프 통계의 분포(성별·나이대·소득구분)가 전부 연인원 기준이라, 실인원 기준으로도
+// 보고 싶다는 요청이 왔다(2026-12). 사람마다 한 번씩 센 분포를 따로 돌려준다.
+describe('그래프 통계 — 실인원 기준 분포', () => {
+  const rec = (clientId: string, extra: Partial<Record<string, unknown>> = {}) => ({
+    categoryId: 'cat-1', recordType: 'INDIVIDUAL', clientId, partnerId: null, headCount: null, isPaid: false,
+    freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null,
+    ...extra,
+  });
+
+  it('여러 번 온 사람도 분포에는 한 번만 센다', async () => {
+    mockGroupByFrom(prisma, [
+      rec('w1', { gender: 'female', birthDate: new Date('1950-05-01'), incomeName: '수급자' }),
+      rec('w1'), rec('w1'), // 같은 사람이 세 번
+      rec('m1', { gender: 'male', birthDate: new Date('1990-05-01'), incomeName: '일반' }),
+    ]);
+
+    const res = await overview();
+
+    // 연인원 분포는 그대로
+    expect(res.breakdown.freeFemale).toBe(3);
+    expect(res.breakdown.freeMale).toBe(1);
+
+    // 실인원 분포
+    expect(res.unique.persons).toBe(2);
+    expect(res.unique.breakdown).toMatchObject({ freeFemale: 1, freeMale: 1, paidFemale: 0, paidMale: 0 });
+    const income = Object.fromEntries(res.unique.income.map((r) => [r.name, r.total]));
+    expect(income).toEqual({ 수급자: 1, 일반: 1 });
+    expect(res.unique.age.reduce((s, a) => s + a.total, 0)).toBe(2);
+  });
+
+  it('유료와 무료를 모두 이용한 사람은 양쪽에 한 번씩 들어간다', async () => {
+    mockGroupByFrom(prisma, [
+      rec('w1', { gender: 'female' }),
+      rec('w1', { isPaid: true }),
+    ]);
+
+    const res = await overview();
+
+    expect(res.unique.persons).toBe(1);
+    expect(res.unique.breakdown).toMatchObject({ freeFemale: 1, paidFemale: 1 });
+    // 성별·나이·소득 분포는 사람당 한 번
+    expect(res.unique.income.reduce((s, r) => s + r.total, 0)).toBe(1);
+  });
+
+  it('단체는 실인원(uniqueClients)에는 들어가도 분포의 개인 실인원에는 들어가지 않는다', async () => {
+    mockGroupByFrom(prisma, [
+      rec('w1', { gender: 'female' }),
+      { categoryId: 'cat-1', recordType: 'PARTNER', clientId: null, partnerId: 'p-1', headCount: 10, isPaid: null,
+        freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null },
+    ]);
+
+    const res = await overview();
+
+    expect(res.uniqueClients).toBe(2);
+    expect(res.unique.persons).toBe(1);
+  });
+});

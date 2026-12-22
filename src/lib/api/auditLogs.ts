@@ -16,7 +16,8 @@ export type AuditActionKey =
   | 'PARTNER_MERGE'
   | 'USER_ROLE_CHANGE'
   | 'ORGANIZATION_DECISION'
-  | 'ORGANIZATION_PURGE';
+  | 'ORGANIZATION_PURGE'
+  | 'CLIENT_DETAIL_VIEW';
 
 /** 화면에 쓰는 행위 이름. 서버 enum과 1:1이다. */
 export const AUDIT_ACTION_LABEL: Record<AuditActionKey, string> = {
@@ -30,6 +31,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditActionKey, string> = {
   USER_ROLE_CHANGE: '권한 변경',
   ORGANIZATION_DECISION: '기관 승인·거절',
   ORGANIZATION_PURGE: '기관 영구 삭제(파기)',
+  CLIENT_DETAIL_VIEW: '이용자 상세 열람',
 };
 
 export interface AuditLogRow {
@@ -92,6 +94,7 @@ export const PERFORMANCE_CHANGE_SOURCE_LABEL: Record<string, string> = {
   'bulk-update': '일괄 수정',
   'bulk-delete': '일괄 삭제',
   'category-delete': '사업 삭제',
+  'category-move': '사업 분류 이동',
 };
 
 export interface PerformanceChangeRow {

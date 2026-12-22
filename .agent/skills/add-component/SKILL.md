@@ -87,21 +87,18 @@ export default function NewComponent() {
 </div>
 ```
 
-### 5. 데이터 연동 (신규 도메인 = API, 레거시 = Firestore)
+### 5. 데이터 연동 (Cloud Run API)
 
-컴포넌트에서 `fetch`·`getDocs`/`onSnapshot`을 직접 호출하지 않는다 → [agents.md D9](../../agents.md). 도메인에 따라 import 경로가 갈린다:
+컴포넌트에서 `fetch`를 직접 호출하지 않는다 → [agents.md D9](../../agents.md). 데이터는 전부 API 클라이언트를 거친다(프론트는 Firestore를 쓰지 않는다 — 2026-10-16 A5):
 
 ```tsx
-// ✅ 신규 도메인(실적·이용자·사업·단체·상담·출석부)은 Cloud Run API 클라이언트 경유
+// ✅ Cloud Run API 클라이언트 경유
 import { getClients, createClient } from '../../lib/api/clients';
-
-// ✅ 레거시 도메인(기관 설정·공휴일·알림 토큰·피드백 등)만 Firestore 모듈 경유
-import { getCustomHolidays } from '../../lib/firestore';
+import { getCustomHolidays } from '../../lib/api/holidays';
 ```
 
-- 신규 도메인 API는 `organizationId`를 서버가 Auth 토큰으로 격리하므로 클라이언트에서 넘기지 않는다. 레거시 Firestore 함수는 `userData.organizationId`를 인자로 넘긴다.
+- API는 `organizationId`를 서버가 Auth 토큰으로 격리하므로 클라이언트에서 넘기지 않는다.
 - 로딩 로직이 조금이라도 복잡하면 컴포넌트가 아니라 커스텀 훅으로 분리한다 → [add-hook 스킬](../add-hook/SKILL.md).
-- 신규/레거시 종착지 판단: [FIRESTORE_BOUNDARY](../../../docs/FIRESTORE_BOUNDARY.md).
 
 ### 6. 라우트 등록
 

@@ -59,27 +59,6 @@ async function main() {
   });
   console.log(`     사용자: ${user.email} (${user.role})`);
 
-  // 3-2) 김대호 사용자 수동 가입 동기화 (RDB 미등록 로그인 차단 해소)
-  console.log(`[3-2/4] 김대호 님 (role=admin, 기관 소속) 수동 가입 시딩...`);
-  const daehoUid = '8GGtDnFlL3PBtH4lEN2NTOGL9wH3';
-  const daehoUser = await prisma.user.upsert({
-    where: { id: daehoUid },
-    update: {
-      role: 'admin',
-      organizationId: org.id,
-      name: '김대호',
-      email: 'socialprism.kim@gmail.com',
-    },
-    create: {
-      id: daehoUid,
-      email: 'socialprism.kim@gmail.com',
-      name: '김대호',
-      role: 'admin',
-      organizationId: org.id,
-    },
-  });
-  console.log(`     사용자: ${daehoUser.email} (${daehoUser.role})`);
-
   // 4) 마스터 데이터 시드 (소득구분·단체유형)
   // ※ 행정동은 Kakao API가 주소 기반으로 자동 생성하므로 시드에서 제외.
   console.log(`[4/4] 마스터 데이터 시드...`);

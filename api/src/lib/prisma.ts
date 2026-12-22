@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { encryptProfileWriteData, encryptNestedProfileWrite, decryptResultDeep } from './pii.js';
 import { invalidateAuthCacheForWrite } from './authUserCache.js';
+import { withConnectRetry } from './dbConnectRetry.js';
 
 // ── soft delete: 읽기 시 삭제된 레코드 자동 제외 ────────────────────────
 // 확장이 모든 쿼리에 적용되므로 "서비스마다 필터를 흩뿌리다 하나 빠뜨려 누출"되는 위험이 없다.
@@ -104,7 +105,9 @@ function createPrismaClient() {
             }
           }
 
-          const result = await query(args);
+          // 새 연결 수립이 늦어 P1001이 나면 한 번 다시 시도한다(lib/dbConnectRetry.ts).
+          // 위의 암호화는 이미 끝났으므로 같은 args로 다시 불러도 이중 암호화되지 않는다.
+          const result = await withConnectRetry(() => query(args), model ? `${model}.${operation}` : operation);
 
           // 인증 캐시 무효화 — User·Organization 쓰기가 성공하면 이 인스턴스의 캐시를 지운다.
           // 쓰기 지점마다 붙이면 새 코드가 빠뜨리므로 여기 한 곳에서 한다(lib/authUserCache.ts).

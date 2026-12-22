@@ -22,34 +22,25 @@ npx husky init
 ```
 Working directory: `.`
 
-3. pre-commit 훅 파일 작성:
+3. 훅 파일 작성 (이미 저장소에 있으면 건너뛴다):
 ```powershell
-Set-Content -Path ".husky/pre-commit" -Value "npx lint-staged" -NoNewline
+Set-Content -Path ".husky/pre-commit" -Value "npm run type-check`nnpx lint-staged"
+Set-Content -Path ".husky/pre-push" -Value "npm run test`nnpm run build`nnpm run audit"
 ```
 Working directory: `.`
 
 ## lint-staged 설정
 
-`package.json`에 다음 설정이 포함되어야 한다:
-
-```json
-{
-  "lint-staged": {
-    "*.{ts,tsx,js,jsx}": [
-      "eslint --fix --max-warnings=0"
-    ]
-  }
-}
-```
+`package.json`의 `lint-staged`가 정본이다. 스테이징된 파일에 ESLint(`--fix`)와 관련 단위 테스트를 돌린다.
 
 ## 동작 방식
 
 - `git commit` 실행 시 → Husky가 `.husky/pre-commit` 실행
-- `npx lint-staged` → 스테이징된 파일만 ESLint 검사 + 자동 수정
-- ESLint 에러가 있으면 → 커밋 차단
+- `npm run type-check` → 전체 타입 검사
+- `npx lint-staged` → 스테이징된 파일만 ESLint 자동 수정 + 관련 테스트
+- `git push` 실행 시 → `.husky/pre-push`가 테스트·빌드·보안 감사 실행
+- 하나라도 실패하면 → 커밋 또는 푸시 차단
 
 ## 주의사항
 
-- 프리커밋 훅이 속도를 위해 **빌드/테스트는 실행하지 않음**
-- 전체 검증이 필요하면 `/git` 또는 `/deploy` 워크플로우를 사용
-- `--no-verify` 플래그로 훅을 건너뛸 수 있으나 권장하지 않음
+- `--no-verify`로 훅을 건너뛰지 않는다. 실패 원인을 고친다

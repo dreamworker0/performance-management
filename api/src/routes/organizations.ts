@@ -12,6 +12,7 @@ import {
 } from '../services/organizationApplicationService.js';
 import { removeUserFromOrg } from '../services/userService.js';
 import { previewOrganizationPurge, purgeOrganizationData } from '../services/organizationPurgeService.js';
+import { autoVerifyApplication } from '../services/applicationAutoVerifyService.js';
 import { isHttpError } from '../lib/httpError.js';
 import { maskEmail } from '../lib/mask.js';
 import type { Request, Response, NextFunction } from 'express';
@@ -150,13 +151,26 @@ router.get('/applications', requireSuperAdmin, async (req: Request, res: Respons
 // routes/index.ts에서 authenticate 앞에 마운트된다. 서류는 서버가 Storage에 업로드
 // (클라이언트 Storage 직접 쓰기 제거 → storage.rules의 applicantUid fallback 불필요).
 // FS 미러 생성이 notifyNewApplication 트리거(관리자 이메일·Discord)를 발화시킨다.
-// AI 자동심사(구 autoVerifyDocument)는 폐기 — 전건 수동 심사로 전환하고,
-// 슈퍼관리자 화면의 AI 재분석(ocrDocument onCall)으로 보조한다.
+// 접수 직후 자동 심사(applicationAutoVerifyService)가 서류를 읽어 승인·거절·보류를 정한다
+// (2026-11-09 부활 — 차량운행일지와 같은 규칙). 보류 건은 슈퍼관리자가 수동 심사한다.
 const ApplicationSchema = z.object({
   orgName: z.string().trim().min(1).max(100),
   applicantName: z.string().trim().min(1).max(50),
-  applicantEmail: z.string().trim().email().max(255),
-  applicantPhone: z.string().trim().min(1).max(20),
+  // 화면이 보내도 쓰지 않는다 — 신청 이메일은 구글이 확인해 준 로그인 이메일로 고정한다(아래 핸들러).
+  // 예전에는 이 값을 그대로 믿어, 남의 주소를 적어 그 사람에게 거절·승인 메일을 보내게 하거나
+  // 그 사람의 신청을 "이미 신청한 기관이 있습니다"로 막을 수 있었다(2026-12-13 보안 점검 #3).
+  applicantEmail: z.string().trim().max(255).optional(),
+  // 승인 안내·미사용 알림 등 카카오 알림톡이 이 번호로 간다 — 유선·대표번호는 받지 못하므로
+  // 휴대폰(010·011·016~019)만 받는다. 화면(src/lib/phone.ts isMobileNumber)과 같은 규칙.
+  // 숫자·하이픈만 허용 — 발송 함수(functions/src/sendAlimtalk.ts)가 하이픈만 지우고 보내므로
+  // 공백이 섞여 저장되면 알림톡이 실패한다.
+  applicantPhone: z
+    .string()
+    .trim()
+    .max(20)
+    .refine((v) => /^[0-9-]+$/.test(v) && /^01[016789]\d{7,8}$/.test(v.replace(/-/g, '')), {
+      message: '카카오톡을 받을 휴대폰 번호를 입력해주세요.',
+    }),
   message: z.string().trim().max(1000).optional(),
   imageBase64: z.string().min(100),
   imageMimeType: z.enum(['image/jpeg', 'image/png', 'application/pdf']),
@@ -168,15 +182,31 @@ export async function createApplicationHandler(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const r = req as Request & { uid: string };
-    const payload = ApplicationSchema.parse(req.body);
+    const r = req as Request & { uid: string; authEmail?: string | null; authProvider?: string };
+    if (r.authProvider === 'anonymous' || !r.authEmail) {
+      res.status(403).json({ error: 'Google 계정으로 로그인 후 다시 시도해주세요.' }); return;
+    }
+    const payload = { ...ApplicationSchema.parse(req.body), applicantEmail: r.authEmail };
     const result = await createApplication(r.uid, payload, getLogger(req));
 
     getLogger(req).info({ orgId: result.orgId, email: maskEmail(result.email) }, '기관 신청 완료');
+
+    // 자동 심사는 throw하지 않는다 — 실패하면 대기로 남아 수동 심사된다.
+    // 응답 뒤 백그라운드로 돌리지 않는 이유: Cloud Run은 응답 후 CPU를 줄여 작업이 멈출 수 있다.
+    const status = await autoVerifyApplication(
+      { id: result.orgId, name: payload.orgName },
+      {
+        base64: payload.imageBase64.replace(/^data:([A-Za-z-+/]+);base64,/, ''),
+        mimeType: payload.imageMimeType,
+      },
+      getLogger(req),
+    );
+
     res.status(201).json({
       success: true,
       orgId: result.orgId,
       uniqueNumberImageUrl: result.uniqueNumberImageUrl,
+      status,
     });
   } catch (err) { handle(err, res, next); }
 }

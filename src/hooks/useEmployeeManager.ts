@@ -247,7 +247,7 @@ export default function useEmployeeManager() {
 
     const handleDeleteEmployee = useCallback(async (emp: User) => {
         // 자기 자신 삭제 금지
-        if (emp.id === userData?.uid) {
+        if (emp.id === userData?.id) {
             toast('자기 자신은 삭제할 수 없습니다.', { icon: '⚠️' });
             return;
         }
@@ -276,7 +276,7 @@ export default function useEmployeeManager() {
                 }
             }
         });
-    }, [userData?.uid, confirm, runWithRetry, selectedEmployee?.id, fetchData]);
+    }, [userData?.id, confirm, runWithRetry, selectedEmployee?.id, fetchData]);
 
     const handleRestoreEmployee = useCallback(async (emp: User) => {
         if (!await confirm({ message: `${emp.name || emp.email} 직원을 다시 활성화하시겠습니까?` })) return;
@@ -289,7 +289,7 @@ export default function useEmployeeManager() {
 
     const handleChangeRole = useCallback(async (emp: User, newRole: UserRole) => {
         // 자기 자신 역할 변경 금지
-        if (emp.id === userData?.uid) {
+        if (emp.id === userData?.id) {
             toast('자신의 역할은 변경할 수 없습니다.', { icon: '⚠️' });
             await fetchData(true); // select 원래 값으로 복원
             return;
@@ -332,7 +332,7 @@ export default function useEmployeeManager() {
             patchSnapshot(prev => ({ ...prev, employees: previousEmployees }));
             setSelectedEmployee(previousSelected);
         }
-    }, [userData?.uid, employees, selectedEmployee, fetchData, runWithRetry, patchSnapshot]);
+    }, [userData?.id, employees, selectedEmployee, fetchData, runWithRetry, patchSnapshot]);
 
     const handleUpdatePagePermissions = useCallback(async (
         empId: string,

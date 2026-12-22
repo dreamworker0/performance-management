@@ -184,16 +184,9 @@ function scopedViaVariable(src: string, args: string): boolean {
   return false;
 }
 
-/**
- * id 로 한 건 집어 온 뒤 곧바로 organizationId 를 대조하는 패턴.
- * 실적 수정·삭제가 이 형태다 — 404 를 주기 위해 일부러 먼저 읽는다.
- *   const existing = await prisma.performanceRecord.findFirst({ where: { id } });
- *   if (!existing || existing.organizationId !== organizationId) throw ...
- */
-function verifiedRightAfter(src: string, callEnd: number): boolean {
-  const tail = src.slice(callEnd, callEnd + 400);
-  return /organizationId\s*!==/.test(tail);
-}
+// "id 로 한 건 집어 온 뒤 메모리에서 organizationId 를 대조"하는 패턴(verifiedRightAfter)을
+// 면제하던 자리다. 실적 수정·삭제 2곳뿐이었고 2026-10-18 where 로 옮겨 면제를 지웠다 —
+// 대조 한 줄이 빠지면 곧바로 교차 기관 쓰기라 단건 조회와 같은 이유로 인정하지 않는다.
 
 interface Violation {
   file: string;
@@ -233,7 +226,6 @@ function scan(): { total: number; violations: Violation[] } {
 
       if (/organizationId/.test(args)) continue;
       if (scopedViaVariable(src, args)) continue;
-      if (verifiedRightAfter(src, open + args.length)) continue;
 
       violations.push({
         file: rel,
@@ -252,8 +244,8 @@ function scan(): { total: number; violations: Violation[] } {
 // 위 scan 은 여러 행을 건드리는 연산만 보고, findUnique 는 "id 로 한 건"이라 빠져 있었다.
 // 그런데 실제 교차 기관 위험은 단건 경로에 몰려 있다 — 2026-09-25 평가에서
 // `findUnique({ where: { id } })` 뒤 메모리 비교 11곳이 나왔다. 지금은 비교가 다 맞지만
-// 한 줄만 빠져도 타 기관 이용자·직원을 읽고 고친다. 그래서 단건은 verifiedRightAfter 같은
-// "직후 비교" 면제를 두지 않고, 쿼리 조건에 organizationId 가 있어야만 통과시킨다.
+// 한 줄만 빠져도 타 기관 이용자·직원을 읽고 고친다. 그래서 단건은 "직후 비교" 면제를
+// 두지 않고, 쿼리 조건에 organizationId 가 있어야만 통과시킨다.
 
 /** schema.prisma 에서 organizationId 컬럼을 가진 모델(=테넌트 격리 대상)을 읽는다. */
 function tenantModels(): Set<string> {
@@ -356,14 +348,86 @@ function scanFindUnique(): { total: number; violations: Array<Violation & { fn: 
 }
 
 
+// ── 단건 쓰기(update·delete·upsert) ──────────────────────────────
+// 단건 조회와 같은 이유로 단건 쓰기도 where 에 organizationId 를 요구한다. Prisma 6 의
+// extendedWhereUnique 가 고유키 옆에 다른 조건을 허용하므로 `update({ where: { id, organizationId } })`
+// 로 쓸 수 있다(mealServiceLogService 가 먼저 이렇게 썼다). 2026-10-18 이전에는 이 경로가 전부
+// "앞에서 기관 조회를 거쳤다"에 기대고 있었다 — 지금 버그는 아니지만 앞 조회가 빠지거나 바뀌면
+// 다른 기관 행을 고치고 지운다. where 에 넣으면 앞 조회와 별개로 쿼리 자체가 잠긴다.
+const SINGLE_WRITE_OPS = ['update', 'delete', 'upsert'] as const;
+
+/**
+ * (파일::함수) 단위 면제 — 기관 경계를 넘어 한 건을 써야 하는 함수. 사유를 적는다.
+ */
+const SINGLE_WRITE_EXEMPT = new Map<string, string>([
+  [
+    'src/services/userService.ts::restoreUser',
+    'FIND_UNIQUE_EXEMPT 와 같은 사유 — requireSuperAdmin 전용이고, 복원 대상은 무소속이거나 다른 기관에 ' +
+      '남은 계정이라 지금 기관으로 좁히면 upsert 가 create 로 빠져 고유키 충돌이 난다',
+  ],
+  [
+    'src/lib/seed.ts::main',
+    '개발 DB 시드(npm run db:seed). 요청을 받지 않는 로컬 스크립트이고, 고정 uid·명단을 ' +
+      '기관과 무관하게 다시 맞추는 것이 목적이다',
+  ],
+]);
+
+function scanSingleWritesSource(rel: string, src: string, tenants: Set<string>) {
+  const re = new RegExp(String.raw`(?:prisma|tx)\.([a-zA-Z]+)\.(` + SINGLE_WRITE_OPS.join('|') + String.raw`)\s*[(<]`, 'g');
+  let total = 0;
+  const violations: Array<Violation & { fn: string }> = [];
+  if (SUPER_ADMIN_ONLY.has(rel)) return { total, violations };
+
+  for (const m of src.matchAll(re)) {
+    const model = m[1]!;
+    if (!tenants.has(model)) continue;
+    total++;
+
+    if (TRANSITIVELY_SCOPED.has(`${rel}::${model}`)) continue;
+    const fn = enclosingFunction(src, m.index!);
+    if (SINGLE_WRITE_EXEMPT.has(`${rel}::${fn}`)) continue;
+
+    const open = src.indexOf('(', m.index!);
+    const args = balancedSlice(src, open);
+    // where 만 본다 — data 안의 organizationId(upsert create 등)는 격리 조건이 아니다.
+    if (/organizationId/.test(whereClause(args))) continue;
+    if (model === 'user' && SELF_LOOKUP.test(args)) continue;
+
+    violations.push({
+      file: rel,
+      line: src.slice(0, m.index!).split('\n').length,
+      model,
+      op: m[2]!,
+      fn,
+      snippet: args.replace(/\s+/g, ' ').slice(0, 80),
+    });
+  }
+  return { total, violations };
+}
+
+function scanSingleWrites() {
+  const tenants = tenantModels();
+  let total = 0;
+  const violations: Array<Violation & { fn: string }> = [];
+  for (const abs of collectSourceFiles(SRC)) {
+    const rel = relative(API_ROOT, abs).split('\\').join('/');
+    const r = scanSingleWritesSource(rel, readFileSync(abs, 'utf8'), tenants);
+    total += r.total;
+    violations.push(...r.violations);
+  }
+  return { total, violations };
+}
+
+
 // ── 동적 호출 (prisma[model]) ────────────────────────────────────
 // 위 두 스캔은 `prisma.<모델>.<연산>` 형태만 읽는다. 모델 이름을 변수로 넘기는
 // `(prisma[model] as any).findFirst(...)` 는 정규식에 걸리지 않아, 2026-09-25 에
 // masterService 의 소속 확인이 findUnique({ id }) + 메모리 비교로 남아 있어도 아무도 몰랐다.
 // 동적 호출은 모델을 특정할 수 없으므로 **테넌트 모델이라고 가정하고** 같은 규칙을 건다:
-// 여러 행·단건 조회 연산은 where 에 organizationId 가 있어야 한다.
+// 여러 행·단건 조회 연산과 단건 쓰기(update·delete·upsert, 2026-10-18 추가)는 where 에
+// organizationId 가 있어야 한다.
 const DYNAMIC_CHECKED_OPS = new Set<string>([
-  ...SCOPED_OPS, 'findUnique', 'findUniqueOrThrow', 'findFirstOrThrow',
+  ...SCOPED_OPS, 'findUnique', 'findUniqueOrThrow', 'findFirstOrThrow', ...SINGLE_WRITE_OPS,
 ]);
 const DYNAMIC_CALL = /\(\s*(?:prisma|tx)\[\s*[A-Za-z_$][\w$]*\s*\](?:\s+as\s+[\w<>]+)?\s*\)\.(\w+)\s*\(|(?:prisma|tx)\[\s*[A-Za-z_$][\w$]*\s*\]\.(\w+)\s*\(/g;
 
@@ -396,6 +460,50 @@ function scanDynamic(): { total: number; violations: Violation[] } {
   for (const abs of collectSourceFiles(SRC)) {
     const rel = relative(API_ROOT, abs).split('\\').join('/');
     const r = scanDynamicSource(rel, readFileSync(abs, 'utf8'));
+    total += r.total;
+    violations.push(...r.violations);
+  }
+  return { total, violations };
+}
+
+// ── 원시 SQL ($queryRaw·$executeRaw) ─────────────────────────────
+// 모델 호출이 아니라서 위 스캔이 하나도 보지 못한다. 테이블을 읽거나 쓰는 SQL 은 문자열 안에
+// "organizationId" 조건을 담아야 한다(2026-10-18 추가 — 그때 7곳은 면제 2곳을 빼고 모두 충족).
+// $queryRawUnsafe 처럼 SQL 을 변수로 넘기면 내용을 볼 수 없으므로 위반으로 잡는다 — 쓰려면
+// 면제에 사유를 적는다.
+const RAW_SQL_CALL = /(?:prisma|tx)\.\$(?:queryRaw|executeRaw)(?:Unsafe)?\s*(?:<[^`(]*?>)?\s*([`(])/g;
+
+/** 파일 단위 면제 — SUPER_ADMIN_ONLY 파일은 따로 건너뛴다. */
+const RAW_SQL_EXEMPT = new Map<string, string>([
+  ['src/lib/health.ts', '헬스체크 `SELECT 1` — 테이블을 읽지 않는다'],
+]);
+
+function scanRawSqlSource(rel: string, src: string): { total: number; violations: Violation[] } {
+  let total = 0;
+  const violations: Violation[] = [];
+  if (SUPER_ADMIN_ONLY.has(rel) || RAW_SQL_EXEMPT.has(rel)) return { total, violations };
+  for (const m of src.matchAll(RAW_SQL_CALL)) {
+    total++;
+    const open = m.index! + m[0].length - 1;
+    const sql = m[1] === '`' ? src.slice(open, src.indexOf('`', open + 1) + 1) : balancedSlice(src, open);
+    if (/"organizationId"/.test(sql)) continue;
+    violations.push({
+      file: rel,
+      line: src.slice(0, m.index!).split('\n').length,
+      model: '(SQL)',
+      op: m[0].includes('execute') ? 'executeRaw' : 'queryRaw',
+      snippet: sql.replace(/\s+/g, ' ').slice(0, 80),
+    });
+  }
+  return { total, violations };
+}
+
+function scanRawSql(): { total: number; violations: Violation[] } {
+  let total = 0;
+  const violations: Violation[] = [];
+  for (const abs of collectSourceFiles(SRC)) {
+    const rel = relative(API_ROOT, abs).split('\\').join('/');
+    const r = scanRawSqlSource(rel, readFileSync(abs, 'utf8'));
     total += r.total;
     violations.push(...r.violations);
   }
@@ -444,7 +552,38 @@ describe('D10 — organizationId 격리 (정적 검사)', () => {
     ).toEqual([]);
   });
 
-  it('동적 호출(prisma[model])도 조회 연산은 where 에 organizationId 가 있어야 한다', () => {
+  it('테넌트 모델의 단건 쓰기(update·delete·upsert)도 where 에 organizationId 를 담는다', () => {
+    const { total, violations } = scanSingleWrites();
+
+    // 스캔이 고장나 0건이 되면 게이트가 무력해진다.
+    expect(total).toBeGreaterThan(20);
+
+    const report = violations
+      .map((v) => `  ${v.file}:${v.line}  ${v.model}.${v.op} (${v.fn})  ${v.snippet}`)
+      .join('\n');
+
+    expect(
+      violations,
+      violations.length === 0
+        ? ''
+        : `where 에 organizationId 없는 단건 쓰기 ${violations.length}건 (전체 ${total}건):\n${report}\n\n` +
+            '`update({ where: { id, organizationId }, data })` 처럼 where 에 넣는다(Prisma 6 extendedWhereUnique).\n' +
+            '앞에서 기관 조회를 거쳤더라도 넣는다 — 앞 조회가 빠지면 곧바로 교차 기관 쓰기다.\n' +
+            '정당한 예외는 SINGLE_WRITE_EXEMPT 에 **사유와 함께** 넣는다.',
+    ).toEqual([]);
+  });
+
+  it('단건 쓰기 스캐너가 격리 누락을 실제로 잡는다(자가 점검)', () => {
+    const tenants = new Set(['client']);
+    const bad = `await prisma.client.update({ where: { id }, data: { organizationId } });\n` +
+      `await tx.client.delete({ where: { id } });`;
+    const good = `await prisma.client.update({ where: { id, organizationId }, data });\n` +
+      `await prisma.holiday.delete({ where: { id } });`;
+    expect(scanSingleWritesSource('src/services/fake.ts', bad, tenants).violations.map((v) => v.op)).toEqual(['update', 'delete']);
+    expect(scanSingleWritesSource('src/services/fake.ts', good, tenants).violations).toEqual([]);
+  });
+
+  it('동적 호출(prisma[model])도 조회·단건 쓰기 연산은 where 에 organizationId 가 있어야 한다', () => {
     const { total, violations } = scanDynamic();
     // 스캔이 고장나 0건이 되면 게이트가 무력해진다 — masterService 에 동적 호출이 있다.
     expect(total).toBeGreaterThan(0);
@@ -456,16 +595,43 @@ describe('D10 — organizationId 격리 (정적 검사)', () => {
 
   it('동적 호출 스캐너가 격리 누락을 실제로 잡는다(자가 점검)', () => {
     const bad = `const x = await (prisma[model] as any).findFirst({ where: { id } });\n` +
-      `const y = await prisma[model].findMany({ where: { name } });`;
+      `const y = await prisma[model].findMany({ where: { name } });
+` +
+      `await (prisma[model] as any).update({ where: { id }, data });
+` +
+      `await prisma[model].delete({ where: { id } });`;
     const good = `const x = await (prisma[model] as any).findFirst({ where: { id, organizationId } });\n` +
-      `await (prisma[model] as any).update({ where: { id }, data });`;
-    expect(scanDynamicSource('src/services/fake.ts', bad).violations.map((v) => v.op)).toEqual(['findFirst', 'findMany']);
+      `await (prisma[model] as any).update({ where: { id, organizationId }, data });
+` +
+      `await (prisma[model] as any).create({ data: { ...data, organizationId } });`;
+    expect(scanDynamicSource('src/services/fake.ts', bad).violations.map((v) => v.op)).toEqual(['findFirst', 'findMany', 'update', 'delete']);
     expect(scanDynamicSource('src/services/fake.ts', good).violations).toEqual([]);
+  });
+
+  it('원시 SQL($queryRaw·$executeRaw)도 "organizationId" 조건을 담는다', () => {
+    const { total, violations } = scanRawSql();
+    // 스캔이 고장나 0건이 되면 게이트가 무력해진다 — spacelessSearch·categoryService 에 있다.
+    expect(total).toBeGreaterThan(3);
+    expect(
+      violations,
+      violations.map((v) => `  ${v.file}:${v.line}  ${v.op}  ${v.snippet}`).join('\n') +
+        '\n\nSQL 안에 "organizationId" = ${organizationId} 조건을 넣는다. 정당한 예외는 RAW_SQL_EXEMPT 에 사유와 함께.',
+    ).toEqual([]);
+  });
+
+  it('원시 SQL 스캐너가 격리 누락을 실제로 잡는다(자가 점검)', () => {
+    const bad = 'await prisma.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "clients" WHERE "name" = ${n}`;\n' +
+      'await tx.$executeRaw`UPDATE categories SET path = ${p} WHERE id = ${id}`;\n' +
+      'await prisma.$queryRawUnsafe(sql, organizationId);';
+    const good = 'await prisma.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "clients" WHERE "organizationId" = ${o}`;\n' +
+      'await tx.$executeRaw`UPDATE categories SET path = ${p} WHERE "organizationId" = ${o}`;';
+    expect(scanRawSqlSource('src/services/fake.ts', bad).violations.map((v) => v.op)).toEqual(['queryRaw', 'executeRaw', 'queryRaw']);
+    expect(scanRawSqlSource('src/services/fake.ts', good).violations).toEqual([]);
   });
 
   it('면제 목록의 파일이 실제로 존재한다', () => {
     // 파일이 이름을 바꾸거나 사라지면 면제가 조용히 무의미해진다.
-    for (const rel of [...SUPER_ADMIN_ONLY.keys(), ...SCOPED_BY_CALLER.keys()]) {
+    for (const rel of [...SUPER_ADMIN_ONLY.keys(), ...SCOPED_BY_CALLER.keys(), ...RAW_SQL_EXEMPT.keys()]) {
       expect(() => statSync(join(API_ROOT, rel)), `${rel} 이(가) 없다`).not.toThrow();
     }
   });

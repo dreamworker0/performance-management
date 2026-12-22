@@ -31,6 +31,8 @@ export interface Organization extends FirestoreDoc {
         address?: string;
         rejected?: boolean;
         reason?: string;
+        /** 같은 고유번호로 이미 있던 기관의 상태 — 자동 심사가 거절하지 않고 수동 심사로 넘긴 표시 */
+        duplicateUniqueNumber?: 'pending' | 'approved';
     };
     createdAt?: TimestampField;
     approvedAt?: TimestampField;

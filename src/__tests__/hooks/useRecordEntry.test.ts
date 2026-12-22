@@ -241,3 +241,83 @@ describe('useRecordEntry — 검색과 건수', () => {
     expect(result.current.counts).toBeNull();
   });
 });
+
+describe('useRecordEntry — 머리글 정렬', () => {
+  const rows = [
+    { id: 'hyun', recordType: 'INDIVIDUAL', date: '2026-10-13', session: 1, client: { id: 'c1', clientNumber: 'A', name: '현종숙' } },
+    { id: 'kim', recordType: 'INDIVIDUAL', date: '2026-10-08', session: 1, client: { id: 'c2', clientNumber: 'B', name: '김점이' } },
+    { id: 'lee', recordType: 'INDIVIDUAL', date: '2026-10-07', session: 1, client: { id: 'c3', clientNumber: 'C', name: '이가용' } },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearAllLoadNotices();
+    mockYear = CURRENT_YEAR;
+    mockGetCategories.mockResolvedValue([]);
+    mockGetPerformanceRecords.mockResolvedValue(rows);
+    mockGetPerformanceRecordCounts.mockResolvedValue(EMPTY_COUNTS);
+  });
+
+  it('처음에는 날짜 내림차순 — 서버가 준 순서 그대로', async () => {
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(result.current.filtered).toHaveLength(3));
+
+    expect(result.current.sort).toEqual({ key: 'date', dir: 'desc' });
+    expect(result.current.filtered.map((r) => r.id)).toEqual(['hyun', 'kim', 'lee']);
+  });
+
+  it('이름 머리글을 누르면 가나다순, 한 번 더 누르면 거꾸로', async () => {
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(result.current.filtered).toHaveLength(3));
+
+    act(() => result.current.toggleSort('name'));
+    expect(result.current.sort).toEqual({ key: 'name', dir: 'asc' });
+    expect(result.current.filtered.map((r) => r.id)).toEqual(['kim', 'lee', 'hyun']);
+
+    act(() => result.current.toggleSort('name'));
+    expect(result.current.filtered.map((r) => r.id)).toEqual(['hyun', 'lee', 'kim']);
+  });
+
+  it('정렬만 바꿀 때는 서버에 다시 묻지 않는다', async () => {
+    // 목록은 페이지 없이 한 번에 온다 — 받은 것 안에서 순서만 바꾸면 된다.
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(result.current.filtered).toHaveLength(3));
+    const calls = mockGetPerformanceRecords.mock.calls.length;
+
+    act(() => result.current.toggleSort('name'));
+    act(() => result.current.toggleSort('session'));
+
+    expect(mockGetPerformanceRecords).toHaveBeenCalledTimes(calls);
+  });
+
+  it('정렬한 뒤 목록을 다시 받아도 정렬은 유지된다', async () => {
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(result.current.filtered).toHaveLength(3));
+
+    act(() => result.current.toggleSort('name'));
+    await act(async () => { await result.current.fetchRecords(); });
+
+    expect(result.current.filtered.map((r) => r.id)).toEqual(['kim', 'lee', 'hyun']);
+  });
+
+  it('옮겨 간 탭에 그 열이 없으면 기본 정렬로 돌아간다', async () => {
+    // 인원·건수 탭에는 이름 열이 없다. 보이지 않는 열로 정렬된 채 남으면 순서를 설명할 길이 없다.
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(result.current.filtered).toHaveLength(3));
+
+    act(() => result.current.toggleSort('name'));
+    act(() => result.current.setTypeFilter('AGGREGATE'));
+
+    expect(result.current.sort).toEqual({ key: 'date', dir: 'desc' });
+  });
+
+  it('옮겨 간 탭에도 그 열이 있으면 정렬을 그대로 둔다', async () => {
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(result.current.filtered).toHaveLength(3));
+
+    act(() => result.current.toggleSort('session'));
+    act(() => result.current.setTypeFilter('STAFF'));
+
+    expect(result.current.sort).toEqual({ key: 'session', dir: 'asc' });
+  });
+});

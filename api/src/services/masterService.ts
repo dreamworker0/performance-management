@@ -48,41 +48,39 @@ export async function findOwnedMasterItem(organizationId: string, model: MasterM
   return existing;
 }
 
-/** 호출자가 findOwnedMasterItem 으로 소속을 확인한 id 만 넘긴다. */
-export async function updateMasterItem(model: MasterModel, id: string, data: Record<string, unknown>) {
+/**
+ * 호출자가 findOwnedMasterItem 으로 소속을 확인한 id 만 넘긴다. where 에도 organizationId 를
+ * 담아 앞 확인과 별개로 쿼리 자체를 잠근다(orgIsolation 동적 호출 검사, 2026-10-18).
+ */
+export async function updateMasterItem(
+  organizationId: string,
+  model: MasterModel,
+  id: string,
+  data: Record<string, unknown>,
+) {
   return (prisma[model] as any).update({
-    where: { id },
+    where: { id, organizationId },
     data,
   });
 }
 
-/** 호출자가 findOwnedMasterItem 으로 소속을 확인한 id 만 넘긴다. */
-export async function deleteMasterItem(model: MasterModel, id: string) {
-  await (prisma[model] as any).delete({ where: { id } });
+/** updateMasterItem 과 같다 — 확인한 id 만 넘기고, where 에도 organizationId 를 담는다. */
+export async function deleteMasterItem(organizationId: string, model: MasterModel, id: string) {
+  await (prisma[model] as any).delete({ where: { id, organizationId } });
 }
 
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 /**
- * 기관 마스터에서 같은 이름의 행정동을 찾고, 없으면 자동 추가한다
- * (행정동 마스터는 UI에서 관리하지 않음). routes/addressLookup.ts 가 쓴다.
+ * 기관 마스터에서 같은 이름의 행정동을 찾는다. 없으면 null — 만들지 않는다.
+ *
+ * 조회(GET /address/lookup-district)가 쓴다. 예전에는 없으면 자동으로 만들어, 조회 권한만 있는
+ * 모든 역할이 마스터에 행을 늘릴 수 있었다(2026-10-17 권한 감사 #9). 새 행정동은 이용자
+ * 프로필 저장(clientProfileService 의 adminDistrictName)이 쓰기 권한 아래에서 만든다.
  */
-export async function findOrCreateAdminDistrict(organizationId: string, name: string) {
-  let masterMatch = await prisma.adminDistrict.findFirst({
-    where: {
-      organizationId,
-      name,
-    },
+export async function findAdminDistrictByName(organizationId: string, name: string) {
+  return prisma.adminDistrict.findFirst({
+    where: { organizationId, name },
     select: { id: true, name: true },
   });
-  if (!masterMatch) {
-    masterMatch = await prisma.adminDistrict.create({
-      data: {
-        organizationId,
-        name,
-      },
-      select: { id: true, name: true },
-    });
-  }
-  return masterMatch;
 }

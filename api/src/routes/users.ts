@@ -30,7 +30,8 @@ const ROLE_ENUM = z.enum(['admin', 'teamLeader', 'employee', 'instructor', 'nutr
 
 const UserCreateSchema = z.object({
   id: z.string(), // Firebase Auth UID
-  email: z.string().email(),
+  // 하위호환으로 받기만 하고 쓰지 않는다 — 저장하는 이메일은 토큰의 이메일이다(createUserHandler).
+  email: z.string().optional(),
   name: z.string().min(1).max(50),
   // role·organizationId는 하위호환으로 받기만 하고 신뢰하지 않는다.
   // 정본은 가입 문서 — userService.registerUser 참고.
@@ -145,15 +146,21 @@ export async function createUserHandler(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const r = req as Request & { uid: string };
+    const r = req as Request & { uid: string; authEmail?: string | null; authProvider?: string };
     const data = UserCreateSchema.parse(req.body);
 
     // 본인 계정만 생성 가능
     if (data.id !== r.uid) {
       res.status(403).json({ error: '본인 계정만 생성할 수 있습니다.' }); return;
     }
+    // 이메일은 구글이 확인해 준 토큰 값만 쓴다. 예전에는 body의 email을 그대로 저장해,
+    // 남의 이메일로 계정을 먼저 만들어 진짜 주인의 가입을 막거나(이메일 유일 제약),
+    // 슈퍼관리자가 그 이메일로 승격할 때 엉뚱한 계정이 승격될 수 있었다(2026-12-13 보안 점검 #2).
+    if (r.authProvider === 'anonymous' || !r.authEmail) {
+      res.status(403).json({ error: 'Google 계정으로 로그인 후 다시 시도해주세요.' }); return;
+    }
 
-    const user = await registerUser({ uid: r.uid, email: data.email, fallbackName: data.name });
+    const user = await registerUser({ uid: r.uid, email: r.authEmail, fallbackName: data.name });
     res.status(201).json(user);
   } catch (err) { next(err); }
 }
@@ -305,13 +312,30 @@ router.patch('/:id', requireRole('superAdmin', 'admin', 'teamLeader'), async (re
     const r = req as AuthenticatedRequest;
     const patch = UserUpdateSchema.parse(req.body);
 
-    res.json(await updateUserProfile({
-      targetId: req.params.id as string,
+    const targetId = req.params.id as string;
+    const { user, previousRole } = await updateUserProfile({
+      targetId,
       patch,
+      actorUid: r.uid,
       actorRole: r.role,
       actorOrganizationId: r.organizationId,
       actorTeamId: r.teamId,
-    }));
+    });
+
+    // 직원 수정 화면은 역할을 이 경로로 바꾼다 — /:id/role 과 같은 감사 기록을 남긴다(절대 규칙 9).
+    // 같은 역할을 다시 보낸 경우는 권한 변경이 아니므로 남기지 않는다.
+    if (patch.role !== undefined && patch.role !== previousRole) {
+      await recordAudit({
+        organizationId: r.organizationId,
+        action: AuditAction.USER_ROLE_CHANGE,
+        actorUid: r.uid,
+        targetType: 'User',
+        targetId,
+        metadata: { newRole: patch.role, previousRole, actorRole: r.role, source: 'profile' },
+      });
+    }
+
+    res.json(user);
   } catch (err) { next(err); }
 });
 

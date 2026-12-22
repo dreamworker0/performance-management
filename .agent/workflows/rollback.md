@@ -7,11 +7,9 @@ description: 프로덕션 배포 직후 치명적인 오류 발생 시 빠르게
 ### --- [STEP 1: 상황 판단 및 프론트엔드 호스팅 롤백] ---
 
 1. 호스팅 롤백이 필요한 경우 (UI 깨짐, 무한 리다이렉트 등 프론트엔드 오류)
-   - **지시사항**: Firebase 호스팅은 CLI를 통해 즉각적인 이전 버전 롤백을 지원합니다.
-```
-firebase hosting:rollback
-```
-Working directory: `.`
+   - **지시사항**: 사용자에게 Firebase Console → Hosting → **릴리즈 기록** → 이전 버전 옆 `⋮` → **롤백**을 누르도록 안내합니다. 즉시 반영됩니다.
+   - CLI에는 되돌리기 전용 명령이 없습니다. 콘솔을 쓸 수 없을 때의 방법은 [ROLLBACK.md §1](../../ROLLBACK.md)을 봅니다.
+   - Cloud Run API가 원인이면 [ROLLBACK.md §2-1](../../ROLLBACK.md)대로 이전 리비전으로 트래픽을 돌립니다.
 
 ### --- [STEP 2: Cloud Functions 이전 버전 복구 (필요시)] ---
 

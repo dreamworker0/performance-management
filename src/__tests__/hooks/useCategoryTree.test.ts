@@ -193,6 +193,36 @@ describe('useCategoryTree', () => {
     expect(result.current.filteredLeafs.length).toBe(2);
   });
 
+  // 장안종합사회복지관(2026-12): 서버는 단계 깊이 → 경로 순으로 보낸다. 그대로 leaf만 거르면
+  // 3단계에서 끝나는 사업이 대분류 순으로 먼저 다 나오고, 4단계 사업이 그 뒤에 다시 대분류 순으로
+  // 나와서 "총무팀 아래에 답십리전농동팀이 또 나온다". 목록은 대분류 → 중분류 → … 경로 순이어야 한다.
+  it('filteredLeafs는 단계 깊이와 상관없이 경로 순으로 정렬된다', async () => {
+    const base = MOCK_CATEGORIES[1];
+    const leaf = (id: string, path: string): CategoryNode => ({
+      ...base,
+      id,
+      name: path.split('/').pop()!,
+      path,
+      level: path.split('/').filter(Boolean).length,
+      isLeaf: true,
+    });
+    // 서버 응답 순서 그대로: level 3 leaf 먼저, level 4 leaf 나중
+    mockGetCategories.mockResolvedValue([
+      leaf('a3', '/답십리전농동팀/공간개방사업/주민공개강좌'),
+      leaf('b3', '/서비스제공팀/가정지원사업/꿈지원금'),
+      leaf('c3', '/총무팀/직원역량강화/근무성적평정'),
+      leaf('a4', '/답십리전농동팀/공간개방사업/문화행사/장안 잡월드'),
+      leaf('a4b', '/답십리전농동팀/돌봄특화사업/오병이어/캠페인'),
+    ]);
+    const { result } = renderHook(() => useCategoryTree());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(result.current.filteredLeafs.map((n) => n.id)).toEqual(['a4', 'a3', 'a4b', 'b3', 'c3']);
+  });
+
   it('검색어와 사업명의 띄어쓰기가 달라도 찾는다', async () => {
     mockGetCategories.mockResolvedValue([
       ...MOCK_CATEGORIES,

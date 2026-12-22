@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     user: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+    inAppNotification: { createMany: vi.fn() },
   },
 }));
 
@@ -26,7 +27,7 @@ vi.mock('../lib/firebaseAdmin.js', () => ({
   auth: {},
 }));
 
-import { sendPushToUser, sendPushToOrgMembers } from '../lib/notification.js';
+import { sendPushToUser, sendPushToOrgMembers, createInAppNotification, createInAppNotifications } from '../lib/notification.js';
 import { prisma } from '../lib/prisma.js';
 
 beforeEach(() => {
@@ -35,6 +36,7 @@ beforeEach(() => {
   vi.mocked(prisma.user.update).mockReset();
   sendMock.mockReset();
   addMock.mockReset();
+  vi.mocked(prisma.inAppNotification.createMany).mockReset();
 });
 
 describe('sendPushToUser — PG 토큰 정본', () => {
@@ -87,5 +89,43 @@ describe('sendPushToOrgMembers — PG 멤버 fan-out', () => {
     expect(where.organizationId).toBe('org1');
     expect(sendMock).toHaveBeenCalledTimes(2);
     expect(count).toBe(2);
+  });
+});
+
+describe('createInAppNotification[s] — PG 정본(2026-10-16, A4)', () => {
+  it('PG 에 한 번에 넣는다 — Firestore 에는 더 쓰지 않는다(화면 전환과 함께 과도기 이중 쓰기 제거)', async () => {
+    vi.mocked(prisma.inAppNotification.createMany).mockResolvedValueOnce({ count: 2 } as never);
+    addMock.mockResolvedValue({});
+
+    await createInAppNotifications(['u1', 'u2'], 'admin_notice', '휴관', '내일 휴관', 'org1');
+
+    const data = vi.mocked(prisma.inAppNotification.createMany).mock.calls[0]![0]!.data as Array<Record<string, unknown>>;
+    expect(data).toHaveLength(2);
+    expect(data[0]).toMatchObject({ organizationId: 'org1', targetUid: 'u1', type: 'admin_notice', title: '휴관', message: '내일 휴관' });
+    expect(addMock).not.toHaveBeenCalled();
+  });
+
+  it('PG 칸 길이를 넘는 제목·내용은 자른다', async () => {
+    vi.mocked(prisma.inAppNotification.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    await createInAppNotification('u1', 'feedback_reply', 't'.repeat(300), 'm'.repeat(3000), 'org1');
+
+    const [row] = vi.mocked(prisma.inAppNotification.createMany).mock.calls[0]![0]!.data as Array<{ title: string; message: string }>;
+    expect(row!.title).toHaveLength(200);
+    expect(row!.message).toHaveLength(2000);
+  });
+
+  it('기관이 없으면 PG 에 넣지 않는다 — 기관 화면의 알림 종에서만 보인다', async () => {
+    await createInAppNotification('u1', 'feedback_reply', '답변', '내용', '');
+
+    expect(prisma.inAppNotification.createMany).not.toHaveBeenCalled();
+    expect(addMock).not.toHaveBeenCalled();
+  });
+
+  it('받는 사람이 없으면 아무것도 쓰지 않는다', async () => {
+    await createInAppNotifications([], 'admin_notice', 't', 'm', 'org1');
+
+    expect(prisma.inAppNotification.createMany).not.toHaveBeenCalled();
+    expect(addMock).not.toHaveBeenCalled();
   });
 });

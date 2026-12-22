@@ -2,11 +2,8 @@ version: 2
 
 # 주기는 monthly 다(2026-09-15, weekly 에서 변경).
 #
-# 근거: Dependabot 은 셀프호스티드 러너로 옮길 수 없는 유일한 영역이다 — 업데이트 잡이
-# GitHub 인프라에서 돌기 때문에 러너를 바꿔도 분이 그대로 청구된다. 실측(09-01~14 보름)
-# 으로 계정 전체 Dependabot 이 162분이었고, 그중 이 리포가 55분(29회)으로 가장 많았다.
-# 에코시스템 4개(/ · /functions · /api · github-actions)를 weekly 로 돌리면 월 16~17회,
-# monthly 면 4회다.
+# 근거: 비공개 저장소이던 때 업데이트 잡이 Actions 분을 많이 써서 줄였다. 지금은 공개 저장소라
+# 비용 이유는 없지만, PR 이 너무 자주 쌓이지 않도록 monthly 를 유지한다.
 #
 # 보안은 손해보지 않는다: **Dependabot security updates 가 켜져 있고(automated-security-fixes
 # = true), 보안 PR 은 이 스케줄과 무관하게 취약점 공개 즉시 올라온다.** 여기서 늦어지는 것은

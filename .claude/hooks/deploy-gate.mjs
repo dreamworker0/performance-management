@@ -13,6 +13,7 @@
 
 import { stdin } from 'node:process';
 import { statSync } from 'node:fs';
+import { join } from 'node:path';
 
 let raw = '';
 for await (const chunk of stdin) raw += chunk;
@@ -39,36 +40,69 @@ const shellFedHeredocs = heredocs
   .join('\n');
 const withoutHeredocs = cmd.replace(HEREDOC, '<<HEREDOC');
 
+// 실행 파일 경로만 따옴표로 감싼 경우(& "C:\…\firebase.cmd" deploy)는 명령 머리이므로
+// 아래 스트리핑에 지워지기 전에 이름만 남긴다.
+const unquotedHeads = withoutHeredocs.replace(
+  /(["'])(?:[^"'\n]*[\\/])?((?:firebase(?:-tools)?|gcloud)(?:\.\w+)?)\1/gi,
+  '$2',
+);
+
 // 따옴표 안 문자열(커밋 메시지, echo 인자 등)은 명령이 아니므로 제거 후 검사.
 // 실제 배포 명령의 머리는 따옴표 밖에 있으므로 탐지에 영향 없다.
-const stripped = withoutHeredocs
+const stripped = unquotedHeads
   .replace(/"(?:[^"\\]|\\.)*"/g, '""')
   .replace(/'(?:[^'\\]|\\.)*'/g, "''");
 
-// 명령 러너(bash -c "…", sh -c '…')는 따옴표 안이 곧 실행될 명령이다.
+// 명령 러너(bash -c "…", powershell -Command '…', cmd /c "…")는 따옴표 안이 곧 실행될 명령이다.
 // 위 스트리핑이 그 알맹이를 지워 버리므로, 러너 뒤 따옴표 안만 따로 꺼내 함께 검사한다.
 // 2026-09-05 감사에서 `bash -c "firebase deploy"` 가 통과했다 —
 // 오탐을 막으려고 넣은 스트리핑이 오히려 우회 경로가 된 경우다.
 const RUNNER_PAYLOAD =
-  /\b(?:ba|z|k|da)?sh\s+(?:-[a-zA-Z]+\s+)*-c\s+(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
+  /\b(?:(?:(?:ba|z|k|da)?sh|powershell|pwsh)(?:\.exe)?\s+(?:-\w+\s+(?:[^-\s"']\S*\s+)?)*?-c(?:ommand)?|cmd(?:\.exe)?\s+\/{1,2}c|eval)\s+(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/gi;
 const runnerPayloads = [...cmd.matchAll(RUNNER_PAYLOAD)]
   .map((m) => m[1] ?? m[2] ?? '')
   .join('\n');
 
+// out="$(npx firebase-tools deploy)" — 큰따옴표 안의 명령 치환($(…)·백틱)도 실행된다.
+// 홑따옴표 안은 실행되지 않으므로 먼저 지운다(커밋 메시지에 백틱으로 적은 명령 예시).
+const substitutions = [
+  ...withoutHeredocs.replace(/'[^'\n]*'/g, "''").matchAll(/\$\(([^)]*)\)|(?<!\\)`([^`]*)`/g),
+]
+  .map((m) => m[1] ?? m[2])
+  .join('\n');
+
 // 검증을 우회할 수 있는 직접 배포 명령만 게이트 대상.
-// 명령 세그먼트(&&, ;, |, 줄바꿈)의 시작에서만 인식 → 따옴표 안 'deploy' 제외.
+// 명령이 시작되는 자리(&&, ;, |, &, 괄호, 줄바꿈 뒤)에서만 인식 → 'echo … deploy' 같은 인자는 제외.
 //
-// 세그먼트 시작에서 흡수하는 접두:
+// 시작 자리에서 흡수하는 접두(겹쳐 써도 된다):
 //   - 환경변수      FOO=1 firebase deploy
-//   - 러너          npx / npx -y / npm exec -- / pnpm dlx / yarn dlx / bunx
-//   - 실행 파일 경로  ./node_modules/.bin/firebase, /usr/bin/gcloud
-// 접두 표기법만 바꿔 게이트를 빠져나가지 못하게 한다.
-const PREFIX = String.raw`(?:\w+=\S*\s+)*(?:(?:npx|bunx)\s+(?:-y\s+)?|npm\s+exec\s+(?:--\s+)?|(?:pnpm|yarn)\s+dlx\s+)?[\w./~-]*`;
+//   - 셸 예약어·감싸는 명령  then / do / timeout 600 / cmd /c …
+//   - 러너          npx [옵션] / npm exec -- / pnpm dlx / yarn dlx / bunx
+// 실행 파일은 경로와 Windows 확장자(.cmd·.exe·.ps1)를 붙여도 같은 것으로 본다.
+// 하위 명령 앞뒤의 전역 옵션(--project x)도 건너뛴다. 표기법만 바꿔 게이트를 빠져나가지 못하게 한다.
+//
+// 값이 붙는 옵션과 아닌 옵션을 표기만으로 가릴 수 없어 "옵션 + (선택) 값 하나"로 읽는다.
+// 대시는 하나만 적는다 — `-{1,2}\S+` 는 같은 글자를 두 가지로 읽어 옵션이 많으면 끝나지 않는다.
+// 훅은 5초를 넘기면 차단하지 못하므로 느린 정규식도 우회 경로가 된다.
+const OPTS = String.raw`(?:\s+-\S+(?:\s+[^-\s]\S*)?)*`;
+const EXT = String.raw`(?:\.(?:cmd|exe|ps1))?`;
+const PATH = String.raw`(?:[^\s"'|;&()]*[\\/])?`;
+const PREFIX =
+  String.raw`(?:(?:\w+=\S*` +
+  String.raw`|then|do|else|!|sudo|time|nohup|exec|command|env` +
+  String.raw`|timeout(?:\s+-\S+)*\s+\d+\w?` +
+  String.raw`|cmd(?:\.exe)?\s+\/{1,2}c` +
+  String.raw`|(?:npx|bunx)${EXT}${OPTS}` +
+  String.raw`|npm${EXT}\s+exec${OPTS}(?:\s+--)?` +
+  String.raw`|(?:pnpm|yarn)${EXT}\s+dlx${OPTS})\s+)*`;
+const FIREBASE = String.raw`firebase(?:-tools(?:@[^\s"']+)?)?${EXT}${OPTS}\s+deploy`;
+const GCLOUD = String.raw`gcloud${EXT}${OPTS}(?:\s+(?:alpha|beta|preview))?${OPTS}\s+run${OPTS}\s+deploy`;
 const DIRECT_DEPLOY = new RegExp(
-  String.raw`(^|&&|\|\||;|\||\n)\s*${PREFIX}(firebase(?:-tools(?:@\S+)?)?\s+deploy|gcloud\s+run\s+deploy)\b`,
+  String.raw`(?:^|[;|&\n({` + '`' + String.raw`])\s*${PREFIX}${PATH}(?:${FIREBASE}|${GCLOUD})(?![\w:-])`,
+  'i',
 );
 
-const payloads = `${runnerPayloads}\n${shellFedHeredocs}`;
+const payloads = `${runnerPayloads}\n${shellFedHeredocs}\n${substitutions}`;
 
 if (!DIRECT_DEPLOY.test(stripped) && !DIRECT_DEPLOY.test(payloads)) process.exit(0);
 
@@ -86,13 +120,17 @@ if (/SKIP_DEPLOY_GATE/.test(cmd)) {
 }
 
 // pre-deploy-check 통과 마커 확인 (30분 이내 갱신분만 유효)
-const MARKER = '.claude/.deploy-verified';
+// 셸이 하위 폴더에 있어도 찾도록 현재 폴더와 프로젝트 폴더를 모두 본다.
+const MARKERS = ['.', process.env.CLAUDE_PROJECT_DIR]
+  .filter(Boolean)
+  .map((dir) => join(dir, '.claude/.deploy-verified'));
 const MAX_AGE_MS = 30 * 60 * 1000;
-let fresh = false;
-try {
-  const ageMs = Date.now() - statSync(MARKER).mtimeMs;
-  fresh = ageMs >= 0 && ageMs <= MAX_AGE_MS;
-} catch { fresh = false; }
+const fresh = MARKERS.some((marker) => {
+  try {
+    const ageMs = Date.now() - statSync(marker).mtimeMs;
+    return ageMs >= 0 && ageMs <= MAX_AGE_MS;
+  } catch { return false; }
+});
 
 if (fresh) {
   allow('✓ pre-deploy-check 마커 확인됨(30분 이내) — 배포를 진행합니다.');

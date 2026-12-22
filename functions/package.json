@@ -22,13 +22,14 @@
     "@sentry/node": "^10.74.0",
     "firebase-admin": "^14.4.0",
     "firebase-functions": "^7.3.2",
-    "nodemailer": "^10.0.13"
+    "nodemailer": "^10.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",
     "@types/nodemailer": "^8.0.1",
     "typescript": "^6.0.3",
+    "vite": "^8.4.4",
     "vitest": "^5.0.4"
   },
   "private": true,

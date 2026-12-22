@@ -66,6 +66,6 @@ export interface FAQItem {
    - `npm run lint`, `npm run type-check`로 오류 점검.
    - (선택) `npm run api:dev` 또는 api 테스트를 한 번 돌리면 `sync-faq.mjs`가 api 사본을 정본과 맞춰준다.
 2. **배포**:
-   - **1차 경로(권장)**: `git push origin master` — CI 검증 후 Hosting·Functions·Rules가 자동 배포된다. 상세·모니터링·롤백은 [../../workflows/push-deploy.md](../../workflows/push-deploy.md).
+   - **1차 경로(권장)**: PR을 만들어 머지 — CI 검증 후 Hosting·Functions·Rules가 자동 배포된다. 상세·모니터링·롤백은 [../../workflows/push-deploy.md](../../workflows/push-deploy.md).
    - 통합 수동 배포가 필요하면 `/deploy` 스킬(= [../../workflows/deploy.md](../../workflows/deploy.md), Hosting + Cloud Run + Functions)을 제안한다.
    - FAQ 변경은 프론트엔드(Hosting)·Functions·api 사본 모두에 영향을 주지만, 위 경로들이 세 곳을 함께 배포하므로 개별 배포를 나눌 필요는 없다.

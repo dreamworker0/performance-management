@@ -76,6 +76,8 @@ import 위치 문제가 아니라 공유 코어가 어느 청크에 배정되느
 
 ## 1. 프론트에 남은 Firestore 접점 — 전수
 
+> **진행 (2026-10-16)**: A5 구현 — 아래 표의 파일을 전부 지우거나 바꿨다. `lib/firebase.ts`의 Firestore 초기화 삭제(옛 IndexedDB 캐시는 유휴 시점에 지운다), `src/lib/firestore/` 디렉토리 삭제(빈 `index.ts`·안 쓰던 `cache.ts`), `schemas/index·user·organization·timestamp.ts` 삭제(쓰는 곳 없음), `types/common.ts`는 구조 타입으로. ESLint GUARD-4를 `src/` 전체로 넓혔다. **실측: `firebase-db` gzip 약 153 → 7.9 KB, JS 총량 3080 → 2595 KB, 초기 페이로드 144.6 → 144.5 KB(악화 없음, 예산 그대로).** §0의 "175~177 KB로 나빠진다"는 일어나지 않았다 — 이후 청크 구성이 바뀐 것으로 보인다.
+
 `grep -rn "from 'firebase/firestore'" src/` 기준. 테스트 제외.
 
 | 파일 | 성격 | 이관 후 |
@@ -169,6 +171,8 @@ model MealServiceLog {
 ---
 
 ### 2-2. 인앱 알림 `notifications/*`
+
+> **진행 (2026-10-16)**: A4 구현 — PR 2개(API·마이그레이션+과도기 이중 쓰기 / 화면 전환+rules 차단+이중 쓰기 제거). 실시간 구독은 **폴링**으로 바꿨다 — 화면이 보일 때만, 처음·탭 복귀 때 한 번 그리고 5분마다(60초 안은 트래픽 우려로 버렸다). 아래 초안과 다른 점: `organizationId`를 NOT NULL로 두고 조회 조건에 본인과 함께 건다(기관 없는 알림은 넣지 않는다), 인덱스는 `(targetUid, organizationId, read, createdAt desc)`, 관리자 공지는 `createMany` 한 번. 운영 문서 0건이라 백필 없음. 인덱스 2개는 json에서 지웠다(CI는 인덱스를 배포하지 않으므로 운영 인덱스는 콘솔에서 지운다).
 
 | 항목 | 내용 |
 |---|---|

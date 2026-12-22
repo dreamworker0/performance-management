@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import type { Notification } from '../../types/notification';
 
 // 기관 전체 공지 발송 (인앱 알림 + 푸시) — 서버가 PG 멤버 조회·발송을 처리한다.
 // (과거 Functions sendAdminNotice 호출 — users 미러 제거로 REST 전환, 2026-07-06)
@@ -10,4 +11,32 @@ export function sendAdminNotice(
     method: 'POST',
     body: JSON.stringify({ title, message }),
   });
+}
+
+// ── 내 인앱 알림 (알림 종) ─────────────────────────────────────────
+// 2026-10-16 Firestore notifications 에서 PG 로 옮겼다(Firestore 종결 A4). 예전 실시간 구독
+// (onSnapshot) 대신 알림 종이 화면이 보일 때 미읽음을 폴링한다. 폴링은 매번 서버 값을 봐야 해서
+// 조회 둘 다 캐시를 쓰지 않는다(network-only) — 기본 정책이면 5분 동안 캐시가 답한다.
+
+/** 최근 알림 20건(읽음 포함) — 종을 열었을 때 */
+export function getNotifications(): Promise<Notification[]> {
+  return apiFetch('/notifications', { cachePolicy: 'network-only' });
+}
+
+/** 읽지 않은 알림 10건 — 숫자 배지 */
+export function getUnreadNotifications(): Promise<Notification[]> {
+  return apiFetch('/notifications/unread', { cachePolicy: 'network-only' });
+}
+
+export function markNotificationRead(id: string): Promise<void> {
+  return apiFetch(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
+}
+
+/** 내 미읽음 전부 읽음 — 종을 열면 배지를 없앤다 */
+export function markAllNotificationsRead(): Promise<{ updated: number }> {
+  return apiFetch('/notifications/read-all', { method: 'POST' });
+}
+
+export function deleteNotification(id: string): Promise<void> {
+  return apiFetch(`/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

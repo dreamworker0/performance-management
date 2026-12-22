@@ -151,6 +151,17 @@ describe('GraphStatsTab — 회원 통계 서브탭', () => {
     expect(toast.success).toHaveBeenCalledTimes(2);
   });
 
+  // 화면 위 기간 칸이 그대로 보여서, 전체 회원수(등록 이용자 전부)를 그 기간의 실인원과
+  // 비교하고 "숫자가 안 맞는다"는 문의가 왔다(2026-12). 기간과 무관하다는 것을 화면에 밝힌다.
+  it('기간과 관계없는 전체 등록 기준이라고 안내한다', async () => {
+    await openMemberTab();
+
+    const notice = await screen.findByRole('note');
+    expect(notice).toHaveTextContent('위의 기간과 관계없이');
+    expect(notice).toHaveTextContent('실인원');
+    expect(screen.getByText('기간 무관 · 등록된 전체 이용자')).toBeInTheDocument();
+  });
+
   it('못 불러오면 알리지 않고, 서버가 준 사유를 그대로 띄운다', async () => {
     mockGetMemberStats.mockRejectedValue(new Error('통계 범위가 너무 넓습니다.'));
     await openMemberTab();
@@ -217,5 +228,46 @@ describe('GraphStatsTab — 집계 기준별 표', () => {
     const title = await screen.findByText(/별 연인원 · 실인원$/);
     const firstCard = screen.getByText('실인원', { selector: 'p, span, div' });
     expect(title.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+// 분포 그래프가 전부 연인원 기준이라, 실인원 기준으로도 보고 싶다는 요청이 왔다(2026-12).
+describe('GraphStatsTab — 분포 기준(연인원/실인원) 전환', () => {
+  const WITH_UNIQUE: PerformanceOverview = {
+    ...OVERVIEW,
+    breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 120, freeFemale: 340, freeUnknown: 0 },
+    income: [{ name: '수급자', male: 120, female: 340, unknown: 0, total: 460 }],
+    unique: {
+      persons: 7,
+      breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 3, freeFemale: 4, freeUnknown: 0 },
+      age: [],
+      income: [{ name: '수급자', male: 3, female: 4, unknown: 0, total: 7 }],
+      extra: [],
+    },
+  };
+
+  beforeEach(() => mockGetPerformanceOverview.mockResolvedValue(WITH_UNIQUE));
+
+  it('처음에는 지금처럼 연인원 기준으로 보여 준다', async () => {
+    renderTab();
+    expect(await screen.findByText('340명')).toBeInTheDocument();
+    expect(screen.getAllByText('개별 연인원 기준').length).toBeGreaterThan(0);
+  });
+
+  it('실인원 기준을 누르면 분포가 사람마다 한 번씩 센 값으로 바뀐다', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: '실인원 기준' }));
+
+    expect(await screen.findByText('4명')).toBeInTheDocument(); // 여성 실인원
+    expect(screen.queryByText('340명')).not.toBeInTheDocument();
+    // 단체가 빠진다는 것을 밝힌다
+    expect(screen.getAllByText(/개인 실인원 기준 · 단체 제외/).length).toBeGreaterThan(0);
+  });
+
+  it('예전 서버 응답(unique 없음)이면 전환 단추를 보이지 않는다', async () => {
+    mockGetPerformanceOverview.mockResolvedValue(OVERVIEW);
+    renderTab();
+    await screen.findByText(/별 연인원 · 실인원$/);
+    expect(screen.queryByRole('button', { name: '실인원 기준' })).not.toBeInTheDocument();
   });
 });

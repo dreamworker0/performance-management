@@ -22,10 +22,6 @@ const mockToast = vi.hoisted(() =>
 );
 vi.mock('react-hot-toast', () => ({ default: mockToast }));
 
-vi.mock('../../lib/firestore', () => ({
-    updateUser: vi.fn().mockResolvedValue({}),
-}));
-
 const mockGetToken = vi.fn().mockResolvedValue('mock-fcm-token');
 const mockOnMessage = vi.fn().mockReturnValue(() => {});
 vi.mock('firebase/messaging', () => ({

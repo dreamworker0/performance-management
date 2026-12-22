@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma.js';
 import { buildFaqPromptText } from '../lib/faqData.js';
 import { sendPushToUser, createInAppNotification } from '../lib/notification.js';
 import { escapeHtml } from '../lib/escapeHtml.js';
+import { markdownToPlainText, renderMarkdownEmailHtml } from '../lib/miniMarkdown.js';
 import { sendDiscordAlert } from '../lib/discord.js';
 import { logger } from '../lib/logger.js';
 
@@ -374,6 +375,41 @@ export async function updateFeedback(
   return updated;
 }
 
+// 푸시 미리보기 — 운영자 답변은 마크다운이라 기호(**, -, [](...))를 걷어낸 글자로 보낸다.
+// 푸시 알림은 서식을 못 그리므로 별표가 그대로 보이지 않게 한다. 80자에서 자른다.
+export const REPLY_PUSH_PREVIEW_MAX = 80;
+export function buildReplyPushPreview(replyText: string): string {
+  // 푸시는 한두 줄만 보이므로 줄바꿈은 공백으로 이어 붙인다
+  const plain = markdownToPlainText(replyText).replace(/\s*\n\s*/g, ' ').trim();
+  return plain.length > REPLY_PUSH_PREVIEW_MAX ? plain.slice(0, REPLY_PUSH_PREVIEW_MAX) + '...' : plain;
+}
+
+// 답변 이메일 본문. 답변은 shared/miniMarkdown 규칙으로 HTML이 되고(글자는 전부 이스케이프),
+// 받는 사람 이름은 escapeHtml로 넣는다.
+export function buildReplyEmailHtml(authorName: string | null | undefined, replyText: string): string {
+  return `
+            <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <div style="background: linear-gradient(135deg, #3B82F6, #2563EB); color: white; padding: 24px; border-radius: 12px 12px 0 0;">
+                    <h2 style="margin: 0; font-size: 20px;">💬 문의하신 내용에 답변이 등록되었습니다</h2>
+                </div>
+                <div style="background: #F8FAFC; padding: 24px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 12px 12px;">
+                    <p style="color: #1E293B; font-size: 16px;">안녕하세요, <strong>${escapeHtml(authorName) || '사용자'}</strong>님.</p>
+                    <p style="color: #475569;">실적관리 프로그램에 남겨주신 소중한 의견에 대해 관리자의 답변이 등록되었습니다.</p>
+                    
+                    <div style="background: white; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; margin: 16px 0;">
+                        <p style="color: #64748B; font-size: 14px; margin: 0 0 8px; font-weight: bold;">관리자 답변</p>
+                        <div style="color: #1E293B; font-size: 15px; line-height: 1.6;">${renderMarkdownEmailHtml(replyText.trim())}</div>
+                    </div>
+
+                    <p style="color: #475569; font-size: 14px;">본 서비스 발전을 위해 남겨주신 의견에 깊이 감사드립니다.</p>
+                </div>
+                <p style="text-align: center; color: #94A3B8; font-size: 12px; margin-top: 16px;">
+                    이 메일은 실적관리 프로그램에서 자동 발송되었습니다.
+                </p>
+            </div>
+`;
+}
+
 // 답변 발송 — DB 기록 + FCM + 인앱 알림 + 이메일. 알림·메일 실패는 로그만 남기고 삼킨다.
 export async function replyToFeedback(id: string, replyText: string) {
   const feedback = await prisma.feedback.findUnique({ where: { id } });
@@ -401,7 +437,7 @@ export async function replyToFeedback(id: string, replyText: string) {
   const targetEmail = feedback.authorEmail;
 
   if (targetUid && targetUid !== 'public-inquiry') {
-    const previewText = replyText.length > 80 ? replyText.slice(0, 80) + '...' : replyText;
+    const previewText = buildReplyPushPreview(replyText);
     await sendPushToUser(targetUid, {
       title: '의견에 답변이 도착했습니다',
       body: previewText,
@@ -429,27 +465,7 @@ export async function replyToFeedback(id: string, replyText: string) {
         from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
         to: targetEmail,
         subject: `[실적관리 프로그램] 접수하신 문의/의견에 답변이 등록되었습니다.`,
-        html: `
-            <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-                <div style="background: linear-gradient(135deg, #3B82F6, #2563EB); color: white; padding: 24px; border-radius: 12px 12px 0 0;">
-                    <h2 style="margin: 0; font-size: 20px;">💬 문의하신 내용에 답변이 등록되었습니다</h2>
-                </div>
-                <div style="background: #F8FAFC; padding: 24px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 12px 12px;">
-                    <p style="color: #1E293B; font-size: 16px;">안녕하세요, <strong>${escapeHtml(feedback.authorName) || '사용자'}</strong>님.</p>
-                    <p style="color: #475569;">실적관리 프로그램에 남겨주신 소중한 의견에 대해 관리자의 답변이 등록되었습니다.</p>
-                    
-                    <div style="background: white; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; margin: 16px 0;">
-                        <p style="color: #64748B; font-size: 14px; margin: 0 0 8px; font-weight: bold;">관리자 답변</p>
-                        <p style="color: #1E293B; font-size: 15px; margin: 0; white-space: pre-wrap;">${escapeHtml(replyText.trim())}</p>
-                    </div>
-
-                    <p style="color: #475569; font-size: 14px;">본 서비스 발전을 위해 남겨주신 의견에 깊이 감사드립니다.</p>
-                </div>
-                <p style="text-align: center; color: #94A3B8; font-size: 12px; margin-top: 16px;">
-                    이 메일은 실적관리 프로그램에서 자동 발송되었습니다.
-                </p>
-            </div>
-        `,
+        html: buildReplyEmailHtml(feedback.authorName, replyText),
       };
       await transporter.sendMail(mailOptions);
     } catch (err) {

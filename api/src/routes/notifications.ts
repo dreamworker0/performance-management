@@ -2,13 +2,21 @@ import { Router } from 'express';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { requireRole, type AuthenticatedRequest } from '../middleware/auth.js';
-import { sendPushToOrgMembers, createInAppNotification } from '../lib/notification.js';
+import { sendPushToOrgMembers, createInAppNotifications } from '../lib/notification.js';
 import type { Request, Response, NextFunction } from 'express';
 import { getLogger } from '../middleware/requestContext.js';
-import { findNoticeSender, listActiveMemberIds } from '../services/notificationService.js';
+import {
+  findNoticeSender,
+  listActiveMemberIds,
+  listMyNotifications,
+  listMyUnreadNotifications,
+  markMyNotificationRead,
+  markAllMyNotificationsRead,
+  deleteMyNotification,
+} from '../services/notificationService.js';
 
 // 알림 발송 — Functions sendAdminNotice 이관 (users 미러 제거, 2026-07-06).
-// 멤버 조회는 PG 정본, 인앱 알림은 Firestore notifications 컬렉션(경계 유지).
+// 멤버 조회·인앱 알림 모두 PG 정본(인앱 알림은 2026-10-16 Firestore notifications 에서 이관, A4).
 const router = Router();
 
 const NoticeSchema = z.object({
@@ -44,9 +52,9 @@ router.post(
 
       const members = await listActiveMemberIds(r.organizationId);
 
-      await Promise.all(members.map((m) =>
-        createInAppNotification(m.id, 'admin_notice', title, `${senderName}: ${message}`, r.organizationId as string),
-      ));
+      await createInAppNotifications(
+        members.map((m) => m.id), 'admin_notice', title, `${senderName}: ${message}`, r.organizationId,
+      );
 
       const pushed = await sendPushToOrgMembers(
         r.organizationId,
@@ -64,5 +72,51 @@ router.post(
     } catch (err) { next(err); }
   },
 );
+
+// ── 내 인앱 알림 (알림 종) ─────────────────────────────────────────
+// 본인 것만 다룬다 — 예전 Firestore rules(targetUid == 본인)와 같은 경계에 기관 격리를 더했다.
+// 실시간 구독 대신 화면이 보일 때 /unread 를 폴링한다.
+function myScope(req: Request, res: Response): { organizationId: string; uid: string } | null {
+  const r = req as AuthenticatedRequest;
+  if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return null; }
+  return { organizationId: r.organizationId, uid: r.uid };
+}
+
+router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const me = myScope(req, res); if (!me) return;
+    res.json(await listMyNotifications(me.organizationId, me.uid));
+  } catch (err) { next(err); }
+});
+
+router.get('/unread', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const me = myScope(req, res); if (!me) return;
+    res.json(await listMyUnreadNotifications(me.organizationId, me.uid));
+  } catch (err) { next(err); }
+});
+
+router.post('/read-all', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const me = myScope(req, res); if (!me) return;
+    res.json({ updated: await markAllMyNotificationsRead(me.organizationId, me.uid) });
+  } catch (err) { next(err); }
+});
+
+router.patch('/:id/read', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const me = myScope(req, res); if (!me) return;
+    await markMyNotificationRead(me.organizationId, me.uid, req.params.id as string);
+    res.status(204).end();
+  } catch (err) { next(err); }
+});
+
+router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const me = myScope(req, res); if (!me) return;
+    await deleteMyNotification(me.organizationId, me.uid, req.params.id as string);
+    res.status(204).end();
+  } catch (err) { next(err); }
+});
 
 export default router;

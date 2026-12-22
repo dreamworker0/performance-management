@@ -7,6 +7,7 @@ import { DateParam, blankToUndefined } from '../lib/dateParam.js';
 import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import { recordPerformanceChange, describeBulkPatch } from '../services/performanceChangeLogService.js';
 import { parseBulkRows, readRowOffset } from '../lib/bulkRows.js';
+import { findNameCandidates } from '../services/clientNameCandidateService.js';
 import {
   getPerformanceRecordsList,
   getPerformanceRecordsForExport,
@@ -49,6 +50,8 @@ const ListQuerySchema = z.object({
   offset: z.preprocess(blankToUndefined, z.string().regex(/^\d+$/, '숫자여야 합니다.').optional()),
   // 목록이 1000건에서 잘리므로 검색은 화면이 아니라 DB가 한다.
   search: z.preprocess(blankToUndefined, z.string().trim().max(100).optional()),
+  // "내 실적" 화면 — 요청한 사람이 입력한 것만. 값은 '1'뿐이다(남의 uid를 받는 통로가 아니다).
+  mine: z.preprocess(blankToUndefined, z.enum(['1']).optional()),
 });
 
 const IndividualSchema = z.object({
@@ -85,6 +88,25 @@ const PartnerSchema = z.object({
   note: z.string().trim().max(500).nullable().optional(),
 });
 
+// 직원교육 칸(2026-12 요청) — 기관이 교육 시간을 합산해 평가에 낸다.
+// 새 열을 만들지 않고 실적의 extraValues 에 고정 키로 담는다(DB 구조 그대로).
+// 키 이름은 화면(src/types/performance.ts STAFF_EDU_KEYS)과 같다.
+const EduHoursSchema = z.number().positive('교육 시간은 0보다 커야 합니다.').max(24, '교육 시간은 24시간 이하여야 합니다.');
+const EduTopicSchema = z.string().trim().min(1).max(50, '교육 구분은 50자 이하여야 합니다.');
+const StaffEduExtrasSchema = z.object({
+  eduHours: EduHoursSchema.optional(),
+  eduTopic: EduTopicSchema.optional(),
+}).strict();
+
+// 수정(PATCH)은 extraValues 를 통째로 받는다 — 교육 키가 들어 있으면 같은 규칙으로 본다.
+function checkEduExtras(v: Record<string, string | number>, ctx: z.RefinementCtx) {
+  for (const [key, schema] of [['eduHours', EduHoursSchema], ['eduTopic', EduTopicSchema]] as const) {
+    if (!(key in v)) continue;
+    const r = schema.safeParse(v[key]);
+    if (!r.success) ctx.addIssue({ code: 'custom', path: [key], message: r.error.issues[0]?.message ?? '값이 올바르지 않습니다.' });
+  }
+}
+
 const StaffSchema = z.object({
   recordType: z.literal('STAFF'),
   categoryId: z.string(),
@@ -92,6 +114,7 @@ const StaffSchema = z.object({
   session: z.number().int().min(1).default(1),
   participantUserId: z.string(),
   note: z.string().trim().max(500).nullable().optional(),
+  extraValues: StaffEduExtrasSchema.optional(),
 });
 
 const BulkAttendanceSchema = z.object({
@@ -106,6 +129,8 @@ const BulkAttendanceSchema = z.object({
       isPaid: z.boolean().nullable().optional(),
       // 활동 — 개별 입력(IndividualSchema)과 같은 규칙
       note: z.string().trim().max(500).nullable().optional(),
+      // 직원교육 시간·구분 — STAFF 에서만 화면이 보낸다
+      extraValues: StaffEduExtrasSchema.optional(),
     })
   ).min(1).max(500),
 });
@@ -385,6 +410,27 @@ router.post('/bulk-aggregate', async (req: Request, res: Response, next: NextFun
   }
 });
 
+// ── 일괄 등록 전 동명이인 후보 조회 ──────────────────────────────
+// 엑셀의 이름이 여러 이용자와 맞거나 끝글자(A·B·숫자)만 다를 때, 화면이 "같은 사람인가요?"를
+// 묻는 데 쓴다. 고르는 것은 사람이고, 고른 결과는 이용자번호로 bulk-individual에 보낸다.
+const NameCandidatesSchema = z.object({
+  names: z.array(z.string().trim().min(1).max(50)).min(1).max(1000),
+});
+
+router.post('/bulk-individual/name-candidates', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const r = req as AuthenticatedRequest;
+    if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
+    const parsed = NameCandidatesSchema.safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: '이름 목록이 올바르지 않습니다.' }); return; }
+    const results = await findNameCandidates(r.organizationId, parsed.data.names);
+    res.json({ results });
+  } catch (err) {
+    if (isHttpError(err)) { res.status(err.status).json({ error: err.message }); return; }
+    next(err);
+  }
+});
+
 // ── 일괄 등록 (개별 INDIVIDUAL) ──────────────────────────────────
 router.post('/bulk-individual', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -540,7 +586,7 @@ router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => 
       freeFemaleCount: z.number().int().min(0).optional(),
       paidMaleCount: z.number().int().min(0).optional(),
       paidFemaleCount: z.number().int().min(0).optional(),
-      extraValues: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+      extraValues: z.record(z.string(), z.union([z.string(), z.number()])).superRefine(checkEduExtras).optional(),
     });
     const data = PatchSchema.parse(req.body);
 

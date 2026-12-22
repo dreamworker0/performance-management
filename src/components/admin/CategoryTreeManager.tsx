@@ -14,6 +14,7 @@ import {
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import NodeEditor from './NodeEditor';
 import CategoryBulkEditModal from './CategoryBulkEditModal';
+import CategoryMoveDialog from './CategoryMoveDialog';
 import CategoryBulkUploadModal from './CategoryBulkUploadModal';
 import CategoryBulkDeleteResultModal from './CategoryBulkDeleteResultModal';
 import CategorySelectionBar from './CategorySelectionBar';
@@ -81,6 +82,8 @@ export default function CategoryTreeManager() {
 
   const { confirm } = useConfirm();
   const [showBulkEdit, setShowBulkEdit] = useState(false);
+  // 분류 옮기기 대화상자의 대상. null 이면 닫혀 있다.
+  const [moveNode, setMoveNode] = useState<CategoryNode | null>(null);
 
   // 업로드 창의 내부 상태는 CategoryBulkUploadModal이 bulkUpload에서 직접 꺼내 쓴다.
   // 여기서는 창을 여는 데 필요한 둘만 본다.
@@ -293,6 +296,7 @@ export default function CategoryTreeManager() {
               onClose={() => setSelectedId(null)}
               onAddChild={() => { setNewName(''); setAddChildTarget(selectedNode); }}
               onDelete={() => { void handleDelete(selectedNode); }}
+              onMove={() => setMoveNode(selectedNode)}
             />
           )}
         </aside>
@@ -349,6 +353,18 @@ export default function CategoryTreeManager() {
           void submitBulkUpdate([...selectedForDelete], patch).then((ok) => {
             if (ok) setShowBulkEdit(false);
           });
+        }}
+      />
+
+      <CategoryMoveDialog
+        node={moveNode}
+        flatNodes={flatNodes}
+        maxLevel={maxLevel}
+        labelOf={labelOf}
+        onClose={() => setMoveNode(null)}
+        onMoved={async (movedId) => {
+          await load();
+          setSelectedId(movedId);
         }}
       />
 

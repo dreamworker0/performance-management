@@ -5,7 +5,9 @@ import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import * as nodemailer from "nodemailer";
 import { sendDiscordAlert } from "./discord";
 // 마스킹 헬퍼는 알림톡 로그 마스킹용으로 먼저 만들어진 것을 그대로 재사용한다.
-import { maskPhone, maskName } from "./sendAlimtalk";
+import { maskPhone, maskName, sendApprovalAlimtalk } from "./sendAlimtalk";
+import { sendApprovalEmailServer, sendRejectionEmail } from "./verifyHelpers";
+import { escapeHtml } from "./escapeHtml";
 
 /** 슈퍼관리자 신청 관리 페이지 — 평문 연락처 대신 이 링크로 유도한다. */
 const APPLICATIONS_URL = "https://performance-management-e52ed.web.app/super-admin/applications";
@@ -88,6 +90,12 @@ export const notifyNewApplication = onDocumentWritten(
                 ? new Date((after.createdAt as { seconds: number }).seconds * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })
                 : new Date().toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 
+            // 신청서는 로그인 없이 누구나 낸다 — HTML 에 넣는 값은 전부 이스케이프한다.
+            const safeOrgName = escapeHtml(orgName);
+            const safeApplicantName = escapeHtml(applicantName || "이름 없음");
+            const safeOrgEmail = escapeHtml(orgEmail || "이메일 없음");
+            const safeOrgPhone = escapeHtml(orgPhone || "전화번호 없음");
+
             const mailOptions = {
                 from: `"실적관리 프로그램" <${process.env.GMAIL_USER}>`,
                 to: adminEmail,
@@ -101,19 +109,19 @@ export const notifyNewApplication = onDocumentWritten(
                             <table style="width: 100%; border-collapse: collapse;">
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B; width: 100px;">기관명</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; font-weight: 600; color: #1E293B;">${orgName}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; font-weight: 600; color: #1E293B;">${safeOrgName}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B;">신청자</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${applicantName || "이름 없음"}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${safeApplicantName}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B;">이메일</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${orgEmail || "이메일 없음"}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${safeOrgEmail}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #64748B;">연락처</td>
-                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${orgPhone || "전화번호 없음"}</td>
+                                    <td style="padding: 12px 0; border-bottom: 1px solid #E2E8F0; color: #1E293B;">${safeOrgPhone}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding: 12px 0; color: #64748B;">신청일시</td>
@@ -157,6 +165,12 @@ export const notifyNewApplication = onDocumentWritten(
                     { name: "신청자", value: maskedName, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
+
+            // 자동 심사(Cloud Run applicationAutoVerifyService)가 거절한 건만 신청자에게 메일을 보낸다.
+            // 수동 거절은 슈퍼관리자 화면이 직접 보낸다(autoRejected=false).
+            if (after.autoRejected === true && orgEmail) {
+                await sendRejectionEmail(orgEmail, orgName, reason);
+            }
         }
 
         // 3. 기관 승인 완료 알림
@@ -169,6 +183,21 @@ export const notifyNewApplication = onDocumentWritten(
                     { name: "신청자", value: maskedName, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
+
+            // 자동 승인 건은 여기서 승인 메일·알림톡을 보낸다. 알림톡 프록시·Gmail 비밀값이
+            // Functions에만 있어서다. 수동 승인은 화면이 직접 보내므로 autoApproved=false로 온다.
+            const inviteCode = (after.inviteCode as string) || "";
+            if (after.autoApproved === true && inviteCode) {
+                if (orgEmail) {
+                    await sendApprovalEmailServer(orgEmail, orgName, inviteCode, applicantName || undefined);
+                }
+                if (orgPhone) {
+                    const result = await sendApprovalAlimtalk(orgPhone, applicantName || orgName, orgName, inviteCode);
+                    if (!result.success) {
+                        console.error(`[AutoApprove] 알림톡 발송 실패: org=${orgId}, ${result.message ?? ""}`);
+                    }
+                }
+            }
         }
     }
 );

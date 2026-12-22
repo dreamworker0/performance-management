@@ -12,9 +12,9 @@
 * **위임 프롬프트 템플릿**:
   ```
   Agent(subagent_type: "Explore", description: "거대 컴포넌트 진단",
-        prompt: "src/components 하위의 모든 .tsx/.ts 파일에서 700줄 넘는 파일을 줄 수 내림차순으로 나열.
+        prompt: "src/components 하위의 모든 .tsx/.ts 파일에서 500줄 넘는 파일을 줄 수 내림차순으로 나열.
                  상위 5개 각각에 대해 (a) useState 개수, (b) 인라인 <Dialog>/<Modal> 블록 수,
-                 (c) 200줄 넘는 JSX 세그먼트 개수를 보고. 800줄 위반(D20)은 별도 표시.
+                 (c) 200줄 넘는 JSX 세그먼트 개수를 보고. 700줄 초과(D20 위반)은 별도 표시.
                  350단어 이하로 표 형태로 보고.")
   ```
 * **fallback (서브 에이전트 미사용 환경)**: 메인 스레드에서 직접 실행

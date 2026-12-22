@@ -11,6 +11,7 @@
 //   필수 암호화 대상(고유식별정보·비밀번호·바이오정보)에도 해당하지 않는다.
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { logger } from './logger.js';
+import { computePhoneSearchHashes } from './phoneSearchIndex.js';
 
 const PREFIX = 'enc:v1:';
 let warnedNoKey = false;
@@ -103,10 +104,28 @@ export function encryptPII(value: string | null | undefined): string | null {
 // ClientProfile의 암호화 대상 필드
 export const PROFILE_PII_FIELDS = ['phone', 'address'] as const;
 
+// 연락처를 쓸 때 검색 표식(phoneHash·phoneLast4Hash)을 함께 채운다(lib/phoneSearchIndex.ts).
+// 쓰기 지점마다 붙이면 새 코드가 빠뜨리므로 암호화와 같은 자리에서 한다.
+// 이미 암호문인 값(재암호화 배치 등)은 평문을 모르므로 표식을 건드리지 않는다.
+function fillPhoneSearchHashes(obj: Record<string, unknown>): void {
+  const v = obj.phone;
+  let plain: string | null | undefined;
+  if (v === null || typeof v === 'string') plain = v;
+  else if (v && typeof v === 'object' && 'set' in v) {
+    const set = (v as { set?: unknown }).set;
+    if (set === null || typeof set === 'string') plain = set;
+  }
+  if (plain === undefined || isEncryptedPII(plain)) return;
+  const hashes = computePhoneSearchHashes(plain);
+  obj.phoneHash = hashes.phoneHash;
+  obj.phoneLast4Hash = hashes.phoneLast4Hash;
+}
+
 // create/update data 객체의 PII 필드를 제자리 암호화. { set: ... } 형태도 처리.
 export function encryptProfileWriteData(data: unknown): void {
   if (!data || typeof data !== 'object') return;
   const obj = data as Record<string, unknown>;
+  fillPhoneSearchHashes(obj);
   for (const field of PROFILE_PII_FIELDS) {
     const v = obj[field];
     if (typeof v === 'string') {

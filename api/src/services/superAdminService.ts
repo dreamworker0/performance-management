@@ -35,9 +35,17 @@ export async function listSuperAdmins() {
 }
 
 export async function promoteSuperAdmin(actorUid: string, email: string) {
-  const target = await prisma.user.findFirst({
-    where: { email: { equals: email, mode: 'insensitive' } },
+  // 대소문자만 다른 이메일 행이 둘 이상이면 누구를 올릴지 정하지 않고 거절한다.
+  // 예전에는 findFirst가 아무 행이나 골라, 같은 이메일을 대소문자만 바꿔 등록해 둔 다른 계정이
+  // 대신 슈퍼관리자가 될 수 있었다(2026-12-13 보안 점검 #2).
+  const matches = await prisma.user.findMany({
+    where: { email: { equals: email.trim(), mode: 'insensitive' } },
+    take: 2,
   });
+  if (matches.length > 1) {
+    throw { status: 409, message: '같은 이메일로 가입된 계정이 여러 개라 승격할 수 없습니다. 개발 담당자에게 확인을 요청해주세요.' };
+  }
+  const target = matches[0];
   if (!target) {
     throw { status: 404, message: '해당 이메일로 가입된 사용자가 없습니다. 먼저 앱에 로그인해야 합니다.' };
   }

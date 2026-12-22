@@ -137,12 +137,14 @@ export default defineConfig([
     },
   },
   // ─────────────────────────────────────────────────────────────────────
-  // [GUARD-4] 컴포넌트·훅에서 Firestore 직접 import 금지 — CLAUDE.md 절대 규칙 #7
-  // Firestore 접근은 src/lib/firestore/ 모듈에 캡슐화한다. 화면이 컬렉션 경로와
-  // 쿼리 모양을 직접 알고 있으면 저장소를 옮길 때마다 화면을 전부 뜯어야 한다.
+  // [GUARD-4] 프론트 전체에서 Firestore import 금지 — CLAUDE.md 절대 규칙 #7
+  // 2026-10-16 Firestore 종결 A5 로 화면은 Firestore 를 더는 읽지 않는다(SDK·lib/firestore 삭제).
+  // 다시 들이면 로그인 사용자가 매 세션 받던 firebase-db 청크(gzip 약 146KB)가 되살아난다.
+  // 서버 미러(organizations 등)는 API·Functions 가 admin SDK 로 다룬다.
   // ─────────────────────────────────────────────────────────────────────
   {
-    files: ['src/components/**/*.{ts,tsx}', 'src/hooks/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/__tests__/**'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -151,8 +153,8 @@ export default defineConfig([
             {
               name: 'firebase/firestore',
               message:
-                '[GUARD-4] 컴포넌트·훅에서 firebase/firestore 직접 import 금지 ' +
-                '(CLAUDE.md 절대 규칙 #7). src/lib/firestore/ 모듈을 경유하세요.',
+                '[GUARD-4] 프론트에서 firebase/firestore import 금지 (CLAUDE.md 절대 규칙 #7, ' +
+                '2026-10-16 Firestore 종결 A5). 데이터는 src/lib/api/ 의 Cloud Run API 를 쓰세요.',
             },
           ],
         },
