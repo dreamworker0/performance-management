@@ -25,7 +25,10 @@ npm run build
 ```
 Working directory: `.`
 
-4. Stage all changes:
+4. Stage all changes. `master`에 있다면 먼저 작업 브랜치를 만든다 (`master`는 보호돼 있어 여기에 커밋하면 push할 수 없다. 이미 작업 브랜치면 건너뛴다):
+```
+git switch -c <브랜치>
+```
 ```
 git add .
 ```
@@ -46,5 +49,6 @@ Working directory: `.`
 7. Push to remote (`master`는 보호돼 있다. 작업 브랜치에서 push하고 PR을 연다):
 ```
 git push -u origin HEAD
+gh pr create --base master --fill
 ```
 Working directory: `.`
