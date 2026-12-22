@@ -12,7 +12,8 @@ fnm use 22
 
 # 2. 의존성 설치
 npm install
-cd functions && npm install && cd ..
+npm --prefix api install
+npm --prefix functions install
 
 # 3. 환경변수 설정
 # .env 파일 생성 (README.md 참고)
@@ -29,11 +30,11 @@ npm run dev
 
 | 대상 | 규칙 | 예시 |
 |------|------|------|
-| React 컴포넌트 | PascalCase + `.tsx` | `PerformanceForm.tsx` |
-| 커스텀 훅 | camelCase + `use` 접두사 + `.ts` | `usePerformanceForm.ts` |
-| 유틸/서비스 | camelCase + `.ts` | `firestore.ts`, `authFetch.ts` |
-| 테스트 | 원본명 + `.test.tsx` / `.test.ts` | `useToast.test.tsx` |
-| Cloud Functions | camelCase + `.ts` | `ocrDashboard.ts` |
+| React 컴포넌트 | PascalCase + `.tsx` | `MonthlyReport.tsx` |
+| 커스텀 훅 | camelCase + `use` 접두사 + `.ts` | `useCategoryTree.ts` |
+| 유틸/서비스 | camelCase + `.ts` | `errorMessage.ts` |
+| 테스트 | 원본명 + `.test.tsx` / `.test.ts` | `useDialog.test.tsx` |
+| Cloud Functions | camelCase + `.ts` | `ocrDocument.ts` |
 
 ### 컴포넌트 구조
 
@@ -61,7 +62,7 @@ export default function MyComponent() {
 
 - 비즈니스 로직은 **커스텀 훅**으로 분리 (`hooks/` 디렉토리)
 - 컴포넌트는 UI 렌더링에만 집중
-- 예시: `PerformanceForm.tsx` → `usePerformanceForm.ts`로 데이터 로직 분리
+- 예시: 사업 트리 화면의 조회·편집 로직은 `useCategoryTree.ts`에 있다
 
 ### 스타일링
 
@@ -118,7 +119,7 @@ npm run test:watch   # 감시 모드
 ```
 
 - 테스트 파일 위치: `src/__tests__/`
-- 네이밍: `*.test.js` 또는 `*.test.jsx`
+- 네이밍: `*.test.ts` 또는 `*.test.tsx`
 
 ### E2E 테스트 (Playwright)
 
@@ -135,7 +136,7 @@ npm run test:e2e
 
 - 파일 위치: `functions/src/` 디렉토리
 - 새 함수 추가 시 `functions/src/index.ts`에 등록
-- 배포: `firebase deploy --only functions`
+- 배포: `master` 머지 뒤 CI가 성공하면 자동 (`firebase deploy --only functions`는 비상용)
 - 로그 확인: `firebase functions:log` 또는 `npm run health`
 
 > 💡 새 Cloud Function 추가 시 `.agent/skills/add-cloud-function/SKILL.md` 참고

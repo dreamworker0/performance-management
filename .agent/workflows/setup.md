@@ -60,7 +60,7 @@ npm run lint
 > `node_modules`가 **세 곳 다 비어 있다.**
 >
 > `.claude/hooks/session-start.sh`는 원격 세션(`CLAUDE_CODE_REMOTE=true`)에서만 동작하고
-> 그마저도 루트만 설치한다. 로컬 워크트리는 아래를 직접 한다.
+> 그때는 세 곳을 모두 설치한다. 로컬 워크트리는 아래를 직접 한다.
 
 ### 명령별로 필요한 것
 

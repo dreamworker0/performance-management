@@ -8,7 +8,7 @@ description: 실적관리프로그램 프로덕션 배포 — 1차 경로는 pus
 
 > 🔄 **2026-06-13부터 배포의 1차 경로는 `master` push다.** push하면 GitHub Actions가 검증(테스트·E2E·번들·감사) 후 Hosting + Functions + Rules를 자동 배포한다. 아래 STEP 2의 수동 firebase deploy는 **CI가 죽었을 때의 비상 경로**다. 상세 파이프라인은 [rules/ci-cd.md](../rules/ci-cd.md), 모니터링·트러블슈팅은 [push-deploy.md](push-deploy.md) 참고.
 >
-> ⚠️ Cloud Run API(`api/`)는 자동 배포에 **포함되지 않는다** — [cloud-run-deploy.md](cloud-run-deploy.md)로 별도 배포. DB 스키마 변경이 있으면 배포 전 `npm run api:db:migrate` 선행.
+> ⚠️ Cloud Run API(`api/`)도 CI 성공 뒤 `deploy-api.yml`로 **자동 배포된다** — `api/`가 실제로 바뀐 경우에만. 운영에 미적용 Prisma 마이그레이션이 섞이면 `migration-guard`가 자동 경로를 끊으므로, [cloud-run-deploy.md](cloud-run-deploy.md)의 순서(additive: `migrate_only` → `deploy_only`)로 직접 돌린다. `npm run api:db:migrate`는 개발 DB용이다.
 
 ### --- [STEP 0: 프리-배포 문서화 과정] ---
 
@@ -33,9 +33,9 @@ git push origin master
 ```
 Working directory: `.`
 
-4. CI·배포 모니터링 (둘 다 success 확인):
+4. CI·배포 모니터링 (CI가 끝난 뒤 Deploy와 Deploy API가 시작된다. 셋 다 확인):
 ```
-gh run list --limit 2; gh run watch $(gh run list --workflow "Deploy — 프로덕션 배포" --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
+gh run list --limit 5; gh run watch $(gh run list --workflow "Deploy — 프로덕션 배포" --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
 ```
 Working directory: `.`
 ⚠️ 실패 시 `gh run view <id> --log-failed`로 실패 단계 확인 → [push-deploy.md §트러블슈팅](push-deploy.md) 참고. 인프라 원인(권한 등)을 고친 경우 `gh run rerun <id> --failed`로 실패 잡만 재실행.

@@ -238,7 +238,7 @@ firebase deploy --only firestore:rules,storage
 
 ## 주요 Cloud Functions
 
-총 **14개**다 — onCall 7 · onRequest 1 · onSchedule 5 · Firestore onWrite 1.
+총 **12개**다 — onCall 7 · onSchedule 4 · Firestore onWrite 1.
 
 **목록을 여기에 옮겨 적지 않는다.** 예전에는 이 자리에 표로 두었는데, 함수가 Cloud Run으로
 이관될 때마다 표만 남아 없는 함수를 안내했다(`setCustomClaims`·`joinOrganization`·
@@ -260,10 +260,10 @@ firebase deploy --only firestore:rules,storage
 
 | 종류 | 위치 | 도구 |
 |------|------|------|
-| 프론트엔드 단위 | `src/__tests__/` (~19개) | Vitest + RTL |
-| Functions 단위 | `functions/src/__tests__/` (11개 파일) | Vitest (루트·api와 같다. 2026-10-14 Jest에서 전환) |
-| E2E | `e2e/` (~16 spec) | Playwright |
-| 보안 규칙 | `firestore-rules.test.ts` (산재) | `@firebase/rules-unit-testing` |
+| 프론트엔드 단위 | `src/__tests__/` | Vitest + RTL |
+| Functions 단위 | `functions/src/__tests__/` | Vitest (루트·api와 같다. 2026-10-14 Jest에서 전환) |
+| E2E | `e2e/` | Playwright |
+| 보안 규칙 | `firestore-tests/`, `storage-tests/` | `@firebase/rules-unit-testing` |
 
 ---
 
@@ -276,11 +276,10 @@ firebase deploy --only firestore:rules,storage
 | [OPERATIONS.md](OPERATIONS.md) | 운영 매뉴얼 (백업, 장애 대응, 기관 관리) |
 | [docs/FIRESTORE_BOUNDARY.md](docs/FIRESTORE_BOUNDARY.md) | Firestore 잔존 모듈 종착지 결정표 |
 | [docs/FUNCTIONS_REFERENCE.md](docs/FUNCTIONS_REFERENCE.md) | Cloud Functions API Reference (자동 생성) |
-| [docs/walkthrough.md](docs/walkthrough.md) | 화면·기능 둘러보기 |
 | [CHANGELOG.md](CHANGELOG.md) | Phase별 변경 이력 |
 
 ---
 
 ## 라이선스
 
-비공개 프로젝트
+소스 코드는 공개돼 있지만 별도의 오픈소스 라이선스는 부여하지 않았다.

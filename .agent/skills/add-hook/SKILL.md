@@ -14,7 +14,6 @@ description: 프로젝트 컨벤션에 맞게 새 커스텀 훅을 추가하는 
 | 훅 | 역할 | 위치 |
 |---|---|---|
 | `useAuth` | 인증 상태 + 사용자 정보(`userData.organizationId`, `role`) 제공 (전역 Context) | `hooks/useAuth.tsx` |
-| `useToast` | 액션형 토스트 알림 (Zustand store 래퍼) | `hooks/useToast.ts` |
 | `useConfirm` | 확인 모달 호출 (Zustand store 래퍼, `window.confirm` 대체) | `hooks/useConfirm.ts` |
 | `useTheme` | 라이트/다크 테마 상태·토글 (Zustand store 래퍼) | `hooks/useTheme.ts` |
 | `useFontSize` | 글자 크기 설정 (Zustand store 래퍼) | `hooks/useFontSize.ts` |
@@ -31,7 +30,7 @@ description: 프로젝트 컨벤션에 맞게 새 커스텀 훅을 추가하는 
 | `useOrgApplication` | 기관 사용 신청 폼 로직 (Cloud Functions `httpsCallable`) | `hooks/useOrgApplication.ts` |
 | `useNotification` | FCM 푸시 알림 권한·토큰 관리 (토큰은 레거시 Firestore 저장) | `hooks/useNotification.ts` |
 | `useAdminBadges` | 관리자 사이드바 배지 카운트 (현재 stub — API 기반 구현 예정) | `hooks/useAdminBadges.ts` |
-| `useRetry` | 네트워크 에러 감지 + 자동 재시도 유틸리티 | `hooks/useRetry.ts` |
+| `useRetry` | 네트워크 에러 감지 + 자동 재시도 유틸리티 | `hooks/useRetry.tsx` |
 | `useBackButton` | 안드로이드 뒤로가기 처리 (루트 경로에서 종료 확인) | `hooks/useBackButton.ts` |
 | `useForceLightMode` | 공개 페이지(랜딩·인증) 강제 라이트 모드 | `hooks/useForceLightMode.ts` |
 | `useOrientationLock` | PWA 세로모드(portrait) 잠금 | `hooks/useOrientationLock.ts` |
@@ -117,7 +116,7 @@ export function useMyDomain() {
 | **데이터 훅** | 신규 도메인 API 조회·가공 | `useCategoryTree`, `useMyOrganization`, `useFiscalYear` |
 | **폼 훅** | 폼 상태·유효성검사·제출 로직 | `useOrgApplication`, `useClientBulkUpload` |
 | **CRUD 훅** | 목록 조회 + 생성·수정·삭제 핸들러 | `usePartnerManager`, `useEmployeeManager` |
-| **Context/Store 훅** | 전역 상태 제공 (Provider·Zustand store 래퍼) | `useAuth`, `useToast`, `useConfirm`, `useTheme` |
+| **Context/Store 훅** | 전역 상태 제공 (Provider·Zustand store 래퍼) | `useAuth`, `useConfirm`, `useTheme` |
 | **유틸 훅** | 브라우저/UI 관련 기능 | `useBackButton`, `useForceLightMode`, `useOrientationLock` |
 
 ## 컴포넌트에서 사용
@@ -150,7 +149,7 @@ export default function NewComponent() {
 2. **organizationId 격리** — API는 서버가 Auth 토큰으로 자동 격리(클라이언트에서 넘기지 않음).
 3. **cleanup 필수** — 이벤트 리스너·`setInterval`(폴링) 사용 시 `useEffect` return에서 해제.
 4. **loading 상태 필수** — 비동기 데이터는 반드시 `loading` 상태를 반환한다.
-5. **에러 처리** — `console.error('한글 설명:', err)` + 사용자 알림은 `toast`/`useToast`. `catch (err)`로 받고 `err instanceof Error`로 narrow(`any` 금지, [agents.md D2](../../agents.md)). `alert()` 금지.
+5. **에러 처리** — `console.error('한글 설명:', err)` + 사용자 알림은 `react-hot-toast`의 `toast`. `catch (err)`로 받고 `err instanceof Error`로 narrow(`any` 금지, [agents.md D2](../../agents.md)). `alert()` 금지.
 
 ## 검증
 
