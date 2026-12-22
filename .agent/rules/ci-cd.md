@@ -18,19 +18,22 @@ triggers:
 
 ## 1. 워크플로우 구성
 
-저장소: `dreamworker0/performance-management` (비공개). `.github/workflows/`에 3개 워크플로우가 있다.
+저장소: `dreamworker0/performance-management` (**공개**). 모든 잡은 GitHub 호스티드(`ubuntu-latest`)에서 돈다. `.github/workflows/`에 7개 워크플로우가 있다.
 
-1. **`ci.yml` (CI — 린트 · 테스트 · 빌드)**
-   - **트리거**: PR 생성 및 `master` 푸시
-   - **단계 순서**: Secret scan(gitleaks, `.gitleaks.toml` 허용 목록 적용) → God Component 검사(D20, 800줄 초과 차단) → Lint → Type check → Build → Unit tests(루트) → **API unit tests(`api/`에서 `npm ci` + `prisma generate` + `vitest run` — 루트 vitest와 별개)** → Playwright E2E → 번들 크기 → npm audit
-2. **`deploy.yml` (Deploy — 프로덕션 배포)**
-   - **트리거**: `master` 푸시 (CI와 병렬 실행)
-   - **게이트**: Build → Unit tests → API unit tests → Security audit 통과 후에만 배포 단계 진입
-   - **배포**: Hosting(action-hosting-deploy) → Functions + Firestore Rules(`firebase-tools deploy`)
-   - **GitHub Secrets**: `ENV_FILE`(루트 .env 내용), `FUNCTIONS_ENV_FILE`, `FIREBASE_SERVICE_ACCOUNT`(firebase-adminsdk SA 키)
-3. **`preview.yml` (PR 미리보기)**
-   - **트리거**: PR 생성
-   - **목적**: 변경 내용을 임시 Firebase Hosting URL로 배포하여 시각적 검증
+| 파일 | 트리거 | 하는 일 |
+|---|---|---|
+| `ci.yml` | PR, `master` 푸시 | 변경 범위 판별 → 정적 검사(gitleaks·D20 700줄·린트·타입), 프론트엔드, API, Functions, 보안 규칙, 브라우저(E2E·Lighthouse), 보안 감사를 병렬로 돌린다. 바뀐 영역의 잡만 돌고, 정적 검사와 보안 감사는 항상 돈다 |
+| `deploy.yml` | **CI 성공 뒤**(`workflow_run`), 수동 | Functions·Firestore Rules·Storage Rules → Hosting을 `firebase-tools deploy`로 배포. 문서만 바뀌었으면 건너뛴다 |
+| `deploy-api.yml` | **CI 성공 뒤**(`workflow_run`), 수동 | Cloud Run API 배포(`deploy_only`)와 운영 마이그레이션(`migrate_only`, 수동 전용) |
+| `preview.yml` | PR | 임시 Hosting 채널에 올리고, PR이 닫히면 채널을 지운다 |
+| `pr-review.yml` | PR, 라벨 | AI 코드 리뷰 코멘트(참고용) |
+| `automerge.yml` | CI 완료, 라벨 | `automerge` 라벨이 붙은 PR을 CI 성공 뒤 머지 |
+| `pg-backup.yml` | 매일 03:00 KST, 수동 | Neon PostgreSQL 덤프를 Cloud Storage에 보관 |
+
+- **CI 잡이 하나라도 실패하면 배포가 돌지 않는다.** 보안 감사도 포함된다 — 코드가 그대로여도 새 취약점 권고가 나오면 배포가 막힐 수 있다.
+- 외부 액션은 40자 커밋 SHA로, `firebase-tools`는 버전으로 고정한다.
+- 이 구조는 `src/__tests__/lib/operationsContracts.test.ts`가 지킨다. 워크플로를 고칠 때 먼저 읽는다.
+- GitHub Secrets: `ENV_FILE`(루트 `.env`), `FUNCTIONS_ENV_FILE`. GCP 인증은 저장소 변수 `GCP_WIF_PROVIDER`가 있으면 WIF(키 없음), 없으면 `FIREBASE_SERVICE_ACCOUNT` 키를 쓴다([OPERATIONS.md](../../OPERATIONS.md) 'GitHub Actions 인증').
 
 ### 1.1 배포 SA 권한 (재구성 시 필수 목록)
 `firebase-adminsdk-fbsvc@...` SA에 부여된 역할: `roles/firebase.admin`, `roles/run.viewer`(hosting의 /api→Cloud Run rewrite 확정에 필요), `roles/cloudscheduler.admin`(스케줄 함수 잡 갱신), 런타임 SA 2개(appspot·compute)에 `roles/iam.serviceAccountUser`. Cloud Billing API 활성화 필요.
@@ -64,7 +67,7 @@ gitleaks 오탐은 `.gitleaks.toml` `[allowlist]`의 경로로만 관리한다 �
 Dependabot이 생성한 PR은 저장소의 Repository Secrets에 직접 접근할 권한이 없다.
 
 ### 3.1 Firebase Service Account 에러
-- Dependabot PR 빌드 시 Firebase 배포 키나 서비스 계정 인증 에러(`firebaseServiceAccount` 접근 불가)가 발생할 수 있다.
+- Dependabot PR 빌드 시 Firebase 배포 키나 서비스 계정 인증 에러(`FIREBASE_SERVICE_ACCOUNT` 접근 불가)가 발생할 수 있다.
 - CI 설정에서 `if: ${{ github.actor != 'dependabot[bot]' }}` 조건을 사용하여, Dependabot이 생성한 PR에서는 배포 관련 Secret을 요구하는 Step(예: Preview 배포)을 우회하도록 구성해야 한다.
 
 ---

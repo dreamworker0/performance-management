@@ -15,10 +15,7 @@ permissions:
   id-token: write
 
 # ── 어느 러너에서 도는가 ───────────────────────────────────────────
-# **2026-12-05부터 GitHub 호스티드(ubuntu-latest)에서 돈다.** 2026-09-14~12-05 에는 사용자 PC 의
-# WSL 셀프호스티드 러너에서 돌았다. 배경은 ci.yml 상단의 같은 주석에 있다.
-
-# setup-node 의 `cache: npm` 도 같은 맥락에서 뺐다 — 이유는 ci.yml 상단 참고.
+# GitHub 호스티드(ubuntu-latest) 고정이다. 이유와 setup-node 의 `cache: npm` 을 뺀 배경은 ci.yml 상단 참고.
 
 jobs:
   preview:
@@ -139,8 +136,6 @@ jobs:
 
       # 위 "Firebase 자격증명 설정" 이 만든 키 파일을 지운다. 이 파일은 $GITHUB_ENV 로
       # 여러 스텝이 공유하므로 스텝 안 trap 으로는 못 지우고, 잡 끝에 always() 로 둔다.
-      # 호스티드 러너는 VM 째 폐기되지만 셀프호스티드(CI_RUNNER/DEPLOY_RUNNER)는 /tmp 에
-      # 운영 서비스 계정 키가 잡마다 하나씩 쌓인다(2026-09-24 발견).
       - name: Firebase 자격증명 정리
         if: always()
         run: rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}"
@@ -159,9 +154,7 @@ jobs:
       # firebase.json이 있어야 hosting 명령이 대상 사이트를 찾는다.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # WSL 셀프호스티드 러너에는 리눅스 node 가 없고 PATH 에 Windows 의 nodejs 가 있다. 이 단계가
-      # 없으면 아래 npx 가 Windows npx 로 빠져 C:\Windows 에서 돌고 "could not locate firebase.json"
-      # 으로 실패한다(2026-09-24~10-05 내내 그랬다). 계약 테스트가 모든 잡에 강제한다.
+      # npx 를 쓰는 잡은 setup-node 를 먼저 둔다(계약 테스트가 강제).
       - name: Setup Node 22
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -207,8 +200,6 @@ jobs:
 
       # 위 "Firebase 자격증명 설정" 이 만든 키 파일을 지운다. 이 파일은 $GITHUB_ENV 로
       # 여러 스텝이 공유하므로 스텝 안 trap 으로는 못 지우고, 잡 끝에 always() 로 둔다.
-      # 호스티드 러너는 VM 째 폐기되지만 셀프호스티드(CI_RUNNER/DEPLOY_RUNNER)는 /tmp 에
-      # 운영 서비스 계정 키가 잡마다 하나씩 쌓인다(2026-09-24 발견).
       - name: Firebase 자격증명 정리
         if: always()
         run: rm -f "${GOOGLE_APPLICATION_CREDENTIALS:-}"

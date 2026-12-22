@@ -8,160 +8,64 @@ description: Firestore & Storage 보안 규칙 수정 가이드. firestore.rules
 
 ---
 
-## 1. Firestore Rules 구조
+## 1. 지금 구조 — 클라이언트는 Firestore를 쓰지 않는다
 
-### 1.1 헬퍼 함수
+2026-10-16부터 프론트엔드에는 Firestore SDK가 없다. 데이터는 전부 Cloud Run API로 읽고 쓴다. 남은 Firestore 문서(`organizations` 미러 등)는 서버가 Admin SDK로 다루며, **Admin SDK는 규칙을 거치지 않는다.**
 
-현재 정의된 헬퍼 함수들을 **우선 재사용**한다:
+그래서 `firestore.rules`는 클라이언트 접근을 막는 것이 기본이다. 유일한 예외는 `system/*`의 슈퍼관리자 읽기다. 규칙이 없는 경로도 기본으로 거부된다. 경계는 [docs/FIRESTORE_BOUNDARY.md](../../docs/FIRESTORE_BOUNDARY.md)를 본다.
 
-| 함수 | 용도 |
-|------|------|
-| `isSignedIn()` | 로그인 여부 |
-| `isSuperAdmin()` | 슈퍼관리자 (이메일 + role 체크) |
-| `isOrgMember(orgId)` | 해당 기관 소속 여부 |
-| `isOrgAdmin(orgId)` | 해당 기관의 관리자 여부 |
-| `isOwner(uid)` | 자신의 문서 여부 |
-| `userOrgId()` | 현재 사용자의 organizationId |
-| `belongsToMyOrg()` | 기존 문서가 내 기관 소속인지 (`resource.data`) |
-| `newBelongsToMyOrg()` | 새 문서가 내 기관 소속인지 (`request.resource.data`) |
-
-### 1.2 역할 체계
-
-| 역할 | Firestore `role` | 권한 범위 |
-|------|------------------|-----------|
-| 슈퍼관리자 | `superAdmin` | 전체 데이터 읽기/쓰기 |
-| 기관관리자 | `admin` | 자기 기관의 데이터 읽기/쓰기 |
-| 기관직원 | `employee` | 자기 기관의 데이터 읽기 + 제한적 쓰기 |
-
-### 1.3 Rate Limiting 및 데이터 수명 주기 (TTL)
-
-데이터베이스 부하를 막고 비용을 절감하기 위해 임시성 데이터에 대한 관리를 철저히 한다.
-- **보안 규칙 상의 제약 방어**: Firestore 자체 보안 규칙으로는 분당 요청 수(Rate Limit)를 제한하기 어렵다.
-- **TTL (Time-To-Live)**: `rateLimits`, `temporaryData` 등 영구 저장이 불필요한 컬렉션의 데이터는 **문서 내에 `expiresAt` (Timestamp) 필드**를 두어 GCP Firestore TTL 정책을 통해 자동 삭제되도록 유도한다.
-- **App Check 제거**: 현재 프로젝트에서는 App Check 인프라가 제거되었으므로, 규칙 파일에서 App Check 토큰(`request.app == null` 검사 등)을 요구해서는 안 되며, 오직 유저 인증 토큰(`request.auth`)과 역할(`role`) 기반으로만 검증한다.
-
----
-
-## 2. 새 컬렉션 규칙 추가 패턴
+- 새 데이터는 Firestore 컬렉션이 아니라 Prisma 모델과 API로 추가한다([add-api-route](../skills/add-api-route/SKILL.md)).
+- 서버 전용 컬렉션을 추가했다면 닫혀 있음을 분명히 적는다.
 
 ```
-// === 컬렉션 이름 (한글) ===
 match /collectionName/{docId} {
-    allow read: if belongsToMyOrg() || isSuperAdmin();
-    allow create: if newBelongsToMyOrg();
-    allow update: if belongsToMyOrg() || isSuperAdmin();
-    allow delete: if isSuperAdmin();
+  allow read, write: if false; // 서버(Admin SDK) 전용
 }
 ```
 
-### 2.1 패턴별 선택 가이드
+- 클라이언트 읽기·쓰기를 다시 여는 변경은 보안 규칙 변경이므로 사용자에게 먼저 확인한다([agents.md §5.4](../agents.md)).
 
-| 시나리오 | read | create | update | delete |
-|---------|------|--------|--------|--------|
-| 기관 공용 데이터 (급식 기록, 공휴일 캐시 등) | `belongsToMyOrg()` | `newBelongsToMyOrg()` | `belongsToMyOrg()` | `isSuperAdmin()` |
-| 관리자만 관리 (기관 승인·설정 등) | `belongsToMyOrg()` | `newBelongsToMyOrg() && isOrgAdmin(...)` | `isOrgAdmin(...)` | `isOrgAdmin(...)` |
-| 개인 데이터 (개인 알림 설정 등) | `resource.data.userId == request.auth.uid` | `request.resource.data.userId == request.auth.uid` | 소유자만 | 소유자만 |
-| 시스템 데이터 | `isSignedIn()` | `false` | `false` | `false` |
+## 2. 권한 판단은 토큰 클레임으로 한다
 
-### 2.2 서브컬렉션
+헬퍼 함수는 문서를 조회하지 않고 `request.auth.token`의 `role`·`orgId`만 본다. 클레임은 API가 가입·역할 변경 시점에 설정한다. 이메일이나 UID를 규칙에 적지 않는다.
 
-```
-match /parentCollection/{parentId} {
-    // 부모 규칙...
+| 함수 | 파일 | 뜻 |
+|---|---|---|
+| `isSignedIn()` | firestore | 로그인 여부 |
+| `isSuperAdmin()` | 둘 다 | `role == 'superAdmin'` |
+| `isOrgMember(orgId)` | 둘 다 | 토큰의 `orgId`가 같은지 |
+| `isOrgAdmin(orgId)` | firestore | 그 기관의 `admin` |
+| `isOrgStaffManager(orgId)` | firestore | 그 기관의 `admin` 또는 `teamLeader` |
+| `isOrgDocumentReader(orgId)` | storage | 그 기관의 `admin` 또는 `teamLeader` |
+| `isOwner(uid)` | firestore | 본인 여부 |
 
-    match /subCollection/{subId} {
-        allow read: if isOrgMember(parentId);
-        allow write: if isOrgAdmin(parentId) || isSuperAdmin();
-    }
-}
-```
+App Check는 쓰지 않는다. 규칙에서 `request.app`을 요구하지 않는다.
 
----
+## 3. Storage Rules
 
-## 3. 핵심 원칙
+클라이언트가 직접 올리는 곳은 `storage.rules`뿐이다. 정본은 그 파일이고, 지금 경로는 이렇다.
 
-### 3.1 조직 격리 (Multi-tenancy)
+| 경로 | 읽기 | 쓰기 |
+|---|---|---|
+| `organizations/{orgId}/**` | 기관 관리자·팀장, 슈퍼관리자 | 서버만 |
+| `mealServicePhotos/{orgId}/{파일}` | 그 기관 소속, 슈퍼관리자 | 그 기관 소속이 새 파일만, 5MB 미만 이미지 |
+| `feedbacks/ocr-report/{userId}/{파일}` | 본인, 슈퍼관리자 | 서버만 |
+| `feedbacks/{userId}/{파일}` | 본인, 슈퍼관리자 | 기관에 속한 본인 또는 슈퍼관리자, 5MB 미만 이미지 |
 
-- **모든 기관 데이터** 규칙에 `organizationId` 기반 접근 제어 필수
-- `belongsToMyOrg()`는 `resource.data.organizationId == userOrgId()`를 검증
-- `newBelongsToMyOrg()`는 `request.resource.data.organizationId == userOrgId()`를 검증
+새 경로를 열 때는 네 가지를 모두 건다: 기관 또는 본인 확인, 크기 제한, MIME 제한, 덮어쓰기·삭제 허용 여부. `request.auth != null`만으로 열지 않는다. 로그인만 하면 다른 기관 파일까지 닿는다.
 
-### 3.2 SuperAdmin 와일드카드
+## 4. 주의사항
 
-`firestore.rules` 최상단에 SuperAdmin 전체 접근 규칙이 이미 존재한다. 이 규칙이 다른 모든 규칙보다 먼저 평가된다:
+1. **규칙은 OR로 합쳐진다.** 겹치는 `match` 중 하나라도 허용하면 허용된다. 순서로 막을 수 없으므로 넓은 와일드카드를 두지 않는다.
+2. **배포하면 모든 사용자에게 적용된다.** 규칙은 `master` push 뒤 CI가 성공하면 자동 배포된다.
 
-```
-match /{document=**} {
-    allow read, write: if isSuperAdmin();
-}
-```
+## 5. 검증
 
-> 따라서 개별 컬렉션 규칙에 `|| isSuperAdmin()`를 명시하지 않아도 SuperAdmin은 접근 가능하다. 다만 **가독성을 위해** 명시적으로 기술하는 것을 권장한다.
-
-### 3.3 Firestore read 제한
-
-- `get()` / `exists()` 호출은 보안 규칙 평가당 **최대 10회**까지만 허용된다
-- 중첩된 `get()` 호출을 줄이기 위해 헬퍼 함수를 최대한 재사용한다
-
----
-
-## 4. Storage Rules
-
-`storage.rules` 파일의 기본 구조:
-
-```
-rules_version = '2';
-service firebase.storage {
-    match /b/{bucket}/o {
-        match /{allPaths=**} {
-            // 인증된 사용자만 읽기/쓰기
-            allow read, write: if request.auth != null;
-        }
-    }
-}
-```
-
-### 파일 업로드 제한 시 패턴:
-
-```
-match /uploads/{orgId}/{allPaths=**} {
-    allow read: if request.auth != null;
-    allow write: if request.auth != null
-                 && request.resource.size < 10 * 1024 * 1024  // 10MB 제한
-                 && request.resource.contentType.matches('image/.*|application/pdf');
-}
-```
-
----
-
-## 5. 수정 후 검증
-
-### 5.1 문법 검증
+규칙을 고치면 테스트도 함께 고친다. Java가 필요하다.
 
 ```bash
-# Firebase CLI로 규칙 유효성 검사
-firebase deploy --only firestore:rules --dry-run
+npm run test:rules           # firestore-tests/rules.test.ts
+npm run test:rules:storage   # storage-tests/rules.test.ts
 ```
 
-### 5.2 배포
-
-```bash
-# Firestore + Storage 규칙만 배포 (/deploy-rules 워크플로우)
-firebase deploy --only firestore:rules,storage
-```
-
-### 5.3 테스트 권장 사항
-
-규칙 수정 후 다음 시나리오를 확인한다:
-- ✅ 해당 역할의 사용자가 정상 접근 가능한지
-- ✅ 다른 기관 사용자가 접근이 **차단**되는지
-- ✅ 비로그인 사용자가 접근이 **차단**되는지
-
----
-
-## 6. 주의사항
-
-1. **규칙 순서**: Firestore Rules는 첫 번째로 매칭된 규칙이 적용되므로, 와일드카드 규칙의 위치에 주의한다
-2. **인덱스**: 새 컬렉션에 복합 쿼리가 필요하면 `firestore.indexes.json`에 인덱스 추가
-3. **배포 영향**: 규칙 변경은 **즉시 모든 사용자에게 적용**되므로, 신중하게 테스트 후 배포한다
-4. **하드코딩 회피**: 슈퍼관리자 이메일을 제외하고, 특정 UID나 이메일을 하드코딩하지 않는다
+다음을 확인한다: 허용할 역할은 되는지, **다른 기관 사용자**와 **비로그인 사용자**는 막히는지. CI의 '보안 규칙' 잡이 같은 테스트를 돌린다. 수동 배포는 비상용이다([deploy-rules.md](../workflows/deploy-rules.md)).
