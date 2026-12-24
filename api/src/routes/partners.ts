@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, requirePagePermission } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
 import { isHttpError } from '../lib/httpError.js';
 import { recordAudit, AuditAction } from '../services/auditLogService.js';
@@ -67,7 +67,9 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // ── 등록 ────────────────────────────────────────────────────────
-router.post('/', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+// 등록·수정은 단체 관리 "쓰기" 권한을 따른다. 예전에는 관리자만 허용해서, 직책 권한에서
+// 쓰기를 준 직원도 팀장도 저장할 때 403을 받았다. 삭제·병합은 되돌리기 어려워 관리자만 한다.
+router.post('/', requirePagePermission('partners', 'write'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
@@ -122,7 +124,7 @@ router.post('/merge', requireAdmin, async (req: Request, res: Response, next: Ne
 });
 
 // ── 수정 ────────────────────────────────────────────────────────
-router.patch('/:id', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+router.patch('/:id', requirePagePermission('partners', 'write'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const r = req as AuthenticatedRequest;
     if (!r.organizationId) { res.status(403).json({ error: '기관 정보가 없습니다.' }); return; }
