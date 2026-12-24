@@ -29,16 +29,25 @@ export {
   type BulkUpdateResult,
 } from './performanceRecordBulkEditService.js';
 
+/** 유료/무료를 고르는 유형. 인원·건수는 칸이 나뉘어 있고 직원 실적에는 구분이 없어 isPaid가 늘 비어 있다. */
+const PAID_RECORD_TYPES = ['INDIVIDUAL', 'ATTENDANCE', 'PARTNER'];
+
+/** 유료/무료 미지정 조건. 구분이 없는 유형을 함께 고르면 아무것도 걸리지 않는다. */
+function unsetPaidFilter(recordType?: string) {
+  const types = recordType ? PAID_RECORD_TYPES.filter((t) => t === recordType) : PAID_RECORD_TYPES;
+  return { isPaid: null, recordType: { in: types } };
+}
+
 export async function getPerformanceRecordsList(
   organizationId: string,
   role: Role,
   uid: string,
   teamId: string | null,
-  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string; search?: string; mine?: string },
+  query: { categoryId?: string; clientId?: string; recordType?: string; from?: string; to?: string; mode?: string; limit?: string; offset?: string; search?: string; mine?: string; paid?: string },
   /** 내보내기 전용 — 목록 화면은 기본값(최신순·1000건)을 쓴다. */
   opts: { leafIds?: string[]; sort?: 'asc' | 'desc'; maxTake?: number } = {},
 ) {
-  const { categoryId, clientId, recordType, from, to, mode, limit, offset, search, mine } = query;
+  const { categoryId, clientId, recordType, from, to, mode, limit, offset, search, mine, paid } = query;
   const maxTake = opts.maxTake ?? 1000;
 
   const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
@@ -52,6 +61,7 @@ export async function getPerformanceRecordsList(
       organizationId,
       ...scopedCategoryFilter,
       ...(recordType && { recordType: recordType as never }),
+      ...(paid === 'unset' && unsetPaidFilter(recordType)),
       // 한 이용자만 보는 화면(통계의 이용자별 서비스 현황)이 그 사람 것만 내보낼 때 쓴다.
       ...(clientId && { clientId }),
       // "내 실적" 화면 — 기관 전체 1000건을 받아 화면에서 고르면 예전 내 실적이 상한 밖으로 밀린다.
@@ -162,7 +172,7 @@ export async function getPerformanceRecordCounts(
   role: Role,
   uid: string,
   teamId: string | null,
-  query: { categoryId?: string; clientId?: string; from?: string; to?: string; search?: string },
+  query: { categoryId?: string; clientId?: string; from?: string; to?: string; search?: string; paid?: string },
 ) {
   const scope = await scopeCategoriesForRole(organizationId, role, uid, undefined, teamId);
   const scopedCategoryFilter = buildScopedCategoryFilter(scope, query.categoryId);
@@ -171,6 +181,7 @@ export async function getPerformanceRecordCounts(
     organizationId,
     ...scopedCategoryFilter,
     ...(query.clientId && { clientId: query.clientId }),
+    ...(query.paid === 'unset' && unsetPaidFilter()),
     ...(query.from && query.to && { date: { gte: new Date(query.from), lte: new Date(query.to) } }),
     ...(await buildSearchFilter(organizationId, query.search)),
   };
