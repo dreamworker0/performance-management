@@ -137,6 +137,7 @@ export function ClientIndividualPanel({
       <Section title="개별 실적 입력">
         <IndividualForm
           categoryId={category.id}
+          categoryIsPaid={category.isPaid}
           date={date}
           session={session}
           onSaved={onSaved}

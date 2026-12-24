@@ -5,7 +5,7 @@ import request from 'supertest';
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     category: { findFirst: vi.fn() },
-    performanceRecord: { createMany: vi.fn() },
+    performanceRecord: { createMany: vi.fn(), findMany: vi.fn() },
     programEnrollment: { findMany: vi.fn() },
     // STAFF 일괄 등록 시 참여 직원 기관 소속 검증용
     user: { findMany: vi.fn() },
@@ -56,6 +56,8 @@ const leafInternal = { ...leafExternal, id: 'cat-staff' };
 beforeEach(() => {
   vi.mocked(prisma.category.findFirst).mockReset();
   vi.mocked(prisma.performanceRecord.createMany).mockReset();
+  vi.mocked(prisma.performanceRecord.findMany).mockReset();
+  vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([] as never);
   vi.mocked(prisma.programEnrollment.findMany).mockReset();
   vi.mocked(prisma.user.findMany).mockReset();
 });
@@ -388,5 +390,43 @@ describe('POST /api/performance-records/bulk — 일괄 등록', () => {
       expect(res.status).toBe(201);
       expect(res.body).toEqual({ added: 1, requested: 1, skipped: 0 });
     });
+  });
+});
+
+describe('POST /bulk — 이미 실적이 있는 이용자 알려주기', () => {
+  const send = (session: number) => request(adminApp).post('/api/performance-records/bulk').send({
+    recordType: 'ATTENDANCE', categoryId: 'cat-leaf', date: '2026-05-21', session,
+    entries: [{ clientId: 'c1' }, { clientId: 'c2' }, { clientId: 'c3' }],
+  });
+
+  beforeEach(() => {
+    vi.mocked(prisma.category.findFirst).mockResolvedValue(leafExternal as never);
+    vi.mocked(prisma.programEnrollment.findMany).mockResolvedValue(
+      [{ clientId: 'c1' }, { clientId: 'c2' }, { clientId: 'c3' }] as never,
+    );
+    vi.mocked(prisma.performanceRecord.createMany).mockResolvedValue({ count: 1 } as never);
+  });
+
+  it('누가 빠졌는지와 비어 있는 다음 회차를 돌려준다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValue([
+      { clientId: 'c1', session: 1 },
+      { clientId: 'c2', session: 1 }, { clientId: 'c2', session: 2 },
+      { clientId: 'c3', session: 2 }, // 1회차는 비어 있다 — 중복이 아니다
+    ] as never);
+
+    const res = await send(1);
+    expect(res.status).toBe(201);
+    expect(res.body.duplicates).toEqual([
+      { clientId: 'c1', nextSession: 2 },
+      { clientId: 'c2', nextSession: 3 },
+    ]);
+    // 다른 기관 실적을 보지 않는다
+    expect(vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0]?.where).toMatchObject({
+      organizationId: 'org1', categoryId: 'cat-leaf', clientId: { in: ['c1', 'c2', 'c3'] },
+    });
+  });
+
+  it('겹치는 사람이 없으면 duplicates를 붙이지 않는다', async () => {
+    expect((await send(1)).body).not.toHaveProperty('duplicates');
   });
 });

@@ -94,16 +94,16 @@ export function RecordEntryPanel({
       {/* 입력 폼 */}
       <Section title={`${RECORD_TYPE_LABEL[recordType]} 입력`}>
         {recordType === 'INDIVIDUAL' && (
-          <IndividualForm categoryId={category.id} date={date} session={session} onSaved={onSaved} />
+          <IndividualForm categoryId={category.id} categoryIsPaid={category.isPaid} date={date} session={session} onSaved={onSaved} />
         )}
         {recordType === 'ATTENDANCE' && (
-          <AttendanceForm categoryId={category.id} date={date} session={session} onSaved={onSaved} />
+          <AttendanceForm categoryId={category.id} categoryIsPaid={category.isPaid} date={date} session={session} onSaved={onSaved} />
         )}
         {recordType === 'AGGREGATE' && (
           <AggregateForm categoryId={category.id} date={date} session={session} onSaved={onSaved} />
         )}
         {recordType === 'PARTNER' && (
-          <PartnerForm categoryId={category.id} date={date} session={session} onSaved={onSaved} />
+          <PartnerForm categoryId={category.id} categoryIsPaid={category.isPaid} date={date} session={session} onSaved={onSaved} />
         )}
         {recordType === 'STAFF' && (
           <StaffForm categoryId={category.id} date={date} session={session} onSaved={onSaved} />

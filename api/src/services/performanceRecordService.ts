@@ -291,6 +291,37 @@ function hasKeys(v: unknown): boolean {
   return typeof v === 'object' && v !== null && Object.keys(v).length > 0;
 }
 
+/**
+ * 같은 사업·날짜·회차에 이미 실적이 있는 이용자와, 그 사람에게 비어 있는 다음 회차.
+ *
+ * 건수만 돌려주면 화면이 "중복 2건 제외"라고만 적어 누가 빠졌는지 알 수 없었다(2026-12-25 의견 C-1).
+ * 개별 실적도 함께 본다 — 유니크 제약(perf_individual_unique)이 개별·출석을 같이 묶는다.
+ */
+async function findAttendanceDuplicates(
+  organizationId: string,
+  body: { categoryId: string; date: string; session: number },
+  clientIds: string[],
+): Promise<Array<{ clientId: string; nextSession: number }>> {
+  if (clientIds.length === 0) return [];
+  const existing = await prisma.performanceRecord.findMany({
+    where: {
+      organizationId,
+      categoryId: body.categoryId,
+      date: new Date(body.date),
+      clientId: { in: clientIds },
+      recordType: { in: ['INDIVIDUAL', 'ATTENDANCE'] },
+    },
+    select: { clientId: true, session: true },
+  });
+  const sessions = new Map<string, number[]>();
+  for (const r of existing) {
+    if (r.clientId) sessions.set(r.clientId, [...(sessions.get(r.clientId) ?? []), r.session]);
+  }
+  return [...sessions]
+    .filter(([, used]) => used.includes(body.session))
+    .map(([clientId, used]) => ({ clientId, nextSession: Math.max(...used) + 1 }));
+}
+
 export async function createBulkAttendance(
   organizationId: string,
   role: Role,
@@ -339,6 +370,11 @@ export async function createBulkAttendance(
     createdById: uid,
   }));
 
+  // 넣기 전에 본다 — 넣은 뒤에는 원래 있던 것과 방금 넣은 것을 가릴 수 없다.
+  const duplicates = body.recordType === 'ATTENDANCE'
+    ? await findAttendanceDuplicates(organizationId, body, validEntries.map((e) => e.clientId as string))
+    : [];
+
   const result = await prisma.performanceRecord.createMany({
     data: records,
     skipDuplicates: true,
@@ -348,6 +384,7 @@ export async function createBulkAttendance(
     added: result.count,
     requested: body.entries.length,
     skipped: body.entries.length - validEntries.length,
+    ...(duplicates.length > 0 && { duplicates }),
   };
 }
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { AttendanceForm } from '../../components/admin/AttendanceForm';
+import { useConfirmStore } from '../../store/useConfirmStore';
 
 vi.mock('react-hot-toast', () => {
   const fn = Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() });
@@ -130,5 +131,88 @@ describe('AttendanceForm — 명단에서 사람 가리기', () => {
     await screen.findByText('나재현');
 
     expect(screen.getByText('DDSQ-FBGG')).toBeInTheDocument();
+  });
+});
+
+describe('AttendanceForm — 사업에 정한 유료/무료', () => {
+  it('명단 값이 비어 있는 사람만 사업 값을 따른다', async () => {
+    render(<AttendanceForm categoryId="cat-1" categoryIsPaid date="2026-09-16" session={1} onSaved={vi.fn()} />);
+    await checkAll();
+    expect(screen.getByRole('option', { name: '명단 기준 (비어 있으면 유료)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '3명 출석 일괄 등록' }));
+
+    await waitFor(() => expect(mockCreateBulkRecords).toHaveBeenCalled());
+    expect(sentEntries().map((e) => e.isPaid)).toEqual([true, false, true]);
+  });
+});
+
+describe('AttendanceForm — 이미 실적이 있는 이용자', () => {
+  const DUPLICATED = {
+    added: 1, requested: 3, skipped: 0,
+    duplicates: [{ clientId: 'c1', nextSession: 2 }, { clientId: 'c3', nextSession: 3 }],
+  };
+
+  async function submitWithDuplicates() {
+    const { onSaved } = renderForm();
+    await checkAll();
+    fireEvent.click(screen.getByRole('button', { name: '3명 출석 일괄 등록' }));
+    await waitFor(() => expect(useConfirmStore.getState().open).toBe(true));
+    return { onSaved };
+  }
+
+  it('누가 빠졌는지 이름으로 알리고, 동명이인은 생년월일로 가린다', async () => {
+    mockCreateBulkRecords.mockResolvedValueOnce(DUPLICATED);
+    await submitWithDuplicates();
+
+    const { message, confirmText, cancelText } = useConfirmStore.getState().options;
+    expect(message).toContain('한영숙(1960-02-15) → 2회차');
+    expect(message).toContain('나재현 → 3회차');
+    expect([confirmText, cancelText]).toEqual(['다음 회차로 등록', '빼고 마치기']);
+    act(() => useConfirmStore.getState().handleCancel());
+  });
+
+  it('다음 회차를 고르면 사람마다 비어 있는 회차로 보낸다', async () => {
+    mockCreateBulkRecords
+      .mockResolvedValueOnce(DUPLICATED)
+      .mockResolvedValue({ added: 1, requested: 1, skipped: 0 });
+    const { onSaved } = await submitWithDuplicates();
+    act(() => useConfirmStore.getState().handleConfirm());
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(true));
+    const retries = mockCreateBulkRecords.mock.calls.slice(1).map(([a]) => a);
+    expect(retries).toEqual([
+      expect.objectContaining({ session: 2, entries: [{ clientId: 'c1', isPaid: true }] }),
+      expect.objectContaining({ session: 3, entries: [{ clientId: 'c3', isPaid: null }] }),
+    ]);
+  });
+
+  it('빼고 마치면 더 보내지 않는다', async () => {
+    mockCreateBulkRecords.mockResolvedValueOnce(DUPLICATED);
+    const { onSaved } = await submitWithDuplicates();
+    act(() => useConfirmStore.getState().handleCancel());
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(true));
+    expect(mockCreateBulkRecords).toHaveBeenCalledTimes(1);
+  });
+
+  it('모두 이미 등록돼 있어 빼고 마치면 저장됐다고 알리지 않는다', async () => {
+    mockCreateBulkRecords.mockResolvedValueOnce({ ...DUPLICATED, added: 0 });
+    const { onSaved } = await submitWithDuplicates();
+    act(() => useConfirmStore.getState().handleCancel());
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '0명 출석 일괄 등록' })).toBeInTheDocument());
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('다음 회차 등록에 실패한 사람은 체크된 채로 남기고 창을 닫지 않는다', async () => {
+    mockCreateBulkRecords
+      .mockResolvedValueOnce(DUPLICATED)
+      .mockResolvedValueOnce({ added: 1, requested: 1, skipped: 0 })
+      .mockRejectedValueOnce(new Error('서버 오류'));
+    const { onSaved } = await submitWithDuplicates();
+    act(() => useConfirmStore.getState().handleConfirm());
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(false));
+    expect(screen.getByRole('button', { name: '1명 출석 일괄 등록' })).toBeInTheDocument();
   });
 });

@@ -581,6 +581,7 @@ describe('POST /api/performance-records/bulk', () => {
     vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
     // enrolled return only c1
     vi.mocked(prisma.programEnrollment.findMany).mockResolvedValueOnce([{ clientId: 'c1' }] as never);
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([] as never); // 겹치는 실적 없음
     vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
 
     const res = await request(adminApp)
