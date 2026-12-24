@@ -52,6 +52,8 @@ const ListQuerySchema = z.object({
   search: z.preprocess(blankToUndefined, z.string().trim().max(100).optional()),
   // "내 실적" 화면 — 요청한 사람이 입력한 것만. 값은 '1'뿐이다(남의 uid를 받는 통로가 아니다).
   mine: z.preprocess(blankToUndefined, z.enum(['1']).optional()),
+  // 유료/무료 미지정만 — 값은 'unset'뿐이다.
+  paid: z.preprocess(blankToUndefined, z.enum(['unset']).optional()),
 });
 
 const IndividualSchema = z.object({
@@ -233,6 +235,7 @@ const CountsQuerySchema = z.object({
   from: z.preprocess(blankToUndefined, DateStr.optional()),
   to: z.preprocess(blankToUndefined, DateStr.optional()),
   search: z.preprocess(blankToUndefined, z.string().trim().max(100).optional()),
+  paid: z.preprocess(blankToUndefined, z.enum(['unset']).optional()),
 });
 
 router.get('/counts', async (req: Request, res: Response, next: NextFunction) => {

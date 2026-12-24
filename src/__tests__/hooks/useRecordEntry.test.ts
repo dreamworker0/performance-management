@@ -321,3 +321,25 @@ describe('useRecordEntry — 머리글 정렬', () => {
     expect(result.current.sort).toEqual({ key: 'session', dir: 'asc' });
   });
 });
+
+describe('useRecordEntry — 유료/무료 미지정만 보기', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockYear = CURRENT_YEAR;
+    mockGetCategories.mockResolvedValue([]);
+    mockGetPerformanceRecords.mockResolvedValue([]);
+    mockGetPerformanceRecordCounts.mockResolvedValue(EMPTY_COUNTS);
+  });
+
+  it('켜면 목록과 건수를 모두 서버에서 거르고, 처음에는 거르지 않는다', async () => {
+    const { result } = renderHook(() => useRecordEntry());
+    await waitFor(() => expect(mockGetPerformanceRecords).toHaveBeenCalled());
+    expect(mockGetPerformanceRecords.mock.calls[0]![0]).not.toHaveProperty('paid');
+
+    act(() => result.current.setUnsetPaidOnly(true));
+    await waitFor(() =>
+      expect(mockGetPerformanceRecords).toHaveBeenLastCalledWith(expect.objectContaining({ paid: 'unset' })),
+    );
+    expect(mockGetPerformanceRecordCounts).toHaveBeenLastCalledWith(expect.objectContaining({ paid: 'unset' }));
+  });
+});

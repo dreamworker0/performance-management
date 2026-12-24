@@ -48,6 +48,8 @@ export function useRecordEntry() {
   // 머리글 정렬. 받은 목록 안에서 순서만 바꾸므로 바뀌어도 다시 조회하지 않는다.
   const [sort, setSort] = useState<RecordSort>(DEFAULT_RECORD_SORT);
   const [search, setSearch] = useState('');
+  // 유료/무료를 고르지 않은 실적만 본다. 목록이 1000건에서 잘리므로 거르는 일은 서버가 한다.
+  const [unsetPaidOnly, setUnsetPaidOnly] = useState(false);
   // 검색은 DB가 한다 — 화면이 받아 온 배열 안에서 찾으면 1000건 상한 밖은 걸리지 않는다.
   // 한 글자마다 조회하지 않도록 잠깐 기다렸다가 보낸다.
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -86,6 +88,7 @@ export function useRecordEntry() {
       to,
       ...(categoryFilter ? { categoryId: categoryFilter } : {}),
       ...(appliedSearch ? { search: appliedSearch } : {}),
+      ...(unsetPaidOnly ? { paid: 'unset' as const } : {}),
     };
     return Promise.all([
       getPerformanceRecords({
@@ -98,7 +101,7 @@ export function useRecordEntry() {
       .then(([rows, c]) => { setRecords(rows); setCounts(c); setLoadedOnce(true); })
       .catch(() => toast.error('실적 목록을 불러오지 못했습니다.'))
       .finally(() => setLoadingRecs(false));
-  }, [from, to, categoryFilter, typeFilter, appliedSearch]);
+  }, [from, to, categoryFilter, typeFilter, appliedSearch, unsetPaidOnly]);
 
   useEffect(() => {
     fetchRecords();
@@ -277,6 +280,8 @@ export function useRecordEntry() {
     toggleSort,
     search,
     setSearch,
+    unsetPaidOnly,
+    setUnsetPaidOnly,
     categoryOptions,
     filtered,
     counts,

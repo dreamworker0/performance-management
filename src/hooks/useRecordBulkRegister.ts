@@ -20,6 +20,7 @@ import {
   type BulkIndividualRow,
   type BulkPartnerRow,
 } from '../lib/api/performance';
+import { datePasteHandler, parsePastedDate } from '../lib/datePaste';
 import type { CategoryNode } from '../types/category';
 import type { ClientListItem } from '../types/client';
 
@@ -101,6 +102,8 @@ function makeRows(count: number): Row[] {
 function normalizeDate(raw: string): string {
   const v = raw.trim();
   if (!v) return '';
+  const parsed = parsePastedDate(v);
+  if (parsed) return parsed;
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
   if (/^\d{8}$/.test(v)) return `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
   const cleaned = v.replace(/[./]/g, '-').replace(/\s+/g, '');
@@ -347,7 +350,16 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
     colKey: keyof Row,
   ) {
     const text = e.clipboardData.getData('text');
-    if (!text || (!text.includes('\t') && !text.includes('\n'))) return;
+    if (!text) return;
+    if (!text.includes('\t') && !text.includes('\n')) {
+      // 한 칸짜리는 브라우저에 맡기되, 날짜 칸은 통째로 붙여넣을 수 없어 직접 넣는다.
+      if (colKey === 'date' || colKey === 'clientBirthDate') {
+        datePasteHandler((value) =>
+          setRows((prev) => prev.map((r, i) => (i === rowIndex ? { ...r, [colKey]: value } : r))),
+        )(e as React.ClipboardEvent<HTMLInputElement>);
+      }
+      return;
+    }
     e.preventDefault();
     const rawLines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
     const lines = rawLines[rawLines.length - 1] === '' ? rawLines.slice(0, -1) : rawLines;
