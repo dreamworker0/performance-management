@@ -84,9 +84,9 @@ export function AttendanceForm({
 
   /**
    * 이미 실적이 있어 빠진 사람을 이름으로 보여 주고, 다음 회차로 넣을지 묻는다.
-   * 넣지 못한 사람의 id를 돌려준다.
+   * 새로 넣은 건수와 넣지 못한 사람의 id를 돌려준다.
    */
-  async function offerNextSession(duplicates: Array<{ clientId: string; nextSession: number }>): Promise<string[]> {
+  async function offerNextSession(duplicates: Array<{ clientId: string; nextSession: number }>): Promise<{ added: number; failed: string[] }> {
     const lines = duplicates.slice(0, MAX_LISTED).map((d) => {
       const e = enrollments.find((x) => x.clientId === d.clientId);
       return `· ${e ? nameOf(e, enrollments) : '이용자'} → ${d.nextSession}회차`;
@@ -99,7 +99,7 @@ export function AttendanceForm({
       confirmText: '다음 회차로 등록',
       cancelText: '빼고 마치기',
     });
-    if (ok !== true) return [];
+    if (ok !== true) return { added: 0, failed: [] };
 
     // 사람마다 비어 있는 회차가 다를 수 있어 회차별로 나눠 보낸다.
     const bySession = new Map<number, string[]>();
@@ -120,7 +120,7 @@ export function AttendanceForm({
     }
     if (added > 0) toast.success(`${added}건을 다음 회차로 등록했습니다.`);
     if (failed.length > 0) toast.error(`${failed.length}명은 다음 회차로 등록하지 못했습니다. 체크된 이용자를 확인한 뒤 다시 등록해 주세요.`);
-    return failed;
+    return { added, failed };
   }
 
   async function submit() {
@@ -139,8 +139,13 @@ export function AttendanceForm({
       });
       if (result.duplicates && result.duplicates.length > 0) {
         if (result.added > 0) toast.success(`${result.added}건 등록`);
-        const failed = await offerNextSession(result.duplicates);
+        const { added, failed } = await offerNextSession(result.duplicates);
         setChecked(new Set(failed));
+        // 한 건도 저장되지 않았으면 부모에게 "저장됨"을 알리지 않는다 — 직원 화면이 저장 완료를 띄운다.
+        if (result.added + added === 0) {
+          if (failed.length === 0) toast('새로 등록한 실적이 없습니다.', { icon: 'ℹ️' });
+          return;
+        }
         // 못 넣은 사람이 남았으면 목록만 새로 읽고 창은 열어 둔다.
         onSaved(failed.length === 0 && !keepOpen);
         return;

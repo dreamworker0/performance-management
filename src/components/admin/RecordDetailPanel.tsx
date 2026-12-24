@@ -10,6 +10,7 @@ import {
 } from '../../lib/api/performance';
 import SearchableSelect from '../common/SearchableSelect';
 import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
+import { datePasteHandler } from '../../lib/datePaste';
 
 const TYPE_EMOJI: Record<string, string> = {
   INDIVIDUAL: '👤',
@@ -297,6 +298,7 @@ export default function RecordDetailPanel({
                     max={DATE_INPUT_MAX}
                     value={form.date}
                     onChange={(e) => setField('date', e.target.value)}
+                    onPaste={datePasteHandler((v) => setField('date', v))}
                     className={INPUT_CLASS}
                   />
                 </EditField>

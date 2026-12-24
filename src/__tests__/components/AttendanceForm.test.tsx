@@ -195,6 +195,15 @@ describe('AttendanceForm — 이미 실적이 있는 이용자', () => {
     expect(mockCreateBulkRecords).toHaveBeenCalledTimes(1);
   });
 
+  it('모두 이미 등록돼 있어 빼고 마치면 저장됐다고 알리지 않는다', async () => {
+    mockCreateBulkRecords.mockResolvedValueOnce({ ...DUPLICATED, added: 0 });
+    const { onSaved } = await submitWithDuplicates();
+    act(() => useConfirmStore.getState().handleCancel());
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '0명 출석 일괄 등록' })).toBeInTheDocument());
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it('다음 회차 등록에 실패한 사람은 체크된 채로 남기고 창을 닫지 않는다', async () => {
     mockCreateBulkRecords
       .mockResolvedValueOnce(DUPLICATED)

@@ -358,3 +358,35 @@ describe('GET /api/performance-records — 내가 입력한 것만(mine=1)', () 
     expect(prisma.performanceRecord.findMany).not.toHaveBeenCalled();
   });
 });
+
+describe('유료/무료 미지정만 보기 (paid=unset)', () => {
+  const PAID_TYPES = ['INDIVIDUAL', 'ATTENDANCE', 'PARTNER'];
+  const listWhere = () => vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0]?.where;
+
+  it('유료/무료를 고르는 유형에서 비어 있는 것만, 본인 기관 안에서 찾는다', async () => {
+    await request(adminApp).get('/api/performance-records').query({ paid: 'unset' });
+    expect(listWhere()).toMatchObject({ organizationId: 'org1', isPaid: null, recordType: { in: PAID_TYPES } });
+  });
+
+  it('유형을 함께 고르면 그 유형만 본다', async () => {
+    await request(adminApp).get('/api/performance-records').query({ paid: 'unset', recordType: 'PARTNER' });
+    expect(listWhere()).toMatchObject({ isPaid: null, recordType: { in: ['PARTNER'] } });
+  });
+
+  it('구분이 없는 유형(인원·건수)은 미지정으로 치지 않는다', async () => {
+    await request(adminApp).get('/api/performance-records').query({ paid: 'unset', recordType: 'AGGREGATE' });
+    expect(listWhere()).toMatchObject({ recordType: { in: [] } });
+  });
+
+  it('건수도 같은 조건으로 센다', async () => {
+    await request(adminApp).get('/api/performance-records/counts').query({ paid: 'unset' });
+    const where = vi.mocked(prisma.performanceRecord.groupBy).mock.calls[0]?.[0]?.where;
+    expect(where).toMatchObject({ organizationId: 'org1', isPaid: null, recordType: { in: PAID_TYPES } });
+  });
+
+  it('주지 않으면 거르지 않고, 모르는 값은 400', async () => {
+    await request(adminApp).get('/api/performance-records');
+    expect(listWhere()).not.toHaveProperty('isPaid');
+    expect((await request(adminApp).get('/api/performance-records').query({ paid: 'x' })).status).toBe(400);
+  });
+});
