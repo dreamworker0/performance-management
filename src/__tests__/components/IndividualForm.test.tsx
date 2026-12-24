@@ -333,3 +333,11 @@ describe('IndividualForm — 같은 이용자 두 번 선택', () => {
     expect(screen.queryByText('2회차')).not.toBeInTheDocument();
   });
 });
+
+describe('IndividualForm — 사업에 정한 유료/무료', () => {
+  it.each([[true, 'true'], [false, 'false'], [undefined, 'null']] as const)('%s 이면 %s 로 시작한다', (paid, value) => {
+    renderForm({ categoryIsPaid: paid });
+    const select = Array.from(document.querySelectorAll('select')).find((s) => s.textContent?.includes('유료'));
+    expect(select).toHaveValue(value);
+  });
+});

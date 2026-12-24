@@ -13,17 +13,21 @@ import toast from 'react-hot-toast';
 import { getPartners } from '../../lib/api/partners';
 import { createBulkPartner } from '../../lib/api/performance';
 import { partnerTypeNames, type Partner } from '../../types/partner';
+import { paidSelectValue } from '../../lib/paidDefault';
 import { EditField } from './RecordEntryFormHelpers';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 import { matchesSearch } from '../../lib/searchMatch';
 
 export function PartnerForm({
   categoryId,
+  categoryIsPaid,
   date,
   session,
   onSaved,
 }: {
   categoryId: string;
+  /** 사업에 정해 둔 유료/무료 — 이 폼의 기본값이 된다. */
+  categoryIsPaid?: boolean | null;
   date: string;
   session: number;
   onSaved: (shouldClose?: boolean) => void;
@@ -32,7 +36,8 @@ export function PartnerForm({
   const [search, setSearch] = useState('');
   /** 체크한 단체 → 참여 인원수. Map이라 체크 순서도 남는다. */
   const [picked, setPicked] = useState<Map<string, number>>(new Map());
-  const [isPaid, setIsPaid] = useState<'null' | 'true' | 'false'>('null');
+  // 사업 관리에서 정한 유료/무료로 시작한다. 정해 두지 않은 사업이면 지금처럼 비워 둔다.
+  const [isPaid, setIsPaid] = useState(() => paidSelectValue(categoryIsPaid));
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
