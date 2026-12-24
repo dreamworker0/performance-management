@@ -9,6 +9,7 @@ import NotificationBell from '../common/NotificationBell';
 import SaTestModeBanner from '../common/SaTestModeBanner';
 import ErrorBoundary from '../common/ErrorBoundary';
 import AdminNotice from './AdminNotice';
+import AdminAccessDenied from './AdminAccessDenied';
 import { useTheme } from '../../hooks/useTheme';
 import useBackButton from '../../hooks/useBackButton';
 import useAdminBadges from '../../hooks/useAdminBadges';
@@ -210,6 +211,14 @@ export default function AdminLayout() {
     ).filter(item => item.to !== '/admin/payment' || isAdmin)
         // 감사 로그는 고위험 행위의 기록이라 기관 관리자만 본다(서버도 requireAdmin).
         .filter(item => item.to !== '/admin/audit' || isAdmin);
+
+    // 라우트도 메뉴와 같은 목록으로 막는다. 예전에는 메뉴에서만 숨겨서, 직원이 주소를 직접
+    // 입력하면 이용자·단체·사업 관리가 열렸다. 기준을 따로 두면 다시 어긋나므로 한 목록만 본다.
+    const homePath = visibleMenuItems[0]?.to ?? '/admin/me';
+    const guard = (menuPath: string, page: React.ReactElement) =>
+        visibleMenuItems.some(item => item.to === menuPath)
+            ? page
+            : <AdminAccessDenied homePath={homePath} />;
     return (
         <div className="h-dvh overflow-hidden bg-surface-50 dark:bg-surface-950 flex">
             {/* 모바일 오버레이 */}
@@ -362,32 +371,23 @@ export default function AdminLayout() {
                     <ErrorBoundary inline resetKey={location.pathname}>
                     <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="w-8 h-8 spinner" /></div>}>
                         <Routes>
-                            <Route path="dashboard" element={<RecordsDashboard />} />
-                            {/* 직원관리는 admin/팀장/슈퍼관리자 전용(API가 그 외 역할엔 403).
-                                권한이 없으면 직접 URL 접근 시에도 대시보드로 돌려보낸다. */}
-                            <Route path="employees" element={getPagePermission('employees') !== 'none' ? <EmployeeManager /> : <Navigate to="dashboard" replace />} />
-                            <Route path="categories" element={<CategoryTreeManager />} />
-                            <Route path="progress" element={<StatisticsDashboard />} />
-                            <Route path="master" element={<MasterDataManager />} />
-                            <Route path="clients" element={<ClientManager />} />
-                            <Route path="clients/:id" element={<ClientDetailPage />} />
-                            <Route path="partners" element={<PartnerManager />} />
-                            <Route path="records" element={<RecordEntryPage />} />
-                            <Route path="enrollments" element={<EnrollmentManager />} />
-                            {/* 기관 설정은 관리자/팀장만 접근 가능 */}
-                            {isFullAccess && <Route path="settings" element={<Settings />} />}
-                            {/* 개인 설정은 모든 역할 접근 가능 */}
-                            <Route path="me" element={<PersonalSettings />} />
-                            {/* 감사 로그는 관리자 전용 — 서버도 requireAdmin으로 막는다 */}
-                            {isAdmin && <Route path="audit" element={<AuditLogPage />} />}
-                            {/* 결제 관리는 관리자 전용 */}
-                            {isAdmin && <Route path="payment" element={<PaymentHistoryPage />} />}
-                            {isAdmin && <Route path="payment/checkout" element={<PaymentPage />} />}
-                            <Route path="" element={
-                                isFullAccess
-                                    ? <Navigate to="dashboard" replace />
-                                    : <Navigate to={visibleMenuItems[0]?.to.replace('/admin/', '') || 'dashboard'} replace />
-                            } />
+                            {/* 모든 화면은 guard를 거친다 — 새 라우트를 더할 때도 메뉴 경로와 함께 감싼다 */}
+                            <Route path="dashboard" element={guard('/admin/dashboard', <RecordsDashboard />)} />
+                            <Route path="employees" element={guard('/admin/employees', <EmployeeManager />)} />
+                            <Route path="categories" element={guard('/admin/categories', <CategoryTreeManager />)} />
+                            <Route path="progress" element={guard('/admin/progress', <StatisticsDashboard />)} />
+                            <Route path="master" element={guard('/admin/master', <MasterDataManager />)} />
+                            <Route path="clients" element={guard('/admin/clients', <ClientManager />)} />
+                            <Route path="clients/:id" element={guard('/admin/clients', <ClientDetailPage />)} />
+                            <Route path="partners" element={guard('/admin/partners', <PartnerManager />)} />
+                            <Route path="records" element={guard('/admin/records', <RecordEntryPage />)} />
+                            <Route path="enrollments" element={guard('/admin/enrollments', <EnrollmentManager />)} />
+                            <Route path="settings" element={guard('/admin/settings', <Settings />)} />
+                            <Route path="me" element={guard('/admin/me', <PersonalSettings />)} />
+                            <Route path="audit" element={guard('/admin/audit', <AuditLogPage />)} />
+                            <Route path="payment" element={guard('/admin/payment', <PaymentHistoryPage />)} />
+                            <Route path="payment/checkout" element={guard('/admin/payment', <PaymentPage />)} />
+                            <Route path="" element={<Navigate to={homePath} replace />} />
                         </Routes>
                     </Suspense>
                     </ErrorBoundary>
