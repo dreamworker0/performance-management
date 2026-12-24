@@ -44,7 +44,8 @@ export default function MasterDataManager() {
         이용자·사업·단체에 사용되는 분류 항목과 기관별 정책을 등록·관리합니다.
       </p>
 
-      <div className="flex gap-1 border-b border-surface-200 dark:border-surface-700 overflow-x-auto">
+      {/* 줄바꿈한다 — 가로 스크롤로 두면 끝의 "직책 권한" 탭이 화면 밖에 숨어 없는 줄 안다(2026-12-25 의견 B-1) */}
+      <div className="flex flex-wrap gap-1 border-b border-surface-200 dark:border-surface-700">
         {TABS.map((k) => (
           <button
             key={k}

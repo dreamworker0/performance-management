@@ -9,6 +9,7 @@ import { useFontSize } from '../../hooks/useFontSize';
 import { leaveOrg } from '../../lib/api/users';
 import useNotification from '../../hooks/useNotification';
 import { useConfirm } from '../../hooks/useConfirm';
+import { ADMIN_MENU_ENTRY_LABEL } from '../../lib/adminMenuGuide';
 import { useAdminAccess } from '../../hooks/useAdminAccess';
 import FeedbackForm from '../common/FeedbackForm';
 import UserManual from '../common/UserManual';
@@ -62,7 +63,7 @@ export default function MorePage() {
                         <ArrowsRightLeftIcon className="w-5 h-5 text-primary-600 dark:text-primary-400" />
                     </div>
                     <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-primary-700 dark:text-primary-300">관리 메뉴(컴퓨터 화면) 열기</p>
+                        <p className="text-sm font-semibold text-primary-700 dark:text-primary-300">{ADMIN_MENU_ENTRY_LABEL}</p>
                         <p className="text-xs text-surface-500 dark:text-surface-400 mt-0.5">
                             이용자 관리·단체 관리처럼 권한을 받은 메뉴는 여기서 등록하고 고칠 수 있어요.
                         </p>
