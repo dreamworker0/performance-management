@@ -29,7 +29,7 @@ export {
   type BulkUpdateResult,
 } from './performanceRecordBulkEditService.js';
 
-/** 유료/무료를 고르는 유형. 인원·건수는 칸이 나뉘어 있고 직원 실적에는 구분이 없어 isPaid가 늘 비어 있다. */
+/** 유료/무료를 고칠 수 있는 유형. 일괄 수정(usesIsPaid)과 같은 기준이라, 걸러 낸 실적은 모두 그 자리에서 고칠 수 있다. */
 const PAID_RECORD_TYPES = ['INDIVIDUAL', 'ATTENDANCE', 'PARTNER'];
 
 /** 유료/무료 미지정 조건. 구분이 없는 유형을 함께 고르면 아무것도 걸리지 않는다. */
