@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { createPerformanceRecord } from '../../lib/api/performance';
 import { dateInFiscalYear } from '../../lib/dateUtils';
+import { paidSelectValue } from '../../lib/paidDefault';
 import type { CategoryNode } from '../../types/category';
 import { partnerTypeNames, type Partner } from '../../types/partner';
 import { Section, EditField } from './RecordEntryForms';
@@ -91,7 +92,8 @@ export function PartnerRecordPanel({
   const [date, setDate] = useState(() => dateInFiscalYear(category.fiscalYear));
   const [session, setSession] = useState(1);
   const [headCount, setHeadCount] = useState(1);
-  const [isPaid, setIsPaid] = useState<'null' | 'true' | 'false'>('null');
+  // 사업 관리에서 정한 유료/무료로 시작한다. 정해 두지 않은 사업이면 지금처럼 비워 둔다.
+  const [isPaid, setIsPaid] = useState(() => paidSelectValue(category.isPaid));
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 

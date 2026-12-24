@@ -140,3 +140,12 @@ describe('PartnerForm — 여러 단체 한 번에 등록', () => {
     expect(mockCreateBulkPartner).not.toHaveBeenCalled();
   });
 });
+
+describe('PartnerForm — 사업에 정한 유료/무료', () => {
+  it.each([[true, 'true'], [false, 'false'], [null, 'null']] as const)('%s 이면 %s 로 시작한다', async (paid, value) => {
+    render(<PartnerForm categoryId="cat-1" categoryIsPaid={paid} date="2026-09-16" session={1} onSaved={vi.fn()} />);
+    await partnerBoxes();
+    const select = Array.from(document.querySelectorAll('select')).find((s) => s.textContent?.includes('유료'));
+    expect(select).toHaveValue(value);
+  });
+});

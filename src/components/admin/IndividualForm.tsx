@@ -9,6 +9,7 @@ import { createPerformanceRecord } from '../../lib/api/performance';
 import type { ClientListItem } from '../../types/client';
 import { useMyOrganization } from '../../hooks/useMyOrganization';
 import { formatClientSearchHint, normalizeClientSearchFields } from '../../lib/clientSearchFields';
+import { paidSelectValue } from '../../lib/paidDefault';
 import { EditField } from './RecordEntryFormHelpers';
 import { useClientSearch } from '../../hooks/useClientSearch';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
@@ -17,12 +18,15 @@ import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 // 이용자를 먼저 골랐을 때 사용한다.
 export function IndividualForm({
   categoryId,
+  categoryIsPaid,
   date,
   session,
   onSaved,
   lockedClients,
 }: {
   categoryId: string;
+  /** 사업에 정해 둔 유료/무료 — 이 폼의 기본값이 된다. */
+  categoryIsPaid?: boolean | null;
   date: string;
   session: number;
   onSaved: (shouldClose?: boolean) => void;
@@ -33,7 +37,8 @@ export function IndividualForm({
   const { organization } = useMyOrganization();
   const searchFields = normalizeClientSearchFields(organization?.clientSearchFields);
   const [keepOpen, setKeepOpen] = useState(false);
-  const [isPaid, setIsPaid] = useState<'null' | 'true' | 'false'>('null');
+  // 사업 관리에서 정한 유료/무료로 시작한다. 정해 두지 않은 사업이면 지금처럼 비워 둔다.
+  const [isPaid, setIsPaid] = useState(() => paidSelectValue(categoryIsPaid));
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState(''); // 모달 내 직관적 에러 표시용 상태 추가

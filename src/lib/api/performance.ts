@@ -164,7 +164,15 @@ export interface BulkAttendanceInput {
   }>;
 }
 
-export function createBulkRecords(data: BulkAttendanceInput): Promise<{ added: number; requested: number; skipped: number }> {
+export interface BulkRecordsResult {
+  added: number;
+  requested: number;
+  skipped: number;
+  /** 같은 회차에 이미 실적이 있어 빠진 이용자와 비어 있는 다음 회차(출석만). 없으면 오지 않는다. */
+  duplicates?: Array<{ clientId: string; nextSession: number }>;
+}
+
+export function createBulkRecords(data: BulkAttendanceInput): Promise<BulkRecordsResult> {
   // 오프라인이면 일괄 건을 단건 드래프트 N개로 분해해 임시 큐에 보관한다.
   // 재동기화는 useOfflineQueue.syncAll()이 단건 API로 순차 전송하며, 이미 서버에 있는
   // 출석은 유니크 제약 위반(409)으로 자동 스킵 소거되므로 중복 걱정 없이 재전송 가능하다.
