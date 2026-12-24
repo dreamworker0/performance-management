@@ -6,6 +6,7 @@ import {
   getMobilePermissionTemplates,
   updateMobilePermissionTemplates,
 } from '../../lib/api/users';
+import { ADMIN_MENU_GUIDE } from '../../lib/adminMenuGuide';
 import {
   ADMIN_PAGE_KEYS,
   MOBILE_PAGE_KEYS,
@@ -171,6 +172,8 @@ export default function RolePermissionMatrix() {
 
         <div className="px-3.5 py-2.5 bg-primary-50 dark:bg-primary-950/30 border border-primary-200 dark:border-primary-900/50 rounded-lg text-xs text-primary-800 dark:text-primary-300">
           관리자 화면의 직책별 메뉴 접근 권한 기본값입니다. 직원 관리에서 개별 직원의 권한을 따로 지정하지 않으면 이 값이 적용됩니다.
+          <br />
+          {ADMIN_MENU_GUIDE}
           <br />
           <span className="text-[11px] opacity-80">※ 관리자·슈퍼관리자는 항상 전체 권한이며 여기서 제어하지 않습니다.</span>
         </div>
