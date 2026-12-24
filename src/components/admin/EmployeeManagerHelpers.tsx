@@ -7,6 +7,7 @@ import type {
     RolePermissionTemplates,
 } from '../../types/user';
 import { ADMIN_PAGE_KEYS, resolveRolePermissions } from '../../types/user';
+import { ADMIN_MENU_GUIDE } from '../../lib/adminMenuGuide';
 
 // 우측 상세 패널 공통 헬퍼 — 이용자 관리 패널과 동일한 시각 패턴(.agent/skills/detail-panel-pattern)
 export function EmpSection({
@@ -124,7 +125,7 @@ export function PermissionsPanel({
                     <span className="text-[11px] text-surface-500 dark:text-surface-400 mt-0.5">
                         {hasOverride
                             ? '아래 값으로 개별 설정되어 있습니다.'
-                            : '마스터 데이터의 직책 기본값을 따릅니다.'}
+                            : '마스터 데이터의 “직책 권한” 탭에서 정한 기본값을 따릅니다.'}
                     </span>
                 </div>
                 <input
@@ -134,6 +135,11 @@ export function PermissionsPanel({
                     className="w-4 h-4 accent-primary-600"
                 />
             </label>
+            {employeeRole !== 'teamLeader' && (
+                <p className="text-xs leading-relaxed text-surface-600 dark:text-surface-400">
+                    {ADMIN_MENU_GUIDE}
+                </p>
+            )}
             <div
                 className={`space-y-1 border border-surface-200/80 dark:border-surface-700/80 rounded-xl p-3.5 select-none ${
                     hasOverride
