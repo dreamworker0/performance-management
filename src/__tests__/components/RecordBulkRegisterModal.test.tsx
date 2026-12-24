@@ -215,3 +215,15 @@ describe('RecordBulkRegisterModal 적어 둔 표 지키기', () => {
     expect(unsavedLabels()).toEqual(['실적 일괄 등록']);
   });
 });
+
+describe('RecordBulkRegisterModal — 날짜 한 칸 붙여넣기', () => {
+  it('한 칸만 복사한 날짜도 그 칸에 들어간다', () => {
+    renderModal();
+    const inputs = document.querySelectorAll<HTMLInputElement>('table input[type="date"]');
+    fireEvent.paste(inputs[0]!, { clipboardData: { getData: () => '2026.12.25' } });
+
+    const after = document.querySelectorAll<HTMLInputElement>('table input[type="date"]');
+    expect(after[0]!.value).toBe('2026-12-25');
+    expect(after[1]!.value).toBe('');
+  });
+});

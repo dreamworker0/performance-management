@@ -18,6 +18,7 @@ import type { RecordSortKey } from './recordSort';
 import SearchableSelect from '../common/SearchableSelect';
 import { useRecordEntry } from './hooks/useRecordEntry';
 import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
+import { datePasteHandler } from '../../lib/datePaste';
 
 const TABS: Array<{ type: RecordType | ''; label: string }> = [
   { type: '', label: '전체' },
@@ -52,6 +53,8 @@ export default function RecordEntryPage() {
     toggleSort,
     search,
     setSearch,
+    unsetPaidOnly,
+    setUnsetPaidOnly,
     categoryOptions,
     filtered,
     counts,
@@ -222,6 +225,7 @@ export default function RecordEntryPage() {
             onChange={(e) => {
               if (isSupportedDateInput(e.target.value)) setRange((r) => ({ ...r, from: e.target.value }));
             }}
+            onPaste={datePasteHandler((v) => setRange((r) => ({ ...r, from: v })))}
             className="px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </div>
@@ -234,6 +238,7 @@ export default function RecordEntryPage() {
             onChange={(e) => {
               if (isSupportedDateInput(e.target.value)) setRange((r) => ({ ...r, to: e.target.value }));
             }}
+            onPaste={datePasteHandler((v) => setRange((r) => ({ ...r, to: v })))}
             className="px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </div>
@@ -260,6 +265,19 @@ export default function RecordEntryPage() {
             className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </div>
+
+        <label
+          className="flex items-center gap-2 min-h-12 text-sm text-surface-700 dark:text-surface-300 cursor-pointer select-none"
+          title="개별·출석·단체 실적 가운데 유료/무료를 고르지 않은 것만 봅니다"
+        >
+          <input
+            type="checkbox"
+            checked={unsetPaidOnly}
+            onChange={(e) => setUnsetPaidOnly(e.target.checked)}
+            className="w-4 h-4 accent-primary-600"
+          />
+          유료/무료 미지정만 보기
+        </label>
       </div>
 
       {/* 유형 탭 */}
@@ -304,6 +322,12 @@ export default function RecordEntryPage() {
           좁히거나 사업·검색어로 범위를 줄이면 나머지도 볼 수 있습니다. 검색은 표에 올라온 것만이
           아니라 조건에 맞는 실적 전체에서 찾습니다. 머리글 정렬은 표에 올라온 실적 안에서 순서를 바꿉니다.
         </div>
+      )}
+
+      {unsetPaidOnly && filtered.length > 0 && selectedIds.length === 0 && (
+        <p className="text-sm text-surface-600 dark:text-surface-400">
+          표 머리글의 체크박스로 모두 고른 뒤 [선택 수정]에서 유료/무료를 한 번에 지정할 수 있습니다.
+        </p>
       )}
 
       {/* 선택 액션 바 — 체크된 실적이 있을 때만 나타난다 */}
@@ -454,6 +478,8 @@ export default function RecordEntryPage() {
                         <td colSpan={colSpan} className="px-3 py-8 text-center text-sm text-surface-500">
                           {search.trim()
                             ? '검색 결과가 없습니다.'
+                            : unsetPaidOnly
+                            ? '이 조건에는 유료/무료를 지정하지 않은 실적이 없습니다.'
                             : '조건에 맞는 실적이 없습니다. 우상단 [+ 실적 입력]으로 추가하세요.'}
                         </td>
                       </tr>

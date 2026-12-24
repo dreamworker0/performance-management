@@ -13,6 +13,7 @@ import type { PerformanceRecord } from '../../types/performance';
 import { RECORD_TYPE_LABEL } from '../../types/performance';
 import type { BulkUpdatePatch } from '../../lib/api/performance';
 import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
+import { datePasteHandler } from '../../lib/datePaste';
 
 const INPUT_CLASS =
   'w-full px-2 py-1.5 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 disabled:bg-surface-100 dark:disabled:bg-surface-800/50 disabled:text-surface-400 dark:disabled:text-surface-500';
@@ -162,6 +163,7 @@ export default function RecordBulkEditModal({
               onChange={(e) => {
                 if (isSupportedDateInput(e.target.value) || e.target.value === '') setDate(e.target.value);
               }}
+              onPaste={datePasteHandler(setDate)}
               disabled={!enabled.date || submitting}
               aria-label="바꿀 날짜"
               className={INPUT_CLASS}

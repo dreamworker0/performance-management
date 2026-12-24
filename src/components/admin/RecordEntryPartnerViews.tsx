@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { createPerformanceRecord } from '../../lib/api/performance';
 import { dateInFiscalYear } from '../../lib/dateUtils';
+import { datePasteHandler } from '../../lib/datePaste';
 import type { CategoryNode } from '../../types/category';
 import { partnerTypeNames, type Partner } from '../../types/partner';
 import { Section, EditField } from './RecordEntryForms';
@@ -148,6 +149,7 @@ export function PartnerRecordPanel({
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
+              onPaste={datePasteHandler(setDate)}
               className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
             />
           </EditField>
