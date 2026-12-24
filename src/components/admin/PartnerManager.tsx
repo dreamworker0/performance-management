@@ -1,6 +1,8 @@
 import React from 'react';
 import EmptyDetailPanel from '../common/EmptyDetailPanel';
 import { usePartnerManager } from '../../hooks/usePartnerManager';
+import { useAuth } from '../../hooks/useAuth';
+import { resolveEffectiveRole } from '../../lib/saTestMode';
 import { Section, InfoRow, EditField } from './PartnerManagerHelpers';
 import { PartnerCreateModal } from './PartnerCreateModal';
 import { formatPhoneNumber } from '../../hooks/useOrgApplication';
@@ -48,6 +50,13 @@ export default function PartnerManager() {
     handleMerged,
   } = usePartnerManager();
 
+  // 서버와 같은 기준으로 버튼을 고른다 — 눌러도 403이 나는 버튼은 보여주지 않는다.
+  // 등록·수정은 단체 관리 "쓰기" 권한, 합치기·삭제는 관리자만(api/src/routes/partners.ts).
+  const { userData, isSuperAdmin, getPagePermission } = useAuth();
+  const role = resolveEffectiveRole(userData?.role, isSuperAdmin);
+  const isAdmin = role === 'admin' || role === 'superAdmin';
+  const canWrite = isAdmin || role === 'teamLeader' || getPagePermission('partners') === 'write';
+
   return (
     <div className="p-4 space-y-4">
       {/* 상단 헤더 */}
@@ -58,14 +67,16 @@ export default function PartnerManager() {
             전체: {partners.length}개
           </span>
         </div>
-        <button
-          onClick={openCreate}
-          disabled={types.length === 0}
-          className="whitespace-nowrap px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
-          title={types.length === 0 ? '마스터 데이터에서 단체유형을 먼저 등록해주세요.' : ''}
-        >
-          + 신규 등록
-        </button>
+        {canWrite && (
+          <button
+            onClick={openCreate}
+            disabled={types.length === 0}
+            className="whitespace-nowrap px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded"
+            title={types.length === 0 ? '마스터 데이터에서 단체유형을 먼저 등록해주세요.' : ''}
+          >
+            + 신규 등록
+          </button>
+        )}
       </div>
 
       <p className="text-sm text-surface-600 dark:text-surface-400">
@@ -231,7 +242,7 @@ export default function PartnerManager() {
                           {saving ? '저장 중...' : '저장'}
                         </button>
                       </div>
-                    ) : (
+                    ) : canWrite && (
                       <button
                         type="button"
                         onClick={enterEdit}
@@ -331,7 +342,7 @@ export default function PartnerManager() {
                 </Section>
 
                 {/* 같은 단체를 유형마다 따로 등록해 둔 것을 하나로 합친다 */}
-                {editMode !== 'edit' && (
+                {isAdmin && editMode !== 'edit' && (
                   <button
                     type="button"
                     onClick={openMerge}
@@ -342,7 +353,7 @@ export default function PartnerManager() {
                 )}
 
                 {/* 위험 액션: 삭제 버튼 */}
-                {editMode !== 'edit' && (
+                {isAdmin && editMode !== 'edit' && (
                   <button
                     type="button"
                     onClick={handleDelete}
