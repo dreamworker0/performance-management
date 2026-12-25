@@ -247,12 +247,12 @@ describe('GET /api/performance-records — 검색', () => {
       { kind: 'user', id: 'user-1' },
       { kind: 'category', id: 'cat-1' },
     ] as never);
-    await request(adminApp).get('/api/performance-records').query({ search: '박창우' });
+    await request(adminApp).get('/api/performance-records').query({ search: '박보기' });
 
     const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as SearchArg;
     expect(arg.where.OR).toBeDefined();
     const json = JSON.stringify(arg.where.OR);
-    expect(json).toContain('박창우');
+    expect(json).toContain('박보기');
     expect(json).toContain('client');
     expect(json).toContain('partner');
     expect(json).toContain('participant');
@@ -286,7 +286,7 @@ describe('GET /api/performance-records — 검색', () => {
   });
 
   it('검색해도 organizationId 격리는 그대로다', async () => {
-    await request(adminApp).get('/api/performance-records').query({ search: '박창우' });
+    await request(adminApp).get('/api/performance-records').query({ search: '박보기' });
 
     const arg = vi.mocked(prisma.performanceRecord.findMany).mock.calls[0]?.[0] as {
       where: { organizationId?: string };
@@ -322,7 +322,7 @@ describe('GET /api/performance-records/counts — 유형별 건수', () => {
   it('기간·사업·검색어를 목록과 같은 조건으로 센다', async () => {
     await request(adminApp)
       .get('/api/performance-records/counts')
-      .query({ from: '2026-09-01', to: '2026-09-30', search: '박창우' });
+      .query({ from: '2026-09-01', to: '2026-09-30', search: '박보기' });
 
     const arg = vi.mocked(prisma.performanceRecord.groupBy).mock.calls[0]?.[0] as {
       where: { organizationId?: string; date?: unknown; OR?: unknown };

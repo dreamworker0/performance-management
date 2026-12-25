@@ -97,7 +97,7 @@ describe('findDuplicateGroups', () => {
   it('생년월일이 다르면 동명이인으로 두고 묶지 않는다', async () => {
     findMany.mockResolvedValue([
       client({ id: '1', name: '한보기', birthDate: '1960-02-15' }),
-      client({ id: '2', name: '한보기', birthDate: '1971-03-09' }),
+      client({ id: '2', name: '한보기', birthDate: '1971-04-09' }),
     ]);
 
     expect(await findDuplicateGroups('org1')).toHaveLength(0);

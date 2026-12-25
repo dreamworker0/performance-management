@@ -71,7 +71,7 @@ describe('sortRecords', () => {
     const rows = [
       makeRecord({ id: 'hyun', client: client('현보기') }),
       makeRecord({ id: 'kim', client: client('김예시') }),
-      makeRecord({ id: 'lee', client: client('이가용') }),
+      makeRecord({ id: 'lee', client: client('이예시') }),
     ];
     expect(ids(sortRecords(rows, { key: 'name', dir: 'asc' }))).toEqual(['kim', 'lee', 'hyun']);
     expect(ids(sortRecords(rows, { key: 'name', dir: 'desc' }))).toEqual(['hyun', 'lee', 'kim']);
@@ -91,7 +91,7 @@ describe('sortRecords', () => {
     const rows = [
       makeRecord({ id: 'agg', recordType: 'AGGREGATE' }),
       makeRecord({ id: 'kim', client: client('김예시') }),
-      makeRecord({ id: 'lee', client: client('이가용') }),
+      makeRecord({ id: 'lee', client: client('이예시') }),
     ];
     expect(ids(sortRecords(rows, { key: 'name', dir: 'asc' }))).toEqual(['kim', 'lee', 'agg']);
     expect(ids(sortRecords(rows, { key: 'name', dir: 'desc' }))).toEqual(['lee', 'kim', 'agg']);

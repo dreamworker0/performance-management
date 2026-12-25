@@ -131,7 +131,7 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
   });
 
   it('화살표로 고르고 Enter로 담는다 — 탭으로 목록까지 내려가지 않는다', async () => {
-    respond([], 0, [makeClient(1, '권보기', '1986-12-15'), makeClient(2, '권보기', '1990-11-11')]);
+    respond([], 0, [makeClient(1, '권보기', '1986-06-15'), makeClient(2, '권보기', '1990-07-11')]);
     renderPanel();
     await type('권보기');
 
@@ -147,16 +147,16 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
   });
 
   it('동명이인이면 생년월일까지 보여준다 — 나이만으로는 못 가린다', async () => {
-    respond([], 0, [makeClient(1, '권보기', '1986-12-15'), makeClient(2, '권보기', '1990-11-11')]);
+    respond([], 0, [makeClient(1, '권보기', '1986-06-15'), makeClient(2, '권보기', '1990-07-11')]);
     renderPanel();
     await type('권보기');
 
-    expect(options()[0]).toHaveTextContent('1986-12-15');
-    expect(options()[1]).toHaveTextContent('1990-11-11');
+    expect(options()[0]).toHaveTextContent('1986-06-15');
+    expect(options()[1]).toHaveTextContent('1990-07-11');
   });
 
   it('동명이인일 때 Enter만 누르면 담지 않고 고르라고 알린다', async () => {
-    respond([], 0, [makeClient(1, '권보기', '1986-12-15'), makeClient(2, '권보기', '1990-11-11')]);
+    respond([], 0, [makeClient(1, '권보기', '1986-06-15'), makeClient(2, '권보기', '1990-07-11')]);
     renderPanel();
     await type('권보기');
 
@@ -218,8 +218,8 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
     await type('강보기');
     fireEvent.click(screen.getByRole('option', { name: /강보기/ }));
 
-    respond([], 0, [makeClient(9, '공상득')]);
-    await type('공상득');
+    respond([], 0, [makeClient(9, '공보기')]);
+    await type('공보기');
 
     expect(screen.queryByRole('option', { name: /강보기/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '강보기 선택 해제' })).toBeInTheDocument();
@@ -237,12 +237,12 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
   });
 
   it('담은 사람들의 id로 등록하고 onSaved를 부른다', async () => {
-    respond([], 0, [makeClient(1, '강보기'), makeClient(2, '공상득')]);
+    respond([], 0, [makeClient(1, '강보기'), makeClient(2, '공보기')]);
     const { onSaved } = renderPanel();
     await type('ㄱ');
     fireEvent.click(screen.getByRole('option', { name: /강보기/ }));
     await type('ㄱ');
-    fireEvent.click(screen.getByRole('option', { name: /공상득/ }));
+    fireEvent.click(screen.getByRole('option', { name: /공보기/ }));
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '2명 추가' }));

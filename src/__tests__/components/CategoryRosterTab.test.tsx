@@ -39,7 +39,7 @@ const TREE = [node('branch', '평생교육', false, [LEAF_A, LEAF_B])];
 function row(over: Partial<CategoryRosterRow> = {}): CategoryRosterRow {
   return {
     clientId: 'c1', clientNumber: 'NUM-0001', name: '강보기',
-    gender: 'female', birthDate: '1960-05-10', age: 66, phone: '010-1234-5678',
+    gender: 'female', birthDate: '1960-06-10', age: 66, phone: '010-1234-5678',
     visits: 3, firstDate: '2026-03-02', lastDate: '2026-04-06',
     categoryNames: ['한글교실'],
     ...over,

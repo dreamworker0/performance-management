@@ -10,7 +10,7 @@ import {
 const 홍길동 = {
   profile: {
     gender: 'male' as const,
-    birthDate: '1971-03-09',
+    birthDate: '1971-04-09',
     phone: '010-1234-5678',
     adminDistrict: { name: '방화2동' },
   },
@@ -55,7 +55,7 @@ describe('formatClientSearchHint', () => {
   });
 
   it('행정동·생년월일도 그대로 보여준다', () => {
-    expect(formatClientSearchHint(홍길동, ['birthDate', 'district'])).toBe('1971-03-09 · 방화2동');
+    expect(formatClientSearchHint(홍길동, ['birthDate', 'district'])).toBe('1971-04-09 · 방화2동');
   });
 
   it('값이 비어 있는 항목은 건너뛴다', () => {

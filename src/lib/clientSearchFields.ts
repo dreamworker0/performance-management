@@ -28,7 +28,7 @@ export const CLIENT_SEARCH_FIELD_LABEL: Record<ClientSearchField, string> = {
 export const CLIENT_SEARCH_FIELD_EXAMPLE: Record<ClientSearchField, string> = {
   gender: '남',
   age: '만 55세',
-  birthDate: '1971-03-09',
+  birthDate: '1971-04-09',
   phone: '010-1234-5678',
   district: '방화2동',
 };

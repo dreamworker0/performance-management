@@ -59,7 +59,7 @@ function rec(clientId: string, name: string, date: string, over: Record<string, 
       name,
       profile: {
         gender: 'female',
-        birthDate: new Date('1960-05-10T00:00:00Z'),
+        birthDate: new Date('1960-06-10T00:00:00Z'),
         // 저장은 암호문이고 읽을 때 Prisma 확장이 풀어 준다(테스트는 평문 그대로).
         phone: '010-1234-5678',
       },
@@ -184,8 +184,8 @@ describe('GET /api/statistics/category-roster', () => {
       '/api/statistics/category-roster?from=2026-01-01&to=2026-12-31&categoryId=leaf1',
     );
 
-    // 1960-05-10 생 · 기준 2026-12-31 → 만 66세
-    expect(res.body.rows[0]).toMatchObject({ birthDate: '1960-05-10', age: 66 });
+    // 1960-06-10 생 · 기준 2026-12-31 → 만 66세
+    expect(res.body.rows[0]).toMatchObject({ birthDate: '1960-06-10', age: 66 });
   });
 
   it('이름이 남지 않는 실적(집계·단체·직원) 건수를 함께 알려준다', async () => {

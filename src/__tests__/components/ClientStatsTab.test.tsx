@@ -30,7 +30,7 @@ const STATS: ClientStatResult = {
     status: 'active',
     profile: {
       gender: 'female',
-      birthDate: '1986-12-15',
+      birthDate: '1986-06-15',
       phone: '010-0000-0000',
       address: '강서구 개화동로 21길 4',
       adminDistrict: { id: 'd1', name: '방화2동' },

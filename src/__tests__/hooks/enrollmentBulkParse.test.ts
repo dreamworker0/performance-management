@@ -19,9 +19,9 @@ function client(id: string, name: string, clientNumber: string, birthDate: strin
 
 // 같은 이름이 둘 — 이름만으로는 누구인지 가릴 수 없는 상황을 픽스처에 넣는다.
 const CLIENTS = [
-  client('c-1', '권보기', 'TEST-0001', '1986-12-15'),
-  client('c-2', '권보기', 'TEST-0002', '1990-11-11'),
-  client('c-3', '김보기', 'TEST-0003', '2001-05-02'),
+  client('c-1', '권보기', 'TEST-0001', '1986-06-15'),
+  client('c-2', '권보기', 'TEST-0002', '1990-07-11'),
+  client('c-3', '김보기', 'TEST-0003', '2001-08-02'),
   client('c-4', '나보기', 'TEST-0004', null),
 ];
 
@@ -54,11 +54,11 @@ describe('splitEnrollmentLine', () => {
 
   it('날짜로 읽히는 칸은 위치와 무관하게 생년월일로 본다', () => {
     // 이름 + 생년월일 두 칸만 붙여넣는 경우가 잦다.
-    expect(splitEnrollmentLine('권보기\t1986-12-15')).toEqual({
-      name: '권보기', clientNumber: '', birthDate: '1986-12-15', birthYear: '',
+    expect(splitEnrollmentLine('권보기\t1986-06-15')).toEqual({
+      name: '권보기', clientNumber: '', birthDate: '1986-06-15', birthYear: '',
     });
-    expect(splitEnrollmentLine('권보기\t1986.12.15')).toEqual({
-      name: '권보기', clientNumber: '', birthDate: '1986-12-15', birthYear: '',
+    expect(splitEnrollmentLine('권보기\t1986.06.15')).toEqual({
+      name: '권보기', clientNumber: '', birthDate: '1986-06-15', birthYear: '',
     });
   });
 });
@@ -80,7 +80,7 @@ describe('matchEnrollmentLines', () => {
   });
 
   it('동명이인은 생년월일로도 가린다', () => {
-    const rows = matchEnrollmentLines('권보기\t1986-12-15', CLIENTS, none);
+    const rows = matchEnrollmentLines('권보기\t1986-06-15', CLIENTS, none);
     expect(rows[0]!.client!.id).toBe('c-1');
   });
 
@@ -112,8 +112,8 @@ describe('matchEnrollmentLines', () => {
   });
 
   it('생년월일로 좁혀도 여럿이면 좁힌 후보만 담는다', () => {
-    const twins = [...CLIENTS, client('c-5', '권보기', 'ZZZZ-0001', '1986-12-15')];
-    const rows = matchEnrollmentLines('권보기\t1986-12-15', twins, none);
+    const twins = [...CLIENTS, client('c-5', '권보기', 'ZZZZ-0001', '1986-06-15')];
+    const rows = matchEnrollmentLines('권보기\t1986-06-15', twins, none);
     expect(rows[0]).toMatchObject({ status: 'ambiguous', matchCount: 2 });
     expect(rows[0]!.candidates?.map((c) => c.id)).toEqual(['c-1', 'c-5']);
   });
@@ -121,7 +121,7 @@ describe('matchEnrollmentLines', () => {
   // 생년월일을 잘못 적었거나 명부 값이 하루 밀려 있으면(7/24 이전 엑셀 업로드) 아무도 안 걸린다.
   // "찾을 수 없음"으로 끝내지 않고 후보를 남긴다 — 같은 해에 태어난 사람이 있으면 그들로 좁힌다.
   it('동명이인 중 생년월일이 맞는 사람이 없으면 같은 해 후보를 담아 고르게 한다', () => {
-    const rows = matchEnrollmentLines('권보기, 1986-12-16', CLIENTS, none);
+    const rows = matchEnrollmentLines('권보기, 1986-06-16', CLIENTS, none);
     expect(rows[0]).toMatchObject({ status: 'ambiguous', birthMismatch: true, matchCount: 1 });
     expect(rows[0]!.candidates?.map((c) => c.id)).toEqual(['c-1']);
   });

@@ -44,7 +44,7 @@ vi.mock('../../components/admin/statistics/ClientStatsTab', () => ({
   default: ({ onSelectedClientChange }: { onSelectedClientChange?: (c: { id: string; name: string } | null) => void }) => (
     <div>
       이용자 본문
-      <button onClick={() => onSelectedClientChange?.({ id: 'c-1', name: '오정희' })}>오정희 고르기</button>
+      <button onClick={() => onSelectedClientChange?.({ id: 'c-1', name: '오보기' })}>오보기 고르기</button>
     </div>
   ),
 }));
@@ -141,15 +141,15 @@ describe('StatisticsDashboard — 실적 엑셀 내보내기 범위', () => {
 
   it('이용자를 고르면 그 사람 실적만 내보낸다', async () => {
     await openClientTab();
-    fireEvent.click(screen.getByRole('button', { name: '오정희 고르기' }));
-    await screen.findByRole('button', { name: '오정희 실적 내보내기' });
+    fireEvent.click(screen.getByRole('button', { name: '오보기 고르기' }));
+    await screen.findByRole('button', { name: '오보기 실적 내보내기' });
 
-    await exportWithReason('오정희 실적 내보내기', '본인 요청 자료 제공');
+    await exportWithReason('오보기 실적 내보내기', '본인 요청 자료 제공');
 
     await waitFor(() => expect(mockExportPerformanceRecords).toHaveBeenCalled());
     expect(mockExportPerformanceRecords.mock.calls[0]![0]).toMatchObject({ clientId: 'c-1' });
     // 파일 이름도 그 사람 것이어야 한다 — 열어 보기 전에 무엇인지 알 수 있어야 한다.
-    expect(mockDownloadPerformanceExcel.mock.calls[0]![1]).toContain('오정희');
+    expect(mockDownloadPerformanceExcel.mock.calls[0]![1]).toContain('오보기');
   });
 
   it('사유 없이는 내보내지 않는다 — 기록이 남아야 할 행위다', async () => {
@@ -194,8 +194,8 @@ describe('StatisticsDashboard — 실적 엑셀 내보내기 범위', () => {
 
   it('다른 탭으로 옮기면 다시 기간 전체가 된다', async () => {
     await openClientTab();
-    fireEvent.click(screen.getByRole('button', { name: '오정희 고르기' }));
-    await screen.findByRole('button', { name: '오정희 실적 내보내기' });
+    fireEvent.click(screen.getByRole('button', { name: '오보기 고르기' }));
+    await screen.findByRole('button', { name: '오보기 실적 내보내기' });
 
     fireEvent.click(screen.getByRole('button', { name: '나이대별 실적' }));
 

@@ -179,11 +179,11 @@ describe('useRecordEntry — 검색과 건수', () => {
     const { result } = renderHook(() => useRecordEntry());
     await waitFor(() => expect(mockGetPerformanceRecords).toHaveBeenCalled());
 
-    act(() => result.current.setSearch('박창우'));
+    act(() => result.current.setSearch('박보기'));
 
     await waitFor(() =>
       expect(mockGetPerformanceRecords).toHaveBeenCalledWith(
-        expect.objectContaining({ search: '박창우' }),
+        expect.objectContaining({ search: '박보기' }),
       ),
     );
   });
@@ -192,11 +192,11 @@ describe('useRecordEntry — 검색과 건수', () => {
     const { result } = renderHook(() => useRecordEntry());
     await waitFor(() => expect(mockGetPerformanceRecordCounts).toHaveBeenCalled());
 
-    act(() => result.current.setSearch('박창우'));
+    act(() => result.current.setSearch('박보기'));
 
     await waitFor(() =>
       expect(mockGetPerformanceRecordCounts).toHaveBeenCalledWith(
-        expect.objectContaining({ search: '박창우' }),
+        expect.objectContaining({ search: '박보기' }),
       ),
     );
     const last = mockGetPerformanceRecordCounts.mock.calls.at(-1)![0];
@@ -246,7 +246,7 @@ describe('useRecordEntry — 머리글 정렬', () => {
   const rows = [
     { id: 'hyun', recordType: 'INDIVIDUAL', date: '2026-10-13', session: 1, client: { id: 'c1', clientNumber: 'A', name: '현보기' } },
     { id: 'kim', recordType: 'INDIVIDUAL', date: '2026-10-08', session: 1, client: { id: 'c2', clientNumber: 'B', name: '김예시' } },
-    { id: 'lee', recordType: 'INDIVIDUAL', date: '2026-10-07', session: 1, client: { id: 'c3', clientNumber: 'C', name: '이가용' } },
+    { id: 'lee', recordType: 'INDIVIDUAL', date: '2026-10-07', session: 1, client: { id: 'c3', clientNumber: 'C', name: '이예시' } },
   ];
 
   beforeEach(() => {

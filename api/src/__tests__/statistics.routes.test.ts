@@ -201,7 +201,7 @@ describe('GET /api/statistics/by-client/:clientId', () => {
       status: 'active',
       profile: {
         gender: 'female',
-        birthDate: new Date('1973-01-11'),
+        birthDate: new Date('1973-02-11'),
         phone: '010',
         address: '강서구',
         adminDistrict: null,
@@ -270,9 +270,9 @@ describe('GET /api/statistics/by-age', () => {
     ] as never);
     mockGroupByFrom([
       // 50대 여자 유료
-      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', clientId: 'c1', isPaid: true, gender: 'female', birthDate: new Date('1973-01-11') },
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', clientId: 'c1', isPaid: true, gender: 'female', birthDate: new Date('1973-02-11') },
       // 같은 c1 한 번 더 → 실인원 1, 연인원 2
-      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', clientId: 'c1', isPaid: true, gender: 'female', birthDate: new Date('1973-01-11') },
+      { categoryId: 'leaf1', recordType: 'INDIVIDUAL', clientId: 'c1', isPaid: true, gender: 'female', birthDate: new Date('1973-02-11') },
       // 70대 남자 무료
       { categoryId: 'leaf1', recordType: 'ATTENDANCE', clientId: 'c2', isPaid: false, gender: 'male', birthDate: new Date('1954-05-10') },
     ]);

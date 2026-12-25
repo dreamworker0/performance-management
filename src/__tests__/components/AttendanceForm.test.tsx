@@ -35,7 +35,7 @@ const ENROLLMENTS = [
     client: {
       name: '한보기',
       clientNumber: 'TEST-0003',
-      profile: { gender: 'female', birthDate: '1971-03-09T00:00:00.000Z', phone: null },
+      profile: { gender: 'female', birthDate: '1971-04-09T00:00:00.000Z', phone: null },
     },
   },
   {
@@ -115,7 +115,7 @@ describe('AttendanceForm — 명단에서 사람 가리기', () => {
     await screen.findAllByText('한보기');
 
     expect(screen.getByText(/1960-02-15/)).toBeInTheDocument();
-    expect(screen.getByText(/1971-03-09/)).toBeInTheDocument();
+    expect(screen.getByText(/1971-04-09/)).toBeInTheDocument();
   });
 
   it('이용자 코드도 그대로 남긴다', async () => {

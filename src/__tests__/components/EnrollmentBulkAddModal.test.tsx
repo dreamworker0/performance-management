@@ -35,9 +35,9 @@ function client(id: string, name: string, clientNumber: string, birthDate: strin
 }
 
 const CLIENTS = [
-  client('c-1', '권보기', 'TEST-0001', '1986-12-15'),
-  client('c-2', '권보기', 'TEST-0002', '1990-11-11'),
-  client('c-3', '김보기', 'TEST-0003', '2001-05-02'),
+  client('c-1', '권보기', 'TEST-0001', '1986-06-15'),
+  client('c-2', '권보기', 'TEST-0002', '1990-07-11'),
+  client('c-3', '김보기', 'TEST-0003', '2001-08-02'),
 ];
 
 const ENROLLED: Enrollment[] = [
@@ -107,8 +107,8 @@ describe('EnrollmentBulkAddModal', () => {
     const options = Array.from(pick.querySelectorAll('option')).map((o) => o.textContent);
     expect(options).toEqual([
       '누구인지 고르세요',
-      '권보기 (TEST-0001) · 1986-12-15',
-      '권보기 (TEST-0002) · 1990-11-11',
+      '권보기 (TEST-0001) · 1986-06-15',
+      '권보기 (TEST-0002) · 1990-07-11',
     ]);
 
     fireEvent.change(pick, { target: { value: 'c-2' } });
@@ -168,11 +168,11 @@ describe('EnrollmentBulkAddModal', () => {
     expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
   });
 
-  // 2026-10-10 현장 제보 — "권보기, 1986"은 맞춰지는데 "권보기, 1986-12-16"은 찾을 수 없다고 나왔다.
+  // 2026-10-10 현장 제보 — "권보기, 1986"은 맞춰지는데 "권보기, 1986-06-16"은 찾을 수 없다고 나왔다.
   // 동명이인 중 생년월일이 맞는 사람이 없으면 막다른 길 대신 후보를 보여주고 고르게 한다.
   it('생년월일이 맞는 동명이인이 없으면 이유를 적고 후보에서 고르게 한다', async () => {
     renderModal();
-    await paste('권보기, 1986-12-16');
+    await paste('권보기, 1986-06-16');
 
     expect(await screen.findByText(/생년월일이 맞는 사람 없음/)).toBeInTheDocument();
     const pick = screen.getByLabelText('1번째 줄 권보기 — 누구인지 고르기');
@@ -184,14 +184,14 @@ describe('EnrollmentBulkAddModal', () => {
   it('맞춰진 이용자 옆에 기관의 "검색 결과 표시 항목"을 함께 보여준다', async () => {
     mockOrg = { clientSearchFields: ['gender', 'birthDate'] };
     mockGetRoster.mockResolvedValue({
-      clients: [{ ...CLIENTS[2]!, profile: { gender: 'female', birthDate: '2001-05-02' } }],
+      clients: [{ ...CLIENTS[2]!, profile: { gender: 'female', birthDate: '2001-08-02' } }],
       total: 1,
       truncated: false,
     });
     renderModal();
     await paste('김보기');
 
-    expect(await screen.findByText('여 · 2001-05-02')).toBeInTheDocument();
+    expect(await screen.findByText('여 · 2001-08-02')).toBeInTheDocument();
   });
 
   it('표시 항목에 보여줄 값이 없으면 생년월일로 대신한다', async () => {
@@ -199,7 +199,7 @@ describe('EnrollmentBulkAddModal', () => {
     renderModal();
     await paste('김보기');
 
-    expect(await screen.findByText('2001-05-02')).toBeInTheDocument();
+    expect(await screen.findByText('2001-08-02')).toBeInTheDocument();
   });
 
   it('입력 예시는 실제 이용자가 아닌 가상의 이름을 쓴다', async () => {
