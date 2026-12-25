@@ -27,6 +27,9 @@ export interface CategoryLeafRowInput {
     clientIdsPaidFemale: Set<string>;
     clientIdsFreeMale: Set<string>;
     clientIdsFreeFemale: Set<string>;
+    /** 유료/무료를 정하지 않은 실적. 무료에 섞지 않는다(2026-12-25). */
+    clientIdsUnsetMale: Set<string>;
+    clientIdsUnsetFemale: Set<string>;
     clientIdsUnknown: Set<string>;
     clientIdsAll: Set<string>;
     partnerIds: Set<string>;
@@ -34,6 +37,8 @@ export interface CategoryLeafRowInput {
     totalPaidFemale: number;
     totalFreeMale: number;
     totalFreeFemale: number;
+    totalUnsetMale: number;
+    totalUnsetFemale: number;
     totalUnknown: number;
     totalPartnerHead: number;
     staffSessions: number;
@@ -51,12 +56,16 @@ export interface CategoryStatRow {
     uniquePaidFemale: number;
     uniqueFreeMale: number;
     uniqueFreeFemale: number;
+    uniqueUnsetMale: number;
+    uniqueUnsetFemale: number;
     uniqueUnknown: number;
     uniqueClientTotal: number;
     totalPaidMale: number;
     totalPaidFemale: number;
     totalFreeMale: number;
     totalFreeFemale: number;
+    totalUnsetMale: number;
+    totalUnsetFemale: number;
     totalUnknown: number;
     partnerCount: number;
     partnerHead: number;
@@ -77,7 +86,7 @@ export function leafRowToStatRow(r: CategoryLeafRowInput): CategoryStatRow {
     const uniqueTotal = r.clientIdsAll.size + r.partnerIds.size;
     const totalAll =
         r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale +
-        r.totalUnknown + r.totalPartnerHead;
+        r.totalUnsetMale + r.totalUnsetFemale + r.totalUnknown + r.totalPartnerHead;
     return {
         categoryId: r.categoryId,
         name: r.name,
@@ -87,12 +96,16 @@ export function leafRowToStatRow(r: CategoryLeafRowInput): CategoryStatRow {
         uniquePaidFemale: r.clientIdsPaidFemale.size,
         uniqueFreeMale: r.clientIdsFreeMale.size,
         uniqueFreeFemale: r.clientIdsFreeFemale.size,
+        uniqueUnsetMale: r.clientIdsUnsetMale.size,
+        uniqueUnsetFemale: r.clientIdsUnsetFemale.size,
         uniqueUnknown: r.clientIdsUnknown.size,
         uniqueClientTotal: r.clientIdsAll.size,
         totalPaidMale: r.totalPaidMale,
         totalPaidFemale: r.totalPaidFemale,
         totalFreeMale: r.totalFreeMale,
         totalFreeFemale: r.totalFreeFemale,
+        totalUnsetMale: r.totalUnsetMale,
+        totalUnsetFemale: r.totalUnsetFemale,
         totalUnknown: r.totalUnknown,
         partnerCount: r.partnerIds.size,
         partnerHead: r.totalPartnerHead,
@@ -130,6 +143,8 @@ export function buildCategoryGroupRows(
                 clientIdsPaidFemale: new Set(),
                 clientIdsFreeMale: new Set(),
                 clientIdsFreeFemale: new Set(),
+                clientIdsUnsetMale: new Set(),
+                clientIdsUnsetFemale: new Set(),
                 clientIdsUnknown: new Set(),
                 clientIdsAll: new Set(),
                 partnerIds: new Set(),
@@ -137,6 +152,8 @@ export function buildCategoryGroupRows(
                 totalPaidFemale: 0,
                 totalFreeMale: 0,
                 totalFreeFemale: 0,
+                totalUnsetMale: 0,
+                totalUnsetFemale: 0,
                 totalUnknown: 0,
                 totalPartnerHead: 0,
                 staffSessions: 0,
@@ -154,6 +171,8 @@ export function buildCategoryGroupRows(
         unionInto(g.clientIdsPaidFemale, r.clientIdsPaidFemale);
         unionInto(g.clientIdsFreeMale, r.clientIdsFreeMale);
         unionInto(g.clientIdsFreeFemale, r.clientIdsFreeFemale);
+        unionInto(g.clientIdsUnsetMale, r.clientIdsUnsetMale);
+        unionInto(g.clientIdsUnsetFemale, r.clientIdsUnsetFemale);
         unionInto(g.clientIdsUnknown, r.clientIdsUnknown);
         unionInto(g.clientIdsAll, r.clientIdsAll);
         unionInto(g.partnerIds, r.partnerIds);
@@ -164,6 +183,8 @@ export function buildCategoryGroupRows(
         g.totalPaidFemale += r.totalPaidFemale;
         g.totalFreeMale += r.totalFreeMale;
         g.totalFreeFemale += r.totalFreeFemale;
+        g.totalUnsetMale += r.totalUnsetMale;
+        g.totalUnsetFemale += r.totalUnsetFemale;
         g.totalUnknown += r.totalUnknown;
         g.totalPartnerHead += r.totalPartnerHead;
         g.staffSessions += r.staffSessions;
@@ -214,12 +235,16 @@ export interface AgeLeafRowInput {
     clientIdsPaidFemale: Set<string>;
     clientIdsFreeMale: Set<string>;
     clientIdsFreeFemale: Set<string>;
+    clientIdsUnsetMale: Set<string>;
+    clientIdsUnsetFemale: Set<string>;
     /** 칸을 가리지 않은 전체 — 유료·무료 양쪽에 나온 사람을 두 번 세지 않으려면 필요하다. */
     clientIdsAll: Set<string>;
     totalPaidMale: number;
     totalPaidFemale: number;
     totalFreeMale: number;
     totalFreeFemale: number;
+    totalUnsetMale: number;
+    totalUnsetFemale: number;
 }
 
 export interface AgeStatRow {
@@ -231,11 +256,15 @@ export interface AgeStatRow {
     uniquePaidFemale: number;
     uniqueFreeMale: number;
     uniqueFreeFemale: number;
+    uniqueUnsetMale: number;
+    uniqueUnsetFemale: number;
     uniqueTotal: number;
     totalPaidMale: number;
     totalPaidFemale: number;
     totalFreeMale: number;
     totalFreeFemale: number;
+    totalUnsetMale: number;
+    totalUnsetFemale: number;
     total: number;
 }
 
@@ -249,13 +278,17 @@ export function ageLeafRowToStatRow(r: AgeLeafRowInput): AgeStatRow {
         uniquePaidFemale: r.clientIdsPaidFemale.size,
         uniqueFreeMale: r.clientIdsFreeMale.size,
         uniqueFreeFemale: r.clientIdsFreeFemale.size,
-        // 네 칸의 합이 아니다 — 한 사람이 유료·무료 양쪽에 나오면 합은 2가 된다.
+        uniqueUnsetMale: r.clientIdsUnsetMale.size,
+        uniqueUnsetFemale: r.clientIdsUnsetFemale.size,
+        // 칸들의 합이 아니다 — 한 사람이 유료·무료·미지정 여러 칸에 나오면 합은 2가 된다.
         uniqueTotal: r.clientIdsAll.size,
         totalPaidMale: r.totalPaidMale,
         totalPaidFemale: r.totalPaidFemale,
         totalFreeMale: r.totalFreeMale,
         totalFreeFemale: r.totalFreeFemale,
-        total: r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale,
+        totalUnsetMale: r.totalUnsetMale,
+        totalUnsetFemale: r.totalUnsetFemale,
+        total: r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + r.totalUnsetMale + r.totalUnsetFemale,
     };
 }
 
@@ -276,11 +309,15 @@ export function buildAgeGroupRows(leafRows: AgeLeafRowInput[], depth: number): A
                 clientIdsPaidFemale: new Set(),
                 clientIdsFreeMale: new Set(),
                 clientIdsFreeFemale: new Set(),
+                clientIdsUnsetMale: new Set(),
+                clientIdsUnsetFemale: new Set(),
                 clientIdsAll: new Set(),
                 totalPaidMale: 0,
                 totalPaidFemale: 0,
                 totalFreeMale: 0,
                 totalFreeFemale: 0,
+                totalUnsetMale: 0,
+                totalUnsetFemale: 0,
             };
             groups.set(key, g);
         }
@@ -288,11 +325,15 @@ export function buildAgeGroupRows(leafRows: AgeLeafRowInput[], depth: number): A
         unionInto(g.clientIdsPaidFemale, r.clientIdsPaidFemale);
         unionInto(g.clientIdsFreeMale, r.clientIdsFreeMale);
         unionInto(g.clientIdsFreeFemale, r.clientIdsFreeFemale);
+        unionInto(g.clientIdsUnsetMale, r.clientIdsUnsetMale);
+        unionInto(g.clientIdsUnsetFemale, r.clientIdsUnsetFemale);
         unionInto(g.clientIdsAll, r.clientIdsAll);
         g.totalPaidMale += r.totalPaidMale;
         g.totalPaidFemale += r.totalPaidFemale;
         g.totalFreeMale += r.totalFreeMale;
         g.totalFreeFemale += r.totalFreeFemale;
+        g.totalUnsetMale += r.totalUnsetMale;
+        g.totalUnsetFemale += r.totalUnsetFemale;
     }
 
     return [...groups.values()].map(ageLeafRowToStatRow);

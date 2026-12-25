@@ -9,6 +9,7 @@
  * 결재 서류와 화면 숫자가 다르면 그것만으로 결재가 막힌다.
  */
 import type { TableEntry } from './excelExport';
+import { hasUnset, unsetVisits, type UnsetFigures } from './paidUnset';
 
 export interface ApprovalEntry {
   title: string;
@@ -60,7 +61,7 @@ function escapeHtml(s: string): string {
 }
 
 /** 행·소계가 공통으로 가진 숫자 */
-interface Figures {
+interface Figures extends UnsetFigures {
   sessions: number;
   uniquePaidMale: number;
   uniquePaidFemale: number;
@@ -90,21 +91,24 @@ function figuresOf(entry: TableEntry): Figures {
 function isEmpty(f: Figures): boolean {
   return f.sessions === 0
     && f.uniqueClientTotal === 0
-    && f.totalPaidMale + f.totalPaidFemale + f.totalFreeMale + f.totalFreeFemale + f.totalUnknown === 0
+    && f.totalPaidMale + f.totalPaidFemale + f.totalFreeMale + f.totalFreeFemale + unsetVisits(f) + f.totalUnknown === 0
     && f.partnerHead === 0
     && f.staffCount === 0;
 }
 
 /** 화면 표와 같은 순서·같은 계산의 숫자 칸 */
-function figureCells(f: Figures): string[] {
-  const totalVisits = f.totalPaidMale + f.totalPaidFemale + f.totalFreeMale + f.totalFreeFemale + f.totalUnknown;
+function figureCells(f: Figures, showUnset: boolean): string[] {
+  const totalVisits = f.totalPaidMale + f.totalPaidFemale + f.totalFreeMale + f.totalFreeFemale + unsetVisits(f) + f.totalUnknown;
   const achieved = totalVisits + f.partnerHead;
   const pct = f.target && f.target > 0 ? `${Math.round((achieved / f.target) * 100)}%` : '-';
+  const unset = (male?: number, female?: number) => (showUnset ? [String(male ?? 0), String(female ?? 0)] : []);
   return [
     String(f.sessions),
     String(f.uniquePaidMale), String(f.uniquePaidFemale), String(f.uniqueFreeMale), String(f.uniqueFreeFemale),
+    ...unset(f.uniqueUnsetMale, f.uniqueUnsetFemale),
     String(f.uniqueClientTotal),
     String(f.totalPaidMale), String(f.totalPaidFemale), String(f.totalFreeMale), String(f.totalFreeFemale),
+    ...unset(f.totalUnsetMale, f.totalUnsetFemale),
     String(totalVisits),
     f.partnerCount > 0 ? `${f.partnerCount}곳/${f.partnerHead}명` : '-',
     f.staffCount > 0 ? `${f.staffSessions}회/${f.staffCount}명` : '-',
@@ -112,12 +116,11 @@ function figureCells(f: Figures): string[] {
   ];
 }
 
-/** 숫자 칸 중 굵게 쓰는 열(실인원 계·연인원 계) */
-const BOLD_FIGURE_IDX = new Set([5, 10]);
-
-function renderFigureTds(f: Figures): string {
-  return figureCells(f)
-    .map((v, i) => `<td class="num${BOLD_FIGURE_IDX.has(i) ? ' strong' : ''}">${escapeHtml(v)}</td>`)
+function renderFigureTds(f: Figures, showUnset: boolean): string {
+  // 굵게 쓰는 열(실인원 계·연인원 계) — 미지정 두 칸이 끼면 그만큼 뒤로 밀린다.
+  const bold = showUnset ? [7, 14] : [5, 10];
+  return figureCells(f, showUnset)
+    .map((v, i) => `<td class="num${bold.includes(i) ? ' strong' : ''}">${escapeHtml(v)}</td>`)
     .join('');
 }
 
@@ -160,11 +163,15 @@ export function buildCategoryStatsPrintHtml(opts: CategoryStatsPrintOptions): st
   const entries = selectPrintEntries(opts.entries, hideEmptyRows);
   const hierarchyCount = headerCols.length;
 
+  // 화면 표와 같이, 미지정이 있을 때만 칸을 늘린다.
+  const showUnset = hasUnset(entries.map(figuresOf));
+  const paidLabels = ['유료남', '유료여', '무료남', '무료여', ...(showUnset ? ['미지정남', '미지정여'] : []), '계'];
+  const span = paidLabels.length;
   const bodyRows = entries.map((entry) => {
     if (entry.type === 'subtotal') {
       return `<tr class="subtotal">
         <td colspan="${hierarchyCount}" class="label">${escapeHtml(entry.label)}</td>
-        ${renderFigureTds(figuresOf(entry))}
+        ${renderFigureTds(figuresOf(entry), showUnset)}
       </tr>`;
     }
     const r = entry.row;
@@ -173,7 +180,7 @@ export function buildCategoryStatsPrintHtml(opts: CategoryStatsPrintOptions): st
       (isLeafLevel && i === hierarchyCount - 1 ? r.name : parts[i] || '-'));
     return `<tr>
       ${labels.map((l) => `<td class="label">${escapeHtml(l)}</td>`).join('')}
-      ${renderFigureTds(figuresOf(entry))}
+      ${renderFigureTds(figuresOf(entry), showUnset)}
     </tr>`;
   }).join('');
 
@@ -182,7 +189,7 @@ export function buildCategoryStatsPrintHtml(opts: CategoryStatsPrintOptions): st
     ? '<p class="foot">계에는 성별 미상 인원이 들어 있어 남·여를 더한 수보다 클 수 있습니다.</p>'
     : '';
   const emptyNotice = entries.length === 0
-    ? `<tr><td colspan="${hierarchyCount + 14}" class="empty">이 기간에 실적이 있는 사업이 없습니다.</td></tr>`
+    ? `<tr><td colspan="${hierarchyCount + 4 + span * 2}" class="empty">이 기간에 실적이 있는 사업이 없습니다.</td></tr>`
     : '';
 
   const title = buildPrintTitle(scopeLabel, from, to);
@@ -255,15 +262,15 @@ export function buildCategoryStatsPrintHtml(opts: CategoryStatsPrintOptions): st
       <tr>
         ${headerCols.map((c) => `<th rowspan="2">${escapeHtml(c)}</th>`).join('')}
         <th rowspan="2">횟수</th>
-        <th colspan="5" class="unique">실인원</th>
-        <th colspan="5" class="visit">연인원</th>
+        <th colspan="${span}" class="unique">실인원</th>
+        <th colspan="${span}" class="visit">연인원</th>
         <th rowspan="2">단체</th>
         <th rowspan="2">직원</th>
         <th rowspan="2">달성률</th>
       </tr>
       <tr>
-        <th class="unique">유료남</th><th class="unique">유료여</th><th class="unique">무료남</th><th class="unique">무료여</th><th class="unique">계</th>
-        <th class="visit">유료남</th><th class="visit">유료여</th><th class="visit">무료남</th><th class="visit">무료여</th><th class="visit">계</th>
+        ${paidLabels.map((l) => `<th class="unique">${l}</th>`).join('')}
+        ${paidLabels.map((l) => `<th class="visit">${l}</th>`).join('')}
       </tr>
     </thead>
     <tbody>${bodyRows}${emptyNotice}</tbody>

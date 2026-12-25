@@ -1,7 +1,8 @@
 import { apiFetch } from './client';
 import type { Gender } from '../../types/client';
+import type { UnsetFigures } from '../paidUnset';
 
-export interface CategoryStatRow {
+export interface CategoryStatRow extends UnsetFigures {
   categoryId: string;
   name: string;
   path: string;
@@ -59,7 +60,7 @@ export interface ClientStatResult {
   timeline: ClientStatTimelineEntry[];
 }
 
-export interface AgeStatRow {
+export interface AgeStatRow extends UnsetFigures {
   categoryId: string;
   name: string;
   path: string;
@@ -185,6 +186,10 @@ export interface PerformanceBreakdown {
   freeMale: number;
   freeFemale: number;
   freeUnknown: number;
+  /** 유료/무료 미지정. 예전 서버는 무료에 섞어 보내고 이 칸이 없다. */
+  unsetMale?: number;
+  unsetFemale?: number;
+  unsetUnknown?: number;
 }
 
 // 성별 분해를 가진 집계 한 줄 (나이대/소득구분 공용)
@@ -218,13 +223,13 @@ export interface PerformanceOverview {
   byDepth?: Record<number, Array<{ name: string; total: number; unique: number }>>;
   extra: ExtraFieldStat[];
   /**
-   * 유료·무료·미지정 연인원(셋의 합 = 총 연인원). breakdown은 미지정을 무료에 넣어 센다.
+   * 유료·무료·미지정 연인원(셋의 합 = 총 연인원).
    * unsetRecords는 미지정 실적 건수. 예전 서버 응답에는 없어 옵셔널로 둔다(배포 순서 무관).
    */
   paidSplit?: { paid: number; free: number; unset: number; unsetRecords: number };
   /**
    * 실인원 기준 분포 — 위 분포(연인원 가중)를 사람마다 한 번씩 다시 센 것.
-   * 단체는 빠진다(persons ≤ uniqueClients). 유료·무료를 모두 이용한 사람은 breakdown 양쪽에 1씩.
+   * 단체는 빠진다(persons ≤ uniqueClients). 유료·무료·미지정 중 여럿에 해당하는 사람은 breakdown 칸마다 1씩.
    * 예전 서버 응답에는 없어 옵셔널로 둔다(Hosting·Cloud Run 배포 순서 무관).
    */
   unique?: {

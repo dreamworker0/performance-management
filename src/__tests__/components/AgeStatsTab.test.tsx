@@ -107,3 +107,32 @@ describe('AgeStatsTab — 기관별 집계', () => {
     expect(entries[0]!.row.categoryPath.split('/').filter(Boolean)[0]).toBe('방화11종합사회복지관');
   });
 });
+
+describe('AgeStatsTab — 유료/무료 미지정', () => {
+  const headers = () => screen.getAllByRole('columnheader').map((th) => th.textContent);
+
+  it('미지정이 없으면 칸을 늘리지 않는다', async () => {
+    renderTab();
+    await screen.findByText('70대');
+    expect(headers()).not.toContain('미지정남');
+  });
+
+  it('있으면 무료 뒤에 따로 보여 주고 칸이 어긋나지 않는다', async () => {
+    mockGetAgeStats.mockResolvedValue({
+      rows: [row({
+        name: '등록', path: '/곁에있기과/사례관리/등록',
+        uniqueUnsetMale: 2, uniqueUnsetFemale: 3, totalUnsetMale: 11, totalUnsetFemale: 12, total: 650,
+      })],
+      groupsByDepth: {},
+    });
+    renderTab();
+    const tr = (await screen.findByText('70대')).closest('tr')!;
+    const cells = Array.from(tr.querySelectorAll('td')).map((td) => td.textContent);
+    expect(cells.slice(-14)).toEqual(['1', '1', '18', '35', '2', '3', '55', '1', '1', '200', '425', '11', '12', '650']);
+    expect(headers().filter((h) => h === '미지정남')).toHaveLength(2);
+    // 모든 줄(소계·합계 포함)의 칸 수가 같다
+    const widths = Array.from(tr.closest('table')!.querySelectorAll('tbody tr, tfoot tr'))
+      .map((r) => Array.from(r.children).reduce((n, td) => n + (td as HTMLTableCellElement).colSpan, 0));
+    expect(new Set(widths).size).toBe(1);
+  });
+});

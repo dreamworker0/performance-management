@@ -11,6 +11,7 @@ import { useMyOrganization } from '../../../hooks/useMyOrganization';
 import { useStatsTab } from './shared/useStatsTab';
 import { printCategoryStatsReport, resolveApprovalLine } from '../../../lib/categoryStatsPrint';
 import { buildGroupedEntries } from './shared/categoryStatsGroups';
+import { hasUnset, unsetVisits } from '../../../lib/paidUnset';
 
 interface Props {
   tree: CategoryTreeItem[];
@@ -291,6 +292,7 @@ function GroupLevelButton({ active, onClick, children }: { active: boolean; onCl
 
 function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLeafLevel, headerCols }: { rows: CategoryStatRow[]; showGroups: boolean; hierarchyColsCount: number; isLeafLevel: boolean; headerCols: string[] }) {
   const entries = useMemo(() => buildGroupedEntries(rows, showGroups), [rows, showGroups]);
+  const showUnset = hasUnset(rows);
 
   return (
     <div className="overflow-x-auto">
@@ -301,8 +303,8 @@ function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLea
               <th key={col} rowSpan={2} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-left">{col}</th>
             ))}
             <th rowSpan={2} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-right">횟수</th>
-            <th colSpan={5} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-center bg-amber-50 dark:bg-amber-900/20">실인원</th>
-            <th colSpan={5} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-center bg-blue-50 dark:bg-blue-900/20">연인원</th>
+            <th colSpan={showUnset ? 7 : 5} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-center bg-amber-50 dark:bg-amber-900/20">실인원</th>
+            <th colSpan={showUnset ? 7 : 5} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-center bg-blue-50 dark:bg-blue-900/20">연인원</th>
             <th rowSpan={2} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-right">단체</th>
             <th rowSpan={2} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-right">직원</th>
             <th rowSpan={2} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-right">달성률</th>
@@ -312,11 +314,15 @@ function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLea
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">유료여</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">무료남</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">무료여</th>
+            {showUnset && <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">미지정남</th>}
+            {showUnset && <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">미지정여</th>}
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right font-semibold">계</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">유료남</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">유료여</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">무료남</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">무료여</th>
+            {showUnset && <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">미지정남</th>}
+            {showUnset && <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">미지정여</th>}
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right font-semibold">계</th>
           </tr>
         </thead>
@@ -324,7 +330,7 @@ function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLea
           {entries.map((entry, idx) => {
             if (entry.type === 'subtotal') {
               const s = entry;
-              const totalAll = s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + s.totalUnknown + s.partnerHead;
+              const totalAll = s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + unsetVisits(s) + s.totalUnknown + s.partnerHead;
               const tgt = s.targetTotalPeople;
               const ratio = tgt && tgt > 0 ? totalAll / tgt : null;
               const pct = ratio !== null ? Math.round(ratio * 100) : null;
@@ -336,13 +342,17 @@ function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLea
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniquePaidFemale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueFreeMale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueFreeFemale}</td>
+                  {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueUnsetMale ?? 0}</td>}
+                  {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueUnsetFemale ?? 0}</td>}
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueClientTotal}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalPaidMale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalPaidFemale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalFreeMale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalFreeFemale}</td>
+                  {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalUnsetMale ?? 0}</td>}
+                  {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalUnsetFemale ?? 0}</td>}
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">
-                    {s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + s.totalUnknown}
+                    {s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + unsetVisits(s) + s.totalUnknown}
                   </td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">
                     {s.partnerCount > 0 ? `${s.partnerCount}곳 / ${s.partnerHead}명` : '-'}
@@ -374,7 +384,7 @@ function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLea
             }
 
             const tgt = r.target.totalPeople;
-            const totalAll = r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + r.totalUnknown + r.partnerHead;
+            const totalAll = r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + unsetVisits(r) + r.totalUnknown + r.partnerHead;
             const ratio = tgt && tgt > 0 ? totalAll / tgt : null;
             const pct = ratio !== null ? Math.round(ratio * 100) : null;
             return (
@@ -387,13 +397,17 @@ function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLea
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniquePaidFemale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniqueFreeMale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniqueFreeFemale}</td>
+                {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniqueUnsetMale ?? 0}</td>}
+                {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniqueUnsetFemale ?? 0}</td>}
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums font-semibold">{r.uniqueClientTotal}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalPaidMale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalPaidFemale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalFreeMale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalFreeFemale}</td>
+                {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalUnsetMale ?? 0}</td>}
+                {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalUnsetFemale ?? 0}</td>}
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums font-semibold">
-                  {r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + r.totalUnknown}
+                  {r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + unsetVisits(r) + r.totalUnknown}
                 </td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">
                   {r.partnerCount > 0 ? `${r.partnerCount}곳 / ${r.partnerHead}명` : '-'}

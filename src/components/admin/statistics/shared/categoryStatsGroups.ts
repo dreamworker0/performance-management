@@ -1,4 +1,5 @@
 import type { CategoryStatRow } from '../../../../lib/api/statistics';
+import { sumUnset, type UnsetFigures } from '../../../../lib/paidUnset';
 
 // 사업 분류별 실적 표의 행을 상위 분류로 묶고 소계 줄을 끼운다. 화면·엑셀·결재용 출력이 모두 이 결과를 쓴다.
 
@@ -12,7 +13,7 @@ export interface GroupedRow {
   type: 'row';
   row: CategoryStatRow;
 }
-export interface SubtotalRow {
+export interface SubtotalRow extends UnsetFigures {
   type: 'subtotal';
   label: string;
   sessions: number;
@@ -61,6 +62,7 @@ export function buildGroupedEntries(rows: CategoryStatRow[], showGroups: boolean
       totalPaidFemale: items.reduce((s, r) => s + r.totalPaidFemale, 0),
       totalFreeMale: items.reduce((s, r) => s + r.totalFreeMale, 0),
       totalFreeFemale: items.reduce((s, r) => s + r.totalFreeFemale, 0),
+      ...sumUnset(items),
       totalUnknown: items.reduce((s, r) => s + r.totalUnknown, 0),
       partnerCount: items.reduce((s, r) => s + r.partnerCount, 0),
       partnerHead: items.reduce((s, r) => s + r.partnerHead, 0),
