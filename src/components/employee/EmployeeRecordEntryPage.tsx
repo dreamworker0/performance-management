@@ -79,7 +79,7 @@ export default function EmployeeRecordEntryPage() {
       case 'ATTENDANCE':
         return {
           title: r.client?.name ?? '이용자 미지정',
-          sub: `${r.category?.name ?? '사업'} · ${r.isPaid ? '유료' : '무료'} · ${r.session}회차`,
+          sub: `${r.category?.name ?? '사업'} · ${r.isPaid === true ? '유료' : r.isPaid === false ? '무료' : '미지정'} · ${r.session}회차`,
           badge: '개별/출석',
           badgeColor: 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400'
         };
