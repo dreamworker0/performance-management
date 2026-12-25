@@ -92,6 +92,24 @@ describe('createBulkRecords 오프라인 인터셉트', () => {
     });
   });
 
+  it('오프라인 직원교육은 교육 시간·구분도 함께 보관한다', async () => {
+    setOnline(false);
+
+    await createBulkRecords({
+      recordType: 'STAFF',
+      categoryId: 'cat-2',
+      date: '2026-07-06',
+      entries: [
+        { participantUserId: 'u1', extraValues: { eduHours: 1.5, eduTopic: '법정의무교육' } },
+        { participantUserId: 'u2' },
+      ],
+    });
+
+    const queue = useOfflineQueueStore.getState().queue;
+    expect(queue[0]!.extraValues).toEqual({ eduHours: 1.5, eduTopic: '법정의무교육' });
+    expect(queue[1]!.extraValues).toBeUndefined();
+  });
+
   it('온라인이면 기존대로 bulk API를 호출하고 큐를 사용하지 않는다', async () => {
     mockApiFetch.mockResolvedValue({ added: 2, requested: 2, skipped: 0 });
 

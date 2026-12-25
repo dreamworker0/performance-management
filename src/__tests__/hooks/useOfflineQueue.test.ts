@@ -188,6 +188,16 @@ describe('useOfflineQueue', () => {
     expect(mockRemoveFromQueue).toHaveBeenCalledTimes(2);
   });
 
+  it('보관된 직원교육의 교육 시간·구분을 서버로 보낸다', async () => {
+    const extraValues = { eduHours: 1.5, eduTopic: '법정의무교육' };
+    mockQueue.push(Object.assign(makeDraft({ id: 'edu-1', recordType: 'STAFF' }), { participantUserId: 'u1', extraValues }));
+    const { result } = renderHook(() => useOfflineQueue());
+
+    await act(async () => { await result.current.syncAll(); });
+
+    expect(mockCreatePerformanceRecord).toHaveBeenCalledWith(expect.objectContaining({ recordType: 'STAFF', extraValues }));
+  });
+
   it('409 중복 에러는 스킵 처리한다', async () => {
     mockQueue.push(makeDraft({ id: 'draft-conflict' }));
     mockCreatePerformanceRecord.mockRejectedValue({ status: 409, error: '이미 등록된 실적입니다.' });
