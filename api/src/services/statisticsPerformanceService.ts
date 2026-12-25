@@ -141,7 +141,10 @@ export async function getStatisticsByCategory(
     prisma.performanceRecord.groupBy({
       by: ['categoryId'],
       where: { ...recordWhere, organizationId, recordType: 'AGGREGATE' },
-      _sum: { paidMaleCount: true, paidFemaleCount: true, freeMaleCount: true, freeFemaleCount: true },
+      _sum: {
+        paidMaleCount: true, paidFemaleCount: true, paidUnknownCount: true,
+        freeMaleCount: true, freeFemaleCount: true, freeUnknownCount: true,
+      },
     }),
     prisma.performanceRecord.groupBy({
       by: ['categoryId', 'partnerId'],
@@ -232,6 +235,8 @@ export async function getStatisticsByCategory(
     b.totalPaidFemale += row._sum.paidFemaleCount ?? 0;
     b.totalFreeMale += row._sum.freeMaleCount ?? 0;
     b.totalFreeFemale += row._sum.freeFemaleCount ?? 0;
+    // 표의 '미상' 칸은 유료·무료를 가르지 않는다 — 이용자 실적의 성별 미상과 같은 칸이다.
+    b.totalUnknown += (row._sum.freeUnknownCount ?? 0) + (row._sum.paidUnknownCount ?? 0);
   }
   for (const row of partnerRows) {
     const b = buckets.get(row.categoryId);
@@ -515,7 +520,10 @@ export async function getPerformanceOverview(
     prisma.performanceRecord.groupBy({
       by: ['categoryId'],
       where: { ...recordWhere, organizationId, recordType: 'AGGREGATE' },
-      _sum: { paidMaleCount: true, paidFemaleCount: true, freeMaleCount: true, freeFemaleCount: true },
+      _sum: {
+        paidMaleCount: true, paidFemaleCount: true, paidUnknownCount: true,
+        freeMaleCount: true, freeFemaleCount: true, freeUnknownCount: true,
+      },
     }),
     prisma.performanceRecord.groupBy({
       by: ['categoryId', 'partnerId', 'isPaid'],
@@ -607,8 +615,8 @@ export async function getPerformanceOverview(
   for (const rec of aggregateRows) {
     const cat = catMap.get(rec.categoryId);
     if (!cat) continue;
-    const paidSum = (rec._sum.paidMaleCount ?? 0) + (rec._sum.paidFemaleCount ?? 0);
-    const freeSum = (rec._sum.freeMaleCount ?? 0) + (rec._sum.freeFemaleCount ?? 0);
+    const paidSum = (rec._sum.paidMaleCount ?? 0) + (rec._sum.paidFemaleCount ?? 0) + (rec._sum.paidUnknownCount ?? 0);
+    const freeSum = (rec._sum.freeMaleCount ?? 0) + (rec._sum.freeFemaleCount ?? 0) + (rec._sum.freeUnknownCount ?? 0);
     const sum = paidSum + freeSum;
     paidSplit.paid += paidSum;
     paidSplit.free += freeSum;

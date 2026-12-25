@@ -249,6 +249,20 @@ describe('GET /api/exports/performance.csv — CSV 수식 주입 방어', () => 
   });
 });
 
+describe('GET /api/exports/performance.csv — 집계 인원 표기', () => {
+  const counts = { recordType: 'AGGREGATE', client: null, freeMaleCount: 1, freeFemaleCount: 2, paidMaleCount: 3, paidFemaleCount: 4 };
+
+  it('성별 미상은 적은 실적에만 붙인다', async () => {
+    vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce(
+      [rec({ ...counts, freeUnknownCount: 30, paidUnknownCount: 0 }), rec({ ...counts, freeUnknownCount: null, paidUnknownCount: null })] as never,
+    );
+    const res = await request(adminApp).get('/api/exports/performance.csv').query(RANGE);
+    const rows = res.text.trim().split('\n');
+    expect(rows[1]).toContain('무료(남:1/여:2/미상:30), 유료(남:3/여:4)');
+    expect(rows[2]).toContain('무료(남:1/여:2), 유료(남:3/여:4)');
+  });
+});
+
 describe('GET /api/exports/performance.csv — 감사 로그', () => {
   // 이용자 실명·이용자번호가 나가는 경로다. 같은 데이터를 내보내는 POST
   // /performance-records/export 는 이미 PERFORMANCE_EXPORT 를 남긴다.

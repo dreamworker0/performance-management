@@ -82,6 +82,9 @@ export interface AggregateRow {
   freeFemaleCount: number;
   paidMaleCount: number;
   paidFemaleCount: number;
+  /** 성별 미상 — 옛 화면·옛 엑셀 양식은 보내지 않는다. */
+  freeUnknownCount?: number;
+  paidUnknownCount?: number;
   extraValues?: Record<string, string | number>;
   note?: string | null;
 }
@@ -238,7 +241,7 @@ async function findDuplicateRows<T extends { categoryId: string; date: string; s
 }
 
 /**
- * 일괄 등록 (대량 집계 AGGREGATE) — 행마다 사업·날짜·4칸·메모가 다를 수 있음.
+ * 일괄 등록 (대량 집계 AGGREGATE) — 행마다 사업·날짜·인원·메모가 다를 수 있음.
  * 1행이라도 검증 실패 시 전체 거부.
  */
 export async function bulkCreateAggregate(ctx: BulkContext, rows: AggregateRow[]): Promise<BulkCreateResult> {
@@ -249,9 +252,10 @@ export async function bulkCreateAggregate(ctx: BulkContext, rows: AggregateRow[]
   rows.forEach((row, i) => {
     const err = categoryRowError(categoryMap.get(row.categoryId), ctx, row.date, rowNoOf(ctx, i));
     if (err) { errors.push({ index: i, message: err }); return; }
-    const sum = row.freeMaleCount + row.freeFemaleCount + row.paidMaleCount + row.paidFemaleCount;
+    const sum = row.freeMaleCount + row.freeFemaleCount + row.paidMaleCount + row.paidFemaleCount
+      + (row.freeUnknownCount ?? 0) + (row.paidUnknownCount ?? 0);
     if (sum === 0 && !row.note?.trim()) {
-      errors.push({ index: i, message: `${rowNoOf(ctx, i)}행: 인원(4칸 중 하나) 또는 메모는 최소 하나 입력해야 합니다.` });
+      errors.push({ index: i, message: `${rowNoOf(ctx, i)}행: 인원 또는 메모는 최소 하나 입력해야 합니다.` });
       return;
     }
   });
@@ -268,6 +272,8 @@ export async function bulkCreateAggregate(ctx: BulkContext, rows: AggregateRow[]
     freeFemaleCount: row.freeFemaleCount,
     paidMaleCount: row.paidMaleCount,
     paidFemaleCount: row.paidFemaleCount,
+    freeUnknownCount: row.freeUnknownCount ?? 0,
+    paidUnknownCount: row.paidUnknownCount ?? 0,
     extraValues: row.extraValues ?? undefined,
     note: row.note?.trim() || null,
     createdById: ctx.uid,

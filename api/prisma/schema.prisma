@@ -390,6 +390,8 @@ model PerformanceRecord {
   freeFemaleCount   Int?
   paidMaleCount     Int?
   paidFemaleCount   Int?
+  freeUnknownCount  Int? // 성별 미상 — 남·여로 나눠 세지 못한 인원
+  paidUnknownCount  Int?
   extraValues       Json?
   isPaid            Boolean?
   note              String?              @db.VarChar(500)

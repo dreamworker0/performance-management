@@ -104,6 +104,22 @@ describe('performanceBulkService — 강사 권한 격리', () => {
     expect(result).toEqual({ ok: true, added: 1, requested: 1, skipped: [] });
   });
 
+  it('AGGREGATE 일괄 등록 — 성별 미상만 적어도 받고, 안 보낸 칸은 0으로 저장한다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { ...categoryBase, instructorUserIds: ['inst-uid'] },
+    ] as never);
+    vi.mocked(prisma.performanceRecord.createMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    const result = await bulkCreateAggregate(instructorCtx, [{
+      categoryId: 'cat-leaf', date: '2026-01-01', session: 1,
+      freeMaleCount: 0, freeFemaleCount: 0, paidMaleCount: 0, paidFemaleCount: 0, freeUnknownCount: 30,
+    }]);
+
+    expect(result.ok).toBe(true);
+    const arg = vi.mocked(prisma.performanceRecord.createMany).mock.calls.at(-1)?.[0];
+    expect(arg?.data).toEqual([expect.objectContaining({ freeUnknownCount: 30, paidUnknownCount: 0 })]);
+  });
+
   it('강사 명단이 있으면 명단 외 instructor의 INDIVIDUAL 일괄 등록을 거부한다', async () => {
     vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
       { ...categoryBase, instructorUserIds: ['other-instructor'] },
