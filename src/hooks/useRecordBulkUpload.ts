@@ -208,6 +208,8 @@ export function useRecordBulkUpload({ categories, onClose, onCompleted }: Params
           freeFemaleCount: r.freeFemale ?? 0,
           paidMaleCount: r.paidMale ?? 0,
           paidFemaleCount: r.paidFemale ?? 0,
+          freeUnknownCount: r.freeUnknown ?? 0,
+          paidUnknownCount: r.paidUnknown ?? 0,
           note: r.note || null,
         }));
         const res = await createBulkAggregate(payload, onProgress);

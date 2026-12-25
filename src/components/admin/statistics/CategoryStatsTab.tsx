@@ -413,6 +413,11 @@ function GroupedCategoryStatsTable({ rows, showGroups, hierarchyColsCount, isLea
           })}
         </tbody>
       </table>
+      {rows.some((r) => r.totalUnknown > 0) && (
+        <p className="mt-2 text-xs text-surface-500 dark:text-surface-400">
+          계에는 성별 미상 인원이 들어 있어 남·여를 더한 수보다 클 수 있습니다.
+        </p>
+      )}
     </div>
   );
 }

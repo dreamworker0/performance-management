@@ -51,6 +51,8 @@ export interface Row {
   freeFemale: string;
   paidMale: string;
   paidFemale: string;
+  freeUnknown: string;
+  paidUnknown: string;
   // PARTNER
   partnerName: string;
   headCount: string;
@@ -72,6 +74,8 @@ function makeEmptyRow(): Row {
     freeFemale: '',
     paidMale: '',
     paidFemale: '',
+    freeUnknown: '',
+    paidUnknown: '',
     partnerName: '',
     headCount: '',
     note: '',
@@ -90,6 +94,7 @@ export function rowHasInput(r: Row): boolean {
     || r.clientNumber.trim() || r.clientName.trim() || r.clientBirthDate.trim()
     || r.isPaid.trim()
     || r.freeMale.trim() || r.freeFemale.trim() || r.paidMale.trim() || r.paidFemale.trim()
+    || r.freeUnknown.trim() || r.paidUnknown.trim()
     || r.partnerName.trim() || r.headCount.trim()
     || r.note.trim(),
   );
@@ -147,7 +152,8 @@ function toInt(raw: string): number {
 // 참조가 바뀌고, 그러면 행 memo가 무력해진다.
 const COLUMN_ORDER_BY_TYPE: Record<UploadType, Array<keyof Row>> = {
   INDIVIDUAL: ['categoryName', 'date', 'session', 'clientNumber', 'clientName', 'clientBirthDate', 'isPaid', 'note'],
-  AGGREGATE: ['categoryName', 'date', 'session', 'freeMale', 'freeFemale', 'paidMale', 'paidFemale', 'note'],
+  // 미상 두 칸은 맨 뒤 — 활동 앞에 넣으면 옛 엑셀 배치대로 붙여넣을 때 활동 글이 미상 칸에 들어가 사라진다.
+  AGGREGATE: ['categoryName', 'date', 'session', 'freeMale', 'freeFemale', 'paidMale', 'paidFemale', 'note', 'freeUnknown', 'paidUnknown'],
   PARTNER: ['categoryName', 'date', 'session', 'partnerName', 'headCount', 'isPaid', 'note'],
 };
 
@@ -263,9 +269,10 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
         if (!r.partnerName.trim()) errors.push(`${rowNo}행: 단체명이 비어 있습니다.`);
         else if (toInt(r.headCount) < 1) errors.push(`${rowNo}행: 참여인원은 1명 이상이어야 합니다.`);
       } else {
-        const sum = toInt(r.freeMale) + toInt(r.freeFemale) + toInt(r.paidMale) + toInt(r.paidFemale);
+        const sum = toInt(r.freeMale) + toInt(r.freeFemale) + toInt(r.paidMale) + toInt(r.paidFemale)
+          + toInt(r.freeUnknown) + toInt(r.paidUnknown);
         if (sum === 0 && !r.note.trim()) {
-          errors.push(`${rowNo}행: 인원(4칸) 또는 메모는 최소 하나 필요합니다.`);
+          errors.push(`${rowNo}행: 인원 또는 메모는 최소 하나 필요합니다.`);
         }
       }
     });
@@ -306,6 +313,8 @@ export function useRecordBulkRegister({ categories, onClose, onCompleted }: Para
           freeFemaleCount: toInt(r.freeFemale),
           paidMaleCount: toInt(r.paidMale),
           paidFemaleCount: toInt(r.paidFemale),
+          freeUnknownCount: toInt(r.freeUnknown),
+          paidUnknownCount: toInt(r.paidUnknown),
           note: r.note.trim() || null,
         }));
         const res = await createBulkAggregate(payload, onProgress);

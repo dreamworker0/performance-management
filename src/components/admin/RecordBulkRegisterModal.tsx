@@ -232,6 +232,18 @@ const BulkRow = memo(function BulkRow({
             className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500"
           />
         </td>
+        {uploadType === 'AGGREGATE' && (<>
+          {(['freeUnknown', 'paidUnknown'] as const).map((k) => (
+            <td key={k} className="px-1 py-1">
+              <input type="number" min={0} value={row[k]}
+                aria-label={k === 'freeUnknown' ? '무료 미상' : '유료 미상'}
+                onChange={(e) => updateCell(row.id, k, e.target.value)}
+                onPaste={(e) => handlePaste(e, idx, k)}
+                className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100 focus:outline-hidden focus:border-primary-500 text-right"
+              />
+            </td>
+          ))}
+        </>)}
         <td className="px-2 py-1.5 text-center">
           <button
             type="button"
@@ -408,14 +420,14 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
               <p>3. 단체명은 단체 관리에 등록된 이름과 정확히 일치해야 합니다.</p>
             )}
             {uploadType === 'AGGREGATE' && (
-              <p>3. 무료/유료 × 남/여 4칸 중 최소 하나에 0 이상 숫자를 입력하거나, 메모만 채워도 1건으로 저장됩니다.</p>
+              <p>3. 인원 칸 중 최소 하나에 숫자를 입력하거나, 활동만 채워도 1건으로 저장됩니다. 성별을 모르는 인원은 맨 뒤 <strong>무료미상</strong>·<strong>유료미상</strong>에 적습니다.</p>
             )}
           </div>
         </div>
 
         {/* 표 */}
         <div className="flex-1 overflow-auto px-5 mt-3">
-          <table className="w-full text-sm border-collapse">
+          <table className={`w-full text-sm border-collapse ${uploadType === 'AGGREGATE' ? 'min-w-[900px]' : ''}`}>
             <thead className="sticky top-0 bg-surface-50 dark:bg-surface-800/80 backdrop-blur z-10">
               <tr className="border-b border-surface-200 dark:border-surface-700 text-xs font-medium text-surface-500 dark:text-surface-400">
                 <th className="text-left px-2 py-2 w-10">No</th>
@@ -429,10 +441,10 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                   <th className="text-left px-2 py-2 w-24">유료/무료</th>
                 </>)}
                 {uploadType === 'AGGREGATE' && (<>
-                  <th className="text-right px-2 py-2 w-20">무료남</th>
-                  <th className="text-right px-2 py-2 w-20">무료여</th>
-                  <th className="text-right px-2 py-2 w-20">유료남</th>
-                  <th className="text-right px-2 py-2 w-20">유료여</th>
+                  <th className="text-right px-1 py-2 w-16 whitespace-nowrap">무료남</th>
+                  <th className="text-right px-1 py-2 w-16 whitespace-nowrap">무료여</th>
+                  <th className="text-right px-1 py-2 w-16 whitespace-nowrap">유료남</th>
+                  <th className="text-right px-1 py-2 w-16 whitespace-nowrap">유료여</th>
                 </>)}
                 {uploadType === 'PARTNER' && (<>
                   <th className="text-left px-2 py-2 w-44">단체명</th>
@@ -440,6 +452,10 @@ export default function RecordBulkRegisterModal({ open, onClose, categories, onC
                   <th className="text-left px-2 py-2 w-24">유료/무료</th>
                 </>)}
                 <th className="text-left px-2 py-2">활동</th>
+                {uploadType === 'AGGREGATE' && (<>
+                  <th className="text-right px-1 py-2 w-16 whitespace-nowrap">무료미상</th>
+                  <th className="text-right px-1 py-2 w-16 whitespace-nowrap">유료미상</th>
+                </>)}
                 <th className="text-center px-2 py-2 w-10"> </th>
               </tr>
             </thead>

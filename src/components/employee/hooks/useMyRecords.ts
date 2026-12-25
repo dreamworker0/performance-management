@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
+import { aggregateCounts } from '../../../lib/aggregateCounts';
 import { useAuth } from '../../../hooks/useAuth';
 import { useAsyncData } from '../../../hooks/useAsyncData';
 import { getPerformanceRecords, deletePerformanceRecord } from '../../../lib/api/performance';
@@ -160,9 +161,8 @@ export function useMyRecords() {
     const totalParticipants = useMemo(() => {
         return finalRecords.reduce((sum, r) => {
             if (r.headCount != null) return sum + r.headCount;
-            const m = (r.freeMaleCount ?? 0) + (r.paidMaleCount ?? 0);
-            const f = (r.freeFemaleCount ?? 0) + (r.paidFemaleCount ?? 0);
-            if (m + f > 0) return sum + (m + f);
+            const { total } = aggregateCounts(r);
+            if (total > 0) return sum + total;
             return sum + (r.clientId ? 1 : 0);
         }, 0);
     }, [finalRecords]);

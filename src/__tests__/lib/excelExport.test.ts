@@ -244,6 +244,19 @@ describe('downloadPerformanceExcel', () => {
     expect(row['상세정보']).toBe('무료(남 2/여 3), 유료(남 1/여 4)');
   });
 
+  it('AGGREGATE 유형: 성별 미상을 합계와 상세에 넣는다', async () => {
+    const rec = makeRecord({
+      recordType: 'AGGREGATE',
+      freeMaleCount: 2, freeFemaleCount: 3, paidMaleCount: 1, paidFemaleCount: 4, freeUnknownCount: 30, paidUnknownCount: 0,
+    });
+
+    await downloadPerformanceExcel([rec]);
+
+    const rows = (jsonToSheet.mock.calls[0] as unknown as unknown[])[0] as Record<string, unknown>[];
+    expect(rows[0]!['참가인원(명)']).toBe(40);
+    expect(rows[0]!['상세정보']).toBe('무료(남 2/여 3/미상 30), 유료(남 1/여 4)');
+  });
+
   it('AGGREGATE 유형: 카운트가 모두 0이면 headCount 폴백을 사용한다', async () => {
     const rec = makeRecord({
       recordType: 'AGGREGATE',

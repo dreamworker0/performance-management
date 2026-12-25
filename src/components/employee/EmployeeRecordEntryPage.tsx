@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { aggregateCounts } from '../../lib/aggregateCounts';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useRecordEntry } from '../admin/hooks/useRecordEntry';
@@ -83,11 +84,10 @@ export default function EmployeeRecordEntryPage() {
           badgeColor: 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400'
         };
       case 'AGGREGATE': {
-        const male = (r.freeMaleCount ?? 0) + (r.paidMaleCount ?? 0);
-        const female = (r.freeFemaleCount ?? 0) + (r.paidFemaleCount ?? 0);
+        const { male, female, unknown, total } = aggregateCounts(r);
         return {
           title: `${r.category?.name ?? '집계 실적'}`,
-          sub: `총 인원: ${male + female}명 (남 ${male} / 여 ${female}) · ${r.session}회차`,
+          sub: `총 인원: ${total}명 (남 ${male} / 여 ${female}${unknown > 0 ? ` / 미상 ${unknown}` : ''}) · ${r.session}회차`,
           badge: '인원·건수',
           badgeColor: 'bg-indigo-50 dark:bg-indigo-950/20 text-indigo-600 dark:text-indigo-400'
         };

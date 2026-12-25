@@ -1,4 +1,5 @@
 import type { PerformanceRecord } from '../types/performance';
+import { aggregateCounts } from './aggregateCounts';
 import { RECORD_TYPE_LABEL, readStaffEdu } from '../types/performance';
 import type { CategoryStatRow, CategoryRosterRow, CategoryRosterPartnerRow } from './api/statistics';
 import { GENDER_LABEL } from '../types/client';
@@ -63,9 +64,11 @@ export async function downloadPerformanceExcel(
         const freeFemale = rec.freeFemaleCount || 0;
         const paidMale = rec.paidMaleCount || 0;
         const paidFemale = rec.paidFemaleCount || 0;
-        const sum = freeMale + freeFemale + paidMale + paidFemale;
-        headCount = sum || rec.headCount || 0;
-        detail = `무료(남 ${freeMale}/여 ${freeFemale}), 유료(남 ${paidMale}/여 ${paidFemale})`;
+        // 미상은 적은 실적에만 붙인다 — 서버 CSV(api/src/routes/exports.ts)와 같은 규칙이다.
+        const freeUnknown = rec.freeUnknownCount ? `/미상 ${rec.freeUnknownCount}` : '';
+        const paidUnknown = rec.paidUnknownCount ? `/미상 ${rec.paidUnknownCount}` : '';
+        headCount = aggregateCounts(rec).total || rec.headCount || 0;
+        detail = `무료(남 ${freeMale}/여 ${freeFemale}${freeUnknown}), 유료(남 ${paidMale}/여 ${paidFemale}${paidUnknown})`;
       }
 
       return {
