@@ -26,6 +26,15 @@
         ]
       },
       {
+        "regex": "^/(?:[^a_.][^.]*|a(?:[^p.][^.]*)?|ap(?:[^i.][^.]*)?|api[^/.][^.]*)?$",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
         "source": "**",
         "headers": [
           {
