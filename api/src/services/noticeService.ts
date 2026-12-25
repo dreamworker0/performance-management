@@ -54,6 +54,42 @@ export async function deleteNotice(organizationId: string, noticeId: string) {
   await prisma.orgNotice.deleteMany({ where: { id: noticeId, organizationId } });
 }
 
+/** 공지를 보낼 때 알림은 원본 바로 뒤에 저장된다 — 이 시간 안의 같은 글만 그 공지의 알림으로 본다. */
+const BELL_COPY_BEFORE_MS = 5_000;
+const BELL_COPY_AFTER_MS = 60_000;
+
+/**
+ * 보낸 공지를 지운다 — 원본·읽음 기록과 함께 알림 종에 남은 것까지.
+ * onlySenderUid 를 주면 그 사람이 보낸 공지만 지운다(팀장).
+ *
+ * 인앱 알림에는 공지 id 가 없다. 기관·유형·제목·글·보낸 시각이 모두 맞는 것만 고른다.
+ */
+export async function deleteSentNotice(organizationId: string, noticeId: string, onlySenderUid?: string) {
+  const notice = await prisma.orgNotice.findFirst({
+    where: { id: noticeId, organizationId },
+    select: { senderUid: true, title: true, message: true, createdAt: true },
+  });
+  if (!notice) throw { status: 404, message: '공지를 찾을 수 없습니다.' };
+  if (onlySenderUid !== undefined && notice.senderUid !== onlySenderUid) {
+    throw { status: 403, message: '본인이 보낸 공지만 삭제할 수 있습니다.' };
+  }
+
+  const sentAt = notice.createdAt.getTime();
+  await prisma.$transaction([
+    prisma.inAppNotification.deleteMany({
+      where: {
+        organizationId,
+        type: 'admin_notice',
+        title: notice.title,
+        // 알림에는 "보낸 사람: 내용" 으로 저장된다
+        message: { endsWith: `: ${notice.message}` },
+        createdAt: { gte: new Date(sentAt - BELL_COPY_BEFORE_MS), lte: new Date(sentAt + BELL_COPY_AFTER_MS) },
+      },
+    }),
+    prisma.orgNotice.deleteMany({ where: { id: noticeId, organizationId } }),
+  ]);
+}
+
 /** 관리자·팀장 — 기관의 모든 공지와 받은·읽은 인원 */
 export async function listOrgNotices(organizationId: string, uid: string, cursor?: string) {
   const rows = await prisma.orgNotice.findMany({
@@ -61,12 +97,12 @@ export async function listOrgNotices(organizationId: string, uid: string, cursor
     orderBy: ORDER,
     ...pageArgs(cursor),
     select: {
-      id: true, title: true, message: true, createdAt: true,
+      id: true, title: true, message: true, createdAt: true, senderUid: true,
       sender: { select: { name: true } },
       recipients: { select: { userId: true, readAt: true } },
     },
   });
-  return toPage(rows, ({ sender, recipients, ...notice }) => {
+  return toPage(rows, ({ sender, senderUid, recipients, ...notice }) => {
     const mine = recipients.find((r) => r.userId === uid);
     return {
       ...notice,
@@ -74,6 +110,8 @@ export async function listOrgNotices(organizationId: string, uid: string, cursor
       unread: !!mine && mine.readAt === null,
       recipientCount: recipients.length,
       readCount: recipients.filter((r) => r.readAt !== null).length,
+      // 내가 보낸 공지 — 팀장은 이것만 지울 수 있다
+      ...(senderUid === uid && { sentByMe: true }),
     };
   });
 }

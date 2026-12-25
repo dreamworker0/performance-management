@@ -4,6 +4,7 @@ import request from 'supertest';
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
+    $transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
     user: { findUnique: vi.fn(), findMany: vi.fn() },
     inAppNotification: { findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     orgNotice: { create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
@@ -338,5 +339,72 @@ describe('공지 모아보기·읽음 확인', () => {
       organizationId: 'org1', userId: 'u2', readAt: null, noticeId: { in: ['k2'] },
     });
     expect(vi.mocked(prisma.orgNoticeRecipient.findMany).mock.calls[0]![0]).toMatchObject({ take: 20 });
+  });
+});
+
+describe('DELETE /notices/:id — 보낸 공지 삭제', () => {
+  const at = new Date('2026-12-25T01:00:00Z');
+  const row = { senderUid: 'tl1', title: '휴관', message: '내일 휴관', createdAt: at };
+  const leader = { uid: 'tl1', role: 'teamLeader' as Role, organizationId: 'org1' };
+  const nothingDeleted = () => {
+    expect(prisma.orgNotice.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.inAppNotification.deleteMany).not.toHaveBeenCalled();
+  };
+
+  it('관리자는 남이 보낸 공지도 지우고, 알림 종에 남은 같은 공지도 함께 지운다', async () => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce(row as never);
+
+    const res = await request(makeApp(admin)).delete('/api/notifications/notices/k1');
+
+    expect(res.status).toBe(204);
+    expect(prisma.orgNotice.deleteMany).toHaveBeenCalledWith({ where: { id: 'k1', organizationId: 'org1' } });
+    expect(vi.mocked(prisma.inAppNotification.deleteMany).mock.calls[0]![0]).toEqual({
+      where: {
+        organizationId: 'org1', type: 'admin_notice', title: '휴관', message: { endsWith: ': 내일 휴관' },
+        createdAt: { gte: new Date('2026-12-25T00:59:55Z'), lte: new Date('2026-12-25T01:01:00Z') },
+      },
+    });
+  });
+
+  it('팀장은 본인이 보낸 공지를 지울 수 있다', async () => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce(row as never);
+
+    expect((await request(makeApp(leader)).delete('/api/notifications/notices/k1')).status).toBe(204);
+  });
+
+  it.each(['a1', null])('팀장은 남이 보낸 공지(보낸 사람 %s)를 지울 수 없다(403)', async (senderUid) => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce({ ...row, senderUid } as never);
+
+    expect((await request(makeApp(leader)).delete('/api/notifications/notices/k1')).status).toBe(403);
+    nothingDeleted();
+  });
+
+  it.each(['employee', 'instructor', 'nutritionist'] as Role[])('%s는 삭제 불가(403)', async (role) => {
+    const res = await request(makeApp({ uid: 'u2', role, organizationId: 'org1' })).delete('/api/notifications/notices/k1');
+
+    expect(res.status).toBe(403);
+    expect(prisma.orgNotice.findFirst).not.toHaveBeenCalled();
+    nothingDeleted();
+  });
+
+  it('다른 기관 공지·없는 공지는 404', async () => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce(null);
+
+    expect((await request(makeApp(admin)).delete('/api/notifications/notices/other')).status).toBe(404);
+    expect(vi.mocked(prisma.orgNotice.findFirst).mock.calls[0]![0]!.where).toEqual({ id: 'other', organizationId: 'org1' });
+    nothingDeleted();
+  });
+
+  it('목록은 내가 보낸 공지에만 sentByMe 를 붙이고 보낸 사람 id 는 주지 않는다', async () => {
+    const base = { title: 't', message: 'm', createdAt: at, sender: { name: '박팀장' }, recipients: [] };
+    vi.mocked(prisma.orgNotice.findMany).mockResolvedValueOnce([
+      { ...base, id: 'k1', senderUid: 'tl1' }, { ...base, id: 'k2', senderUid: 'a1' },
+    ] as never);
+
+    const res = await request(makeApp(leader)).get('/api/notifications/notices');
+
+    expect(res.body.items[0].sentByMe).toBe(true);
+    expect(res.body.items[1]).not.toHaveProperty('sentByMe');
+    expect(res.body.items[0]).not.toHaveProperty('senderUid');
   });
 });

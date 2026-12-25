@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
     getNotices: vi.fn(),
     getNoticeReaders: vi.fn(),
     markNoticeRead: vi.fn(),
+    deleteNotice: vi.fn(),
 }));
 vi.mock('../../lib/api/notifications', () => api);
 
@@ -93,5 +94,58 @@ describe('AdminNotice — 공지사항 창', () => {
         open();
 
         expect(await screen.findByRole('alert')).toHaveTextContent('공지를 불러오지 못했습니다');
+    });
+});
+
+describe('AdminNotice — 보낸 공지 삭제', () => {
+    const openNotice = async (role: string, extra = {}) => {
+        auth.userData.role = role;
+        api.getNotices.mockResolvedValue({ items: [notice('a', { recipientCount: 0, readCount: 0, ...extra })], nextCursor: null });
+        api.getNoticeReaders.mockResolvedValue([]);
+        render(<AdminNotice />);
+        open();
+        if (role !== 'employee') fireEvent.click(screen.getByRole('tab', { name: '보낸 공지' }));
+        fireEvent.click(await screen.findByRole('button', { name: /공지 a/ }));
+    };
+
+    it('확인을 거쳐 지우고 목록에서 뺀다', async () => {
+        api.deleteNotice.mockResolvedValue(undefined);
+        await openNotice('admin');
+
+        fireEvent.click(screen.getByRole('button', { name: '공지 삭제' }));
+        expect(api.deleteNotice).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: '삭제' }));
+
+        expect(await screen.findByText('보낸 공지가 없습니다.')).toBeInTheDocument();
+        expect(api.deleteNotice).toHaveBeenCalledWith('a');
+    });
+
+    it('취소하면 지우지 않는다', async () => {
+        await openNotice('admin');
+        fireEvent.click(screen.getByRole('button', { name: '공지 삭제' }));
+        fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+        expect(screen.getByRole('button', { name: '공지 삭제' })).toBeInTheDocument();
+        expect(api.deleteNotice).not.toHaveBeenCalled();
+    });
+
+    it('실패하면 공지를 남겨 두고 다시 누를 수 있다', async () => {
+        api.deleteNotice.mockRejectedValue(new Error('x'));
+        await openNotice('admin');
+        fireEvent.click(screen.getByRole('button', { name: '공지 삭제' }));
+        fireEvent.click(screen.getByRole('button', { name: '삭제' }));
+
+        await waitFor(() => expect(screen.getByRole('button', { name: '삭제' })).toBeEnabled());
+        expect(screen.getByRole('button', { name: /공지 a/ })).toBeInTheDocument();
+    });
+
+    it('팀장에게는 본인이 보낸 공지에만 삭제가 보인다', async () => {
+        await openNotice('teamLeader', { sentByMe: true });
+        expect(screen.getByRole('button', { name: '공지 삭제' })).toBeInTheDocument();
+    });
+
+    it.each(['teamLeader', 'employee'])('%s에게 남이 보낸 공지의 삭제는 보이지 않는다', async (role) => {
+        await openNotice(role);
+        expect(screen.queryByRole('button', { name: '공지 삭제' })).not.toBeInTheDocument();
     });
 });
