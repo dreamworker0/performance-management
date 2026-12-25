@@ -436,6 +436,21 @@ describe('POST /api/performance-records — recordType 분기', () => {
       expect(createArg.data.freeMaleCount).toBe(5);
       expect(createArg.data.clientId).toBeNull();
     });
+
+    it('성별 미상 인원을 무료·유료별로 저장하고, 안 보내면 0이다', async () => {
+      const body = { recordType: 'AGGREGATE', categoryId: leafCategory.id, date: '2026-01-01' };
+      const post = (extra: object) => {
+        vi.mocked(prisma.category.findFirst).mockResolvedValueOnce(leafCategory as never);
+        vi.mocked(prisma.performanceRecord.create).mockResolvedValueOnce({ id: 'rec-agg' } as never);
+        return request(adminApp).post('/api/performance-records').send({ ...body, ...extra });
+      };
+
+      expect((await post({ freeUnknownCount: 12, paidUnknownCount: 3 })).status).toBe(201);
+      expect((await post({})).status).toBe(201);
+      const saved = vi.mocked(prisma.performanceRecord.create).mock.calls.slice(-2).map((c) => c[0].data);
+      expect(saved[0]).toMatchObject({ freeUnknownCount: 12, paidUnknownCount: 3 });
+      expect(saved[1]).toMatchObject({ freeUnknownCount: 0, paidUnknownCount: 0 });
+    });
   });
 
   describe('PARTNER 유형', () => {

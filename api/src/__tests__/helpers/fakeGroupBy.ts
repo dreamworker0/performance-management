@@ -18,6 +18,8 @@ export type RawRecord = {
   freeFemaleCount?: number | null;
   paidMaleCount?: number | null;
   paidFemaleCount?: number | null;
+  freeUnknownCount?: number | null;
+  paidUnknownCount?: number | null;
   /** 이용자 프로필 — client.findMany 응답으로 나간다. 셋 다 없으면 프로필 없는 이용자다. */
   gender?: 'male' | 'female' | 'other' | null;
   birthDate?: Date | null;
