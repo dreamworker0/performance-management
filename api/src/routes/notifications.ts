@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
-import { requireRole, type AuthenticatedRequest } from '../middleware/auth.js';
+import { requireRole, type AuthenticatedRequest, type Role } from '../middleware/auth.js';
 import { sendPushToOrgMembers, createInAppNotifications } from '../lib/notification.js';
 import type { Request, Response, NextFunction } from 'express';
 import { getLogger } from '../middleware/requestContext.js';
@@ -14,10 +14,17 @@ import {
   markAllMyNotificationsRead,
   deleteMyNotification,
 } from '../services/notificationService.js';
+import {
+  createNotice, deleteNotice, listOrgNotices, listMyNotices, listNoticeReaders,
+  markMyNoticeRead, markMyRecentNoticesRead,
+} from '../services/noticeService.js';
 
 // 알림 발송 — Functions sendAdminNotice 이관 (users 미러 제거, 2026-07-06).
 // 멤버 조회·인앱 알림 모두 PG 정본(인앱 알림은 2026-10-16 Firestore notifications 에서 이관, A4).
 const router = Router();
+
+/** 공지를 보내고, 기관의 모든 공지와 읽은 사람을 볼 수 있는 역할 */
+const NOTICE_MANAGER_ROLES: Role[] = ['superAdmin', 'admin', 'teamLeader'];
 
 const NoticeSchema = z.object({
   title: z.string().trim().min(1).max(100),
@@ -39,7 +46,7 @@ router.post(
   '/admin-notice',
   // 기관 전체에 관리자 명의로 나가는 공지다. 'employee'가 들어 있어 일반 직원이
   // 발송할 수 있었고, 정작 프론트가 버튼을 그려 주는 teamLeader는 403이었다.
-  requireRole('superAdmin', 'admin', 'teamLeader'),
+  requireRole(...NOTICE_MANAGER_ROLES),
   noticeLimiter,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -52,9 +59,24 @@ router.post(
 
       const members = await listActiveMemberIds(r.organizationId);
 
-      await createInAppNotifications(
-        members.map((m) => m.id), 'admin_notice', title, `${senderName}: ${message}`, r.organizationId,
+      // 원본을 먼저 남긴다 — 저장에 실패하면 아무에게도 보내지 않는다.
+      // 보낸 사람이 users 표에 없으면 비워 둔다(FK) — 발송까지 막히지 않게.
+      const notice = await createNotice(
+        r.organizationId, sender ? r.uid : null, { title, message },
+        members.map((m) => m.id).filter((id) => id !== r.uid),
       );
+
+      try {
+        await createInAppNotifications(
+          members.map((m) => m.id), 'admin_notice', title, `${senderName}: ${message}`, r.organizationId,
+        );
+      } catch (err) {
+        // 알림이 안 갔으면 원본도 거둔다 — 다시 보낼 때 같은 공지가 두 번 남지 않게.
+        await deleteNotice(r.organizationId, notice.id).catch((cleanupErr: unknown) => {
+          getLogger(req).error({ event: 'admin_notice_cleanup_failed', noticeId: notice.id, err: cleanupErr }, '공지 원본 정리 실패');
+        });
+        throw err;
+      }
 
       const pushed = await sendPushToOrgMembers(
         r.organizationId,
@@ -82,6 +104,38 @@ function myScope(req: Request, res: Response): { organizationId: string; uid: st
   return { organizationId: r.organizationId, uid: r.uid };
 }
 
+// ── 공지 모아보기 ─────────────────────────────────────────────────
+const NoticeListQuery = z.object({ cursor: z.string().min(1).max(64).optional() });
+
+/** 관리자·팀장은 기관의 모든 공지와 읽은 인원을, 나머지는 본인이 받은 공지만 본다. */
+router.get('/notices', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const me = myScope(req, res); if (!me) return;
+    const { cursor } = NoticeListQuery.parse(req.query);
+    const canManage = NOTICE_MANAGER_ROLES.includes((req as AuthenticatedRequest).role);
+    res.json(canManage
+      ? await listOrgNotices(me.organizationId, me.uid, cursor)
+      : await listMyNotices(me.organizationId, me.uid, cursor));
+  } catch (err) { next(err); }
+});
+
+/** 누가 읽었는지 — 관리자·팀장만 */
+router.get('/notices/:id/readers', requireRole(...NOTICE_MANAGER_ROLES), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const me = myScope(req, res); if (!me) return;
+    res.json(await listNoticeReaders(me.organizationId, req.params.id as string));
+  } catch (err) { next(err); }
+});
+
+/** 목록에서 펼쳐 읽음. 이미 읽었거나 내가 받은 것이 아니면 아무 일도 없다 — 존재를 알려 주지 않는다. */
+router.post('/notices/:id/read', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const me = myScope(req, res); if (!me) return;
+    await markMyNoticeRead(me.organizationId, me.uid, req.params.id as string);
+    res.status(204).end();
+  } catch (err) { next(err); }
+});
+
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const me = myScope(req, res); if (!me) return;
@@ -99,7 +153,10 @@ router.get('/unread', async (req: Request, res: Response, next: NextFunction) =>
 router.post('/read-all', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const me = myScope(req, res); if (!me) return;
-    res.json({ updated: await markAllMyNotificationsRead(me.organizationId, me.uid) });
+    const updated = await markAllMyNotificationsRead(me.organizationId, me.uid);
+    // 종은 공지 전문을 보여 주므로 공지도 읽은 것으로 친다.
+    await markMyRecentNoticesRead(me.organizationId, me.uid);
+    res.json({ updated });
   } catch (err) { next(err); }
 });
 

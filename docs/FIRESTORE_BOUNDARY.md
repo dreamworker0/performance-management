@@ -118,7 +118,7 @@
 | 초대 코드 가입 (Functions `joinOrganization`) | `POST /api/users/join` — 기관 검증(FS)·역할 결정(PG)·PG 등록·클레임 설정·사전 등록 승계(2026-10-14부터 PG)·첫직원 스탬프를 서버 1회 처리 |
 | 클레임 동기화 (`setCustomClaims` 트리거) | 폐기 — join·역할변경·탈퇴·제거·복원·슈퍼관리자 승격/강등 시 API가 직접 설정 |
 | 계정 복원 (Functions `restoreUser`) | `POST /api/users/restore` |
-| 기관 공지 (Functions `sendAdminNotice`) | `POST /api/notifications/admin-notice` (PG 멤버 fan-out) |
+| 기관 공지 (Functions `sendAdminNotice`) | `POST /api/notifications/admin-notice` (PG 멤버 fan-out, 원본·읽음 기록은 `org_notices`·`org_notice_recipients`) |
 | 슈퍼관리자 관리 (프론트 FS 쿼리) | `/api/super-admins` (GET/POST/DELETE) |
 | FCM 토큰 (`users/{uid}.fcmToken`) | PG `users.fcmToken` + `PATCH /api/users/me/fcm-token` |
 | 배치 3종의 "직원 존재" users 쿼리 | 기관 문서 `firstEmployeeRegisteredAt` 필드로 판별 |
