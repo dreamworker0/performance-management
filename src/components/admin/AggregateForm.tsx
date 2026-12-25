@@ -82,7 +82,7 @@ export function AggregateForm({
             min={0}
             value={freeMale}
             onChange={(e) => setFreeMale(Math.max(0, Number(e.target.value)))}
-            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            className="w-full min-h-12 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
         <EditField label="무료 여">
@@ -91,7 +91,7 @@ export function AggregateForm({
             min={0}
             value={freeFemale}
             onChange={(e) => setFreeFemale(Math.max(0, Number(e.target.value)))}
-            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            className="w-full min-h-12 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
         <EditField label="무료 미상">
@@ -100,7 +100,7 @@ export function AggregateForm({
             min={0}
             value={freeUnknown}
             onChange={(e) => setFreeUnknown(Math.max(0, Number(e.target.value)))}
-            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            className="w-full min-h-12 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
         <EditField label="유료 남">
@@ -109,7 +109,7 @@ export function AggregateForm({
             min={0}
             value={paidMale}
             onChange={(e) => setPaidMale(Math.max(0, Number(e.target.value)))}
-            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            className="w-full min-h-12 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
         <EditField label="유료 여">
@@ -118,7 +118,7 @@ export function AggregateForm({
             min={0}
             value={paidFemale}
             onChange={(e) => setPaidFemale(Math.max(0, Number(e.target.value)))}
-            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            className="w-full min-h-12 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
         <EditField label="유료 미상">
@@ -127,7 +127,7 @@ export function AggregateForm({
             min={0}
             value={paidUnknown}
             onChange={(e) => setPaidUnknown(Math.max(0, Number(e.target.value)))}
-            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            className="w-full min-h-12 px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
         <div className="col-span-3">

@@ -240,7 +240,7 @@ export default function MyRecords() {
                                                     <div className="col-span-2 text-xs font-semibold text-surface-500">성별·유/무료 인원 상세</div>
                                                     <div><span className="text-[11px] text-surface-400">남성:</span> <span className="font-semibold">{((rec.freeMaleCount ?? 0) + (rec.paidMaleCount ?? 0))}명</span> <span className="text-xs text-surface-400">(무료 {rec.freeMaleCount ?? 0} / 유료 {rec.paidMaleCount ?? 0})</span></div>
                                                     <div><span className="text-[11px] text-surface-400">여성:</span> <span className="font-semibold">{((rec.freeFemaleCount ?? 0) + (rec.paidFemaleCount ?? 0))}명</span> <span className="text-xs text-surface-400">(무료 {rec.freeFemaleCount ?? 0} / 유료 {rec.paidFemaleCount ?? 0})</span></div>
-                                                    {counts.unknown > 0 && (<div><span className="text-[11px] text-surface-400">미상:</span> <span className="font-semibold">{counts.unknown}명</span> <span className="text-xs text-surface-400">(무료 {rec.freeUnknownCount ?? 0} / 유료 {rec.paidUnknownCount ?? 0})</span></div>)}
+                                                    {counts.unknown > 0 && (<div><span className="text-[11px] text-surface-500 dark:text-surface-400">미상:</span> <span className="font-semibold">{counts.unknown}명</span> <span className="text-xs text-surface-500 dark:text-surface-400">(무료 {rec.freeUnknownCount ?? 0} / 유료 {rec.paidUnknownCount ?? 0})</span></div>)}
                                                 </div>
                                             )}
                                             
