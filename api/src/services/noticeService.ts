@@ -67,7 +67,7 @@ const BELL_COPY_AFTER_MS = 60_000;
 export async function deleteSentNotice(organizationId: string, noticeId: string, onlySenderUid?: string) {
   const notice = await prisma.orgNotice.findFirst({
     where: { id: noticeId, organizationId },
-    select: { senderUid: true, title: true, message: true, createdAt: true },
+    select: { senderUid: true, title: true, message: true, createdAt: true, _count: { select: { recipients: true } } },
   });
   if (!notice) throw { status: 404, message: '공지를 찾을 수 없습니다.' };
   if (onlySenderUid !== undefined && notice.senderUid !== onlySenderUid) {
@@ -87,10 +87,14 @@ export async function deleteSentNotice(organizationId: string, noticeId: string,
   });
   const messages = candidates.map((c) => c.message).filter((m) => m.endsWith(`: ${notice.message}`));
 
-  await prisma.$transaction([
+  const [, deleted] = await prisma.$transaction([
     prisma.inAppNotification.deleteMany({ where: { organizationId, ...bellCopies, message: { in: messages } } }),
     prisma.orgNotice.deleteMany({ where: { id: noticeId, organizationId } }),
   ]);
+  // 그 사이 다른 사람이 먼저 지웠다 — 감사 로그에 두 번 남기지 않는다.
+  if (deleted.count === 0) throw { status: 404, message: '공지를 찾을 수 없습니다.' };
+
+  return { sentAt: notice.createdAt, senderUid: notice.senderUid, recipientCount: notice._count.recipients };
 }
 
 /** 관리자·팀장 — 기관의 모든 공지와 받은·읽은 인원 */

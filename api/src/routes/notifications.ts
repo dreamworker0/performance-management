@@ -14,6 +14,7 @@ import {
   markAllMyNotificationsRead,
   deleteMyNotification,
 } from '../services/notificationService.js';
+import { recordAudit, AuditAction } from '../services/auditLogService.js';
 import {
   createNotice, deleteNotice, deleteSentNotice, listOrgNotices, listMyNotices, listNoticeReaders,
   markMyNoticeRead, markMyRecentNoticesRead,
@@ -133,7 +134,21 @@ router.delete('/notices/:id', requireRole(...NOTICE_MANAGER_ROLES), async (req: 
     const me = myScope(req, res); if (!me) return;
     const noticeId = req.params.id as string;
     const ownOnly = (req as AuthenticatedRequest).role === 'teamLeader';
-    await deleteSentNotice(me.organizationId, noticeId, ownOnly ? me.uid : undefined);
+    const deleted = await deleteSentNotice(me.organizationId, noticeId, ownOnly ? me.uid : undefined);
+    // 제목·내용은 남기지 않는다 — 이용자 이름이 들어 있을 수 있다.
+    await recordAudit({
+      organizationId: me.organizationId,
+      action: AuditAction.NOTICE_DELETE,
+      actorUid: me.uid,
+      targetType: 'OrgNotice',
+      targetId: noticeId,
+      targetCount: 1,
+      metadata: {
+        sentAt: deleted.sentAt.toISOString(),
+        recipientCount: deleted.recipientCount,
+        sentByActor: deleted.senderUid === me.uid,
+      },
+    });
     getLogger(req).info(
       { event: 'admin_notice_deleted', organizationId: me.organizationId, noticeId, by: me.uid },
       '기관 공지 삭제',
