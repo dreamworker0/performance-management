@@ -75,17 +75,20 @@ export async function deleteSentNotice(organizationId: string, noticeId: string,
   }
 
   const sentAt = notice.createdAt.getTime();
+  const bellCopies = {
+    type: 'admin_notice',
+    title: notice.title,
+    createdAt: { gte: new Date(sentAt - BELL_COPY_BEFORE_MS), lte: new Date(sentAt + BELL_COPY_AFTER_MS) },
+  };
+  // 알림에는 "보낸 사람: 내용" 으로 저장된다. DB 의 endsWith(LIKE)는 글 속의 % _ \ 를 기호로
+  // 읽으므로, 후보 글을 받아 여기서 견주고 정확히 같은 글만 지운다.
+  const candidates = await prisma.inAppNotification.findMany({
+    where: { organizationId, ...bellCopies }, distinct: ['message'], select: { message: true },
+  });
+  const messages = candidates.map((c) => c.message).filter((m) => m.endsWith(`: ${notice.message}`));
+
   await prisma.$transaction([
-    prisma.inAppNotification.deleteMany({
-      where: {
-        organizationId,
-        type: 'admin_notice',
-        title: notice.title,
-        // 알림에는 "보낸 사람: 내용" 으로 저장된다
-        message: { endsWith: `: ${notice.message}` },
-        createdAt: { gte: new Date(sentAt - BELL_COPY_BEFORE_MS), lte: new Date(sentAt + BELL_COPY_AFTER_MS) },
-      },
-    }),
+    prisma.inAppNotification.deleteMany({ where: { organizationId, ...bellCopies, message: { in: messages } } }),
     prisma.orgNotice.deleteMany({ where: { id: noticeId, organizationId } }),
   ]);
 }

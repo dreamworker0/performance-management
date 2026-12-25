@@ -344,6 +344,7 @@ describe('공지 모아보기·읽음 확인', () => {
 
 describe('DELETE /notices/:id — 보낸 공지 삭제', () => {
   const at = new Date('2026-12-25T01:00:00Z');
+  beforeEach(() => { vi.mocked(prisma.inAppNotification.findMany).mockResolvedValue([]); });
   const row = { senderUid: 'tl1', title: '휴관', message: '내일 휴관', createdAt: at };
   const leader = { uid: 'tl1', role: 'teamLeader' as Role, organizationId: 'org1' };
   const nothingDeleted = () => {
@@ -351,8 +352,12 @@ describe('DELETE /notices/:id — 보낸 공지 삭제', () => {
     expect(prisma.inAppNotification.deleteMany).not.toHaveBeenCalled();
   };
 
-  it('관리자는 남이 보낸 공지도 지우고, 알림 종에 남은 같은 공지도 함께 지운다', async () => {
-    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce(row as never);
+  // LIKE 로 견주면 % _ 는 아무 글자나 맞고 \ 는 뒤 글자를 삼킨다 — 글 그대로 견줘야 한다
+  it.each(['내일 휴관', '참여율 50%_이상 C:\\공유'])('관리자는 남이 보낸 공지(%s)도 지우고, 알림 종에 남은 같은 공지만 함께 지운다', async (message) => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce({ ...row, message } as never);
+    vi.mocked(prisma.inAppNotification.findMany).mockResolvedValueOnce([
+      { message: `박팀장: ${message}` }, { message: '박팀장: 참여율 50점 이상 C:공유' },
+    ] as never);
 
     const res = await request(makeApp(admin)).delete('/api/notifications/notices/k1');
 
@@ -360,7 +365,7 @@ describe('DELETE /notices/:id — 보낸 공지 삭제', () => {
     expect(prisma.orgNotice.deleteMany).toHaveBeenCalledWith({ where: { id: 'k1', organizationId: 'org1' } });
     expect(vi.mocked(prisma.inAppNotification.deleteMany).mock.calls[0]![0]).toEqual({
       where: {
-        organizationId: 'org1', type: 'admin_notice', title: '휴관', message: { endsWith: ': 내일 휴관' },
+        organizationId: 'org1', type: 'admin_notice', title: '휴관', message: { in: [`박팀장: ${message}`] },
         createdAt: { gte: new Date('2026-12-25T00:59:55Z'), lte: new Date('2026-12-25T01:01:00Z') },
       },
     });
