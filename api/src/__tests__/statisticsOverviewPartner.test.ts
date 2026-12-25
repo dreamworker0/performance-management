@@ -214,4 +214,15 @@ describe('실적 현황판 — 유료·무료·미지정', () => {
     // 유료·무료로 나눠 받아도 같은 단체는 실인원 1이다.
     expect(res.uniqueClients).toBe(3);
   });
+
+  it('집계의 성별 미상 인원도 무료·유료에 맞게 센다', async () => {
+    mockGroupByFrom(prisma, [
+      { ...base, recordType: 'AGGREGATE', isPaid: null, freeMaleCount: 1, freeUnknownCount: 30, paidUnknownCount: 5 },
+    ]);
+
+    const res = await overview();
+
+    expect(res.paidSplit).toEqual({ paid: 5, free: 31, unset: 0, unsetRecords: 0 });
+    expect(res.aggregateTotal).toBe(36);
+  });
 });

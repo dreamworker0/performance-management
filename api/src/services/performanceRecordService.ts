@@ -90,6 +90,8 @@ export async function getPerformanceRecordsList(
       freeFemaleCount: true,
       paidMaleCount: true,
       paidFemaleCount: true,
+      freeUnknownCount: true,
+      paidUnknownCount: true,
       isPaid: true,
       note: true,
       client: {
@@ -215,6 +217,8 @@ export interface PerformanceRecordInput {
   freeFemaleCount?: number | null;
   paidMaleCount?: number | null;
   paidFemaleCount?: number | null;
+  freeUnknownCount?: number | null;
+  paidUnknownCount?: number | null;
   extraValues?: Record<string, string | number | null> | null;
   isPaid?: boolean | null;
   note?: string | null;
@@ -266,6 +270,8 @@ export async function createPerformanceRecordSingle(
         freeFemaleCount: body.freeFemaleCount ?? null,
         paidMaleCount: body.paidMaleCount ?? null,
         paidFemaleCount: body.paidFemaleCount ?? null,
+        freeUnknownCount: body.freeUnknownCount ?? null,
+        paidUnknownCount: body.paidUnknownCount ?? null,
         extraValues: (body.extraValues as never) ?? null,
         isPaid: body.isPaid ?? null,
         note: body.note ?? null,

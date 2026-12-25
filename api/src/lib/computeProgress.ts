@@ -87,6 +87,8 @@ export async function computeProgress(
       freeFemaleCount: true,
       paidMaleCount: true,
       paidFemaleCount: true,
+      freeUnknownCount: true,
+      paidUnknownCount: true,
       date: true,
       session: true,
     },
@@ -135,7 +137,9 @@ export async function computeProgress(
           (r.freeMaleCount ?? 0) +
           (r.freeFemaleCount ?? 0) +
           (r.paidMaleCount ?? 0) +
-          (r.paidFemaleCount ?? 0);
+          (r.paidFemaleCount ?? 0) +
+          (r.freeUnknownCount ?? 0) +
+          (r.paidUnknownCount ?? 0);
         break;
       case 'PARTNER':
         if (r.partnerId) partnerOrgs.add(r.partnerId);

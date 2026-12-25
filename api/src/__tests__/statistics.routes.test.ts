@@ -135,6 +135,21 @@ describe('GET /api/statistics/by-category', () => {
     expect(row.staffCount).toBe(1);
     expect(row.target).toEqual({ count: 10, uniquePeople: 5, totalPeople: 100 });
   });
+
+  it('집계의 성별 미상 인원은 미상 칸에 들어가고 연인원 합계에 포함된다', async () => {
+    vi.mocked(prisma.category.findMany).mockResolvedValueOnce([
+      { id: 'leaf1', path: '/A/leaf1', name: 'leaf1', targetCount: null, targetUniquePeople: null, targetTotalPeople: null },
+    ] as never);
+    mockGroupByFrom([
+      { categoryId: 'leaf1', recordType: 'AGGREGATE', date: new Date('2026-04-01'), session: 1, freeMaleCount: 3, freeFemaleCount: 2, paidMaleCount: 1, paidFemaleCount: 4, freeUnknownCount: 30, paidUnknownCount: 5 },
+    ]);
+
+    const res = await request(adminApp).get('/api/statistics/by-category?from=2026-01-01&to=2026-12-31');
+    const row = res.body.rows[0];
+    expect(row.totalUnknown).toBe(35);
+    expect(row.totalFreeMale).toBe(3);
+    expect(row.totalAll).toBe(45);
+  });
 });
 
 describe('by-category — groupBy 이관의 함정', () => {
