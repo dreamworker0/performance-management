@@ -218,6 +218,11 @@ export interface PerformanceOverview {
   byDepth?: Record<number, Array<{ name: string; total: number; unique: number }>>;
   extra: ExtraFieldStat[];
   /**
+   * 유료·무료·미지정 연인원(셋의 합 = 총 연인원). breakdown은 미지정을 무료에 넣어 센다.
+   * unsetRecords는 미지정 실적 건수. 예전 서버 응답에는 없어 옵셔널로 둔다(배포 순서 무관).
+   */
+  paidSplit?: { paid: number; free: number; unset: number; unsetRecords: number };
+  /**
    * 실인원 기준 분포 — 위 분포(연인원 가중)를 사람마다 한 번씩 다시 센 것.
    * 단체는 빠진다(persons ≤ uniqueClients). 유료·무료를 모두 이용한 사람은 breakdown 양쪽에 1씩.
    * 예전 서버 응답에는 없어 옵셔널로 둔다(Hosting·Cloud Run 배포 순서 무관).

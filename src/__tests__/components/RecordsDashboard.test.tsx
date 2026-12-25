@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 
 // ── Mocks ──
@@ -270,5 +271,41 @@ describe('RecordsDashboard — 조회별 실패', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     // 실패를 알리면서 성공을 알리면 둘 다 못 믿게 된다.
     expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe('RecordsDashboard — 유료·무료 연인원', () => {
+  const PAID = { ...OVERVIEW, paidSplit: { paid: 12, free: 345, unset: 67, unsetRecords: 8 } };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetPerformanceOverview.mockResolvedValue(PAID);
+    mockGetActivityMonitor.mockResolvedValue(MONITOR);
+  });
+
+  const renderAt = (canOpenRecords: boolean) =>
+    render(<MemoryRouter><RecordsDashboard canOpenRecords={canOpenRecords} /></MemoryRouter>);
+
+  it('무료·유료·미지정을 따로 보여주고, 미지정 실적 목록으로 이어진다', async () => {
+    renderAt(true);
+    const link = await screen.findByRole('link', { name: /미지정 실적 8건 보기/ });
+    expect(link).toHaveAttribute('href', `/admin/records?paid=unset&from=${thisFrom}&to=${thisTo}`);
+    for (const [label, value] of [['무료 연인원', '345'], ['유료 연인원', '12'], ['유료/무료 미지정', '67']]) {
+      expect(screen.getByText(label!).closest('.rounded-lg')).toHaveTextContent(value!);
+    }
+  });
+
+  it('실적 목록을 볼 수 없는 사람에게는 링크를 보여주지 않는다', async () => {
+    renderAt(false);
+    await screen.findByText('유료/무료 미지정');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('예전 서버가 값을 주지 않으면 0으로 꾸미지 않고 카드를 숨긴다', async () => {
+    mockGetPerformanceOverview.mockResolvedValue(OVERVIEW);
+    renderAt(true);
+    await waitFor(() => expect(mockGetActivityMonitor).toHaveBeenCalled());
+    await screen.findByText('사업별 실적 Top 10');
+    expect(screen.queryByText('무료 연인원')).toBeNull();
   });
 });

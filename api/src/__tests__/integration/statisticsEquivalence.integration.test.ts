@@ -606,11 +606,15 @@ describe.skipIf(SKIP_DB_TESTS)('통계 집계 동등성 기준선', () => {
         ['instructor', userR2, undefined],
       ] as const;
       for (const [role, uid, catId] of cases) {
-        // byDepth(그래프 표의 단계별 이름 합치기)와 unique(실인원 기준 분포)는 옛 구현에 없던
-        // 필드라 기준선 비교에서 뺀다.
-        const { byDepth, unique, ...next } = await stats.getPerformanceOverview(orgR, role, uid, null, RFROM, RTO, undefined, catId);
+        // byDepth(그래프 표의 단계별 이름 합치기)와 unique(실인원 기준 분포), paidSplit(유료·무료·
+        // 미지정)은 옛 구현에 없던 필드라 기준선 비교에서 뺀다.
+        const { byDepth, unique, paidSplit, ...next } = await stats.getPerformanceOverview(orgR, role, uid, null, RFROM, RTO, undefined, catId);
         const prev = await legacyOA.getPerformanceOverviewLegacy(orgR, role, uid, null, RFROM, RTO, undefined, catId);
         expect(normalizeIncome(next), `${role}/${catId ?? '전체'}`).toEqual(normalizeIncome(prev));
+
+        // paidSplit 은 전체 연인원을 빠짐없이, 겹치지 않게 나눈 것이다.
+        expect(paidSplit.paid + paidSplit.free + paidSplit.unset, `${role}/${catId ?? '전체'} paidSplit`)
+          .toBe(next.individualTotal + next.aggregateTotal);
 
         // 대신 byDepth 가 같은 데이터에서 나왔는지 본다 — 단계마다 연인원 합은 사업별 합과 같고,
         // 실인원(합집합)은 어느 행도 전체 실인원을 넘지 않는다.

@@ -372,7 +372,7 @@ export default function AdminLayout() {
                     <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="w-8 h-8 spinner" /></div>}>
                         <Routes>
                             {/* 모든 화면은 guard를 거친다 — 새 라우트를 더할 때도 메뉴 경로와 함께 감싼다 */}
-                            <Route path="dashboard" element={guard('/admin/dashboard', <RecordsDashboard />)} />
+                            <Route path="dashboard" element={guard('/admin/dashboard', <RecordsDashboard canOpenRecords={visibleMenuItems.some(item => item.to === '/admin/records')} />)} />
                             <Route path="employees" element={guard('/admin/employees', <EmployeeManager />)} />
                             <Route path="categories" element={guard('/admin/categories', <CategoryTreeManager />)} />
                             <Route path="progress" element={guard('/admin/progress', <StatisticsDashboard />)} />
