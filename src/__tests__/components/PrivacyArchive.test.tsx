@@ -40,7 +40,7 @@ describe('2027년 1월 4일 개정', () => {
         render(<MemoryRouter><PrivacyPage /></MemoryRouter>);
 
         expect(screen.getByText('시행일: 2027년 1월 4일')).toBeInTheDocument();
-        expect(screen.getByText(/그 전까지는 2026년 10월 12일 시행본이 적용됩니다/)).toBeInTheDocument();
+        expect(screen.getByText(/1월 4일 전까지는 2026년 10월 12일 시행본이 적용됩니다/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /직전 처리방침 보기/ })).toHaveAttribute('href', '/privacy/2026-10-12');
         expect(screen.getByRole('heading', { name: /개인정보 보호책임자/ })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /@/ }).getAttribute('href')).toMatch(/^mailto:/);

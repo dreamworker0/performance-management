@@ -61,6 +61,7 @@ export default function PrivacyPage() {
                     <div className="text-center border-b border-surface-100 dark:border-surface-700 pb-6">
                         <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100 mb-1">개인정보 처리방침</h1>
                         <p className="text-sm text-surface-600 dark:text-surface-400">시행일: 2027년 1월 4일</p>
+                        <p className="mt-1 text-xs text-surface-600 dark:text-surface-400">2027년 1월 4일 전까지는 2026년 10월 12일 시행본이 적용됩니다.</p>
                     </div>
 
                     {/* 제1조 */}
@@ -238,7 +239,7 @@ export default function PrivacyPage() {
                                     <TransferItem
                                         name="Databricks, Inc. (Neon 데이터베이스 호스팅)"
                                         country="싱가포르 (AWS ap-southeast-1)"
-                                        items="이용자 이름·식별번호·성별·생년월일·연락처·주소·행정동·소득 구간·비고·기관별 추가 항목, 상담 및 실적 기록(기관이 직접 적은 민감정보가 있으면 포함), 회원 계정 정보(알림 수신 토큰 포함) (연락처·주소는 암호화된 상태로 저장)"
+                                        items="이용자 이름·식별번호·성별·생년월일·연락처·주소·행정동·소득 구간·비고·기관별 추가 항목, 상담 및 실적 기록(기관이 직접 적은 민감정보가 있으면 포함), 회원 계정 정보(알림 수신 토큰 포함), 기관 공지를 읽은 직원과 시각 (연락처·주소는 암호화된 상태로 저장)"
                                         timing="서비스 이용 시점에 정보통신망을 통해 상시 전송·저장"
                                         purpose="서비스 데이터베이스 운영"
                                         retention="기관 삭제 또는 위탁계약 종료 시까지"
@@ -312,6 +313,7 @@ export default function PrivacyPage() {
                                 <li>비영리 증빙서류(고유번호증/사업자등록증) 사본은 <strong>승인 후 30일 경과 시 자동 파기</strong>됩니다.</li>
                                 <li>반려된 기관 신청서(신청자 이름·연락처·이메일, 고유번호, 증빙서류 사본)는 <strong>반려일로부터 90일 경과 시 자동 파기</strong>됩니다.</li>
                                 <li>실적 입력·수정·삭제 이력(처리한 직원, 일시, 접속 IP, 변경 항목)은 <strong>기록 후 3년 경과 시 자동 파기</strong>됩니다.</li>
+                                <li>기관 공지를 읽은 기록은 그 공지나 직원 계정을 삭제할 때 함께 파기되며, 그 외에는 기관이 서비스를 이용하는 동안 보관합니다.</li>
                                 <li>개인정보 내보내기·권한 변경 등 고위험 행위의 감사 기록(처리한 직원, 일시, 접속 IP)은 사고 경위 확인을 위해 기관이 서비스를 이용하는 동안 보관하며, 내보낸 개인정보의 내용은 기록하지 않습니다.</li>
                                 <li>
                                     기관을 삭제하면 30일의 유예 기간 동안 복구할 수 있으며, 유예 기간이 지나면 이용자·실적·상담 기록·사업·단체 정보 등
@@ -386,17 +388,22 @@ export default function PrivacyPage() {
                                 <dd className="text-surface-700 dark:text-surface-300">김종원 (대표)</dd>
                                 <dt className="text-surface-500 dark:text-surface-400">연락처</dt>
                                 <dd className="text-surface-700 dark:text-surface-300 break-all">
-                                    <a href="mailto:ehsheh@gmail.com" className="text-primary-600 underline dark:text-primary-400">ehsheh@gmail.com</a>
+                                    <a href="mailto:ehsheh@gmail.com" className="min-h-12 inline-flex items-center text-primary-600 underline dark:text-primary-400">ehsheh@gmail.com</a>
                                 </dd>
                             </dl>
+                            <p>개인정보 침해에 대한 신고나 상담, 분쟁 조정이 필요하면 다음 기관에도 문의할 수 있습니다.</p>
+                            <ul className="list-disc list-inside space-y-1 ml-2">
+                                <li>개인정보침해신고센터: 국번 없이 118 (privacy.kisa.or.kr)</li>
+                                <li>개인정보분쟁조정위원회: 1833-6972 (www.kopico.go.kr)</li>
+                            </ul>
                         </div>
                     </section>
 
                     <div className="border-t border-surface-100 dark:border-surface-700 pt-4 text-center">
                         <p className="text-xs text-surface-600 dark:text-surface-400">
-                            본 개인정보 처리방침은 2027년 1월 4일부터 시행되며, 그 전까지는 2026년 10월 12일 시행본이 적용됩니다.
-                            (바뀐 내용 — 제1조·제5조·제6조 장애 정보 전용 입력란이 없음을 반영, 제1조 공지 읽음 기록 추가,
-                            제8조 권리 행사 방법 보완, 제9조 추가 암호화 범위 명시, 제11조 운영 주체 및 개인정보 보호책임자 신설)
+                            본 개인정보 처리방침은 2027년 1월 4일부터 시행됩니다.
+                            (바뀐 내용 — 제1조·제5조·제6조 장애 정보 전용 입력란이 없음을 반영, 제1조·제6조·제7조 공지 읽음 기록 추가,
+                            제8조 권리 행사 방법 보완, 제9조 추가 암호화 범위 명시, 제11조 운영 주체, 개인정보 보호책임자 및 권익침해 구제 기관 신설)
                         </p>
                         <Link
                             to="/privacy/2026-10-12"
