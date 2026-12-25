@@ -69,7 +69,7 @@ export function getPerformanceRecordCounts(
   return apiFetch(`/performance-records/counts${qs ? `?${qs}` : ''}`);
 }
 
-import { useOfflineQueueStore } from '../../store/useOfflineQueueStore';
+import { useOfflineQueueStore, type PerformanceDraft } from '../../store/useOfflineQueueStore';
 import toast from 'react-hot-toast';
 import { PerformanceRecordsResponseSchema, EnrollmentsResponseSchema } from '../../schemas/api';
 
@@ -201,6 +201,8 @@ export function createBulkRecords(data: BulkAttendanceInput): Promise<BulkRecord
         participantName: e.participantName,
         isPaid: e.isPaid,
         note: e.note,
+        // 직원교육 시간·구분 — 빠뜨리면 저장된 것처럼 보이고 값만 사라진다
+        extraValues: e.extraValues as PerformanceDraft['extraValues'],
       });
     });
 
