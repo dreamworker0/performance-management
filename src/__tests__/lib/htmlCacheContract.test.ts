@@ -40,3 +40,17 @@ describe('화면 주소 캐시', () => {
     expect(screenRule().pattern.test(path)).toBe(false);
   });
 });
+
+// 빌드 해시가 없는 이름 고정 파일. 1년 immutable 로 두면 고쳐도 기존 사용자에게 닿지 않는다.
+// 2026-12-25 이전에 받은 브라우저에는 옛 규칙의 사본이 남아 있다 — 두 파일을 고칠 때는
+// index.html 의 주소에 ?v= 를 붙여야 그 사용자에게도 전달된다.
+describe('이름이 고정된 스크립트 캐시', () => {
+  it.each(['theme-init.js', 'sw-purge.js'])('%s 는 1년 보관 규칙보다 뒤에서 no-cache 로 덮는다', (file) => {
+    const fb = JSON.parse(readFileSync(resolve(root, 'firebase.json'), 'utf8')) as { hosting: { headers: HeaderRule[] } };
+    const rules = fb.hosting.headers;
+    const longCache = rules.findIndex((r) => r.headers.some((h) => h.value.includes('immutable')));
+    const own = rules.findIndex((r) => r.source?.includes(file));
+    expect(own).toBeGreaterThan(longCache);
+    expect(rules[own]!.headers).toContainEqual({ key: 'Cache-Control', value: 'no-cache' });
+  });
+});

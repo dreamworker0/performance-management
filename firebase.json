@@ -26,6 +26,15 @@
         ]
       },
       {
+        "source": "@(theme-init.js|sw-purge.js)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
         "regex": "^/(?:[^a_.][^.]*|a(?:[^p.][^.]*)?|ap(?:[^i.][^.]*)?|api[^/.][^.]*)?$",
         "headers": [
           {
