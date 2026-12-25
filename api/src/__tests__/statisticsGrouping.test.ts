@@ -29,6 +29,8 @@ function leaf(
     clientIdsPaidFemale: new Set(),
     clientIdsFreeMale: new Set(),
     clientIdsFreeFemale: new Set(),
+    clientIdsUnsetMale: new Set(),
+    clientIdsUnsetFemale: new Set(),
     clientIdsUnknown: new Set(),
     clientIdsAll: new Set(),
     partnerIds: new Set(),
@@ -36,6 +38,8 @@ function leaf(
     totalPaidFemale: 0,
     totalFreeMale: 0,
     totalFreeFemale: 0,
+    totalUnsetMale: 0,
+    totalUnsetFemale: 0,
     totalUnknown: 0,
     totalPartnerHead: 0,
     staffSessions: 0,
@@ -170,5 +174,13 @@ describe('depth 0 — 기관 전체를 한 줄로 접는다', () => {
     // p1 이 두 사업에 겹친다 — 합이면 4, 합집합이면 3.
     expect(rows[0]!.uniqueClientTotal).toBe(3);
     expect(rows[0]!.totalAll).toBe(4);
+  });
+});
+
+describe('유료/무료 미지정', () => {
+  it('실인원은 합집합, 연인원은 합으로 접고 계에 넣는다', () => {
+    const unset = { clientIdsAll: new Set(['a']), clientIdsUnsetMale: new Set(['a']), totalUnsetMale: 2 };
+    const [row] = buildCategoryGroupRows([leaf('/대/소/하나', [], unset), leaf('/대/소/둘', [], unset)], 2);
+    expect(row).toMatchObject({ uniqueUnsetMale: 1, totalUnsetMale: 4, uniqueFreeMale: 0, totalFreeMale: 0, uniqueTotal: 1, totalAll: 4 });
   });
 });

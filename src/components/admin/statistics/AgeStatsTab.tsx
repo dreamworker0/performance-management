@@ -10,6 +10,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { useMyOrganization } from '../../../hooks/useMyOrganization';
 import type { AgeTableEntry, AgeTableGroupedRow } from '../../../lib/excelExport';
 import { useStatsTab } from './shared/useStatsTab';
+import { hasUnset, sumUnset } from '../../../lib/paidUnset';
 
 interface Props {
   tree: CategoryTreeItem[];
@@ -300,6 +301,7 @@ function buildAgeGroupedEntries(
       totalPaidFemale: items.reduce((s, r) => s + r.totalPaidFemale, 0),
       totalFreeMale: items.reduce((s, r) => s + r.totalFreeMale, 0),
       totalFreeFemale: items.reduce((s, r) => s + r.totalFreeFemale, 0),
+      ...sumUnset(items),
       totalUnknown: 0,
       total: items.reduce((s, r) => s + r.total, 0),
     });
@@ -310,7 +312,8 @@ function buildAgeGroupedEntries(
 function GroupedAgeStatsTable({ entries, hierarchyColsCount, isLeafLevel, headerCols }: { entries: AgeTableEntry[]; hierarchyColsCount: number; isLeafLevel: boolean; headerCols: string[] }) {
   const grandTotals = useMemo(() => {
     const rowsOnly = entries.filter((e) => e.type === 'row') as AgeTableGroupedRow[];
-    return rowsOnly.reduce(
+    const unset = sumUnset(rowsOnly.map((e) => e.row));
+    const sums = rowsOnly.reduce(
       (acc, r) => ({
         uniquePaidMale: acc.uniquePaidMale + r.row.uniquePaidMale,
         uniquePaidFemale: acc.uniquePaidFemale + r.row.uniquePaidFemale,
@@ -325,7 +328,9 @@ function GroupedAgeStatsTable({ entries, hierarchyColsCount, isLeafLevel, header
       }),
       { uniquePaidMale: 0, uniquePaidFemale: 0, uniqueFreeMale: 0, uniqueFreeFemale: 0, uniqueTotal: 0, totalPaidMale: 0, totalPaidFemale: 0, totalFreeMale: 0, totalFreeFemale: 0, total: 0 }
     );
+    return { ...sums, ...unset };
   }, [entries]);
+  const showUnset = hasUnset([grandTotals]);
 
   return (
     <div className="overflow-x-auto">
@@ -336,19 +341,23 @@ function GroupedAgeStatsTable({ entries, hierarchyColsCount, isLeafLevel, header
               <th key={col} rowSpan={2} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-left">{col}</th>
             ))}
             <th rowSpan={2} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-center">나이대</th>
-            <th colSpan={5} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-center bg-rose-50 dark:bg-rose-900/20">유/무료 실인원</th>
-            <th colSpan={5} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-center bg-sky-50 dark:bg-sky-900/20">유/무료 연인원</th>
+            <th colSpan={showUnset ? 7 : 5} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-center bg-rose-50 dark:bg-rose-900/20">유/무료 실인원</th>
+            <th colSpan={showUnset ? 7 : 5} className="border border-gray-200 dark:border-gray-700 px-2 py-2 text-center bg-sky-50 dark:bg-sky-900/20">유/무료 연인원</th>
           </tr>
           <tr className="text-gray-600 dark:text-gray-400">
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">유료남</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">유료여</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">무료남</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">무료여</th>
+            {showUnset && <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">미지정남</th>}
+            {showUnset && <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">미지정여</th>}
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right font-semibold">계</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">유료남</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">유료여</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">무료남</th>
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">무료여</th>
+            {showUnset && <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">미지정남</th>}
+            {showUnset && <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right">미지정여</th>}
             <th className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right font-semibold">계</th>
           </tr>
         </thead>
@@ -363,11 +372,15 @@ function GroupedAgeStatsTable({ entries, hierarchyColsCount, isLeafLevel, header
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniquePaidFemale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueFreeMale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueFreeFemale}</td>
+                  {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueUnsetMale ?? 0}</td>}
+                  {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueUnsetFemale ?? 0}</td>}
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.uniqueClientTotal}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalPaidMale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalPaidFemale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalFreeMale}</td>
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalFreeFemale}</td>
+                  {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalUnsetMale ?? 0}</td>}
+                  {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.totalUnsetFemale ?? 0}</td>}
                   <td className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-right tabular-nums">{s.total}</td>
                 </tr>
               );
@@ -395,11 +408,15 @@ function GroupedAgeStatsTable({ entries, hierarchyColsCount, isLeafLevel, header
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniquePaidFemale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniqueFreeMale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniqueFreeFemale}</td>
+                {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniqueUnsetMale ?? 0}</td>}
+                {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.uniqueUnsetFemale ?? 0}</td>}
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums font-semibold">{r.uniqueTotal}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalPaidMale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalPaidFemale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalFreeMale}</td>
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalFreeFemale}</td>
+                {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalUnsetMale ?? 0}</td>}
+                {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{r.totalUnsetFemale ?? 0}</td>}
                 <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums font-semibold">{r.total}</td>
               </tr>
             );
@@ -410,11 +427,15 @@ function GroupedAgeStatsTable({ entries, hierarchyColsCount, isLeafLevel, header
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.uniquePaidFemale}</td>
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.uniqueFreeMale}</td>
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.uniqueFreeFemale}</td>
+            {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.uniqueUnsetMale ?? 0}</td>}
+            {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.uniqueUnsetFemale ?? 0}</td>}
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.uniqueTotal}</td>
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.totalPaidMale}</td>
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.totalPaidFemale}</td>
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.totalFreeMale}</td>
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.totalFreeFemale}</td>
+            {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.totalUnsetMale ?? 0}</td>}
+            {showUnset && <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.totalUnsetFemale ?? 0}</td>}
             <td className="border border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums">{grandTotals.total}</td>
           </tr>
         </tbody>

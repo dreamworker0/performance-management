@@ -11,7 +11,7 @@ vi.mock('../lib/prisma.js', () => ({
 vi.mock('../middleware/auth.js', () => ({ scopeCategoriesForRole: vi.fn(async () => ({})) }));
 vi.mock('../lib/statsGuard.js', () => ({ assertStatsScope: vi.fn() }));
 
-import { getPerformanceOverview } from '../services/statisticsPerformanceService.js';
+import { getPerformanceOverview, getStatisticsByAge, getStatisticsByCategory } from '../services/statisticsPerformanceService.js';
 import { prisma } from '../lib/prisma.js';
 import { mockGroupByFrom } from './helpers/fakeGroupBy.js';
 
@@ -224,5 +224,46 @@ describe('실적 현황판 — 유료·무료·미지정', () => {
 
     expect(res.paidSplit).toEqual({ paid: 5, free: 31, unset: 0, unsetRecords: 0 });
     expect(res.aggregateTotal).toBe(36);
+  });
+});
+
+// 통계의 무료 인원에 미지정이 섞여, 엑셀에서 '무료'만 센 수와 맞지 않았다(2026-12-25).
+describe('통계 표·그래프 — 미지정을 무료로 세지 않는다', () => {
+  const visit = (clientId: string, isPaid: boolean | null, gender: string | null) => ({
+    categoryId: 'cat-1', recordType: 'INDIVIDUAL', clientId, partnerId: null, headCount: null, isPaid, gender,
+    freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null,
+    date: new Date('2026-03-02'), session: 1,
+  });
+  const args = ['org-1', 'admin' as never, 'u1', null, new Date('2026-01-01'), new Date('2026-12-31')] as const;
+
+  beforeEach(() => {
+    mockGroupByFrom(prisma, [
+      visit('m', false, 'male'), visit('m', null, 'male'), visit('m', null, 'male'),
+      visit('f', null, 'female'), visit('p', true, 'female'), visit('x', null, null),
+    ]);
+  });
+
+  it('사업 분류별 — 계는 그대로고 미지정만 따로 나온다', async () => {
+    const { rows } = await getStatisticsByCategory(...args);
+    expect(rows[0]).toMatchObject({
+      uniqueFreeMale: 1, uniqueFreeFemale: 0, uniqueUnsetMale: 1, uniqueUnsetFemale: 1, uniquePaidFemale: 1, uniqueUnknown: 1,
+      totalFreeMale: 1, totalFreeFemale: 0, totalUnsetMale: 2, totalUnsetFemale: 1, totalUnknown: 1,
+      uniqueClientTotal: 4, totalAll: 6,
+    });
+  });
+
+  it('나이대별 — 계는 그대로고 미지정만 따로 나온다', async () => {
+    const { rows } = await getStatisticsByAge(...args);
+    const row = rows.find((r) => r.total > 0);
+    expect(row).toMatchObject({ totalFreeMale: 1, totalUnsetMale: 2, totalUnsetFemale: 1, totalPaidFemale: 1, total: 5 });
+  });
+
+  it('그래프 — 연인원은 칸을 더하면 전체가 되고, 실인원은 해당하는 칸마다 센다', async () => {
+    const res = await overview();
+    expect(res.breakdown).toEqual({
+      paidMale: 0, paidFemale: 1, paidUnknown: 0, freeMale: 1, freeFemale: 0, freeUnknown: 0, unsetMale: 2, unsetFemale: 1, unsetUnknown: 1,
+    });
+    expect(Object.values(res.breakdown).reduce((a, b) => a + b, 0)).toBe(res.individualTotal);
+    expect(res.unique.breakdown).toMatchObject({ freeMale: 1, unsetMale: 1, unsetFemale: 1, unsetUnknown: 1, paidFemale: 1 });
   });
 });

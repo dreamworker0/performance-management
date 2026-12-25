@@ -64,6 +64,14 @@ describe('buildGroupedEntries — 사업 분류별 실적 소계', () => {
     expect(single.targetTotalPeople).toBe(30);
   });
 
+  it('유료/무료 미지정도 소계에 더하고, 예전 서버 응답(칸 없음)은 0으로 본다', () => {
+    const entries = buildGroupedEntries(
+      [row('/A팀/사업/하나', { uniqueUnsetMale: 1, totalUnsetMale: 4, totalUnsetFemale: 2 }), row('/A팀/사업/둘')],
+      true,
+    );
+    expect(entries[2]).toMatchObject({ uniqueUnsetMale: 1, uniqueUnsetFemale: 0, totalUnsetMale: 4, totalUnsetFemale: 2 });
+  });
+
   it('묶지 않는 보기에서는 소계 없이 행만 낸다', () => {
     const entries = buildGroupedEntries([row('/A팀/사업/프로그램')], false);
     expect(entries).toEqual([{ type: 'row', row: expect.objectContaining({ name: '프로그램' }) }]);

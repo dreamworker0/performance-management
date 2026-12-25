@@ -170,11 +170,15 @@ export async function getStatisticsByCategory(
     uniquePaidFemale: Set<string>;
     uniqueFreeMale: Set<string>;
     uniqueFreeFemale: Set<string>;
+    uniqueUnsetMale: Set<string>;
+    uniqueUnsetFemale: Set<string>;
     uniqueUnknown: Set<string>;
     totalPaidMale: number;
     totalPaidFemale: number;
     totalFreeMale: number;
     totalFreeFemale: number;
+    totalUnsetMale: number;
+    totalUnsetFemale: number;
     totalUnknown: number;
     totalPartnerHead: number;
     staffSessions: Set<string>;
@@ -188,11 +192,15 @@ export async function getStatisticsByCategory(
     uniquePaidFemale: new Set(),
     uniqueFreeMale: new Set(),
     uniqueFreeFemale: new Set(),
+    uniqueUnsetMale: new Set(),
+    uniqueUnsetFemale: new Set(),
     uniqueUnknown: new Set(),
     totalPaidMale: 0,
     totalPaidFemale: 0,
     totalFreeMale: 0,
     totalFreeFemale: 0,
+    totalUnsetMale: 0,
+    totalUnsetFemale: 0,
     totalUnknown: 0,
     totalPartnerHead: 0,
     staffSessions: new Set(),
@@ -210,13 +218,17 @@ export async function getStatisticsByCategory(
     const n = row._count._all;
     b.uniqueClients.add(row.clientId);
     const gender = genderOf.get(row.clientId) ?? null;
+    // 정하지 않은 것(null)을 무료로 세지 않는다 — 무료로 확정된 인원과 구분되지 않는다.
     const paid = row.isPaid === true;
+    const free = row.isPaid === false;
     const isMale = gender === 'male';
     const isFemale = gender === 'female';
     if (paid && isMale) { b.uniquePaidMale.add(row.clientId); b.totalPaidMale += n; }
     else if (paid && isFemale) { b.uniquePaidFemale.add(row.clientId); b.totalPaidFemale += n; }
-    else if (!paid && isMale) { b.uniqueFreeMale.add(row.clientId); b.totalFreeMale += n; }
-    else if (!paid && isFemale) { b.uniqueFreeFemale.add(row.clientId); b.totalFreeFemale += n; }
+    else if (free && isMale) { b.uniqueFreeMale.add(row.clientId); b.totalFreeMale += n; }
+    else if (free && isFemale) { b.uniqueFreeFemale.add(row.clientId); b.totalFreeFemale += n; }
+    else if (isMale) { b.uniqueUnsetMale.add(row.clientId); b.totalUnsetMale += n; }
+    else if (isFemale) { b.uniqueUnsetFemale.add(row.clientId); b.totalUnsetFemale += n; }
     else { b.uniqueUnknown.add(row.clientId); b.totalUnknown += n; }
   }
   for (const row of sessionRows) {
@@ -258,6 +270,8 @@ export async function getStatisticsByCategory(
       clientIdsPaidFemale: b.uniquePaidFemale,
       clientIdsFreeMale: b.uniqueFreeMale,
       clientIdsFreeFemale: b.uniqueFreeFemale,
+      clientIdsUnsetMale: b.uniqueUnsetMale,
+      clientIdsUnsetFemale: b.uniqueUnsetFemale,
       clientIdsUnknown: b.uniqueUnknown,
       clientIdsAll: b.uniqueClients,
       partnerIds: b.uniquePartners,
@@ -265,6 +279,8 @@ export async function getStatisticsByCategory(
       totalPaidFemale: b.totalPaidFemale,
       totalFreeMale: b.totalFreeMale,
       totalFreeFemale: b.totalFreeFemale,
+      totalUnsetMale: b.totalUnsetMale,
+      totalUnsetFemale: b.totalUnsetFemale,
       totalUnknown: b.totalUnknown,
       totalPartnerHead: b.totalPartnerHead,
       staffSessions: b.staffSessions.size,
@@ -339,23 +355,31 @@ export async function getStatisticsByAge(
     uniquePaidFemale: Set<string>;
     uniqueFreeMale: Set<string>;
     uniqueFreeFemale: Set<string>;
+    uniqueUnsetMale: Set<string>;
+    uniqueUnsetFemale: Set<string>;
     /** 칸을 가리지 않은 전체. 유료·무료 양쪽에 나온 사람을 두 번 세지 않으려면 필요하다. */
     allClients: Set<string>;
     totalPaidMale: number;
     totalPaidFemale: number;
     totalFreeMale: number;
     totalFreeFemale: number;
+    totalUnsetMale: number;
+    totalUnsetFemale: number;
   };
   const emptyRow = (): Row => ({
     uniquePaidMale: new Set(),
     uniquePaidFemale: new Set(),
     uniqueFreeMale: new Set(),
     uniqueFreeFemale: new Set(),
+    uniqueUnsetMale: new Set(),
+    uniqueUnsetFemale: new Set(),
     allClients: new Set(),
     totalPaidMale: 0,
     totalPaidFemale: 0,
     totalFreeMale: 0,
     totalFreeFemale: 0,
+    totalUnsetMale: 0,
+    totalUnsetFemale: 0,
   });
   const buckets = new Map<string, Row>();
 
@@ -373,10 +397,13 @@ export async function getStatisticsByAge(
     const row = buckets.get(key)!;
     row.allClients.add(rec.clientId);
     const paid = rec.isPaid === true;
+    const free = rec.isPaid === false;
     if (paid && gender === 'male') { row.uniquePaidMale.add(rec.clientId); row.totalPaidMale += n; }
     else if (paid && gender === 'female') { row.uniquePaidFemale.add(rec.clientId); row.totalPaidFemale += n; }
-    else if (!paid && gender === 'male') { row.uniqueFreeMale.add(rec.clientId); row.totalFreeMale += n; }
-    else if (!paid && gender === 'female') { row.uniqueFreeFemale.add(rec.clientId); row.totalFreeFemale += n; }
+    else if (free && gender === 'male') { row.uniqueFreeMale.add(rec.clientId); row.totalFreeMale += n; }
+    else if (free && gender === 'female') { row.uniqueFreeFemale.add(rec.clientId); row.totalFreeFemale += n; }
+    else if (gender === 'male') { row.uniqueUnsetMale.add(rec.clientId); row.totalUnsetMale += n; }
+    else if (gender === 'female') { row.uniqueUnsetFemale.add(rec.clientId); row.totalUnsetFemale += n; }
   }
 
   // 사업 분류별과 같은 이유로 실인원을 수로 바꾸지 않고 집합 그대로 넘긴다.
@@ -393,11 +420,15 @@ export async function getStatisticsByAge(
         clientIdsPaidFemale: row.uniquePaidFemale,
         clientIdsFreeMale: row.uniqueFreeMale,
         clientIdsFreeFemale: row.uniqueFreeFemale,
+        clientIdsUnsetMale: row.uniqueUnsetMale,
+        clientIdsUnsetFemale: row.uniqueUnsetFemale,
         clientIdsAll: row.allClients,
         totalPaidMale: row.totalPaidMale,
         totalPaidFemale: row.totalPaidFemale,
         totalFreeMale: row.totalFreeMale,
         totalFreeFemale: row.totalFreeFemale,
+        totalUnsetMale: row.totalUnsetMale,
+        totalUnsetFemale: row.totalUnsetFemale,
       });
     }
   }
@@ -463,12 +494,12 @@ export async function getPerformanceOverview(
   if (leaves.length === 0) {
     return {
       uniqueClients: 0, individualTotal: 0, aggregateTotal: 0,
-      breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 },
+      breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0, unsetMale: 0, unsetFemale: 0, unsetUnknown: 0 },
       age: [], income: [], byCategory: [], byDepth: {}, extra: [],
       paidSplit: { paid: 0, free: 0, unset: 0, unsetRecords: 0 },
       unique: {
         persons: 0,
-        breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 },
+        breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0, unsetMale: 0, unsetFemale: 0, unsetUnknown: 0 },
         age: [], income: [], extra: [],
       },
     };
@@ -540,7 +571,7 @@ export async function getPerformanceOverview(
   let individualTotal = 0;
   let aggregateTotal = 0;
 
-  const breakdown = { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 };
+  const breakdown = { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0, unsetMale: 0, unsetFemale: 0, unsetUnknown: 0 };
 
   /**
    * 유료·무료·미지정 연인원. 셋의 합은 individualTotal + aggregateTotal 과 같다.
@@ -569,8 +600,8 @@ export async function getPerformanceOverview(
     catMap.set(id, { name: m.name, path: m.path, total: 0, unique: new Set() });
   });
 
-  // 실인원 기준 분포용 — 이용자마다 유료·무료로 한 번이라도 왔는지.
-  const personPay = new Map<string, { paid: boolean; free: boolean }>();
+  // 실인원 기준 분포용 — 이용자마다 유료·무료·미지정으로 한 번이라도 왔는지.
+  const personPay = new Map<string, { paid: boolean; free: boolean; unset: boolean }>();
 
   for (const rec of personRows) {
     const cat = catMap.get(rec.categoryId);
@@ -580,11 +611,12 @@ export async function getPerformanceOverview(
     cat.total += n;
     addPaidSplit(rec.isPaid, n, n);
     const paid = rec.isPaid === true;
+    const free = rec.isPaid === false;
     if (rec.clientId) {
       uniqueClients.add(rec.clientId);
       cat.unique.add(rec.clientId);
-      const pay = personPay.get(rec.clientId) ?? { paid: false, free: false };
-      if (paid) pay.paid = true; else pay.free = true;
+      const pay = personPay.get(rec.clientId) ?? { paid: false, free: false, unset: false };
+      if (paid) pay.paid = true; else if (free) pay.free = true; else pay.unset = true;
       personPay.set(rec.clientId, pay);
     }
     const profile = rec.clientId ? profileOf.get(rec.clientId) ?? null : null;
@@ -594,9 +626,12 @@ export async function getPerformanceOverview(
     if (paid && gender === 'male') breakdown.paidMale += n;
     else if (paid && gender === 'female') breakdown.paidFemale += n;
     else if (paid) breakdown.paidUnknown += n;
-    else if (gender === 'male') breakdown.freeMale += n;
-    else if (gender === 'female') breakdown.freeFemale += n;
-    else breakdown.freeUnknown += n;
+    else if (free && gender === 'male') breakdown.freeMale += n;
+    else if (free && gender === 'female') breakdown.freeFemale += n;
+    else if (free) breakdown.freeUnknown += n;
+    else if (gender === 'male') breakdown.unsetMale += n;
+    else if (gender === 'female') breakdown.unsetFemale += n;
+    else breakdown.unsetUnknown += n;
 
     const band = ageBandLabel(profile?.birthDate ?? null, refDate);
     const ageB = ageMap.get(band) ?? { male: 0, female: 0, unknown: 0 };
@@ -659,10 +694,10 @@ export async function getPerformanceOverview(
   /**
    * 실인원 기준 분포 — 위 분포는 전부 연인원(행) 가중이라, 사람마다 한 번씩 다시 센다.
    * 단체는 성별·나이·소득이 없으므로 들어가지 않는다(그래서 persons ≤ uniqueClients).
-   * 유료와 무료를 모두 이용한 사람은 breakdown 의 양쪽에 1씩 들어간다 — 표 탭의
+   * 유료와 무료(또는 미지정)를 모두 이용한 사람은 breakdown 의 해당 칸마다 1씩 들어간다 — 표 탭의
    * 유/무료 실인원과 같은 규칙이다. 성별·나이·소득·추가 필드는 사람당 한 번이다.
    */
-  const uBreakdown = { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 };
+  const uBreakdown = { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0, unsetMale: 0, unsetFemale: 0, unsetUnknown: 0 };
   const uAgeMap = new Map<string, GBucket>();
   AGE_BAND_ORDER.forEach((b) => uAgeMap.set(b, { male: 0, female: 0, unknown: 0 }));
   const uIncomeMap = new Map<string, GBucket>();
@@ -674,6 +709,7 @@ export async function getPerformanceOverview(
     const suffix = gKey === 'male' ? 'Male' : gKey === 'female' ? 'Female' : 'Unknown';
     if (pay.paid) uBreakdown[`paid${suffix}`] += 1;
     if (pay.free) uBreakdown[`free${suffix}`] += 1;
+    if (pay.unset) uBreakdown[`unset${suffix}`] += 1;
 
     const band = ageBandLabel(profile?.birthDate ?? null, refDate);
     const ageB = uAgeMap.get(band) ?? { male: 0, female: 0, unknown: 0 };

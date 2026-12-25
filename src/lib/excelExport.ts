@@ -3,6 +3,7 @@ import { aggregateCounts } from './aggregateCounts';
 import { RECORD_TYPE_LABEL, readStaffEdu } from '../types/performance';
 import type { CategoryStatRow, CategoryRosterRow, CategoryRosterPartnerRow } from './api/statistics';
 import { GENDER_LABEL } from '../types/client';
+import { hasUnset, unsetVisits, type UnsetFigures } from './paidUnset';
 
 
 /**
@@ -142,7 +143,7 @@ export interface GroupedRow {
 }
 
 
-export interface SubtotalRow {
+export interface SubtotalRow extends UnsetFigures {
   type: 'subtotal';
   label: string;
   sessions: number;
@@ -184,6 +185,11 @@ export async function downloadCategoryStatsExcel(
     const XLSX = await import('xlsx');
 
     const hierarchyColsCount = headerCols.length;
+    // 미지정이 있을 때만 '무료여' 뒤에 두 칸을 넣는다(실인원·연인원 각각).
+    const showUnset = hasUnset(entries.map((e) => (e.type === 'row' ? e.row : e)));
+    const paidLabels = ['유료남', '유료여', '무료남', '무료여', ...(showUnset ? ['미지정남', '미지정여'] : []), '계'];
+    const span = paidLabels.length;
+    const blanks = Array<string>(span - 1).fill('');
 
     const excelRows: Array<Array<string | number | null | undefined>> = [];
 
@@ -192,8 +198,8 @@ export async function downloadCategoryStatsExcel(
     const mainHeader = [
       ...headerCols,
       '횟수',
-      '실인원', '', '', '', '',
-      '연인원', '', '', '', '',
+      '실인원', ...blanks,
+      '연인원', ...blanks,
       '단체',
       '직원',
       '달성률',
@@ -204,8 +210,8 @@ export async function downloadCategoryStatsExcel(
     const subHeader = [
       ...Array(hierarchyColsCount).fill(''),
       '',
-      '유료남', '유료여', '무료남', '무료여', '계',
-      '유료남', '유료여', '무료남', '무료여', '계',
+      ...paidLabels,
+      ...paidLabels,
       '',
       '',
       '',
@@ -220,11 +226,11 @@ export async function downloadCategoryStatsExcel(
       merges.push({ s: { r: 0, c: i }, e: { r: 1, c: i } });
     }
     merges.push({ s: { r: 0, c: hierarchyColsCount }, e: { r: 1, c: hierarchyColsCount } }); // 횟수
-    merges.push({ s: { r: 0, c: hierarchyColsCount + 1 }, e: { r: 0, c: hierarchyColsCount + 5 } }); // 실인원
-    merges.push({ s: { r: 0, c: hierarchyColsCount + 6 }, e: { r: 0, c: hierarchyColsCount + 10 } }); // 연인원
-    merges.push({ s: { r: 0, c: hierarchyColsCount + 11 }, e: { r: 1, c: hierarchyColsCount + 11 } }); // 단체
-    merges.push({ s: { r: 0, c: hierarchyColsCount + 12 }, e: { r: 1, c: hierarchyColsCount + 12 } }); // 직원
-    merges.push({ s: { r: 0, c: hierarchyColsCount + 13 }, e: { r: 1, c: hierarchyColsCount + 13 } }); // 달성률
+    merges.push({ s: { r: 0, c: hierarchyColsCount + 1 }, e: { r: 0, c: hierarchyColsCount + span } }); // 실인원
+    merges.push({ s: { r: 0, c: hierarchyColsCount + span + 1 }, e: { r: 0, c: hierarchyColsCount + span * 2 } }); // 연인원
+    merges.push({ s: { r: 0, c: hierarchyColsCount + span * 2 + 1 }, e: { r: 1, c: hierarchyColsCount + span * 2 + 1 } }); // 단체
+    merges.push({ s: { r: 0, c: hierarchyColsCount + span * 2 + 2 }, e: { r: 1, c: hierarchyColsCount + span * 2 + 2 } }); // 직원
+    merges.push({ s: { r: 0, c: hierarchyColsCount + span * 2 + 3 }, e: { r: 1, c: hierarchyColsCount + span * 2 + 3 } }); // 달성률
 
     entries.forEach((entry, idx) => {
       const rowIdx = 2 + idx; // 3행은 index 2
@@ -244,7 +250,7 @@ export async function downloadCategoryStatsExcel(
           }
         }
 
-        const totalAll = r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + r.totalUnknown + r.partnerHead;
+        const totalAll = r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + unsetVisits(r) + r.totalUnknown + r.partnerHead;
         const tgt = r.target.totalPeople;
         const ratio = tgt && tgt > 0 ? totalAll / tgt : null;
         const pct = ratio !== null ? `${Math.round(ratio * 100)}%` : '-';
@@ -255,12 +261,14 @@ export async function downloadCategoryStatsExcel(
           r.uniquePaidFemale,
           r.uniqueFreeMale,
           r.uniqueFreeFemale,
+          ...(showUnset ? [r.uniqueUnsetMale ?? 0, r.uniqueUnsetFemale ?? 0] : []),
           r.uniqueClientTotal,
           r.totalPaidMale,
           r.totalPaidFemale,
           r.totalFreeMale,
           r.totalFreeFemale,
-          r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + r.totalUnknown,
+          ...(showUnset ? [r.totalUnsetMale ?? 0, r.totalUnsetFemale ?? 0] : []),
+          r.totalPaidMale + r.totalPaidFemale + r.totalFreeMale + r.totalFreeFemale + unsetVisits(r) + r.totalUnknown,
           r.partnerCount > 0 ? `${r.partnerCount}곳 / ${r.partnerHead}명` : '-',
           r.staffCount > 0 ? `${r.staffSessions}회 / ${r.staffCount}명` : '-',
           pct,
@@ -277,7 +285,7 @@ export async function downloadCategoryStatsExcel(
           rowData.push(''); // 병합될 빈 셀들
         }
 
-        const totalAll = s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + s.totalUnknown + s.partnerHead;
+        const totalAll = s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + unsetVisits(s) + s.totalUnknown + s.partnerHead;
         const tgt = s.targetTotalPeople;
         const ratio = tgt && tgt > 0 ? totalAll / tgt : null;
         const pct = ratio !== null ? `${Math.round(ratio * 100)}%` : '-';
@@ -288,12 +296,14 @@ export async function downloadCategoryStatsExcel(
           s.uniquePaidFemale,
           s.uniqueFreeMale,
           s.uniqueFreeFemale,
+          ...(showUnset ? [s.uniqueUnsetMale ?? 0, s.uniqueUnsetFemale ?? 0] : []),
           s.uniqueClientTotal,
           s.totalPaidMale,
           s.totalPaidFemale,
           s.totalFreeMale,
           s.totalFreeFemale,
-          s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + s.totalUnknown,
+          ...(showUnset ? [s.totalUnsetMale ?? 0, s.totalUnsetFemale ?? 0] : []),
+          s.totalPaidMale + s.totalPaidFemale + s.totalFreeMale + s.totalFreeFemale + unsetVisits(s) + s.totalUnknown,
           s.partnerCount > 0 ? `${s.partnerCount}곳 / ${s.partnerHead}명` : '-',
           s.staffCount > 0 ? `${s.staffSessions}회 / ${s.staffCount}명` : '-',
           pct,
@@ -308,8 +318,8 @@ export async function downloadCategoryStatsExcel(
     ws['!cols'] = [
       ...Array(hierarchyColsCount).fill({ wch: 18 }), // 계층 분류 열들
       { wch: 10 }, // 횟수
-      { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, // 실인원 구분들 + 계
-      { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, // 연인원 구분들 + 계
+      ...Array(span).fill({ wch: 10 }), // 실인원 구분들 + 계
+      ...Array(span).fill({ wch: 10 }), // 연인원 구분들 + 계
       { wch: 15 }, // 단체
       { wch: 15 }, // 직원
       { wch: 10 }, // 달성률
@@ -328,7 +338,7 @@ export async function downloadCategoryStatsExcel(
 
 export interface AgeTableGroupedRow {
   type: 'row';
-  row: {
+  row: UnsetFigures & {
     categoryId: string;
     categoryName: string;
     categoryPath: string;
@@ -346,7 +356,7 @@ export interface AgeTableGroupedRow {
   };
 }
 
-export interface AgeTableSubtotalRow {
+export interface AgeTableSubtotalRow extends UnsetFigures {
   type: 'subtotal';
   label: string;
   uniquePaidMale: number;
@@ -383,6 +393,11 @@ export async function downloadAgeStatsExcel(
     const XLSX = await import('xlsx');
 
     const hierarchyColsCount = headerCols.length;
+    // 미지정이 있을 때만 '무료여' 뒤에 두 칸을 넣는다(실인원·연인원 각각).
+    const showUnset = hasUnset(entries.map((e) => (e.type === 'row' ? e.row : e)));
+    const paidLabels = ['유료남', '유료여', '무료남', '무료여', ...(showUnset ? ['미지정남', '미지정여'] : []), '계'];
+    const span = paidLabels.length;
+    const blanks = Array<string>(span - 1).fill('');
 
     const excelRows: Array<Array<string | number | null | undefined>> = [];
 
@@ -390,8 +405,8 @@ export async function downloadAgeStatsExcel(
     const mainHeader = [
       ...headerCols,
       '나이대',
-      '실인원', '', '', '', '',
-      '연인원', '', '', '', '',
+      '실인원', ...blanks,
+      '연인원', ...blanks,
     ];
     excelRows.push(mainHeader);
 
@@ -399,8 +414,8 @@ export async function downloadAgeStatsExcel(
     const subHeader = [
       ...Array(hierarchyColsCount).fill(''),
       '',
-      '유료남', '유료여', '무료남', '무료여', '계',
-      '유료남', '유료여', '무료남', '무료여', '계',
+      ...paidLabels,
+      ...paidLabels,
     ];
     excelRows.push(subHeader);
 
@@ -411,8 +426,8 @@ export async function downloadAgeStatsExcel(
       merges.push({ s: { r: 0, c: i }, e: { r: 1, c: i } });
     }
     merges.push({ s: { r: 0, c: hierarchyColsCount }, e: { r: 1, c: hierarchyColsCount } }); // 나이대
-    merges.push({ s: { r: 0, c: hierarchyColsCount + 1 }, e: { r: 0, c: hierarchyColsCount + 5 } }); // 실인원
-    merges.push({ s: { r: 0, c: hierarchyColsCount + 6 }, e: { r: 0, c: hierarchyColsCount + 10 } }); // 연인원
+    merges.push({ s: { r: 0, c: hierarchyColsCount + 1 }, e: { r: 0, c: hierarchyColsCount + span } }); // 실인원
+    merges.push({ s: { r: 0, c: hierarchyColsCount + span + 1 }, e: { r: 0, c: hierarchyColsCount + span * 2 } }); // 연인원
 
     entries.forEach((entry, idx) => {
       const rowIdx = 2 + idx; // 3행은 index 2
@@ -437,11 +452,13 @@ export async function downloadAgeStatsExcel(
           r.uniquePaidFemale,
           r.uniqueFreeMale,
           r.uniqueFreeFemale,
+          ...(showUnset ? [r.uniqueUnsetMale ?? 0, r.uniqueUnsetFemale ?? 0] : []),
           r.uniqueTotal,
           r.totalPaidMale,
           r.totalPaidFemale,
           r.totalFreeMale,
           r.totalFreeFemale,
+          ...(showUnset ? [r.totalUnsetMale ?? 0, r.totalUnsetFemale ?? 0] : []),
           r.total,
         );
       } else {
@@ -459,11 +476,13 @@ export async function downloadAgeStatsExcel(
           s.uniquePaidFemale,
           s.uniqueFreeMale,
           s.uniqueFreeFemale,
+          ...(showUnset ? [s.uniqueUnsetMale ?? 0, s.uniqueUnsetFemale ?? 0] : []),
           s.uniqueClientTotal, // uniqueTotal
           s.totalPaidMale,
           s.totalPaidFemale,
           s.totalFreeMale,
           s.totalFreeFemale,
+          ...(showUnset ? [s.totalUnsetMale ?? 0, s.totalUnsetFemale ?? 0] : []),
           s.total,
         );
       }
@@ -476,8 +495,8 @@ export async function downloadAgeStatsExcel(
     ws['!cols'] = [
       ...Array(hierarchyColsCount).fill({ wch: 18 }), // 계층 분류 열들
       { wch: 12 }, // 나이대
-      { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, // 실인원 구분들 + 계
-      { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, // 연인원 구분들 + 계
+      ...Array(span).fill({ wch: 10 }), // 실인원 구분들 + 계
+      ...Array(span).fill({ wch: 10 }), // 연인원 구분들 + 계
     ];
 
     const wb = XLSX.utils.book_new();

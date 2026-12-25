@@ -369,30 +369,37 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
   const distWord = basis === 'unique' && data?.unique ? '개인 실인원' : '개별 연인원';
 
   const b = dist?.breakdown;
+  // 예전 서버 응답에는 미지정 칸이 없다(그때는 무료에 섞여 온다).
+  const unset = useMemo(() => {
+    const male = b?.unsetMale ?? 0, female = b?.unsetFemale ?? 0, unknown = b?.unsetUnknown ?? 0;
+    return { male, female, unknown, total: male + female + unknown };
+  }, [b]);
   const genderDonut = useMemo(() => {
     if (!b) return [];
     return [
-      { name: '여성', value: b.paidFemale + b.freeFemale, color: C.female },
-      { name: '남성', value: b.paidMale + b.freeMale, color: C.male },
-      { name: '없음', value: b.paidUnknown + b.freeUnknown, color: C.unknown },
+      { name: '여성', value: b.paidFemale + b.freeFemale + unset.female, color: C.female },
+      { name: '남성', value: b.paidMale + b.freeMale + unset.male, color: C.male },
+      { name: '없음', value: b.paidUnknown + b.freeUnknown + unset.unknown, color: C.unknown },
     ];
-  }, [b]);
+  }, [b, unset]);
 
   const paidDonut = useMemo(() => {
     if (!b) return [];
     return [
       { name: '무료', value: b.freeMale + b.freeFemale + b.freeUnknown, color: C.free },
       { name: '유료', value: b.paidMale + b.paidFemale + b.paidUnknown, color: C.paid },
+      ...(unset.total > 0 ? [{ name: '미지정', value: unset.total, color: C.unknown }] : []),
     ];
-  }, [b]);
+  }, [b, unset]);
 
   const paidGenderBars = useMemo<Array<GenderBand & { label: string }>>(() => {
     if (!b) return [];
     return [
       { label: '무료', male: b.freeMale, female: b.freeFemale, unknown: b.freeUnknown, total: b.freeMale + b.freeFemale + b.freeUnknown },
       { label: '유료', male: b.paidMale, female: b.paidFemale, unknown: b.paidUnknown, total: b.paidMale + b.paidFemale + b.paidUnknown },
+      ...(unset.total > 0 ? [{ label: '미지정', ...unset }] : []),
     ];
-  }, [b]);
+  }, [b, unset]);
 
   const ageBars = useMemo<Array<GenderBand & { label: string }>>(() => dist ? dist.age.map((a) => ({ ...a, label: a.band })) : [], [dist]);
   const incomeBars = useMemo<Array<GenderBand & { label: string }>>(() => dist ? dist.income.map((a) => ({ ...a, label: a.name })) : [], [dist]);
@@ -550,7 +557,7 @@ function PerformanceGraphs({ tree, startDate, endDate, expanded, onToggle, level
                 </div>
                 {basis === 'unique' && (
                   <span className="text-xs text-surface-500 dark:text-surface-400">
-                    한 사람을 한 번씩 셉니다(개인 {data!.unique.persons.toLocaleString()}명, 단체 제외). 유료·무료를 모두 이용한 사람은 양쪽에 셉니다.
+                    한 사람을 한 번씩 셉니다(개인 {data!.unique.persons.toLocaleString()}명, 단체 제외). 유료·무료{unset.total > 0 ? '·미지정' : ''} 여러 칸에 해당하는 사람은 칸마다 셉니다.
                   </span>
                 )}
               </div>
