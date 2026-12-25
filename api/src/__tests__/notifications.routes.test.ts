@@ -6,7 +6,7 @@ vi.mock('../lib/prisma.js', () => ({
   prisma: {
     user: { findUnique: vi.fn(), findMany: vi.fn() },
     inAppNotification: { findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
-    orgNotice: { create: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
+    orgNotice: { create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
     orgNoticeRecipient: { updateMany: vi.fn(), findMany: vi.fn() },
   },
 }));
@@ -43,10 +43,14 @@ beforeEach(() => {
   vi.mocked(prisma.inAppNotification.updateMany).mockReset();
   vi.mocked(prisma.inAppNotification.deleteMany).mockReset();
   vi.mocked(prisma.orgNotice.create).mockReset();
+  vi.mocked(prisma.orgNotice.create).mockResolvedValue({ id: 'k1' } as never);
+  vi.mocked(prisma.orgNotice.deleteMany).mockReset();
+  vi.mocked(prisma.orgNotice.deleteMany).mockResolvedValue({ count: 1 } as never);
   vi.mocked(prisma.orgNotice.findMany).mockReset();
   vi.mocked(prisma.orgNotice.findFirst).mockReset();
   vi.mocked(prisma.orgNoticeRecipient.updateMany).mockReset();
   vi.mocked(prisma.orgNoticeRecipient.findMany).mockReset();
+  vi.mocked(prisma.orgNoticeRecipient.findMany).mockResolvedValue([]);
 });
 
 describe('POST /api/notifications/admin-notice — 기관 공지 (Functions sendAdminNotice 이관)', () => {
@@ -226,6 +230,27 @@ describe('공지 모아보기·읽음 확인', () => {
     expect(sendPushToOrgMembers).not.toHaveBeenCalled();
   });
 
+  it('알림 저장에 실패하면 남긴 원본을 거둔다 — 다시 보낼 때 두 번 남지 않게', async () => {
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u2' }] as never);
+    createInAppNotifications.mockRejectedValueOnce(new Error('db'));
+
+    const res = await request(makeApp(admin)).post('/api/notifications/admin-notice').send({ title: 't', message: 'm' });
+
+    expect(res.status).toBe(500);
+    expect(prisma.orgNotice.deleteMany).toHaveBeenCalledWith({ where: { id: 'k1', organizationId: 'org1' } });
+    expect(sendPushToOrgMembers).not.toHaveBeenCalled();
+  });
+
+  it('보낸 사람이 users 표에 없으면 보낸 사람을 비우고 보낸다', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u2' }] as never);
+
+    const res = await request(makeApp(admin)).post('/api/notifications/admin-notice').send({ title: 't', message: 'm' });
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.orgNotice.create).mock.calls[0]![0].data).toMatchObject({ senderUid: null });
+  });
+
   it('관리자는 기관의 모든 공지와 읽은 인원을 본다', async () => {
     vi.mocked(prisma.orgNotice.findMany).mockResolvedValueOnce([
       { ...base, recipients: [{ userId: 'u2', readAt: at }, { userId: 'u3', readAt: null }] },
@@ -301,13 +326,17 @@ describe('공지 모아보기·읽음 확인', () => {
     });
   });
 
-  it('종을 열면(read-all) 받은 공지도 읽음이 된다', async () => {
+  it('종을 열면(read-all) 종에 보이는 최근 20건 중 안 읽은 공지만 읽음이 된다', async () => {
     vi.mocked(prisma.inAppNotification.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+    vi.mocked(prisma.orgNoticeRecipient.findMany).mockResolvedValueOnce([
+      { noticeId: 'k2', readAt: null }, { noticeId: 'k1', readAt: at },
+    ] as never);
 
     await request(makeApp(staff)).post('/api/notifications/read-all');
 
     expect(vi.mocked(prisma.orgNoticeRecipient.updateMany).mock.calls[0]![0].where).toEqual({
-      organizationId: 'org1', userId: 'u2', readAt: null,
+      organizationId: 'org1', userId: 'u2', readAt: null, noticeId: { in: ['k2'] },
     });
+    expect(vi.mocked(prisma.orgNoticeRecipient.findMany).mock.calls[0]![0]).toMatchObject({ take: 20 });
   });
 });

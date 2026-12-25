@@ -8,6 +8,8 @@ import { prisma } from '../lib/prisma.js';
  */
 
 const PAGE_SIZE = 20;
+/** 알림 종이 보여 주는 건수 — notificationService.listMyNotifications 의 기본값과 같다 */
+const BELL_SIZE = 20;
 
 /** 최신순 + id 로 순서를 고정한다 — 같은 시각의 공지가 쪽 경계에서 빠지거나 겹치지 않게. */
 const ORDER = [{ createdAt: 'desc' }, { id: 'desc' }] satisfies Array<Record<string, 'desc'>>;
@@ -24,12 +26,12 @@ function toPage<R extends { id: string }, T>(rows: R[], map: (row: R) => T) {
   };
 }
 
-/** 공지 원본과 받는 사람 명단을 함께 남긴다. 보낸 사람 본인은 명단에서 뺀다. */
+/** 공지 원본과 받는 사람 명단을 함께 남긴다. 보낸 사람 본인은 호출자가 명단에서 뺀다. */
 export async function createNotice(
   organizationId: string,
-  senderUid: string,
+  senderUid: string | null,
   notice: { title: string; message: string },
-  memberIds: string[],
+  recipientIds: string[],
 ) {
   return prisma.orgNotice.create({
     data: {
@@ -39,12 +41,17 @@ export async function createNotice(
       message: notice.message,
       recipients: {
         createMany: {
-          data: memberIds.filter((id) => id !== senderUid).map((userId) => ({ userId, organizationId })),
+          data: recipientIds.map((userId) => ({ userId, organizationId })),
         },
       },
     },
     select: { id: true },
   });
+}
+
+/** 발송에 실패한 공지를 거둔다. 받는 사람 명단은 CASCADE 로 함께 지워진다. */
+export async function deleteNotice(organizationId: string, noticeId: string) {
+  await prisma.orgNotice.deleteMany({ where: { id: noticeId, organizationId } });
 }
 
 /** 관리자·팀장 — 기관의 모든 공지와 받은·읽은 인원 */
@@ -106,10 +113,29 @@ export async function listNoticeReaders(organizationId: string, noticeId: string
   return rows.map((r) => ({ userId: r.userId, name: r.user.name, readAt: r.readAt }));
 }
 
-/** 내가 받은 공지를 읽음으로. noticeId 가 없으면 전부. 처음 읽은 시각은 덮어쓰지 않는다. */
-export async function markMyNoticesRead(organizationId: string, uid: string, noticeId?: string) {
+/** 내가 받은 공지 하나를 읽음으로. 처음 읽은 시각은 덮어쓰지 않는다. */
+export async function markMyNoticeRead(organizationId: string, uid: string, noticeId: string) {
   await prisma.orgNoticeRecipient.updateMany({
-    where: { organizationId, userId: uid, readAt: null, ...(noticeId ? { noticeId } : {}) },
+    where: { organizationId, userId: uid, readAt: null, noticeId },
+    data: { readAt: new Date() },
+  });
+}
+
+/**
+ * 종을 열었을 때 — 종에 보이는 만큼(최근 20건)만 읽음으로.
+ * 오래 쉬다 온 직원의 밀린 공지까지 전부 읽음으로 잡으면 "누가 읽었는지"가 틀어진다.
+ */
+export async function markMyRecentNoticesRead(organizationId: string, uid: string) {
+  const recent = await prisma.orgNoticeRecipient.findMany({
+    where: { organizationId, userId: uid },
+    orderBy: { notice: { createdAt: 'desc' } },
+    take: BELL_SIZE,
+    select: { noticeId: true, readAt: true },
+  });
+  const unread = recent.filter((r) => r.readAt === null).map((r) => r.noticeId);
+  if (unread.length === 0) return;
+  await prisma.orgNoticeRecipient.updateMany({
+    where: { organizationId, userId: uid, readAt: null, noticeId: { in: unread } },
     data: { readAt: new Date() },
   });
 }

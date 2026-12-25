@@ -15,7 +15,8 @@ import {
   deleteMyNotification,
 } from '../services/notificationService.js';
 import {
-  createNotice, listOrgNotices, listMyNotices, listNoticeReaders, markMyNoticesRead,
+  createNotice, deleteNotice, listOrgNotices, listMyNotices, listNoticeReaders,
+  markMyNoticeRead, markMyRecentNoticesRead,
 } from '../services/noticeService.js';
 
 // 알림 발송 — Functions sendAdminNotice 이관 (users 미러 제거, 2026-07-06).
@@ -59,11 +60,23 @@ router.post(
       const members = await listActiveMemberIds(r.organizationId);
 
       // 원본을 먼저 남긴다 — 저장에 실패하면 아무에게도 보내지 않는다.
-      await createNotice(r.organizationId, r.uid, { title, message }, members.map((m) => m.id));
-
-      await createInAppNotifications(
-        members.map((m) => m.id), 'admin_notice', title, `${senderName}: ${message}`, r.organizationId,
+      // 보낸 사람이 users 표에 없으면 비워 둔다(FK) — 발송까지 막히지 않게.
+      const notice = await createNotice(
+        r.organizationId, sender ? r.uid : null, { title, message },
+        members.map((m) => m.id).filter((id) => id !== r.uid),
       );
+
+      try {
+        await createInAppNotifications(
+          members.map((m) => m.id), 'admin_notice', title, `${senderName}: ${message}`, r.organizationId,
+        );
+      } catch (err) {
+        // 알림이 안 갔으면 원본도 거둔다 — 다시 보낼 때 같은 공지가 두 번 남지 않게.
+        await deleteNotice(r.organizationId, notice.id).catch((cleanupErr: unknown) => {
+          getLogger(req).error({ event: 'admin_notice_cleanup_failed', noticeId: notice.id, err: cleanupErr }, '공지 원본 정리 실패');
+        });
+        throw err;
+      }
 
       const pushed = await sendPushToOrgMembers(
         r.organizationId,
@@ -118,7 +131,7 @@ router.get('/notices/:id/readers', requireRole(...NOTICE_MANAGER_ROLES), async (
 router.post('/notices/:id/read', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const me = myScope(req, res); if (!me) return;
-    await markMyNoticesRead(me.organizationId, me.uid, req.params.id as string);
+    await markMyNoticeRead(me.organizationId, me.uid, req.params.id as string);
     res.status(204).end();
   } catch (err) { next(err); }
 });
@@ -142,7 +155,7 @@ router.post('/read-all', async (req: Request, res: Response, next: NextFunction)
     const me = myScope(req, res); if (!me) return;
     const updated = await markAllMyNotificationsRead(me.organizationId, me.uid);
     // 종은 공지 전문을 보여 주므로 공지도 읽은 것으로 친다.
-    await markMyNoticesRead(me.organizationId, me.uid);
+    await markMyRecentNoticesRead(me.organizationId, me.uid);
     res.json({ updated });
   } catch (err) { next(err); }
 });
