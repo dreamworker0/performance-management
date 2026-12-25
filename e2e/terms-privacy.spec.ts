@@ -40,7 +40,7 @@ test.describe('개인정보 처리방침 페이지', () => {
 
         await page.getByRole('link', { name: '현재 개인정보 처리방침 보기' }).click();
         await expect(page).toHaveURL(/\/privacy$/);
-        await expect(page.getByText('시행일: 2026년 10월 12일')).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText('시행일: 2027년 1월 4일')).toBeVisible({ timeout: 10000 });
     });
 });
 
