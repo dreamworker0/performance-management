@@ -60,7 +60,8 @@ export default function PrivacyPage() {
                 <div className="bg-white dark:bg-surface-800 rounded-2xl shadow-soft p-6 md:p-8 space-y-8">
                     <div className="text-center border-b border-surface-100 dark:border-surface-700 pb-6">
                         <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100 mb-1">개인정보 처리방침</h1>
-                        <p className="text-sm text-surface-600 dark:text-surface-400">시행일: 2026년 10월 12일</p>
+                        <p className="text-sm text-surface-600 dark:text-surface-400">시행일: 2027년 1월 4일</p>
+                        <p className="mt-1 text-xs text-surface-600 dark:text-surface-400">2027년 1월 4일 전까지는 2026년 10월 12일 시행본이 적용됩니다.</p>
                     </div>
 
                     {/* 제1조 */}
@@ -87,8 +88,8 @@ export default function PrivacyPage() {
                                 <ul className="list-disc list-inside space-y-1 ml-2">
                                     <li>이름 또는 식별번호, 성별, 생년월일</li>
                                     <li>연락처, 주소, 행정동(거주 지역)</li>
-                                    <li>소득 구간, 장애 정보 등 민감정보 (제5조 참조)</li>
-                                    <li>상담 기록, 사업 참여·출석 기록, 기관별 추가 항목</li>
+                                    <li>소득 구간</li>
+                                    <li>상담 기록, 사업 참여·출석 기록, 비고, 기관별 추가 항목 (민감정보는 제5조 참조)</li>
                                 </ul>
                                 <p className="text-xs text-surface-500 dark:text-surface-400 mt-1">
                                     ② 항목은 <strong>기관(개인정보처리자)</strong>이 사업 수행을 위해 입력하며,
@@ -102,12 +103,14 @@ export default function PrivacyPage() {
                                     <li>접속 IP 주소, 접속 일시</li>
                                     <li>기기·운영체제·브라우저 정보, 대략적인 접속 지역</li>
                                     <li>서비스 이용 기록(방문한 화면, 기능 사용, 앱 설치 여부 등)과 쿠키 등 기기 식별자</li>
+                                    <li>기관 공지를 읽은 직원과 읽은 시각 (공지를 관리하는 직원이 확인)</li>
                                     <li>오류가 났을 때의 기록(오류 내용, 당시 요청 정보)</li>
                                     <li>푸시 알림 수신 토큰 (알림을 허용한 경우)</li>
                                 </ul>
                                 <p className="text-xs text-surface-500 dark:text-surface-400 mt-1">
                                     ③ 항목은 이름·이메일과 연결하지 않고 이용 통계와 오류 진단에만 사용합니다.
-                                    다만 오류 기록은 원인 추적을 위해 회원 식별자·이메일과 함께 남깁니다.
+                                    다만 공지를 읽은 기록은 공지 전달 여부를 확인하기 위해 직원 이름과 함께 보여주고,
+                                    오류 기록은 원인 추적을 위해 회원 식별자·이메일과 함께 남깁니다.
                                     또한 「개인정보의 안전성 확보조치 기준」에 따른 접속기록으로서, 실적 입력·수정·삭제와
                                     개인정보 내보내기·권한 변경 등의 처리 이력에는 처리한 직원과 접속 IP 주소를 함께 남깁니다.
                                 </p>
@@ -196,7 +199,8 @@ export default function PrivacyPage() {
                                 <ul className="list-disc list-inside space-y-1 ml-2 text-purple-700 dark:text-purple-400 text-xs">
                                     <li>서비스는 이용자 식별을 위해 시스템이 자동 생성한 <strong>식별번호</strong>를 부여하며, 실명 대신 식별 기호로 관리하는 것을 권장합니다.</li>
                                     <li><strong>주민등록번호는 수집·저장하지 않으며</strong>, 서비스 내에 별도 입력란을 제공하지 않습니다.</li>
-                                    <li>장애 정보·소득 구간 등 <strong>민감정보</strong>는 사회복지 사업 수행 및 실적 관리 목적에 한해 처리됩니다.</li>
+                                    <li>장애·건강 상태 같은 <strong>민감정보</strong>를 적는 전용 입력란은 제공하지 않습니다. 다만 기관이 상담 기록·비고·기관별 추가 항목에 직접 적을 수 있으며, 이 경우 사회복지 사업 수행 및 실적 관리 목적에 한해 처리됩니다.</li>
+                                    <li>소득 구간은 사회복지 사업 수행 및 실적 관리 목적에 한해 처리됩니다.</li>
                                     <li>이용자(대상자) 정보의 수집 및 민감정보 처리에 대한 <strong>정보주체의 동의 확보와 적법한 처리 근거 마련은 입력 주체인 기관(개인정보처리자)의 책임</strong>입니다.</li>
                                 </ul>
                             </div>
@@ -235,7 +239,7 @@ export default function PrivacyPage() {
                                     <TransferItem
                                         name="Databricks, Inc. (Neon 데이터베이스 호스팅)"
                                         country="싱가포르 (AWS ap-southeast-1)"
-                                        items="이용자 이름·식별번호·성별·생년월일·연락처·주소·행정동·소득 구간·장애 정보, 상담 및 실적 기록, 회원 계정 정보(알림 수신 토큰 포함) (연락처·주소는 암호화된 상태로 저장)"
+                                        items="이용자 이름·식별번호·성별·생년월일·연락처·주소·행정동·소득 구간·비고·기관별 추가 항목, 상담 및 실적 기록(기관이 직접 적은 민감정보가 있으면 포함), 회원 계정 정보(알림 수신 토큰 포함), 기관 공지를 읽은 직원과 시각 (연락처·주소는 암호화된 상태로 저장)"
                                         timing="서비스 이용 시점에 정보통신망을 통해 상시 전송·저장"
                                         purpose="서비스 데이터베이스 운영"
                                         retention="기관 삭제 또는 위탁계약 종료 시까지"
@@ -294,7 +298,7 @@ export default function PrivacyPage() {
                                     ※ 정보주체는 개인정보의 국외 이전을 거부할 수 있습니다.
                                     다만 거부하는 경우 AI 문서 분석·이메일 안내·이용 통계 수집 등 해당 기능의 이용이 제한되며,
                                     데이터베이스 호스팅에 대한 거부는 서비스 이용 자체가 불가능해질 수 있습니다.
-                                    거부 의사는 서비스 내 피드백 기능 또는 소속 기관을 통해 전달해 주세요.
+                                    거부 의사는 소속 기관, 서비스 내 피드백 기능 또는 제11조의 연락처로 전달해 주세요.
                                 </p>
                             </div>
                         </div>
@@ -309,6 +313,7 @@ export default function PrivacyPage() {
                                 <li>비영리 증빙서류(고유번호증/사업자등록증) 사본은 <strong>승인 후 30일 경과 시 자동 파기</strong>됩니다.</li>
                                 <li>반려된 기관 신청서(신청자 이름·연락처·이메일, 고유번호, 증빙서류 사본)는 <strong>반려일로부터 90일 경과 시 자동 파기</strong>됩니다.</li>
                                 <li>실적 입력·수정·삭제 이력(처리한 직원, 일시, 접속 IP, 변경 항목)은 <strong>기록 후 3년 경과 시 자동 파기</strong>됩니다.</li>
+                                <li>기관 공지를 읽은 기록은 그 공지나 직원 계정을 삭제할 때 함께 파기되며, 그 외에는 기관이 서비스를 이용하는 동안 보관합니다.</li>
                                 <li>개인정보 내보내기·권한 변경 등 고위험 행위의 감사 기록(처리한 직원, 일시, 접속 IP)은 사고 경위 확인을 위해 기관이 서비스를 이용하는 동안 보관하며, 내보낸 개인정보의 내용은 기록하지 않습니다.</li>
                                 <li>
                                     기관을 삭제하면 30일의 유예 기간 동안 복구할 수 있으며, 유예 기간이 지나면 이용자·실적·상담 기록·사업·단체 정보 등
@@ -328,9 +333,10 @@ export default function PrivacyPage() {
                         <h2 className="text-lg font-semibold text-surface-800 dark:text-surface-200">제8조 (이용자의 권리)</h2>
                         <div className="text-sm text-surface-600 dark:text-surface-400 leading-relaxed">
                             <ul className="list-disc list-inside space-y-1 ml-2">
-                                <li>이용자는 자신의 개인정보 열람, 정정, 삭제를 요청할 수 있습니다.</li>
+                                <li>이용자(대상자)와 회원(직원)은 자신의 개인정보 열람, 정정, 삭제를 요청할 수 있습니다.</li>
+                                <li>이용자(대상자) 정보는 기관이 관리하므로 <strong>이용 중인 기관</strong>에 먼저 요청해 주세요. 기관에 요청하기 어려우면 제11조의 연락처로 알려 주시면 해당 기관에 전달합니다.</li>
                                 <li>기관관리자는 소속 직원의 정보를 관리할 수 있습니다.</li>
-                                <li>개인정보 관련 문의는 서비스 내 피드백 기능을 통해 접수할 수 있습니다.</li>
+                                <li>개인정보 관련 문의는 제11조의 연락처로 접수할 수 있으며, 회원은 서비스 내 피드백 기능도 이용할 수 있습니다.</li>
                             </ul>
                         </div>
                     </section>
@@ -342,7 +348,7 @@ export default function PrivacyPage() {
                             <ul className="list-disc list-inside space-y-1 ml-2">
                                 <li>모든 데이터 전송은 HTTPS(SSL/TLS)로 암호화됩니다.</li>
                                 <li>회원 계정·기관 신청 정보는 구글 클라우드의 국내(서울) 리전에, 이용자·실적 등 핵심 데이터는 싱가포르 리전의 데이터베이스에 각각 암호화되어 저장됩니다. 국외에서 처리되는 범위와 이전 내역은 제6조를 참고해 주세요.</li>
-                                <li>이용자의 연락처와 주소는 저장 전 AES-256-GCM으로 한 번 더 암호화되어, 데이터베이스에 직접 접근하더라도 원문을 확인할 수 없습니다.</li>
+                                <li>이용자의 연락처와 주소는 저장 전 AES-256-GCM으로 한 번 더 암호화되어, 데이터베이스에 직접 접근하더라도 원문을 확인할 수 없습니다. 이름·생년월일·소득 구간·상담 기록·비고 등 <strong>그 밖의 항목에는 이 추가 암호화가 적용되지 않으며</strong>, 데이터베이스 저장소 암호화와 접근 권한 관리로 보호합니다.</li>
                                 <li>모든 데이터는 기관 식별자 기반으로 기관 간 완전히 격리되며, 데이터베이스 접근 권한과 보안 규칙으로 타 기관 접근이 차단됩니다.</li>
                                 <li>역할 기반 접근 제어(슈퍼관리자, 기관관리자, 직원 등)로 권한이 관리됩니다.</li>
                             </ul>
@@ -370,13 +376,41 @@ export default function PrivacyPage() {
                         </div>
                     </section>
 
+                    {/* 제11조 — 개인정보 보호법 제30조 제1항: 보호책임자 또는 고충처리 부서의 이름과 연락처 */}
+                    <section className="space-y-3">
+                        <h2 className="text-lg font-semibold text-surface-800 dark:text-surface-200">제11조 (운영 주체 및 개인정보 보호책임자)</h2>
+                        <div className="text-sm text-surface-600 dark:text-surface-400 leading-relaxed space-y-3">
+                            <p>서비스를 운영하는 곳과, 개인정보 처리에 관한 문의·불만·피해 구제를 맡는 책임자는 다음과 같습니다.</p>
+                            <dl className="bg-surface-50 dark:bg-surface-800 rounded-xl p-4 grid sm:grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                                <dt className="text-surface-500 dark:text-surface-400">운영 주체</dt>
+                                <dd className="text-surface-700 dark:text-surface-300">소셜프리즘</dd>
+                                <dt className="text-surface-500 dark:text-surface-400">개인정보 보호책임자</dt>
+                                <dd className="text-surface-700 dark:text-surface-300">김종원 (대표)</dd>
+                                <dt className="text-surface-500 dark:text-surface-400">연락처</dt>
+                                <dd className="text-surface-700 dark:text-surface-300 break-all">
+                                    <a href="mailto:ehsheh@gmail.com" className="min-h-12 inline-flex items-center text-primary-600 underline dark:text-primary-400">ehsheh@gmail.com</a>
+                                </dd>
+                            </dl>
+                            <p>개인정보 침해에 대한 신고나 상담, 분쟁 조정이 필요하면 다음 기관에도 문의할 수 있습니다.</p>
+                            <ul className="list-disc list-inside space-y-1 ml-2">
+                                <li>개인정보침해신고센터: 국번 없이 118 (privacy.kisa.or.kr)</li>
+                                <li>개인정보분쟁조정위원회: 1833-6972 (www.kopico.go.kr)</li>
+                            </ul>
+                        </div>
+                    </section>
+
                     <div className="border-t border-surface-100 dark:border-surface-700 pt-4 text-center">
                         <p className="text-xs text-surface-600 dark:text-surface-400">
-                            본 개인정보 처리방침은 2026년 10월 12일부터 시행됩니다.
-                            (이전 방침 시행일: 2026년 7월 28일 — 제1조 자동 수집 항목 추가 및 접속기록 이용 고지, 제2조 이용 목적 추가,
-                            제6조 Google Analytics 국외 이전 신설 및 Sentry·Firebase·Neon 이전 항목 보완, 제4조·제7조 기관 삭제 후 30일 유예 뒤 자동 파기·반려 신청서 90일 뒤 파기·백업 삭제 기한 명시, 제7조 실적 변경 이력·감사 기록 보관 기간 추가,
-                            제10조 자동 수집 장치 신설)
+                            본 개인정보 처리방침은 2027년 1월 4일부터 시행됩니다.
+                            (바뀐 내용 — 제1조·제5조·제6조 장애 정보 전용 입력란이 없음을 반영, 제1조·제6조·제7조 공지 읽음 기록 추가,
+                            제8조 권리 행사 방법 보완, 제9조 추가 암호화 범위 명시, 제11조 운영 주체, 개인정보 보호책임자 및 권익침해 구제 기관 신설)
                         </p>
+                        <Link
+                            to="/privacy/2026-10-12"
+                            className="mt-2 mr-4 min-h-12 inline-flex items-center text-xs font-medium text-primary-600 underline hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+                        >
+                            직전 처리방침 보기 (2026년 10월 12일 시행)
+                        </Link>
                         <Link
                             to="/privacy/2026-07-28"
                             className="mt-2 min-h-12 inline-flex items-center text-xs font-medium text-primary-600 underline hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
