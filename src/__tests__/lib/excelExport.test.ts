@@ -128,6 +128,15 @@ describe('downloadPerformanceExcel', () => {
     expect(writeFile).toHaveBeenCalledWith(expect.anything(), '실적내역.xlsx');
   });
 
+  it.each([[true, '유료'], [false, '무료'], [null, '미지정']] as const)('개별·출석의 유료/무료 %s 는 "%s"로 적는다', async (isPaid, label) => {
+    await downloadPerformanceExcel([
+      makeRecord({ recordType: 'INDIVIDUAL', isPaid }),
+      makeRecord({ recordType: 'ATTENDANCE', isPaid }),
+    ]);
+    const rows = (jsonToSheet.mock.calls[0] as unknown as unknown[])[0] as Record<string, unknown>[];
+    expect(rows.map((r) => r['상세정보'])).toEqual([label, label]);
+  });
+
   it('ATTENDANCE 유형: client 없으면 대상자/번호는 "-", 무료 표기', async () => {
     const rec = makeRecord({ recordType: 'ATTENDANCE', isPaid: false, client: null });
 
@@ -289,7 +298,7 @@ describe('downloadPerformanceExcel', () => {
     const rows = (jsonToSheet.mock.calls[0] as unknown as unknown[])[0] as Record<string, unknown>[];
     const row = rows[0];
     expect(row['사업분류']).toBe('노래교실'); // path 빈값 → name 폴백
-    expect(row['상세정보']).toBe('무료'); // isPaid null → 무료
+    expect(row['상세정보']).toBe('미지정'); // isPaid null → 무료로 확정된 실적과 섞지 않는다
     expect(row['활동']).toBe('');
     expect(row['등록자']).toBe('');
     expect(row['회차']).toBe(1);

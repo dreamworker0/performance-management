@@ -48,7 +48,8 @@ export async function downloadPerformanceExcel(
       if (rec.recordType === 'INDIVIDUAL' || rec.recordType === 'ATTENDANCE') {
         targetName = rec.client?.name || '-';
         targetCode = rec.client?.clientNumber || '-';
-        detail = rec.isPaid ? '유료' : '무료';
+        // 미지정을 무료로 적으면 무료로 확정된 실적과 구분되지 않는다(실적 목록·현황판과 같은 구분)
+        detail = rec.isPaid === true ? '유료' : rec.isPaid === false ? '무료' : '미지정';
         headCount = 1;
       } else if (rec.recordType === 'STAFF') {
         targetName = rec.participant?.name || '-';
