@@ -11,7 +11,7 @@ import { escapeHtml } from "./escapeHtml";
 
 /**
  * 이름 마스킹 (가운데 글자 → *)
- * 예: "김종원" → "김*원", "홍길동" → "홍*동", "김수" → "김*"
+ * 예: "김모의" → "김*의", "홍길동" → "홍*동", "김수" → "김*"
  */
 export function maskName(name: string | null | undefined): string {
     if (!name || name.length === 0) return "알 수 없음";

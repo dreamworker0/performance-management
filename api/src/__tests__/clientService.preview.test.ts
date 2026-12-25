@@ -84,14 +84,14 @@ describe('previewBulkClients — 눈에 같은 이름을 같게 본다', () => {
       {
         id: 'cli-9',
         clientNumber: 'A009',
-        name: '한영숙'.normalize('NFC'),
+        name: '한보기'.normalize('NFC'),
         status: 'active',
         profile: { birthDate: new Date('1960-02-15'), phone: '010-1111-2222' },
       },
     ] as never);
 
     const res = await previewBulkClients('org1', [
-      { name: '한영숙'.normalize('NFD'), birthDate: '1960-02-15', phone: '010-1111-2222' },
+      { name: '한보기'.normalize('NFD'), birthDate: '1960-02-15', phone: '010-1111-2222' },
     ]);
 
     expect(res.rows[0]!.dbMatch?.kind).toBe('exact');
@@ -103,14 +103,14 @@ describe('previewBulkClients — 눈에 같은 이름을 같게 본다', () => {
       {
         id: 'cli-9',
         clientNumber: 'A009',
-        name: '한 영숙',
+        name: '한 보기',
         status: 'active',
         profile: { birthDate: new Date('1960-02-15'), phone: '010-1111-2222' },
       },
     ] as never);
 
     const res = await previewBulkClients('org1', [
-      { name: '한영숙', birthDate: '1960-02-15', phone: '010-3333-4444' },
+      { name: '한보기', birthDate: '1960-02-15', phone: '010-3333-4444' },
     ]);
 
     expect(res.rows[0]!.dbMatch?.kind).toBe('similar');
@@ -121,8 +121,8 @@ describe('previewBulkClients — 눈에 같은 이름을 같게 본다', () => {
     vi.mocked(prisma.client.findMany).mockResolvedValueOnce([] as never);
 
     const res = await previewBulkClients('org1', [
-      { name: '한영숙', birthDate: '1960-02-15', phone: '010-1111-2222' },
-      { name: '한영숙'.normalize('NFD'), birthDate: '1960-02-15', phone: '010-1111-2222' },
+      { name: '한보기', birthDate: '1960-02-15', phone: '010-1111-2222' },
+      { name: '한보기'.normalize('NFD'), birthDate: '1960-02-15', phone: '010-1111-2222' },
     ]);
 
     const [a, b] = res.rows;
@@ -135,14 +135,14 @@ describe('previewBulkClients — 눈에 같은 이름을 같게 본다', () => {
       {
         id: 'cli-9',
         clientNumber: 'A009',
-        name: '한영철',
+        name: '한견본',
         status: 'active',
         profile: { birthDate: new Date('1960-02-15'), phone: '010-1111-2222' },
       },
     ] as never);
 
     const res = await previewBulkClients('org1', [
-      { name: '한영숙', birthDate: '1960-02-15', phone: '010-1111-2222' },
+      { name: '한보기', birthDate: '1960-02-15', phone: '010-1111-2222' },
     ]);
 
     expect(res.rows[0]!.dbMatch).toBeUndefined();

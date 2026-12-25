@@ -36,7 +36,7 @@ function makeApp(auth: { uid: string; role: Role; organizationId: string | null 
   return app;
 }
 
-const TARGET = { id: 'memberUid', name: '김종원', role: 'employee', organizationId: 'orgA', teamId: null };
+const TARGET = { id: 'memberUid', name: '김모의', role: 'employee', organizationId: 'orgA', teamId: null };
 
 beforeEach(() => {
   vi.mocked(prisma.user.findFirst).mockReset();

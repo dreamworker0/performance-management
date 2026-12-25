@@ -115,17 +115,17 @@ describe('useClientBulkUpload — handleBulkUpload', () => {
   it('이름이 없는 행은 건너뛴다', async () => {
     setSheetRows([
       { 이름: '   ' }, // 공백만 → 제외
-      { 이름: '유효행', 생년월일: '1980-02-03' },
+      { 이름: '유보기', 생년월일: '1980-02-03' },
     ]);
     vi.mocked(clientsApi.previewBulkClients).mockResolvedValue({
       totalRows: 1, newCount: 1, intraGroupCount: 0, dbMatchCount: 0, rows: [
-        { index: 0, rowNo: 2, name: '유효행', birthDate: null, phone: null },
+        { index: 0, rowNo: 2, name: '유보기', birthDate: null, phone: null },
       ], intraGroups: [],
     });
     const { result } = renderHook(() => useClientBulkUpload({ onSuccess: vi.fn() }));
     await act(async () => { await result.current.handleBulkUpload(makeFile()); });
     expect(result.current.bulkRows).toHaveLength(1);
-    expect(result.current.bulkRows[0]!.name).toBe('유효행');
+    expect(result.current.bulkRows[0]!.name).toBe('유보기');
   });
 
   it('extraFields 라벨 열을 key로 매핑하고 숫자 타입을 변환한다', async () => {

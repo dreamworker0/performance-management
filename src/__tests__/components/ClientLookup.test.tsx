@@ -23,8 +23,8 @@ import ClientLookupDetailPage from '../../components/employee/ClientLookupDetail
 
 const LIST_ITEM: ClientListItem = {
   id: 'c1',
-  clientNumber: 'GYWD-78BR',
-  name: '권민지',
+  clientNumber: 'TEST-0001',
+  name: '권보기',
   status: 'active',
   closedAt: null,
   createdAt: '2026-01-01T00:00:00Z',
@@ -34,8 +34,8 @@ const LIST_ITEM: ClientListItem = {
 
 const DETAIL: ClientDetail = {
   id: 'c1',
-  clientNumber: 'GYWD-78BR',
-  name: '권민지',
+  clientNumber: 'TEST-0001',
+  name: '권보기',
   status: 'active',
   closedAt: null,
   closureReason: null,
@@ -87,18 +87,18 @@ describe('이용자 찾기 — 검색', () => {
 
   it('이름으로 찾으면 카드에 이름·번호·가린 연락처가 보이고 상세로 이어진다', async () => {
     renderAt('/employee/clients');
-    fireEvent.change(screen.getByRole('searchbox', { name: '이용자 검색' }), { target: { value: '권민지' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: '이용자 검색' }), { target: { value: '권보기' } });
 
-    const link = await screen.findByRole('link', { name: /권민지/ });
+    const link = await screen.findByRole('link', { name: /권보기/ });
     expect(link).toHaveAttribute('href', '/employee/clients/c1');
-    expect(link).toHaveTextContent('GYWD-78BR');
+    expect(link).toHaveTextContent('TEST-0001');
     expect(link).toHaveTextContent('010-****-5678');
   });
 
   it('주소의 검색어(?q=)로 다시 열면 그 결과를 다시 보여 준다 — 상세에서 돌아왔을 때', async () => {
-    renderAt('/employee/clients?q=권민지');
-    expect(screen.getByRole('searchbox', { name: '이용자 검색' })).toHaveValue('권민지');
-    expect(await screen.findByRole('link', { name: /권민지/ })).toBeInTheDocument();
+    renderAt('/employee/clients?q=권보기');
+    expect(screen.getByRole('searchbox', { name: '이용자 검색' })).toHaveValue('권보기');
+    expect(await screen.findByRole('link', { name: /권보기/ })).toBeInTheDocument();
   });
 });
 

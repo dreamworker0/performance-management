@@ -138,8 +138,8 @@ describe('previewBulkClients — 자동 분할 + 병합', () => {
   it('표기만 다른 같은 이름도 한 그룹으로 묶는다', async () => {
     mockPreviewServer();
     const rows = makeRows(900, (i) => {
-      if (i === 0) return { name: '한영숙'.normalize('NFC'), birthDate: '1960-02-15', phone: '010-1111-2222' };
-      if (i === 500) return { name: '한 영숙'.normalize('NFD'), birthDate: '1960-02-15', phone: '010-1111-2222' };
+      if (i === 0) return { name: '한보기'.normalize('NFC'), birthDate: '1960-02-15', phone: '010-1111-2222' };
+      if (i === 500) return { name: '한 보기'.normalize('NFD'), birthDate: '1960-02-15', phone: '010-1111-2222' };
       return {};
     });
 

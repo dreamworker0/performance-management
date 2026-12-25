@@ -35,13 +35,13 @@ function client(id: string, name: string, clientNumber: string, birthDate: strin
 }
 
 const CLIENTS = [
-  client('c-1', '권민지', 'GYWD-78BR', '1986-12-15'),
-  client('c-2', '권민지', 'Q4D6-YK6V', '1990-11-11'),
-  client('c-3', '김유빈', 'KRM9-U74S', '2001-05-02'),
+  client('c-1', '권보기', 'TEST-0001', '1986-12-15'),
+  client('c-2', '권보기', 'TEST-0002', '1990-11-11'),
+  client('c-3', '김보기', 'TEST-0003', '2001-05-02'),
 ];
 
 const ENROLLED: Enrollment[] = [
-  { id: 'e-1', categoryId: 'cat-1', clientId: 'c-3', defaultIsPaid: null, note: null, createdAt: '', client: { id: 'c-3', clientNumber: 'KRM9-U74S', name: '김유빈' } } as Enrollment,
+  { id: 'e-1', categoryId: 'cat-1', clientId: 'c-3', defaultIsPaid: null, note: null, createdAt: '', client: { id: 'c-3', clientNumber: 'TEST-0003', name: '김보기' } } as Enrollment,
 ];
 
 function renderModal(enrollments: Enrollment[] = []) {
@@ -83,16 +83,16 @@ describe('EnrollmentBulkAddModal', () => {
 
   it('붙여넣은 이름을 이용자와 맞춰 미리 보여준다', async () => {
     renderModal();
-    await paste('김유빈');
+    await paste('김보기');
 
     // "등록 대상"은 안내 문구·요약·상태 칸에 함께 나오므로 행 내용으로 확인한다.
-    expect(await screen.findByText('김유빈 (KRM9-U74S)')).toBeInTheDocument();
+    expect(await screen.findByText('김보기 (TEST-0003)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
   });
 
   it('동명이인은 고르기 전까지 등록 대상에서 빼고 이유를 적는다', async () => {
     renderModal();
-    await paste('권민지');
+    await paste('권보기');
 
     expect(await screen.findByText(/동명이인 — 아래에서 골라 주세요 \(2명\)/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
@@ -101,14 +101,14 @@ describe('EnrollmentBulkAddModal', () => {
   // 생년월일·이용자번호를 외우지 못해 다시 찾아봐야 했다 — 실적 입력처럼 후보를 보고 고른다.
   it('동명이인은 후보(이용자번호·생년월일)를 보고 그 자리에서 고를 수 있다', async () => {
     renderModal();
-    await paste('권민지');
+    await paste('권보기');
 
-    const pick = await screen.findByLabelText('1번째 줄 권민지 — 누구인지 고르기');
+    const pick = await screen.findByLabelText('1번째 줄 권보기 — 누구인지 고르기');
     const options = Array.from(pick.querySelectorAll('option')).map((o) => o.textContent);
     expect(options).toEqual([
       '누구인지 고르세요',
-      '권민지 (GYWD-78BR) · 1986-12-15',
-      '권민지 (Q4D6-YK6V) · 1990-11-11',
+      '권보기 (TEST-0001) · 1986-12-15',
+      '권보기 (TEST-0002) · 1990-11-11',
     ]);
 
     fireEvent.change(pick, { target: { value: 'c-2' } });
@@ -122,9 +122,9 @@ describe('EnrollmentBulkAddModal', () => {
 
   it('같은 사람을 다른 줄에서 이미 골랐다면 두 번 올리지 않는다', async () => {
     renderModal();
-    await paste('권민지\tQ4D6-YK6V\n권민지');
+    await paste('권보기\tTEST-0002\n권보기');
 
-    fireEvent.change(await screen.findByLabelText('2번째 줄 권민지 — 누구인지 고르기'), { target: { value: 'c-2' } });
+    fireEvent.change(await screen.findByLabelText('2번째 줄 권보기 — 누구인지 고르기'), { target: { value: 'c-2' } });
 
     expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
   });
@@ -133,12 +133,12 @@ describe('EnrollmentBulkAddModal', () => {
   // 글을 한 글자만 고쳐도 선택을 통째로 비웠기 때문이다. 손대지 않은 줄의 선택은 남긴다.
   it('다음 줄을 이어 적어도 앞 줄에서 고른 사람은 그대로 남는다', async () => {
     renderModal();
-    await paste('권민지');
-    fireEvent.change(await screen.findByLabelText('1번째 줄 권민지 — 누구인지 고르기'), { target: { value: 'c-2' } });
+    await paste('권보기');
+    fireEvent.change(await screen.findByLabelText('1번째 줄 권보기 — 누구인지 고르기'), { target: { value: 'c-2' } });
 
-    await paste('권민지\n김유빈');
+    await paste('권보기\n김보기');
 
-    expect(screen.getByLabelText('1번째 줄 권민지 — 누구인지 고르기')).toHaveValue('c-2');
+    expect(screen.getByLabelText('1번째 줄 권보기 — 누구인지 고르기')).toHaveValue('c-2');
     fireEvent.click(screen.getByRole('button', { name: '2명 등록' }));
     await waitFor(() => expect(mockAddEnrollments).toHaveBeenCalledWith({
       categoryId: 'cat-1',
@@ -148,34 +148,34 @@ describe('EnrollmentBulkAddModal', () => {
 
   it('위에 줄을 끼워 넣어 줄 번호가 밀려도 고른 사람은 따라간다', async () => {
     renderModal();
-    await paste('권민지');
-    fireEvent.change(await screen.findByLabelText('1번째 줄 권민지 — 누구인지 고르기'), { target: { value: 'c-2' } });
+    await paste('권보기');
+    fireEvent.change(await screen.findByLabelText('1번째 줄 권보기 — 누구인지 고르기'), { target: { value: 'c-2' } });
 
-    await paste('김유빈\n권민지');
+    await paste('김보기\n권보기');
 
-    expect(screen.getByLabelText('2번째 줄 권민지 — 누구인지 고르기')).toHaveValue('c-2');
+    expect(screen.getByLabelText('2번째 줄 권보기 — 누구인지 고르기')).toHaveValue('c-2');
   });
 
   // 고친 줄의 선택까지 남기면 다른 사람으로 잘못 올라갈 수 있다.
   it('고른 줄 자체를 고치면 그 줄의 선택은 지운다', async () => {
     renderModal();
-    await paste('권민지');
-    fireEvent.change(await screen.findByLabelText('1번째 줄 권민지 — 누구인지 고르기'), { target: { value: 'c-1' } });
+    await paste('권보기');
+    fireEvent.change(await screen.findByLabelText('1번째 줄 권보기 — 누구인지 고르기'), { target: { value: 'c-1' } });
     expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
 
-    await paste('권민지, ZZZZ-9999');
-    expect(screen.getByLabelText('1번째 줄 권민지 — 누구인지 고르기')).toHaveValue('');
+    await paste('권보기, ZZZZ-9999');
+    expect(screen.getByLabelText('1번째 줄 권보기 — 누구인지 고르기')).toHaveValue('');
     expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
   });
 
-  // 2026-10-10 현장 제보 — "권민지, 1986"은 맞춰지는데 "권민지, 1986-12-16"은 찾을 수 없다고 나왔다.
+  // 2026-10-10 현장 제보 — "권보기, 1986"은 맞춰지는데 "권보기, 1986-12-16"은 찾을 수 없다고 나왔다.
   // 동명이인 중 생년월일이 맞는 사람이 없으면 막다른 길 대신 후보를 보여주고 고르게 한다.
   it('생년월일이 맞는 동명이인이 없으면 이유를 적고 후보에서 고르게 한다', async () => {
     renderModal();
-    await paste('권민지, 1986-12-16');
+    await paste('권보기, 1986-12-16');
 
     expect(await screen.findByText(/생년월일이 맞는 사람 없음/)).toBeInTheDocument();
-    const pick = screen.getByLabelText('1번째 줄 권민지 — 누구인지 고르기');
+    const pick = screen.getByLabelText('1번째 줄 권보기 — 누구인지 고르기');
     fireEvent.change(pick, { target: { value: 'c-1' } });
     expect(screen.getByRole('button', { name: '1명 등록' })).toBeEnabled();
   });
@@ -189,7 +189,7 @@ describe('EnrollmentBulkAddModal', () => {
       truncated: false,
     });
     renderModal();
-    await paste('김유빈');
+    await paste('김보기');
 
     expect(await screen.findByText('여 · 2001-05-02')).toBeInTheDocument();
   });
@@ -197,7 +197,7 @@ describe('EnrollmentBulkAddModal', () => {
   it('표시 항목에 보여줄 값이 없으면 생년월일로 대신한다', async () => {
     mockOrg = { clientSearchFields: ['phone'] }; // 명단용 목록에는 연락처가 없다
     renderModal();
-    await paste('김유빈');
+    await paste('김보기');
 
     expect(await screen.findByText('2001-05-02')).toBeInTheDocument();
   });
@@ -211,9 +211,9 @@ describe('EnrollmentBulkAddModal', () => {
 
   it('이용자번호를 같이 적으면 동명이인도 등록된다', async () => {
     renderModal();
-    await paste('권민지\tQ4D6-YK6V');
+    await paste('권보기\tTEST-0002');
 
-    expect(await screen.findByText('권민지 (Q4D6-YK6V)')).toBeInTheDocument();
+    expect(await screen.findByText('권보기 (TEST-0002)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '1명 등록' }));
 
     await waitFor(() => expect(mockAddEnrollments).toHaveBeenCalledWith({
@@ -224,7 +224,7 @@ describe('EnrollmentBulkAddModal', () => {
 
   it('이미 명단에 있는 사람은 다시 올리지 않는다', async () => {
     renderModal(ENROLLED);
-    await paste('김유빈');
+    await paste('김보기');
 
     expect(await screen.findByText('이미 명단에 있음')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
@@ -232,7 +232,7 @@ describe('EnrollmentBulkAddModal', () => {
 
   it('명부에 없는 이름은 그 줄을 짚어 준다', async () => {
     renderModal();
-    await paste('김유빈\n홍길동');
+    await paste('김보기\n홍길동');
 
     expect(await screen.findByText('이용자를 찾을 수 없음')).toBeInTheDocument();
     // 나머지 정상 줄은 그대로 올릴 수 있다.
@@ -241,7 +241,7 @@ describe('EnrollmentBulkAddModal', () => {
 
   it('등록하면 명단을 다시 불러오고 창을 닫는다', async () => {
     const { onSaved, onClose } = renderModal();
-    await paste('김유빈');
+    await paste('김보기');
 
     fireEvent.click(screen.getByRole('button', { name: '1명 등록' }));
 
@@ -251,9 +251,9 @@ describe('EnrollmentBulkAddModal', () => {
 
   it('이용자 명부는 한 번만 받아 로컬에서 맞춘다', async () => {
     renderModal();
-    await paste('김유빈\n권민지\n홍길동');
+    await paste('김보기\n권보기\n홍길동');
 
-    await screen.findByText('김유빈 (KRM9-U74S)');
+    await screen.findByText('김보기 (TEST-0003)');
     // 이름마다 검색 요청을 보내면 수십 건이 줄줄이 나간다.
     expect(mockGetRoster).toHaveBeenCalledTimes(1);
     expect(mockGetRoster).toHaveBeenCalledWith({ status: 'active' });
@@ -279,7 +279,7 @@ describe('EnrollmentBulkAddModal 붙여넣은 명단 지키기', () => {
 
     it('붙여넣은 것이 있으면 닫기 전에 묻는다', async () => {
         const { onClose } = renderModal();
-        await paste('김유빈\n권민지');
+        await paste('김보기\n권보기');
 
         expect(unsavedLabels()).toEqual(['명단 일괄 등록']);
         fireEvent.click(screen.getByRole('button', { name: '취소' }));

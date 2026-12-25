@@ -22,7 +22,7 @@ const ROW = {
   action: 'PERFORMANCE_EXPORT' as const,
   actorUid: 'u-1',
   actorName: '손오공',
-  actorEmail: 'a@banghwa11.or.kr',
+  actorEmail: 'a@example.or.kr',
   targetType: 'PerformanceRecord',
   targetId: null,
   targetCount: 280,

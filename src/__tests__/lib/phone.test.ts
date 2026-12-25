@@ -5,7 +5,7 @@ import { toDialableNumber, isMobileNumber } from '../../lib/phone';
 // 링크에는 숫자만 넣고, 번호로 보기 어려운 값은 링크를 만들지 않는다.
 describe('toDialableNumber', () => {
   it('하이픈·공백·괄호를 지우고 숫자만 남긴다', () => {
-    expect(toDialableNumber('010-9969-5121')).toBe('01099695121');
+    expect(toDialableNumber('010-1234-5678')).toBe('01012345678');
     expect(toDialableNumber(' (02) 123-4567 ')).toBe('021234567');
     expect(toDialableNumber('031 123 4567')).toBe('0311234567');
     expect(toDialableNumber('070-1234-5678')).toBe('07012345678');
@@ -29,7 +29,7 @@ describe('toDialableNumber', () => {
 
 describe('isMobileNumber', () => {
   it('010·011·016~019는 휴대폰이다', () => {
-    expect(isMobileNumber('01099695121')).toBe(true);
+    expect(isMobileNumber('01012345678')).toBe(true);
     expect(isMobileNumber('0111234567')).toBe(true);
     expect(isMobileNumber('0191234567')).toBe(true);
   });

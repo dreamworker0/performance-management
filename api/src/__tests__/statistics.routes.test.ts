@@ -197,7 +197,7 @@ describe('GET /api/statistics/by-client/:clientId', () => {
     vi.mocked(prisma.client.findFirst).mockResolvedValueOnce({
       id: 'c1',
       clientNumber: 'K8M3-A2D9',
-      name: '김은희',
+      name: '김샘플',
       status: 'active',
       profile: {
         gender: 'female',
@@ -216,7 +216,7 @@ describe('GET /api/statistics/by-client/:clientId', () => {
 
     const res = await request(adminApp).get('/api/statistics/by-client/c1?from=2026-01-01&to=2026-12-31');
     expect(res.status).toBe(200);
-    expect(res.body.client.name).toBe('김은희');
+    expect(res.body.client.name).toBe('김샘플');
     expect(res.body.byCategory).toHaveLength(2);
     expect(res.body.byCategory[0]).toEqual({ categoryId: 'cat1', name: '집단슈퍼비전', path: '/A/B/cat1', sessions: 2 });
     expect(res.body.timeline).toHaveLength(3);

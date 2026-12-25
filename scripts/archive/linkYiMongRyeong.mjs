@@ -15,7 +15,7 @@ async function run() {
     }
     const db = getFirestore();
 
-    const targetEmail = "tester@socialprism.co.kr";
+    const targetEmail = "tester@example.com";
     const targetName = "이몽룡";
     const orgId = "cmphuqfo30000phuaxrzz0knf"; // 테스트 사회복지관
 

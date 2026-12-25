@@ -26,7 +26,7 @@ beforeEach(() => {
     month: 9,
     daysInMonth: 30,
     rows: [{
-      client: { id: 'c1', clientNumber: 'G-1', name: '권민지' },
+      client: { id: 'c1', clientNumber: 'G-1', name: '권보기' },
       cells: Array.from({ length: 30 }, () => 0),
       rowTotal: 0,
     }],
@@ -39,7 +39,7 @@ beforeEach(() => {
 describe('MatrixPanel — 출석부 인쇄', () => {
   it('인쇄용 머리글에 세부 프로그램 이름과 연월이 들어간다', async () => {
     render(<MatrixPanel categoryId="cat-1" categoryName="무료급식-배달급식" />);
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
     const title = document.querySelector('.print-title');
     expect(title?.textContent).toContain('무료급식-배달급식');
@@ -48,7 +48,7 @@ describe('MatrixPanel — 출석부 인쇄', () => {
 
   it('머리글은 화면에서는 감춘다 — 인쇄할 때만 나온다', async () => {
     render(<MatrixPanel categoryId="cat-1" categoryName="무료급식-배달급식" />);
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
     expect(document.querySelector('.print-title')?.className).toContain('hidden');
   });
@@ -58,7 +58,7 @@ describe('MatrixPanel — 출석부 인쇄', () => {
     const print = vi.fn();
     vi.stubGlobal('print', print);
     render(<MatrixPanel categoryId="cat-1" categoryName="무료급식-배달급식" />);
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
     const pageRule = () => Array.from(document.querySelectorAll('style')).map((s) => s.textContent).join('');
 
@@ -74,7 +74,7 @@ describe('MatrixPanel — 출석부 인쇄', () => {
 
   it('이름을 주지 않아도 머리글이 비지 않는다', async () => {
     render(<MatrixPanel categoryId="cat-1" />);
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
     expect(document.querySelector('.print-title')?.textContent).toContain('출석부');
   });

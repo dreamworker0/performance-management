@@ -579,7 +579,7 @@ describe('downloadCategoryRosterExcel', () => {
     return {
       clientId: 'c1',
       clientNumber: 'NUM-0001',
-      name: '강태희',
+      name: '강보기',
       gender: 'female',
       birthDate: '1960-05-10',
       age: 66,
@@ -607,7 +607,7 @@ describe('downloadCategoryRosterExcel', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       번호: 1,
-      이름: '강태희',
+      이름: '강보기',
       이용자번호: 'NUM-0001',
       성별: '여',
       생년월일: '1960-05-10',

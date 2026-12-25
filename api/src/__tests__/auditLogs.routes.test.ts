@@ -90,7 +90,7 @@ describe('GET /api/audit-logs', () => {
 
   it('기록 당시 이름이 없으면 지금 직원 명부에서 채워 보여준다', async () => {
     vi.mocked(prisma.user.findMany).mockResolvedValueOnce([
-      { id: 'u-1', name: '손오공', email: 'a@banghwa11.or.kr' },
+      { id: 'u-1', name: '손오공', email: 'a@example.or.kr' },
     ] as never);
 
     const res = await request(adminApp).get('/api/audit-logs');

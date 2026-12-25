@@ -20,8 +20,8 @@ vi.mock('../../lib/api/performance', () => ({
 }));
 
 const USERS = [
-  { id: 'u-1', name: '권민지', email: 'a@x.kr', organizationId: 'org-1' },
-  { id: 'u-2', name: '김은희', email: 'b@x.kr', organizationId: 'org-1' },
+  { id: 'u-1', name: '권보기', email: 'a@x.kr', organizationId: 'org-1' },
+  { id: 'u-2', name: '김샘플', email: 'b@x.kr', organizationId: 'org-1' },
 ];
 
 function renderForm() {
@@ -42,13 +42,13 @@ describe('StaffForm — 활동', () => {
   // 직원 실적은 통계·일괄 수정에서 유료/무료를 쓰지 않는다. 골라도 쓰이지 않는 칸이라 뺐다(2026-12-25).
   it('유료/무료 칸을 보여 주지 않는다', async () => {
     renderForm();
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
     expect(screen.queryByLabelText('유료/무료')).not.toBeInTheDocument();
   });
 
   it('활동을 체크한 직원 모두에게 붙여 보낸다', async () => {
     renderForm();
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
     fireEvent.click(screen.getByRole('button', { name: '전체 선택' }));
     fireEvent.change(screen.getByLabelText('활동'), { target: { value: '외부 교육 참석' } });
@@ -65,9 +65,9 @@ describe('StaffForm — 활동', () => {
 
   it('활동을 적지 않으면 비운 채(null)로 보낸다', async () => {
     renderForm();
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /권민지/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /권보기/ }));
     fireEvent.click(screen.getByRole('button', { name: '1명 등록' }));
 
     await waitFor(() => expect(mockCreateBulkRecords).toHaveBeenCalled());
@@ -77,9 +77,9 @@ describe('StaffForm — 활동', () => {
 
   it('등록하고 나면 활동 칸을 비운다', async () => {
     renderForm();
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /권민지/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /권보기/ }));
     fireEvent.change(screen.getByLabelText('활동'), { target: { value: '내부 교육' } });
     fireEvent.click(screen.getByRole('button', { name: '1명 등록' }));
 
@@ -91,7 +91,7 @@ describe('StaffForm — 활동', () => {
 describe('StaffForm — 교육 시간·교육 구분', () => {
   it('적은 시간·구분을 체크한 직원 모두에게 같이 붙여 보낸다', async () => {
     renderForm();
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
     fireEvent.click(screen.getByRole('button', { name: '전체 선택' }));
     fireEvent.change(screen.getByLabelText('교육 시간(시간)'), { target: { value: '1.5' } });
@@ -108,9 +108,9 @@ describe('StaffForm — 교육 시간·교육 구분', () => {
 
   it('시간만 적으면 시간만 보낸다', async () => {
     renderForm();
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
-    fireEvent.click(screen.getByText('권민지'));
+    fireEvent.click(screen.getByText('권보기'));
     fireEvent.change(screen.getByLabelText('교육 시간(시간)'), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: '1명 등록' }));
 
@@ -122,9 +122,9 @@ describe('StaffForm — 교육 시간·교육 구분', () => {
   it.each(['0', '25', '-1'])('시간이 0 이하이거나 24를 넘으면(%s) 보내지 않고 알린다', async (value) => {
     const toast = (await import('react-hot-toast')).default as unknown as { error: ReturnType<typeof vi.fn> };
     renderForm();
-    await screen.findByText('권민지');
+    await screen.findByText('권보기');
 
-    fireEvent.click(screen.getByText('권민지'));
+    fireEvent.click(screen.getByText('권보기'));
     fireEvent.change(screen.getByLabelText('교육 시간(시간)'), { target: { value } });
     fireEvent.click(screen.getByRole('button', { name: '1명 등록' }));
 

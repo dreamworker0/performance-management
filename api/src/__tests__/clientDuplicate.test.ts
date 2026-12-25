@@ -105,7 +105,7 @@ describe('checkClientDuplicate — 이름 + 생년월일이 기준이다', () =>
     const where = findMany.mock.calls[0]![0].where;
     expect(where.organizationId).toBe('org-1');
     expect(where.profile.birthDate).toEqual(new Date('2015-03-02'));
-    // 이름은 DB에 맡기지 않는다 — `name = '한영숙'`은 조합형으로 저장된 같은 이름을
+    // 이름은 DB에 맡기지 않는다 — `name = '한보기'`은 조합형으로 저장된 같은 이름을
     // 놓친다. 생년월일로 좁힌 뒤 이름은 아래 describe의 규칙으로 맞춘다.
     expect(where.name).toBeUndefined();
   });
@@ -122,40 +122,40 @@ describe('checkClientDuplicate — 이름 + 생년월일이 기준이다', () =>
 // 여기서 놓치면 중복이 애초에 쌓이는 입구가 열린 채로 남는다.
 describe('checkClientDuplicate — 눈에 같은 이름을 같게 본다', () => {
   it('이미 있는 이름이 조합형(NFD)으로 저장돼 있어도 잡는다', async () => {
-    findMany.mockResolvedValue([candidate({ name: '한영숙'.normalize('NFD') })]);
+    findMany.mockResolvedValue([candidate({ name: '한보기'.normalize('NFD') })]);
 
-    const found = await checkClientDuplicate('org-1', '한영숙'.normalize('NFC'), '2015-03-02', null);
+    const found = await checkClientDuplicate('org-1', '한보기'.normalize('NFC'), '2015-03-02', null);
 
     expect(found).toHaveLength(1);
   });
 
   it('이름 사이에 공백이나 제로폭 문자가 섞여 있어도 잡는다', async () => {
     findMany.mockResolvedValue([
-      candidate({ id: 'c1', name: '한 영숙' }),
-      candidate({ id: 'c2', name: '한영숙​' }),
+      candidate({ id: 'c1', name: '한 보기' }),
+      candidate({ id: 'c2', name: '한보기​' }),
     ]);
 
-    const found = await checkClientDuplicate('org-1', '한영숙', '2015-03-02', null);
+    const found = await checkClientDuplicate('org-1', '한보기', '2015-03-02', null);
 
     expect(found.map((f) => f.id)).toEqual(['c1', 'c2']);
   });
 
   it('생년월일이 같아도 이름이 다르면 잡지 않는다', async () => {
     findMany.mockResolvedValue([
-      candidate({ id: 'c1', name: '한영숙' }),
-      candidate({ id: 'c2', name: '한영철' }),
+      candidate({ id: 'c1', name: '한보기' }),
+      candidate({ id: 'c2', name: '한견본' }),
     ]);
 
-    const found = await checkClientDuplicate('org-1', '한영숙', '2015-03-02', null);
+    const found = await checkClientDuplicate('org-1', '한보기', '2015-03-02', null);
 
     expect(found.map((f) => f.id)).toEqual(['c1']);
   });
 
   it('돌려주는 이름은 저장된 원본 그대로다', async () => {
-    findMany.mockResolvedValue([candidate({ name: '한 영숙' })]);
+    findMany.mockResolvedValue([candidate({ name: '한 보기' })]);
 
-    const found = await checkClientDuplicate('org-1', '한영숙', '2015-03-02', null);
+    const found = await checkClientDuplicate('org-1', '한보기', '2015-03-02', null);
 
-    expect(found[0]!.name).toBe('한 영숙');
+    expect(found[0]!.name).toBe('한 보기');
   });
 });

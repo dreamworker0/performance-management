@@ -64,9 +64,9 @@ const RECORD: PerformanceRecord = {
   note: null,
   createdById: 'user-1',
   createdAt: '2026-08-26T09:04:51.000Z',
-  client: { id: 'client-1', clientNumber: '3RSM-4Z5W', name: '곽요순', profile: { gender: 'female', birthDate: '1947-01-01' } },
+  client: { id: 'client-1', clientNumber: 'TEST-0005', name: '곽보기', profile: { gender: 'female', birthDate: '1947-01-01' } },
   category: { id: 'cat-1', name: '연중노노케어', path: '/연중노노케어' },
-  createdBy: { id: 'user-1', name: '이현민' },
+  createdBy: { id: 'user-1', name: '이보기' },
 };
 
 function renderPanel(overrides: Partial<Parameters<typeof RecordDetailPanel>[0]> = {}) {
@@ -195,7 +195,7 @@ describe('RecordDetailPanel — 직원교육 시간·구분', () => {
     clientId: null,
     client: null,
     participantUserId: 'u1',
-    participant: { id: 'u1', name: '김은희' },
+    participant: { id: 'u1', name: '김샘플' },
     extraValues: { eduHours: 1.5, eduTopic: '학습모임', other: 'x' },
   };
 

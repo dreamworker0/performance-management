@@ -78,7 +78,7 @@ const mockMembers = [
     { id: 'u1', name: '김직원', email: 'kim@test.com', role: 'employee', status: 'active' },
     { id: 'u2', name: '이직원', email: 'lee@test.com', role: 'employee', status: 'active' },
     { id: 'u3', name: '박관리', email: 'park@test.com', role: 'admin', status: 'active' },
-    { id: 'u4', name: '김종원', email: 'ehsheh@gmail.com', role: 'superAdmin', status: 'active' },
+    { id: 'u4', name: '김모의', email: 'super@example.com', role: 'superAdmin', status: 'active' },
 ];
 
 const mockOrg = {

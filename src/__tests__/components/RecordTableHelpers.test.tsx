@@ -41,7 +41,7 @@ describe('RecordRow — 유료/무료 칸', () => {
     renderRow(makeRecord({
       recordType: 'STAFF' as RecordType,
       participantUserId: 'u9',
-      participant: { id: 'u9', name: '권민지' },
+      participant: { id: 'u9', name: '권보기' },
     }));
     expect(screen.getByText('해당 없음')).toBeInTheDocument();
   });

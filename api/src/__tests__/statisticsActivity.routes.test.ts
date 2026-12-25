@@ -99,8 +99,8 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
       counts: [{ createdById: 'u1', n: 7 }],
       lasts: [{ createdById: 'u1', at: '2026-09-15T02:00:00.000Z' }],
       employees: [
-        { id: 'u1', name: '김종원', role: 'employee' },
-        { id: 'u2', name: '나재현', role: 'employee' },
+        { id: 'u1', name: '김모의', role: 'employee' },
+        { id: 'u2', name: '나보기', role: 'employee' },
       ],
     });
 
@@ -110,22 +110,22 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
     const byName = Object.fromEntries(
       res.body.employeeActivity.map((e: { name: string }) => [e.name, e]),
     );
-    expect(byName['김종원']).toMatchObject({ count: 7, assignedCount: 2, uninputCount: 1 });
+    expect(byName['김모의']).toMatchObject({ count: 7, assignedCount: 2, uninputCount: 1 });
     // 담당 하나뿐인데 그것도 안 넣었다 — 같은 "0건"이라도 이쪽이 급하다.
-    expect(byName['나재현']).toMatchObject({ count: 0, assignedCount: 1, uninputCount: 1 });
+    expect(byName['나보기']).toMatchObject({ count: 0, assignedCount: 1, uninputCount: 1 });
   });
 
   it('강사로 배정된 사업도 그 사람의 담당으로 센다', async () => {
     given({
       leaves: [leaf('l1', '한글교실', [], ['u3'])],
       catsWithRecords: [],
-      employees: [{ id: 'u3', name: '권민지', role: 'instructor' }],
+      employees: [{ id: 'u3', name: '권보기', role: 'instructor' }],
     });
 
     const res = await get();
 
     expect(res.body.employeeActivity[0]).toMatchObject({
-      name: '권민지', assignedCount: 1, uninputCount: 1,
+      name: '권보기', assignedCount: 1, uninputCount: 1,
     });
   });
 
@@ -135,7 +135,7 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
       catsWithRecords: [],
       counts: [], // 이번 달 0건
       lasts: [{ createdById: 'u1', at: '2026-06-20T05:30:00.000Z' }],
-      employees: [{ id: 'u1', name: '김종원', role: 'employee' }],
+      employees: [{ id: 'u1', name: '김모의', role: 'employee' }],
     });
 
     const res = await get();
@@ -156,7 +156,7 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
     given({
       leaves: [leaf('l1', '한글교실', ['u1'])],
       catsWithRecords: [],
-      employees: [{ id: 'u1', name: '김종원', role: 'employee' }],
+      employees: [{ id: 'u1', name: '김모의', role: 'employee' }],
     });
 
     const res = await get();
@@ -175,17 +175,17 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
       catsWithRecords: ['l1'],
       counts: [{ createdById: 'u1', n: 3 }],
       employees: [
-        { id: 'u1', name: '김종원', role: 'employee' },
-        { id: 'u2', name: '나재현', role: 'employee' },
-        { id: 'u3', name: '권민지', role: 'employee' },
+        { id: 'u1', name: '김모의', role: 'employee' },
+        { id: 'u2', name: '나보기', role: 'employee' },
+        { id: 'u3', name: '권보기', role: 'employee' },
       ],
     });
 
     const res = await get();
 
-    // 나재현 2개 미입력 → 권민지 1개 → 김종원 0개
+    // 나보기 2개 미입력 → 권보기 1개 → 김모의 0개
     expect(res.body.employeeActivity.map((e: { name: string }) => e.name)).toEqual([
-      '나재현', '권민지', '김종원',
+      '나보기', '권보기', '김모의',
     ]);
   });
 
@@ -195,7 +195,7 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
       leaves: [leaf('l1', '한글교실', ['u1']), leaf('l2', '서예교실', ['u1'])],
       catsWithRecords: ['l1'], // l2가 미입력이라 담당자 이름 조회가 먼저 일어난다(given의 순서)
       counts: [{ createdById: 'u1', n: 2 }],
-      employees: [{ id: 'u1', name: '권민지', role: 'admin' }],
+      employees: [{ id: 'u1', name: '권보기', role: 'admin' }],
     });
 
     const res = await get();
@@ -203,7 +203,7 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
     const calls = vi.mocked(prisma.user.findMany).mock.calls;
     const employeeQuery = calls[calls.length - 1]![0] as { where: { role: { in: string[] } } };
     expect(employeeQuery.where.role.in).toContain('admin');
-    expect(res.body.employeeActivity[0]).toMatchObject({ name: '권민지', count: 2 });
+    expect(res.body.employeeActivity[0]).toMatchObject({ name: '권보기', count: 2 });
   });
 
   it('강사에게는 직원별 현황을 주지 않는다', async () => {

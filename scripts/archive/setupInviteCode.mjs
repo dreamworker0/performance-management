@@ -2,7 +2,7 @@ import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 
 async function run() {
-    console.log("=== 기관 정보 및 김종원 님 정보 연동 스크립트 ===\n");
+    console.log("=== 기관 정보 및 관리자 정보 연동 스크립트 ===\n");
     
     let app;
     try {
@@ -12,13 +12,13 @@ async function run() {
     }
     const db = getFirestore();
 
-    // 1. 이름이 '김종원'인 사용자 조회
+    // 1. 이름이 '김모의'인 사용자 조회
     const usersSnap = await db.collection("users")
-        .where("name", "==", "김종원")
+        .where("name", "==", "김모의")
         .get();
 
     if (usersSnap.empty) {
-        console.error("❌ '김종원' 님의 사용자 계정을 찾을 수 없습니다.");
+        console.error("❌ '김모의' 님의 사용자 계정을 찾을 수 없습니다.");
         return;
     }
 
@@ -38,7 +38,7 @@ async function run() {
         
         // 새 기관 생성
         const newOrgRef = await db.collection("organizations").add({
-            name: "김종원 테스트 사회복지시설",
+            name: "김모의 테스트 사회복지시설",
             status: "approved",
             createdAt: new Date(),
             approvedAt: new Date(),
@@ -58,7 +58,7 @@ async function run() {
         // 첫 번째 기관을 테스트용으로 지정하거나 기존 것을 유지
         if (!orgId) {
             orgId = orgsSnap.docs[0].id;
-            console.log(`ℹ️ 김종원 님의 소속 기관이 없어 첫 번째 기관 [${orgId}]을 연결합니다.`);
+            console.log(`ℹ️ 관리자의 소속 기관이 없어 첫 번째 기관 [${orgId}]을 연결합니다.`);
         }
         orgRef = db.collection("organizations").doc(orgId);
     }
@@ -66,9 +66,9 @@ async function run() {
     // 3. 사용자의 organizationId 정보 갱신
     if (userData.organizationId !== orgId) {
         await userRef.update({ organizationId: orgId });
-        console.log(`✅ 김종원 님의 사용자 문서에 소속 기관 ID [${orgId}] 연동 완료!`);
+        console.log(`✅ 관리자의 사용자 문서에 소속 기관 ID [${orgId}] 연동 완료!`);
     } else {
-        console.log(`ℹ️ 김종원 님은 이미 해당 기관 ID [${orgId}]에 정상 연동되어 있습니다.`);
+        console.log(`ℹ️ 관리자은 이미 해당 기관 ID [${orgId}]에 정상 연동되어 있습니다.`);
     }
 
     // 4. 기관의 초대 코드 상태 확인 및 보완

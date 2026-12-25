@@ -162,7 +162,7 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
         const APPLICANT = {
             name: '행복복지관',
             applicantName: '홍길동',
-            applicantEmail: 'jwblue@sasw.or.kr',
+            applicantEmail: 'worker@example.or.kr',
             applicantPhone: '010-1234-5678',
         };
 
@@ -176,7 +176,7 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
             const payload = lastDiscordPayload();
             expect(payload).not.toContain('010-1234-5678');
             expect(payload).not.toContain('01012345678');
-            expect(payload).not.toContain('jwblue@sasw.or.kr');
+            expect(payload).not.toContain('worker@example.or.kr');
             expect(payload).not.toContain('홍길동');
         });
 
@@ -185,7 +185,7 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
 
             const payload = lastDiscordPayload();
             expect(payload).toContain('010****78');
-            expect(payload).toContain('jw****@sasw.or.kr');
+            expect(payload).toContain('wo****@example.or.kr');
             expect(payload).toContain('홍**');
             expect(payload).toContain('/super-admin/applications');
         });
@@ -311,7 +311,7 @@ describe('notifyNewApplication — 상태 변화 감지 로직', () => {
 
     describe('maskEmail()', () => {
         it('로컬 파트만 가리고 도메인은 남긴다', () => {
-            expect(maskEmail('jwblue@sasw.or.kr')).toBe('jw****@sasw.or.kr');
+            expect(maskEmail('worker@example.or.kr')).toBe('wo****@example.or.kr');
         });
 
         it('로컬 파트가 짧아도 최소 한 글자는 가린다', () => {

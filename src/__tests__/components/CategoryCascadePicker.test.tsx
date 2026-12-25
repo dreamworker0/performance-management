@@ -60,9 +60,9 @@ const CATEGORIES: CategoryNode[] = [
 ];
 
 const MEMBERS = [
-  { id: 'u-jeong', name: '정이빈', role: 'instructor' as const, teamId: 't-dap' },
-  { id: 'u-kim', name: '김효진', role: 'employee' as const, teamId: 't-dap' },
-  { id: 'u-han', name: '한구희', role: 'instructor' as const, teamId: null },
+  { id: 'u-jeong', name: '정보기', role: 'instructor' as const, teamId: 't-dap' },
+  { id: 'u-kim', name: '김견본', role: 'employee' as const, teamId: 't-dap' },
+  { id: 'u-han', name: '한예시', role: 'instructor' as const, teamId: null },
 ];
 
 const TEAMS = [{ id: 't-dap', name: '답십리/전농동팀' }] as never;
@@ -134,9 +134,9 @@ describe('CategoryCascadePicker', () => {
     fireEvent.click(screen.getByLabelText('담당 선택'));
 
     const labels = screen.getAllByRole('option').map((o) => o.textContent);
-    expect(labels.some((l) => l?.includes('정이빈'))).toBe(true);
-    expect(labels.some((l) => l?.includes('김효진'))).toBe(true);
-    expect(labels.some((l) => l?.includes('한구희'))).toBe(true);
+    expect(labels.some((l) => l?.includes('정보기'))).toBe(true);
+    expect(labels.some((l) => l?.includes('김견본'))).toBe(true);
+    expect(labels.some((l) => l?.includes('한예시'))).toBe(true);
     expect(labels.some((l) => l?.includes('답십리/전농동팀'))).toBe(true);
     expect(labels.some((l) => l?.includes('담당 없음'))).toBe(true);
   });
@@ -181,7 +181,7 @@ describe('CategoryCascadePicker', () => {
   });
 
   it('담당을 바꿔 지금 고른 사업이 목록에서 빠지면 선택을 비운다', () => {
-    // c3(주민공개강좌)는 김효진 담당 — 정이빈으로 좁히면 남지 않는다
+    // c3(주민공개강좌)는 김견본 담당 — 정보기으로 좁히면 남지 않는다
     renderPicker({ owner: 'user:u-jeong', categoryId: 'c3' });
     expect(onCategoryChange).toHaveBeenCalledWith('');
   });

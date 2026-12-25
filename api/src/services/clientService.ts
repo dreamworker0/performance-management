@@ -311,7 +311,7 @@ export async function checkClientDuplicate(
 ): Promise<ClientDuplicateMatch[]> {
   if (!birthDate) return [];
 
-  // 이름은 DB 조건에 넣지 않는다. `name = '한영숙'`은 같은 이름이 조합형(NFD)으로
+  // 이름은 DB 조건에 넣지 않는다. `name = '한보기'`은 같은 이름이 조합형(NFD)으로
   // 저장돼 있거나 사이 공백·제로폭 문자가 섞여 있으면 놓친다 — 중복 정리 화면이
   // 눈앞의 중복을 못 찾던 것과 같은 이유다(2026-09-18). 생년월일로 좁힌 뒤
   // 이름은 중복 정리와 **같은 규칙**(nameKey)으로 맞춘다.

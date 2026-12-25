@@ -26,8 +26,8 @@ async function run() {
     // (과거에 빈 중복 기관 cmpkms8qk000045oqm4vxqolt 를 가리키던 버그가 있어 정본으로 교정)
     const orgId = "cmphuqfo30000phuaxrzz0knf";
     const inviteCode = "TEST01";
-    const superAdminEmail = "ehsheh@gmail.com";
-    const superAdminName = "김종원";
+    const superAdminEmail = "super@example.com";
+    const superAdminName = "김모의";
 
     // 1. Firestore의 organizations 컬렉션에 cmphuqfo30000phuaxrzz0knf 문서가 있는지 확인하고, 없으면 생성
     const orgRef = db.collection("organizations").doc(orgId);
@@ -52,7 +52,7 @@ async function run() {
         }
     }
 
-    // 2. Firestore의 users 컬렉션에 김종원 님 계정 동기화
+    // 2. Firestore의 users 컬렉션에 관리자 계정 동기화
     const usersSnap = await db.collection("users")
         .where("email", "==", superAdminEmail)
         .get();
@@ -74,22 +74,22 @@ async function run() {
                 status: "active",
                 createdAt: new Date()
             });
-            console.log(`✅ Firestore users 컬렉션에 김종원 님 연동 데이터 생성 완료!`);
+            console.log(`✅ Firestore users 컬렉션에 관리자 연동 데이터 생성 완료!`);
         } catch (authErr) {
             console.error(`❌ Firebase Auth 검색 실패:`, authErr);
         }
     } else {
         const userDoc = usersSnap.docs[0];
-        console.log(`👤 Firestore 김종원 님 문서 식별 완료. UID: ${userDoc.id}`);
+        console.log(`👤 Firestore 관리자 문서 식별 완료. UID: ${userDoc.id}`);
         const userData = userDoc.data();
         if (userData.organizationId !== orgId || userData.role !== "superAdmin") {
             await db.collection("users").doc(userDoc.id).update({
                 organizationId: orgId,
                 role: "superAdmin"
             });
-            console.log(`✅ Firestore 김종원 님 문서를 RDB 기관 [${orgId}] 및 역할(superAdmin)로 동기화 갱신 완료!`);
+            console.log(`✅ Firestore 관리자 문서를 RDB 기관 [${orgId}] 및 역할(superAdmin)로 동기화 갱신 완료!`);
         } else {
-            console.log(`ℹ️ Firestore 김종원 님 데이터는 이미 정상 연동 상태입니다.`);
+            console.log(`ℹ️ Firestore 관리자 데이터는 이미 정상 연동 상태입니다.`);
         }
 
         // Firebase Auth Custom Claims 강제 동기화 (가장 중요)

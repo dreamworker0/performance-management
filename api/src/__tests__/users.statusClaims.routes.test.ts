@@ -31,7 +31,7 @@ function makeApp(auth: { uid: string; role: Role; organizationId: string | null;
 }
 
 const ADMIN = { uid: 'adminUid', role: 'admin' as Role, organizationId: 'orgA' };
-const TARGET = { id: 'memberUid', name: '김종원', role: 'employee', organizationId: 'orgA', teamId: null, status: 'active' };
+const TARGET = { id: 'memberUid', name: '김모의', role: 'employee', organizationId: 'orgA', teamId: null, status: 'active' };
 
 function mockTarget(target: Record<string, unknown>, updated: Record<string, unknown>) {
   vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(target as never);
@@ -100,9 +100,9 @@ describe('PATCH /api/users/:id — 차단 상태 변경 시 클레임·세션 �
   });
 
   it('이름만 바꾸면 클레임을 건드리지 않는다(회귀)', async () => {
-    mockTarget(TARGET, { ...TARGET, name: '박종원' });
+    mockTarget(TARGET, { ...TARGET, name: '박모의' });
 
-    await request(makeApp(ADMIN)).patch('/api/users/memberUid').send({ name: '박종원' });
+    await request(makeApp(ADMIN)).patch('/api/users/memberUid').send({ name: '박모의' });
 
     expect(setCustomUserClaims).not.toHaveBeenCalled();
     expect(revokeRefreshTokens).not.toHaveBeenCalled();

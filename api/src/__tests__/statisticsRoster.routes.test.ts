@@ -97,9 +97,9 @@ describe('GET /api/statistics/category-roster', () => {
   it('같은 사람이 여러 번 와도 한 줄로 묶고 참여 횟수를 센다', async () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
-      rec('c1', '강태희', '2026-03-02'),
-      rec('c1', '강태희', '2026-03-09'),
-      rec('c1', '강태희', '2026-04-06'),
+      rec('c1', '강보기', '2026-03-02'),
+      rec('c1', '강보기', '2026-03-09'),
+      rec('c1', '강보기', '2026-04-06'),
     ] as never);
 
     const res = await request(adminApp).get(
@@ -109,7 +109,7 @@ describe('GET /api/statistics/category-roster', () => {
     expect(res.status).toBe(200);
     expect(res.body.rows).toHaveLength(1);
     expect(res.body.rows[0]).toMatchObject({
-      name: '강태희',
+      name: '강보기',
       clientNumber: 'NUM-c1',
       visits: 3,
       firstDate: '2026-03-02',
@@ -123,7 +123,7 @@ describe('GET /api/statistics/category-roster', () => {
   it('연락처를 함께 준다 — 명단으로 참여자에게 연락하는 쓰임', async () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
-      rec('c1', '강태희', '2026-03-02'),
+      rec('c1', '강보기', '2026-03-02'),
     ] as never);
 
     const res = await request(adminApp).get(
@@ -137,7 +137,7 @@ describe('GET /api/statistics/category-roster', () => {
   it('관리자가 아니면(통계 권한을 받은 employee) 연락처를 가린다', async () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
-      rec('c1', '강태희', '2026-03-02'),
+      rec('c1', '강보기', '2026-03-02'),
     ] as never);
     const app = express();
     app.use(express.json());
@@ -163,21 +163,21 @@ describe('GET /api/statistics/category-roster', () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
       rec('c2', '홍길동', '2026-03-02'),
-      rec('c1', '강태희', '2026-03-02'),
-      rec('c3', '나재현', '2026-03-02'),
+      rec('c1', '강보기', '2026-03-02'),
+      rec('c3', '나보기', '2026-03-02'),
     ] as never);
 
     const res = await request(adminApp).get(
       '/api/statistics/category-roster?from=2026-01-01&to=2026-12-31&categoryId=leaf1',
     );
 
-    expect(res.body.rows.map((r: { name: string }) => r.name)).toEqual(['강태희', '나재현', '홍길동']);
+    expect(res.body.rows.map((r: { name: string }) => r.name)).toEqual(['강보기', '나보기', '홍길동']);
   });
 
   it('나이는 기간 마지막 날 기준이다 — 나이대별 실적과 같은 기준', async () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
-      rec('c1', '강태희', '2026-03-02'),
+      rec('c1', '강보기', '2026-03-02'),
     ] as never);
 
     const res = await request(adminApp).get(
@@ -191,7 +191,7 @@ describe('GET /api/statistics/category-roster', () => {
   it('이름이 남지 않는 실적(집계·단체·직원) 건수를 함께 알려준다', async () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
-      rec('c1', '강태희', '2026-03-02'),
+      rec('c1', '강보기', '2026-03-02'),
     ] as never);
     // 첫 count는 규모 가드, 둘째가 이름 없는 실적.
     vi.mocked(prisma.performanceRecord.count)
@@ -216,7 +216,7 @@ describe('GET /api/statistics/category-roster', () => {
       partner: { id: partnerId, name, types: [{ partnerType: { name: '상가' } }] },
     });
     vi.mocked(prisma.performanceRecord.findMany)
-      .mockResolvedValueOnce([rec('c1', '강태희', '2026-03-02')] as never) // 이용자
+      .mockResolvedValueOnce([rec('c1', '강보기', '2026-03-02')] as never) // 이용자
       .mockResolvedValueOnce([
         partnerRec('p1', '들녘', '2026-10-02', 1),
         partnerRec('p1', '들녘', '2026-10-06', 20),
@@ -267,7 +267,7 @@ describe('GET /api/statistics/category-roster', () => {
   it('조회만으로는 감사 로그를 남기지 않는다 — 화면에 보는 것은 내보내기가 아니다', async () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
-      rec('c1', '강태희', '2026-03-02'),
+      rec('c1', '강보기', '2026-03-02'),
     ] as never);
 
     await request(adminApp).get(
@@ -300,7 +300,7 @@ describe('POST /api/statistics/category-roster/export', () => {
   it('사유를 받으면 명단을 주고 누가 왜 내보냈는지 남긴다', async () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
-      rec('c1', '강태희', '2026-03-02'),
+      rec('c1', '강보기', '2026-03-02'),
     ] as never);
 
     const res = await request(adminApp)
@@ -327,7 +327,7 @@ describe('POST /api/statistics/category-roster/export', () => {
   it('감사 로그 metadata 에 이름·이용자번호를 담지 않는다', async () => {
     givenLeaf();
     vi.mocked(prisma.performanceRecord.findMany).mockResolvedValueOnce([
-      rec('c1', '강태희', '2026-03-02'),
+      rec('c1', '강보기', '2026-03-02'),
     ] as never);
 
     await request(adminApp)
@@ -336,7 +336,7 @@ describe('POST /api/statistics/category-roster/export', () => {
 
     // 감사 로그가 개인정보의 두 번째 사본이 되면 안 된다.
     const dump = JSON.stringify(vi.mocked(prisma.auditLog.create).mock.calls[0]);
-    expect(dump).not.toContain('강태희');
+    expect(dump).not.toContain('강보기');
     expect(dump).not.toContain('NUM-c1');
     expect(dump).not.toContain('010-1234-5678');
   });

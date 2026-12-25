@@ -53,7 +53,7 @@ function makeEnrollment(client: ClientListItem): Enrollment {
       status: 'active',
       profile: null,
     },
-    registeredBy: { id: 'u1', name: '김종원' },
+    registeredBy: { id: 'u1', name: '김모의' },
   };
 }
 
@@ -131,9 +131,9 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
   });
 
   it('화살표로 고르고 Enter로 담는다 — 탭으로 목록까지 내려가지 않는다', async () => {
-    respond([], 0, [makeClient(1, '권민지', '1986-12-15'), makeClient(2, '권민지', '1990-11-11')]);
+    respond([], 0, [makeClient(1, '권보기', '1986-12-15'), makeClient(2, '권보기', '1990-11-11')]);
     renderPanel();
-    await type('권민지');
+    await type('권보기');
 
     const input = screen.getByPlaceholderText(SEARCH_INPUT);
     fireEvent.keyDown(input, { key: 'ArrowDown' });
@@ -141,24 +141,24 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     // 둘째 사람이 담겼다.
-    expect(screen.getByRole('button', { name: '권민지 선택 해제' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '권보기 선택 해제' })).toBeInTheDocument();
     expect(screen.getByText('(NUM-0002)')).toBeInTheDocument();
     expect(input).toHaveValue('');
   });
 
   it('동명이인이면 생년월일까지 보여준다 — 나이만으로는 못 가린다', async () => {
-    respond([], 0, [makeClient(1, '권민지', '1986-12-15'), makeClient(2, '권민지', '1990-11-11')]);
+    respond([], 0, [makeClient(1, '권보기', '1986-12-15'), makeClient(2, '권보기', '1990-11-11')]);
     renderPanel();
-    await type('권민지');
+    await type('권보기');
 
     expect(options()[0]).toHaveTextContent('1986-12-15');
     expect(options()[1]).toHaveTextContent('1990-11-11');
   });
 
   it('동명이인일 때 Enter만 누르면 담지 않고 고르라고 알린다', async () => {
-    respond([], 0, [makeClient(1, '권민지', '1986-12-15'), makeClient(2, '권민지', '1990-11-11')]);
+    respond([], 0, [makeClient(1, '권보기', '1986-12-15'), makeClient(2, '권보기', '1990-11-11')]);
     renderPanel();
-    await type('권민지');
+    await type('권보기');
 
     fireEvent.keyDown(screen.getByPlaceholderText(SEARCH_INPUT), { key: 'Enter' });
 
@@ -168,9 +168,9 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
   });
 
   it('찾은 사람이 한 명이면 Enter로 바로 담는다', async () => {
-    respond([], 0, [makeClient(3, '김유빈')]);
+    respond([], 0, [makeClient(3, '김보기')]);
     renderPanel();
-    await type('김유빈');
+    await type('김보기');
 
     fireEvent.keyDown(screen.getByPlaceholderText(SEARCH_INPUT), { key: 'Enter' });
 
@@ -178,23 +178,23 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
   });
 
   it('목록을 눌러서도 담는다', async () => {
-    respond([], 0, [makeClient(3, '김유빈')]);
+    respond([], 0, [makeClient(3, '김보기')]);
     renderPanel();
-    await type('김유빈');
+    await type('김보기');
 
-    fireEvent.click(screen.getByRole('option', { name: /김유빈/ }));
+    fireEvent.click(screen.getByRole('option', { name: /김보기/ }));
 
     expect(screen.getByText('1명 선택됨')).toBeInTheDocument();
   });
 
   it('이미 명단에 있는 사람은 이유를 적어 두고 담기지 않는다', async () => {
-    const enrolled = makeClient(1, '김유빈');
+    const enrolled = makeClient(1, '김보기');
     respond([], 0, [enrolled]);
     renderPanel({ enrollments: [makeEnrollment(enrolled)] });
-    await type('김유빈');
+    await type('김보기');
 
     // 검색 결과에서 지우지 않는다 — "검색 결과가 없습니다"보다 이유가 낫다.
-    const row = screen.getByRole('option', { name: /김유빈/ });
+    const row = screen.getByRole('option', { name: /김보기/ });
     expect(row).toHaveTextContent('이미 명단에 있음');
 
     fireEvent.click(row);
@@ -202,45 +202,45 @@ describe('EnrollmentAddPanel — 이름을 치고 골라 담는다', () => {
   });
 
   it('같은 사람을 두 번 담지 않는다', async () => {
-    respond([], 0, [makeClient(3, '김유빈')]);
+    respond([], 0, [makeClient(3, '김보기')]);
     renderPanel();
-    await type('김유빈');
-    fireEvent.click(screen.getByRole('option', { name: /김유빈/ }));
+    await type('김보기');
+    fireEvent.click(screen.getByRole('option', { name: /김보기/ }));
 
-    await type('김유빈');
-    expect(screen.getByRole('option', { name: /김유빈/ })).toHaveTextContent('담음');
+    await type('김보기');
+    expect(screen.getByRole('option', { name: /김보기/ })).toHaveTextContent('담음');
     expect(screen.getByText('1명 선택됨')).toBeInTheDocument();
   });
 
   it('검색어를 바꿔 목록이 교체돼도 담아 둔 사람은 칩으로 남는다', async () => {
-    respond([], 0, [makeClient(1, '강태희')]);
+    respond([], 0, [makeClient(1, '강보기')]);
     renderPanel();
-    await type('강태희');
-    fireEvent.click(screen.getByRole('option', { name: /강태희/ }));
+    await type('강보기');
+    fireEvent.click(screen.getByRole('option', { name: /강보기/ }));
 
     respond([], 0, [makeClient(9, '공상득')]);
     await type('공상득');
 
-    expect(screen.queryByRole('option', { name: /강태희/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '강태희 선택 해제' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /강보기/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '강보기 선택 해제' })).toBeInTheDocument();
   });
 
   it('칩을 지우면 선택에서 빠진다', async () => {
-    respond([], 0, [makeClient(1, '강태희')]);
+    respond([], 0, [makeClient(1, '강보기')]);
     renderPanel();
-    await type('강태희');
-    fireEvent.click(screen.getByRole('option', { name: /강태희/ }));
+    await type('강보기');
+    fireEvent.click(screen.getByRole('option', { name: /강보기/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: '강태희 선택 해제' }));
+    fireEvent.click(screen.getByRole('button', { name: '강보기 선택 해제' }));
 
     expect(screen.getByText('추가할 이용자를 선택하세요')).toBeInTheDocument();
   });
 
   it('담은 사람들의 id로 등록하고 onSaved를 부른다', async () => {
-    respond([], 0, [makeClient(1, '강태희'), makeClient(2, '공상득')]);
+    respond([], 0, [makeClient(1, '강보기'), makeClient(2, '공상득')]);
     const { onSaved } = renderPanel();
     await type('ㄱ');
-    fireEvent.click(screen.getByRole('option', { name: /강태희/ }));
+    fireEvent.click(screen.getByRole('option', { name: /강보기/ }));
     await type('ㄱ');
     fireEvent.click(screen.getByRole('option', { name: /공상득/ }));
 
@@ -296,11 +296,11 @@ describe('EnrollmentAddPanel — 이름을 적지 않았을 때', () => {
 // 담은 직후에도 목록이 떠 있으면 하단 "추가" 버튼이 가려져 손이 한 번 더 간다.
 describe('EnrollmentAddPanel — 담은 뒤', () => {
     it('목록을 닫아 "추가" 버튼을 가리지 않는다', async () => {
-        respond([], 0, [makeClient(3, '김유빈')]);
+        respond([], 0, [makeClient(3, '김보기')]);
         renderPanel();
-        await type('김유빈');
+        await type('김보기');
 
-        fireEvent.click(screen.getByRole('option', { name: /김유빈/ }));
+        fireEvent.click(screen.getByRole('option', { name: /김보기/ }));
 
         expect(screen.queryByRole('option')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: '1명 추가' })).toBeEnabled();

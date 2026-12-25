@@ -38,7 +38,7 @@ const TREE = [node('branch', '평생교육', false, [LEAF_A, LEAF_B])];
 
 function row(over: Partial<CategoryRosterRow> = {}): CategoryRosterRow {
   return {
-    clientId: 'c1', clientNumber: 'NUM-0001', name: '강태희',
+    clientId: 'c1', clientNumber: 'NUM-0001', name: '강보기',
     gender: 'female', birthDate: '1960-05-10', age: 66, phone: '010-1234-5678',
     visits: 3, firstDate: '2026-03-02', lastDate: '2026-04-06',
     categoryNames: ['한글교실'],
@@ -118,7 +118,7 @@ describe('CategoryRosterTab', () => {
     renderTab();
     pickCategory('한글교실');
 
-    expect(await screen.findByText('강태희')).toBeInTheDocument();
+    expect(await screen.findByText('강보기')).toBeInTheDocument();
     expect(screen.getByText('NUM-0001')).toBeInTheDocument();
     expect(screen.getByText('2026-03-02')).toBeInTheDocument();
     expect(screen.getByText('2026-04-06')).toBeInTheDocument();
@@ -129,17 +129,17 @@ describe('CategoryRosterTab', () => {
 
   it('참여 많은 순으로 바꿔 볼 수 있다', async () => {
     mockGetRoster.mockResolvedValue(result([
-      row({ clientId: 'c1', name: '강태희', visits: 1 }),
-      row({ clientId: 'c2', name: '나재현', visits: 5 }),
+      row({ clientId: 'c1', name: '강보기', visits: 1 }),
+      row({ clientId: 'c2', name: '나보기', visits: 5 }),
     ]));
     renderTab();
     pickCategory('한글교실');
-    await screen.findByText('강태희');
+    await screen.findByText('강보기');
 
     fireEvent.change(screen.getByLabelText('정렬 기준'), { target: { value: 'visits' } });
 
     const names = screen.getAllByRole('row').slice(1).map((tr) => tr.querySelectorAll('td')[1]!.textContent);
-    expect(names).toEqual(['나재현', '강태희']);
+    expect(names).toEqual(['나보기', '강보기']);
   });
 
   it('이름이 남지 않는 실적이 있으면 숨기지 않고 적는다', async () => {
@@ -205,7 +205,7 @@ describe('CategoryRosterTab — 내보내기', () => {
   async function openReason() {
     renderTab();
     pickCategory('한글교실');
-    await screen.findByText('강태희');
+    await screen.findByText('강보기');
     fireEvent.click(screen.getByRole('button', { name: '명단 엑셀 내보내기' }));
   }
 
@@ -255,7 +255,7 @@ describe('CategoryRosterTab — 연락처', () => {
     mockGetRoster.mockResolvedValue(result([row({ phone: null })]));
     renderTab();
     pickCategory('한글교실');
-    await screen.findByText('강태희');
+    await screen.findByText('강보기');
 
     // 없는 것과 가려진 것이 같아 보이면 안 된다 — 열은 그대로 있고 값만 '-'다.
     const cells = screen.getAllByRole('row')[1]!.querySelectorAll('td');
@@ -265,7 +265,7 @@ describe('CategoryRosterTab — 연락처', () => {
   it('엑셀에도 담긴다 — 사유를 적고 감사 기록이 남는 경로다', async () => {
     renderTab();
     pickCategory('한글교실');
-    await screen.findByText('강태희');
+    await screen.findByText('강보기');
     fireEvent.click(screen.getByRole('button', { name: '명단 엑셀 내보내기' }));
     fireEvent.change(await screen.findByLabelText('내보내기 사유'), {
       target: { value: '프로그램 안내 전화' },

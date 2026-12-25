@@ -14,7 +14,7 @@ const APPLICATIONS_URL = "https://performance-management-e52ed.web.app/super-adm
 
 /**
  * 이메일 마스킹 — 도메인은 기관 식별에 필요하므로 남기고 로컬 파트만 가린다.
- * 예) jwblue@sasw.or.kr → jw****@sasw.or.kr
+ * 예) worker@example.or.kr → wo****@example.or.kr
  */
 export function maskEmail(email: string): string {
     const at = email.indexOf("@");

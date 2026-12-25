@@ -69,8 +69,8 @@ describe('sortRecords', () => {
 
   it('이름은 가나다순, 다시 누르면 거꾸로', () => {
     const rows = [
-      makeRecord({ id: 'hyun', client: client('현종숙') }),
-      makeRecord({ id: 'kim', client: client('김점이') }),
+      makeRecord({ id: 'hyun', client: client('현보기') }),
+      makeRecord({ id: 'kim', client: client('김예시') }),
       makeRecord({ id: 'lee', client: client('이가용') }),
     ];
     expect(ids(sortRecords(rows, { key: 'name', dir: 'asc' }))).toEqual(['kim', 'lee', 'hyun']);
@@ -90,7 +90,7 @@ describe('sortRecords', () => {
     // 인원·건수 실적은 이름이 없다. 내림차순에서 빈 값이 맨 위로 오면 목록이 비어 보인다.
     const rows = [
       makeRecord({ id: 'agg', recordType: 'AGGREGATE' }),
-      makeRecord({ id: 'kim', client: client('김점이') }),
+      makeRecord({ id: 'kim', client: client('김예시') }),
       makeRecord({ id: 'lee', client: client('이가용') }),
     ];
     expect(ids(sortRecords(rows, { key: 'name', dir: 'asc' }))).toEqual(['kim', 'lee', 'agg']);
@@ -99,8 +99,8 @@ describe('sortRecords', () => {
 
   it('값이 같으면 원래 순서(최신 날짜 먼저)를 지킨다', () => {
     const rows = [
-      makeRecord({ id: 'new', date: '2026-10-13', client: client('김점이') }),
-      makeRecord({ id: 'old', date: '2026-10-01', client: client('김점이') }),
+      makeRecord({ id: 'new', date: '2026-10-13', client: client('김예시') }),
+      makeRecord({ id: 'old', date: '2026-10-01', client: client('김예시') }),
     ];
     expect(ids(sortRecords(rows, { key: 'name', dir: 'asc' }))).toEqual(['new', 'old']);
     expect(ids(sortRecords(rows, { key: 'name', dir: 'desc' }))).toEqual(['new', 'old']);

@@ -28,7 +28,7 @@ import { prisma } from '../lib/prisma.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 
 // verifyToken이 넣어 주는 값 흉내 — 이메일은 구글이 확인한 토큰 값이다.
-function makeApp(uid: string, authEmail: string | null = 'kjw@milalbj.or.kr', authProvider = 'google.com') {
+function makeApp(uid: string, authEmail: string | null = 'member@example.or.kr', authProvider = 'google.com') {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => { Object.assign(req, { uid, authEmail, authProvider }); next(); });
@@ -39,8 +39,8 @@ function makeApp(uid: string, authEmail: string | null = 'kjw@milalbj.or.kr', au
 
 const body = {
   id: 'u1',
-  email: 'kjw@milalbj.or.kr',
-  name: '김종원',
+  email: 'member@example.or.kr',
+  name: '김모의',
   role: 'employee',
   organizationId: 'fsOrg1',
 };
@@ -222,7 +222,7 @@ describe('POST /api/users — 가입 등록 (Firestore 가입 문서가 정본)'
   });
 
   it('같은 기관 재시도(멱등)면 이름만 갱신하고 status는 건드리지 않는다(차단 우회 방지)', async () => {
-    userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'orgA', name: '김종원' }));
+    userGet.mockResolvedValueOnce(joinDoc({ role: 'employee', organizationId: 'orgA', name: '김모의' }));
     vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'orgA' } as never);
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
       id: 'u1', organizationId: 'orgA', role: 'employee', status: 'disabled',

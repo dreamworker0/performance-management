@@ -244,8 +244,8 @@ describe('useRecordEntry — 검색과 건수', () => {
 
 describe('useRecordEntry — 머리글 정렬', () => {
   const rows = [
-    { id: 'hyun', recordType: 'INDIVIDUAL', date: '2026-10-13', session: 1, client: { id: 'c1', clientNumber: 'A', name: '현종숙' } },
-    { id: 'kim', recordType: 'INDIVIDUAL', date: '2026-10-08', session: 1, client: { id: 'c2', clientNumber: 'B', name: '김점이' } },
+    { id: 'hyun', recordType: 'INDIVIDUAL', date: '2026-10-13', session: 1, client: { id: 'c1', clientNumber: 'A', name: '현보기' } },
+    { id: 'kim', recordType: 'INDIVIDUAL', date: '2026-10-08', session: 1, client: { id: 'c2', clientNumber: 'B', name: '김예시' } },
     { id: 'lee', recordType: 'INDIVIDUAL', date: '2026-10-07', session: 1, client: { id: 'c3', clientNumber: 'C', name: '이가용' } },
   ];
 

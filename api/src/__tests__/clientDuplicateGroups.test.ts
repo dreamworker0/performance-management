@@ -49,8 +49,8 @@ describe('findDuplicateGroups — 실적 건수', () => {
 describe('findDuplicateGroups', () => {
   it('이름과 생년월일이 같고 둘 다 활성이면 한 묶음으로 본다', async () => {
     findMany.mockResolvedValue([
-      client({ id: '1', name: '한영숙', birthDate: '1960-02-15' }),
-      client({ id: '2', name: '한영숙', birthDate: '1960-02-15' }),
+      client({ id: '1', name: '한보기', birthDate: '1960-02-15' }),
+      client({ id: '2', name: '한보기', birthDate: '1960-02-15' }),
     ]);
 
     const groups = await findDuplicateGroups('org1');
@@ -61,8 +61,8 @@ describe('findDuplicateGroups', () => {
 
   it('한 쪽 이름이 조합형(NFD)으로 저장돼 있어도 같게 본다', async () => {
     findMany.mockResolvedValue([
-      client({ id: '1', name: '한영숙'.normalize('NFC'), birthDate: '1960-02-15' }),
-      client({ id: '2', name: '한영숙'.normalize('NFD'), birthDate: '1960-02-15' }),
+      client({ id: '1', name: '한보기'.normalize('NFC'), birthDate: '1960-02-15' }),
+      client({ id: '2', name: '한보기'.normalize('NFD'), birthDate: '1960-02-15' }),
     ]);
 
     const groups = await findDuplicateGroups('org1');
@@ -72,9 +72,9 @@ describe('findDuplicateGroups', () => {
 
   it('이름 사이에 공백이나 제로폭 문자가 섞여 있어도 같게 본다', async () => {
     findMany.mockResolvedValue([
-      client({ id: '1', name: '한영숙', birthDate: '1960-02-15' }),
-      client({ id: '2', name: '한 영숙', birthDate: '1960-02-15' }),
-      client({ id: '3', name: '한영숙\u200b', birthDate: '1960-02-15' }),
+      client({ id: '1', name: '한보기', birthDate: '1960-02-15' }),
+      client({ id: '2', name: '한 보기', birthDate: '1960-02-15' }),
+      client({ id: '3', name: '한보기\u200b', birthDate: '1960-02-15' }),
     ]);
 
     const groups = await findDuplicateGroups('org1');
@@ -85,19 +85,19 @@ describe('findDuplicateGroups', () => {
 
   it('보여줄 이름은 손대지 않은 원본 그대로다', async () => {
     findMany.mockResolvedValue([
-      client({ id: '1', name: '한 영숙', birthDate: '1960-02-15' }),
-      client({ id: '2', name: '한영숙', birthDate: '1960-02-15' }),
+      client({ id: '1', name: '한 보기', birthDate: '1960-02-15' }),
+      client({ id: '2', name: '한보기', birthDate: '1960-02-15' }),
     ]);
 
     const groups = await findDuplicateGroups('org1');
 
-    expect(groups[0]!.name).toBe('한 영숙');
+    expect(groups[0]!.name).toBe('한 보기');
   });
 
   it('생년월일이 다르면 동명이인으로 두고 묶지 않는다', async () => {
     findMany.mockResolvedValue([
-      client({ id: '1', name: '한영숙', birthDate: '1960-02-15' }),
-      client({ id: '2', name: '한영숙', birthDate: '1971-03-09' }),
+      client({ id: '1', name: '한보기', birthDate: '1960-02-15' }),
+      client({ id: '2', name: '한보기', birthDate: '1971-03-09' }),
     ]);
 
     expect(await findDuplicateGroups('org1')).toHaveLength(0);
@@ -105,8 +105,8 @@ describe('findDuplicateGroups', () => {
 
   it('이미 병합해 종결한 쪽은 다시 목록에 올리지 않는다', async () => {
     findMany.mockResolvedValue([
-      client({ id: '1', name: '한영숙', birthDate: '1960-02-15' }),
-      client({ id: '2', name: '한영숙', birthDate: '1960-02-15', status: 'closed' }),
+      client({ id: '1', name: '한보기', birthDate: '1960-02-15' }),
+      client({ id: '2', name: '한보기', birthDate: '1960-02-15', status: 'closed' }),
     ]);
 
     expect(await findDuplicateGroups('org1')).toHaveLength(0);

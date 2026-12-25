@@ -10,13 +10,13 @@ import PhoneContact from '../../../components/common/PhoneContact';
 
 describe('PhoneContact', () => {
   it('휴대폰 번호는 원문을 보여주고 전화·문자 링크를 숫자만으로 만든다', () => {
-    render(<PhoneContact phone="010-9969-5121" />);
+    render(<PhoneContact phone="010-1234-5678" />);
 
-    expect(screen.getByText('010-9969-5121')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '010-9969-5121로 전화 걸기' }))
-      .toHaveAttribute('href', 'tel:01099695121');
-    expect(screen.getByRole('link', { name: '010-9969-5121로 문자 보내기' }))
-      .toHaveAttribute('href', 'sms:01099695121');
+    expect(screen.getByText('010-1234-5678')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '010-1234-5678로 전화 걸기' }))
+      .toHaveAttribute('href', 'tel:01012345678');
+    expect(screen.getByRole('link', { name: '010-1234-5678로 문자 보내기' }))
+      .toHaveAttribute('href', 'sms:01012345678');
   });
 
   it('유선 번호에는 문자 버튼을 두지 않는다', () => {

@@ -4,7 +4,7 @@
 // 실행:
 //   npx tsx api/scripts/diagnose-categories.ts                 # 모든 org
 //   npx tsx api/scripts/diagnose-categories.ts --org=<id>
-//   npx tsx api/scripts/diagnose-categories.ts --user-email=jwblue@sasw.or.kr
+//   npx tsx api/scripts/diagnose-categories.ts --user-email=worker@example.or.kr
 import { prisma } from '../src/lib/prisma.js';
 
 interface Args {

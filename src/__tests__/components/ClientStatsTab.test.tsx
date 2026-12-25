@@ -16,7 +16,7 @@ vi.mock('../../lib/api/statistics', () => ({
 vi.mock('../../hooks/useClientSearch', () => ({
   useClientSearch: (term: string) => ({
     results: term.trim()
-      ? [{ id: 'c-1', name: '권민지', clientNumber: 'GYWD-78BR', status: 'active', closedAt: null, createdAt: '', profile: null }]
+      ? [{ id: 'c-1', name: '권보기', clientNumber: 'TEST-0001', status: 'active', closedAt: null, createdAt: '', profile: null }]
       : [],
     searching: false,
   }),
@@ -25,8 +25,8 @@ vi.mock('../../hooks/useClientSearch', () => ({
 const STATS: ClientStatResult = {
   client: {
     id: 'c-1',
-    clientNumber: 'GYWD-78BR',
-    name: '권민지',
+    clientNumber: 'TEST-0001',
+    name: '권보기',
     status: 'active',
     profile: {
       gender: 'female',
@@ -46,8 +46,8 @@ const STATS: ClientStatResult = {
 
 async function selectClient() {
   render(<ClientStatsTab startDate="2026-01-01" endDate="2026-12-31" />);
-  fireEvent.change(screen.getByPlaceholderText('이름 또는 이용자번호'), { target: { value: '권민지' } });
-  fireEvent.click(await screen.findByText('권민지'));
+  fireEvent.change(screen.getByPlaceholderText('이름 또는 이용자번호'), { target: { value: '권보기' } });
+  fireEvent.click(await screen.findByText('권보기'));
   await screen.findByText('날짜별 참여 프로그램');
 }
 
@@ -90,11 +90,11 @@ describe('ClientStatsTab — 날짜별 참여 프로그램', () => {
     render(
       <ClientStatsTab startDate="2026-01-01" endDate="2026-12-31" onSelectedClientChange={onSelectedClientChange} />,
     );
-    fireEvent.change(screen.getByPlaceholderText('이름 또는 이용자번호'), { target: { value: '권민지' } });
-    fireEvent.click(await screen.findByText('권민지'));
+    fireEvent.change(screen.getByPlaceholderText('이름 또는 이용자번호'), { target: { value: '권보기' } });
+    fireEvent.click(await screen.findByText('권보기'));
 
     await waitFor(() =>
-      expect(onSelectedClientChange).toHaveBeenCalledWith({ id: 'c-1', name: '권민지' }),
+      expect(onSelectedClientChange).toHaveBeenCalledWith({ id: 'c-1', name: '권보기' }),
     );
   });
 });
