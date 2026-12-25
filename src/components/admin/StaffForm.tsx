@@ -1,6 +1,7 @@
 /**
  * StaffForm — 직원 대상(STAFF) 실적 입력 폼. 직원을 다중 선택해서 일괄 등록.
- * 유료/무료·활동은 개별 입력과 같은 항목이며, 이 등록 묶음에 공통으로 붙는다.
+ * 활동은 개별 입력과 같은 항목이며, 이 등록 묶음에 공통으로 붙는다.
+ * 유료/무료는 직원 실적에서 쓰지 않는다(통계·일괄 수정 모두 제외) — 칸을 두지 않는다.
  * 교육 시간·구분(2026-12)도 같다 — 같은 교육이면 참석자 모두 시간이 같다. 사람마다 다르면 따로 입력한다.
  */
 import { useEffect, useState } from 'react';
@@ -24,7 +25,6 @@ export function StaffForm({
 }) {
   const [users, setUsers] = useState<Array<{ id: string; name: string; email: string }>>([]);
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [isPaid, setIsPaid] = useState<'null' | 'true' | 'false'>('null');
   const [note, setNote] = useState('');
   const [eduHours, setEduHours] = useState('');
   const [eduTopic, setEduTopic] = useState('');
@@ -89,7 +89,7 @@ export function StaffForm({
         session,
         entries: Array.from(checked).map((participantUserId) => ({
           participantUserId,
-          isPaid: isPaid === 'null' ? null : isPaid === 'true',
+          isPaid: null,
           note: note.trim() || null,
           ...(hasEdu && { extraValues: edu.values }),
         })),
@@ -150,18 +150,6 @@ export function StaffForm({
         ))}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <EditField label="유료/무료">
-          <select
-            value={isPaid}
-            onChange={(e) => setIsPaid(e.target.value as 'null' | 'true' | 'false')}
-            aria-label="유료/무료"
-            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
-          >
-            <option value="null">무관</option>
-            <option value="false">무료</option>
-            <option value="true">유료</option>
-          </select>
-        </EditField>
         <EditField label="교육 시간(시간)">
           <input
             type="number"

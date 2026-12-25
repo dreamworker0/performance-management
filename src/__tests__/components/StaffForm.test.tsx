@@ -37,14 +37,20 @@ beforeEach(() => {
   mockGetPerformanceRecords.mockResolvedValue([]);
 });
 
-// 개별 입력에는 유료/무료·활동이 있는데 직원 입력에는 없어, 직원 교육 같은 실적에 활동을 적을 수 없었다.
-describe('StaffForm — 개별 입력과 같은 유료/무료·활동', () => {
-  it('유료/무료와 활동을 체크한 직원 모두에게 붙여 보낸다', async () => {
+// 개별 입력에는 활동이 있는데 직원 입력에는 없어, 직원 교육 같은 실적에 활동을 적을 수 없었다.
+describe('StaffForm — 활동', () => {
+  // 직원 실적은 통계·일괄 수정에서 유료/무료를 쓰지 않는다. 골라도 쓰이지 않는 칸이라 뺐다(2026-12-25).
+  it('유료/무료 칸을 보여 주지 않는다', async () => {
+    renderForm();
+    await screen.findByText('권보기');
+    expect(screen.queryByLabelText('유료/무료')).not.toBeInTheDocument();
+  });
+
+  it('활동을 체크한 직원 모두에게 붙여 보낸다', async () => {
     renderForm();
     await screen.findByText('권보기');
 
     fireEvent.click(screen.getByRole('button', { name: '전체 선택' }));
-    fireEvent.change(screen.getByLabelText('유료/무료'), { target: { value: 'false' } });
     fireEvent.change(screen.getByLabelText('활동'), { target: { value: '외부 교육 참석' } });
     fireEvent.click(screen.getByRole('button', { name: '2명 등록' }));
 
@@ -52,12 +58,12 @@ describe('StaffForm — 개별 입력과 같은 유료/무료·활동', () => {
     const input = mockCreateBulkRecords.mock.calls[0]![0] as { recordType: string; entries: unknown[] };
     expect(input.recordType).toBe('STAFF');
     expect(input.entries).toEqual([
-      { participantUserId: 'u-1', isPaid: false, note: '외부 교육 참석' },
-      { participantUserId: 'u-2', isPaid: false, note: '외부 교육 참석' },
+      { participantUserId: 'u-1', isPaid: null, note: '외부 교육 참석' },
+      { participantUserId: 'u-2', isPaid: null, note: '외부 교육 참석' },
     ]);
   });
 
-  it('고르지 않으면 유료/무료는 무관(null), 활동은 비운 채(null)로 보낸다', async () => {
+  it('활동을 적지 않으면 비운 채(null)로 보낸다', async () => {
     renderForm();
     await screen.findByText('권보기');
 
