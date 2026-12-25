@@ -6,6 +6,8 @@ vi.mock('../lib/prisma.js', () => ({
   prisma: {
     user: { findUnique: vi.fn(), findMany: vi.fn() },
     inAppNotification: { findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
+    orgNotice: { create: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
+    orgNoticeRecipient: { updateMany: vi.fn(), findMany: vi.fn() },
   },
 }));
 
@@ -40,6 +42,11 @@ beforeEach(() => {
   vi.mocked(prisma.inAppNotification.findMany).mockReset();
   vi.mocked(prisma.inAppNotification.updateMany).mockReset();
   vi.mocked(prisma.inAppNotification.deleteMany).mockReset();
+  vi.mocked(prisma.orgNotice.create).mockReset();
+  vi.mocked(prisma.orgNotice.findMany).mockReset();
+  vi.mocked(prisma.orgNotice.findFirst).mockReset();
+  vi.mocked(prisma.orgNoticeRecipient.updateMany).mockReset();
+  vi.mocked(prisma.orgNoticeRecipient.findMany).mockReset();
 });
 
 describe('POST /api/notifications/admin-notice — 기관 공지 (Functions sendAdminNotice 이관)', () => {
@@ -187,5 +194,120 @@ describe('내 인앱 알림 — 2026-10-16 Firestore notifications 에서 PG 로
 
     expect(res.status).toBe(403);
     expect(prisma.inAppNotification.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('공지 모아보기·읽음 확인', () => {
+  const staff = { uid: 'u2', role: 'employee' as Role, organizationId: 'org1' };
+  const at = new Date('2026-12-25T01:00:00Z');
+  const base = { id: 'k1', title: '휴관', message: '내일 휴관', createdAt: at, sender: { name: '김관리' } };
+
+  it('공지를 보내면 원본을 남기고, 받는 사람 명단에서 보낸 사람은 뺀다', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ name: '김관리', email: 'a@x.kr' } as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'a1' }, { id: 'u2' }] as never);
+
+    const res = await request(makeApp(admin)).post('/api/notifications/admin-notice').send({ title: '휴관', message: '내일 휴관' });
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.orgNotice.create).mock.calls[0]![0].data).toEqual({
+      organizationId: 'org1', senderUid: 'a1', title: '휴관', message: '내일 휴관',
+      recipients: { createMany: { data: [{ userId: 'u2', organizationId: 'org1' }] } },
+    });
+  });
+
+  it('원본 저장에 실패하면 알림도 푸시도 보내지 않는다', async () => {
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([{ id: 'u2' }] as never);
+    vi.mocked(prisma.orgNotice.create).mockRejectedValueOnce(new Error('db'));
+
+    const res = await request(makeApp(admin)).post('/api/notifications/admin-notice').send({ title: 't', message: 'm' });
+
+    expect(res.status).toBe(500);
+    expect(createInAppNotifications).not.toHaveBeenCalled();
+    expect(sendPushToOrgMembers).not.toHaveBeenCalled();
+  });
+
+  it('관리자는 기관의 모든 공지와 읽은 인원을 본다', async () => {
+    vi.mocked(prisma.orgNotice.findMany).mockResolvedValueOnce([
+      { ...base, recipients: [{ userId: 'u2', readAt: at }, { userId: 'u3', readAt: null }] },
+    ] as never);
+
+    const res = await request(makeApp(admin)).get('/api/notifications/notices');
+
+    expect(res.body).toEqual({
+      items: [{
+        id: 'k1', title: '휴관', message: '내일 휴관', createdAt: at.toISOString(),
+        senderName: '김관리', unread: false, recipientCount: 2, readCount: 1,
+      }],
+      nextCursor: null,
+    });
+    expect(vi.mocked(prisma.orgNotice.findMany).mock.calls[0]![0]!.where).toEqual({ organizationId: 'org1' });
+  });
+
+  it.each(['employee', 'instructor', 'nutritionist'] as Role[])('%s는 받은 공지만 보고 읽은 인원은 받지 않는다', async (role) => {
+    vi.mocked(prisma.orgNotice.findMany).mockResolvedValueOnce([{ ...base, recipients: [{ readAt: null }] }] as never);
+
+    const res = await request(makeApp({ ...staff, role })).get('/api/notifications/notices');
+
+    expect(res.body.items[0]).toEqual({
+      id: 'k1', title: '휴관', message: '내일 휴관', createdAt: at.toISOString(), senderName: '김관리', unread: true,
+    });
+    expect(vi.mocked(prisma.orgNotice.findMany).mock.calls[0]![0]!.where).toEqual({
+      organizationId: 'org1', OR: [{ recipients: { some: { userId: 'u2' } } }, { senderUid: 'u2' }],
+    });
+  });
+
+  it('20건이 넘으면 다음 쪽 표시를 주고, 받은 표시로 이어서 조회한다', async () => {
+    const rows = Array.from({ length: 21 }, (_, i) => ({ ...base, id: `k${i}`, recipients: [] }));
+    vi.mocked(prisma.orgNotice.findMany).mockResolvedValueOnce(rows as never).mockResolvedValueOnce([] as never);
+
+    const res = await request(makeApp(admin)).get('/api/notifications/notices');
+    expect(res.body.items).toHaveLength(20);
+    expect(res.body.nextCursor).toBe('k19');
+
+    await request(makeApp(admin)).get('/api/notifications/notices?cursor=k19');
+    expect(vi.mocked(prisma.orgNotice.findMany).mock.calls[1]![0]).toMatchObject({ cursor: { id: 'k19' }, skip: 1 });
+  });
+
+  it('읽은 사람 명단은 관리자·팀장만 — 직원은 403', async () => {
+    const res = await request(makeApp(staff)).get('/api/notifications/notices/k1/readers');
+
+    expect(res.status).toBe(403);
+    expect(prisma.orgNoticeRecipient.findMany).not.toHaveBeenCalled();
+  });
+
+  it('읽은 사람 명단 — 이름과 읽은 시각', async () => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce({ id: 'k1' } as never);
+    vi.mocked(prisma.orgNoticeRecipient.findMany).mockResolvedValueOnce([{ userId: 'u2', readAt: null, user: { name: '이직원' } }] as never);
+
+    const res = await request(makeApp(admin)).get('/api/notifications/notices/k1/readers');
+
+    expect(res.body).toEqual([{ userId: 'u2', name: '이직원', readAt: null }]);
+    expect(vi.mocked(prisma.orgNotice.findFirst).mock.calls[0]![0]!.where).toEqual({ id: 'k1', organizationId: 'org1' });
+  });
+
+  it('다른 기관 공지의 명단은 404', async () => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce(null);
+
+    expect((await request(makeApp(admin)).get('/api/notifications/notices/other/readers')).status).toBe(404);
+    expect(prisma.orgNoticeRecipient.findMany).not.toHaveBeenCalled();
+  });
+
+  it('하나 읽음 — 내 것 중 아직 안 읽은 것만 바꿔 처음 읽은 시각을 지킨다', async () => {
+    const res = await request(makeApp(staff)).post('/api/notifications/notices/k1/read');
+
+    expect(res.status).toBe(204);
+    expect(vi.mocked(prisma.orgNoticeRecipient.updateMany).mock.calls[0]![0].where).toEqual({
+      organizationId: 'org1', userId: 'u2', readAt: null, noticeId: 'k1',
+    });
+  });
+
+  it('종을 열면(read-all) 받은 공지도 읽음이 된다', async () => {
+    vi.mocked(prisma.inAppNotification.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+
+    await request(makeApp(staff)).post('/api/notifications/read-all');
+
+    expect(vi.mocked(prisma.orgNoticeRecipient.updateMany).mock.calls[0]![0].where).toEqual({
+      organizationId: 'org1', userId: 'u2', readAt: null,
+    });
   });
 });
