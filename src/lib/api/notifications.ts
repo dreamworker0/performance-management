@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { Notification } from '../../types/notification';
+import type { Notification, NoticeReader, OrgNoticePage } from '../../types/notification';
 
 // 기관 전체 공지 발송 (인앱 알림 + 푸시) — 서버가 PG 멤버 조회·발송을 처리한다.
 // (과거 Functions sendAdminNotice 호출 — users 미러 제거로 REST 전환, 2026-07-06)
@@ -11,6 +11,24 @@ export function sendAdminNotice(
     method: 'POST',
     body: JSON.stringify({ title, message }),
   });
+}
+
+// ── 공지 모아보기 ─────────────────────────────────────────────────
+// 읽음 상태가 바로 바뀌므로 조회는 캐시를 쓰지 않는다.
+
+/** 공지 20건씩, 최신순. 관리자·팀장은 기관 전체, 나머지는 받은 공지만 온다 */
+export function getNotices(cursor?: string): Promise<OrgNoticePage> {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  return apiFetch(`/notifications/notices${query}`, { cachePolicy: 'network-only' });
+}
+
+/** 공지를 받은 사람과 읽은 시각 (관리자·팀장 전용) */
+export function getNoticeReaders(id: string): Promise<NoticeReader[]> {
+  return apiFetch(`/notifications/notices/${encodeURIComponent(id)}/readers`, { cachePolicy: 'network-only' });
+}
+
+export function markNoticeRead(id: string): Promise<void> {
+  return apiFetch(`/notifications/notices/${encodeURIComponent(id)}/read`, { method: 'POST' });
 }
 
 // ── 내 인앱 알림 (알림 종) ─────────────────────────────────────────

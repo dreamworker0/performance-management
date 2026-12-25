@@ -5,33 +5,10 @@ import {
 } from '../../lib/api/notifications';
 import type { Notification } from '../../types/notification';
 import MarkdownText from './MarkdownText';
+import LinkedText from './LinkedText';
 
 /** 미읽음 폴링 간격 — 화면이 보이는 동안만 */
 const UNREAD_POLL_MS = 5 * 60_000;
-
-const URL_REGEX = /(https?:\/\/[^\s]+)/g;
-
-function renderMessageWithLinks(text: string) {
-    if (!text) return null;
-    const parts = text.split(URL_REGEX);
-    return parts.map((part, i) => {
-        if (part.match(URL_REGEX)) {
-            return (
-                <a
-                    key={i}
-                    href={part}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary-500 hover:text-primary-600 dark:text-primary-400 dark:hover:text-primary-300 underline break-all"
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {part}
-                </a>
-            );
-        }
-        return <span key={i}>{part}</span>;
-    });
-}
 
 /** 알림 유형별 아이콘 반환 */
 function getNotificationIcon(type?: string) {
@@ -225,7 +202,7 @@ export default function NotificationBell() {
                                                     />
                                                 ) : (
                                                     <p className="text-xs text-surface-500 dark:text-surface-400 mt-1 break-words whitespace-pre-wrap leading-relaxed">
-                                                        {renderMessageWithLinks(n.message)}
+                                                        <LinkedText text={n.message} />
                                                     </p>
                                                 )}
                                             </div>
