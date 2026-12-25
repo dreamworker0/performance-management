@@ -21,7 +21,8 @@ const SENDER_ROLES = ['superAdmin', 'admin', 'teamLeader'];
 
 export default function AdminNotice() {
     const { userData, isSuperAdmin } = useAuth();
-    const canSend = SENDER_ROLES.includes(resolveEffectiveRole(userData?.role, isSuperAdmin) ?? '');
+    const role = resolveEffectiveRole(userData?.role, isSuperAdmin) ?? '';
+    const canSend = SENDER_ROLES.includes(role);
     const [isOpen, setIsOpen] = useState(false);
     const [tab, setTab] = useState<NoticeTab>('send');
     const [title, setTitle] = useState('');
@@ -171,7 +172,7 @@ export default function AdminNotice() {
                                     ? '기관에서 보낸 공지입니다. 공지를 누르면 읽은 사람을 볼 수 있습니다.'
                                     : '받은 공지입니다. 읽으면 관리자와 팀장에게 읽음으로 표시됩니다.'}
                             </p>
-                            <NoticeList canManage={canSend} />
+                            <NoticeList canManage={canSend} canDeleteAll={canSend && role !== 'teamLeader'} />
                         </>)}
                     </div>
                 </div>,

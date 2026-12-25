@@ -29,6 +29,8 @@ export interface OrgNotice {
     /** 받은·읽은 인원 — 관리자·팀장에게만 온다. 보낸 사람은 세지 않는다 */
     recipientCount?: number;
     readCount?: number;
+    /** 내가 보낸 공지 — 팀장은 이것만 지울 수 있다 */
+    sentByMe?: boolean;
 }
 
 export interface OrgNoticePage {
