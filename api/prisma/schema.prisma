@@ -78,6 +78,7 @@ model Organization {
   mealServiceLogs               MealServiceLog[]
   customHolidays                CustomHoliday[]
   inAppNotifications            InAppNotification[]
+  notices                       OrgNotice[]
 
   @@map("organizations")
 }
@@ -117,6 +118,8 @@ model User {
   performanceParticipated PerformanceRecord[]  @relation("PerformanceParticipant")
   enrollmentsRegistered   ProgramEnrollment[]  @relation("EnrollmentRegistrar")
   inAppNotifications      InAppNotification[]
+  noticesSent             OrgNotice[]
+  noticesReceived         OrgNoticeRecipient[]
   leadingTeam             Team?                @relation("TeamLeader")
   organization            Organization?        @relation(fields: [organizationId], references: [id])
   team                    Team?                @relation("TeamMembers", fields: [teamId], references: [id])
@@ -765,4 +768,36 @@ model InAppNotification {
   /// 알림 종의 두 조회(미읽음 10건 · 최근 20건)가 모두 이 인덱스의 앞부분을 쓴다
   @@index([targetUid, organizationId, read, createdAt(sort: Desc)])
   @@map("in_app_notifications")
+}
+
+/// 기관 공지 원본 — 인앱 알림은 받는 사람이 지울 수 있어, 공지는 따로 남긴다(2026-12-25).
+model OrgNotice {
+  id             String               @id @default(cuid())
+  organizationId String
+  /// 보낸 사람 — User.id. 계정이 지워지면 비운다
+  senderUid      String?
+  title          String               @db.VarChar(100)
+  message        String               @db.VarChar(1000)
+  createdAt      DateTime             @default(now())
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  sender         User?                @relation(fields: [senderUid], references: [id], onDelete: SetNull)
+  recipients     OrgNoticeRecipient[]
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("org_notices")
+}
+
+/// 공지를 받은 사람과 읽은 시각. 보낸 사람 본인은 넣지 않는다(읽음 비율이 부풀지 않게).
+model OrgNoticeRecipient {
+  noticeId       String
+  userId         String
+  organizationId String
+  /// 알림 종이나 공지 목록에서 처음 연 시각. null 이면 아직 읽지 않았다
+  readAt         DateTime?
+  notice         OrgNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([noticeId, userId])
+  @@index([userId, organizationId, readAt])
+  @@map("org_notice_recipients")
 }
