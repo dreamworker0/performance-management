@@ -460,6 +460,7 @@ export async function getPerformanceOverview(
       uniqueClients: 0, individualTotal: 0, aggregateTotal: 0,
       breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 },
       age: [], income: [], byCategory: [], byDepth: {}, extra: [],
+      paidSplit: { paid: 0, free: 0, unset: 0, unsetRecords: 0 },
       unique: {
         persons: 0,
         breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 },
@@ -517,8 +518,9 @@ export async function getPerformanceOverview(
       _sum: { paidMaleCount: true, paidFemaleCount: true, freeMaleCount: true, freeFemaleCount: true },
     }),
     prisma.performanceRecord.groupBy({
-      by: ['categoryId', 'partnerId'],
+      by: ['categoryId', 'partnerId', 'isPaid'],
       where: { ...recordWhere, organizationId, recordType: 'PARTNER' },
+      _count: { _all: true },
       _sum: { headCount: true },
     }),
   ]);
@@ -531,6 +533,22 @@ export async function getPerformanceOverview(
   let aggregateTotal = 0;
 
   const breakdown = { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 };
+
+  /**
+   * 유료·무료·미지정 연인원. 셋의 합은 individualTotal + aggregateTotal 과 같다.
+   * breakdown 은 미지정을 무료에 넣어 세지만(통계 탭의 기존 규칙), 현황판은 고칠 것이
+   * 남았는지 알아야 하므로 따로 센다. unsetRecords 는 사람이 아니라 실적 건수 —
+   * 실적 목록의 "유료/무료 미지정만 보기"에 나오는 줄 수와 맞춘다.
+   */
+  const paidSplit = { paid: 0, free: 0, unset: 0, unsetRecords: 0 };
+  const addPaidSplit = (isPaid: boolean | null, people: number, records: number) => {
+    if (isPaid === true) paidSplit.paid += people;
+    else if (isPaid === false) paidSplit.free += people;
+    else {
+      paidSplit.unset += people;
+      paidSplit.unsetRecords += records;
+    }
+  };
 
   type GBucket = { male: number; female: number; unknown: number };
   const ageMap = new Map<string, GBucket>();
@@ -552,6 +570,7 @@ export async function getPerformanceOverview(
     const n = rec._count._all;
     individualTotal += n;
     cat.total += n;
+    addPaidSplit(rec.isPaid, n, n);
     const paid = rec.isPaid === true;
     if (rec.clientId) {
       uniqueClients.add(rec.clientId);
@@ -588,8 +607,11 @@ export async function getPerformanceOverview(
   for (const rec of aggregateRows) {
     const cat = catMap.get(rec.categoryId);
     if (!cat) continue;
-    const sum = (rec._sum.paidMaleCount ?? 0) + (rec._sum.paidFemaleCount ?? 0)
-      + (rec._sum.freeMaleCount ?? 0) + (rec._sum.freeFemaleCount ?? 0);
+    const paidSum = (rec._sum.paidMaleCount ?? 0) + (rec._sum.paidFemaleCount ?? 0);
+    const freeSum = (rec._sum.freeMaleCount ?? 0) + (rec._sum.freeFemaleCount ?? 0);
+    const sum = paidSum + freeSum;
+    paidSplit.paid += paidSum;
+    paidSplit.free += freeSum;
     aggregateTotal += sum;
     cat.total += sum;
   }
@@ -599,6 +621,7 @@ export async function getPerformanceOverview(
     const head = rec._sum.headCount ?? 0;
     aggregateTotal += head;
     cat.total += head;
+    addPaidSplit(rec.isPaid, head, rec._count._all);
     // 단체는 참여자 개인을 식별하지 않지만, 단체 자체가 하나의 참여 주체다.
     // 그래서 실인원 1로 센다(같은 단체가 여러 번 와도 1). 사업 분류별 통계 탭은
     // 진작 이 규칙이었는데(statisticsGrouping의 uniqueTotal) 현황판만 0으로 셌다.
@@ -681,6 +704,7 @@ export async function getPerformanceOverview(
     byCategory,
     byDepth: buildOverviewByDepth(catMap.values()),
     extra: buildExtraResponse(analyzeFields, extraMaps),
+    paidSplit,
     unique,
   };
 }

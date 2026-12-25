@@ -17,6 +17,7 @@ import {
 import type { CategoryNode } from '../../../types/category';
 import type { RecordType, PerformanceRecord } from '../../../types/performance';
 import { fiscalYearRangeStr } from '../../../lib/dateUtils';
+import type { RecordsFilter } from '../../../lib/recordsLink';
 import {
   DEFAULT_RECORD_SORT,
   nextRecordSort,
@@ -29,7 +30,7 @@ import {
 /** 서버가 한 번에 돌려주는 목록의 상한. api/src/services/performanceRecordService.ts와 같은 값. */
 const LIST_LIMIT = 1000;
 
-export function useRecordEntry() {
+export function useRecordEntry(initial?: RecordsFilter | null) {
   const { confirm } = useConfirm();
   // 사업 목록·조회 구간은 기관이 선언한 활성 회계연도를 따른다.
   // (사업 관리와 같은 기준 — 여기만 '올해' 고정이라 다른 연도로 등록한 사업이 안 보였다)
@@ -42,14 +43,16 @@ export function useRecordEntry() {
   // 첫 조회가 성공했는지. 저장·필터 변경으로 목록을 다시 불러올 때는 알리지 않는다.
   const [loadedOnce, setLoadedOnce] = useState(false);
 
-  const [{ from, to }, setRange] = useState(() => fiscalYearRangeStr(year));
+  const [{ from, to }, setRange] = useState(() =>
+    initial ? { from: initial.from, to: initial.to } : fiscalYearRangeStr(year),
+  );
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [typeFilter, setTypeFilterState] = useState<RecordType | ''>('');
   // 머리글 정렬. 받은 목록 안에서 순서만 바꾸므로 바뀌어도 다시 조회하지 않는다.
   const [sort, setSort] = useState<RecordSort>(DEFAULT_RECORD_SORT);
   const [search, setSearch] = useState('');
   // 유료/무료를 고르지 않은 실적만 본다. 목록이 1000건에서 잘리므로 거르는 일은 서버가 한다.
-  const [unsetPaidOnly, setUnsetPaidOnly] = useState(false);
+  const [unsetPaidOnly, setUnsetPaidOnly] = useState(initial?.unsetPaidOnly ?? false);
   // 검색은 DB가 한다 — 화면이 받아 온 배열 안에서 찾으면 1000건 상한 밖은 걸리지 않는다.
   // 한 글자마다 조회하지 않도록 잠깐 기다렸다가 보낸다.
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -71,10 +74,13 @@ export function useRecordEntry() {
 
   // 활성 회계연도는 기관 설정을 읽어온 뒤 확정되므로(초기값은 올해) 확정 시점에 구간을 옮긴다.
   // 값이 같으면 같은 객체를 유지해 실적 재조회가 헛돌지 않게 한다.
+  // 링크가 기간을 정해 준 경우에는 덮어쓰지 않는다.
+  const hasInitialRange = !!initial;
   useEffect(() => {
+    if (hasInitialRange) return;
     const next = fiscalYearRangeStr(year);
     setRange((prev) => (prev.from === next.from && prev.to === next.to ? prev : next));
-  }, [year]);
+  }, [year, hasInitialRange]);
 
   useEffect(() => {
     const t = setTimeout(() => setAppliedSearch(search.trim()), 300);
