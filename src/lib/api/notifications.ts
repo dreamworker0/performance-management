@@ -31,6 +31,11 @@ export function markNoticeRead(id: string): Promise<void> {
   return apiFetch(`/notifications/notices/${encodeURIComponent(id)}/read`, { method: 'POST' });
 }
 
+/** 보낸 공지 삭제 — 직원의 공지 목록과 알림 종에서도 사라진다. 되돌릴 수 없다 */
+export function deleteNotice(id: string): Promise<void> {
+  return apiFetch(`/notifications/notices/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 // ── 내 인앱 알림 (알림 종) ─────────────────────────────────────────
 // 2026-10-16 Firestore notifications 에서 PG 로 옮겼다(Firestore 종결 A4). 예전 실시간 구독
 // (onSnapshot) 대신 알림 종이 화면이 보일 때 미읽음을 폴링한다. 폴링은 매번 서버 값을 봐야 해서

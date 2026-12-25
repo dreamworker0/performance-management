@@ -15,7 +15,7 @@ import {
   deleteMyNotification,
 } from '../services/notificationService.js';
 import {
-  createNotice, deleteNotice, listOrgNotices, listMyNotices, listNoticeReaders,
+  createNotice, deleteNotice, deleteSentNotice, listOrgNotices, listMyNotices, listNoticeReaders,
   markMyNoticeRead, markMyRecentNoticesRead,
 } from '../services/noticeService.js';
 
@@ -124,6 +124,21 @@ router.get('/notices/:id/readers', requireRole(...NOTICE_MANAGER_ROLES), async (
   try {
     const me = myScope(req, res); if (!me) return;
     res.json(await listNoticeReaders(me.organizationId, req.params.id as string));
+  } catch (err) { next(err); }
+});
+
+/** 보낸 공지 삭제 — 관리자는 모두, 팀장은 본인이 보낸 것만. 되돌릴 수 없다. */
+router.delete('/notices/:id', requireRole(...NOTICE_MANAGER_ROLES), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const me = myScope(req, res); if (!me) return;
+    const noticeId = req.params.id as string;
+    const ownOnly = (req as AuthenticatedRequest).role === 'teamLeader';
+    await deleteSentNotice(me.organizationId, noticeId, ownOnly ? me.uid : undefined);
+    getLogger(req).info(
+      { event: 'admin_notice_deleted', organizationId: me.organizationId, noticeId, by: me.uid },
+      '기관 공지 삭제',
+    );
+    res.status(204).end();
   } catch (err) { next(err); }
 });
 

@@ -4,10 +4,11 @@
  * 무엇을 볼 수 있는지는 서버가 역할로 가른다 — canManage 는 표시만 바꾼다.
  */
 import { useEffect, useRef, useState } from 'react';
-import { getNotices, getNoticeReaders, markNoticeRead } from '../../lib/api/notifications';
+import { deleteNotice, getNotices, getNoticeReaders, markNoticeRead } from '../../lib/api/notifications';
 import type { OrgNotice, NoticeReader } from '../../types/notification';
 import { formatTimestampFull } from '../../lib/dateUtils';
 import LinkedText from '../common/LinkedText';
+import toast from 'react-hot-toast';
 
 function ReaderNames({ label, readers }: { label: string; readers: NoticeReader[] }) {
     return (
@@ -51,7 +52,51 @@ function NoticeReaders({ noticeId }: { noticeId: string }) {
     );
 }
 
-export default function NoticeList({ canManage }: { canManage: boolean }) {
+/** 삭제 버튼과 확인. 공지 창 안이라 확인 창을 겹쳐 띄우지 않고 그 자리에서 묻는다. */
+function NoticeDelete({ noticeId, onDeleted }: { noticeId: string; onDeleted: () => void }) {
+    const [asking, setAsking] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+
+    const handleDelete = async () => {
+        setDeleting(true);
+        try {
+            await deleteNotice(noticeId);
+            toast.success('공지를 삭제했습니다.');
+            onDeleted();
+        } catch (err) {
+            console.error('공지 삭제 실패:', err);
+            toast.error('공지를 삭제하지 못했습니다.');
+            setDeleting(false);
+        }
+    };
+
+    if (!asking) {
+        return (
+            <button
+                type="button"
+                onClick={() => setAsking(true)}
+                className="min-h-12 px-3 -ml-3 text-sm font-medium text-red-600 dark:text-red-400 hover:underline"
+            >
+                공지 삭제
+            </button>
+        );
+    }
+    return (
+        <div role="group" aria-label="공지 삭제 확인">
+            <p className="text-sm text-surface-700 dark:text-surface-300">
+                이 공지를 삭제할까요? 직원의 공지 목록과 알림에서도 사라지며 되돌릴 수 없습니다. 휴대폰에 이미 뜬 알림은 남을 수 있습니다.
+            </p>
+            <div className="flex gap-2 mt-2">
+                <button type="button" onClick={() => setAsking(false)} disabled={deleting} className="btn-secondary flex-1">취소</button>
+                <button type="button" onClick={handleDelete} disabled={deleting} className="btn-danger flex-1">
+                    {deleting ? '삭제 중...' : '삭제'}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+export default function NoticeList({ canManage, canDeleteAll = false }: { canManage: boolean; canDeleteAll?: boolean }) {
     const [notices, setNotices] = useState<OrgNotice[]>([]);
     const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -138,6 +183,14 @@ export default function NoticeList({ canManage }: { canManage: boolean }) {
                                     {canManage && (
                                         <div className="pt-3 border-t border-surface-200 dark:border-surface-700">
                                             <NoticeReaders noticeId={n.id} />
+                                        </div>
+                                    )}
+                                    {canManage && (canDeleteAll || n.sentByMe) && (
+                                        <div className="pt-2 border-t border-surface-200 dark:border-surface-700">
+                                            <NoticeDelete
+                                                noticeId={n.id}
+                                                onDeleted={() => setNotices((prev) => prev.filter((x) => x.id !== n.id))}
+                                            />
                                         </div>
                                     )}
                                 </div>
