@@ -40,6 +40,9 @@ export interface PerformanceRecord {
   freeFemaleCount: number | null;
   paidMaleCount: number | null;
   paidFemaleCount: number | null;
+  /** 성별 미상 인원 — 칸이 생기기 전(2026-12) 실적에는 값이 없다. */
+  freeUnknownCount?: number | null;
+  paidUnknownCount?: number | null;
   extraValues: Record<string, string | number> | null;
   isPaid: boolean | null;
   note: string | null;

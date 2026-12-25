@@ -222,3 +222,11 @@ describe('printCategoryStatsReport', () => {
     expect(print).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('성별 미상 안내', () => {
+  it('미상이 있을 때만 계에 들어 있다고 적는다', () => {
+    const text = '계에는 성별 미상 인원이 들어 있어';
+    expect(buildCategoryStatsPrintHtml(baseOptions({ entries: [statRow({ totalUnknown: 30 })] }))).toContain(text);
+    expect(buildCategoryStatsPrintHtml(baseOptions())).not.toContain(text);
+  });
+});

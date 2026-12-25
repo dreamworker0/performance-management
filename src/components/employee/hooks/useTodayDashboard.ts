@@ -1,16 +1,16 @@
 import { useCallback, useMemo } from 'react';
+import { aggregateCounts } from '../../../lib/aggregateCounts';
 import { useAuth } from '../../../hooks/useAuth';
 import { useAsyncData } from '../../../hooks/useAsyncData';
 import { getPerformanceRecords } from '../../../lib/api/performance';
 import type { PerformanceRecord, RecordType } from '../../../types/performance';
 
-// 실적 1건의 수혜 인원 산정: headCount 우선 → 성별 4칸 합 → 대상 이용자 1명.
+// 실적 1건의 수혜 인원 산정: headCount 우선 → 집계 인원 합 → 대상 이용자 1명.
 // (내 실적 화면 useMyRecords.totalParticipants와 동일 규칙)
 function participantsOf(r: PerformanceRecord): number {
   if (r.headCount != null) return r.headCount;
-  const m = (r.freeMaleCount ?? 0) + (r.paidMaleCount ?? 0);
-  const f = (r.freeFemaleCount ?? 0) + (r.paidFemaleCount ?? 0);
-  if (m + f > 0) return m + f;
+  const { total } = aggregateCounts(r);
+  if (total > 0) return total;
   return r.clientId ? 1 : 0;
 }
 

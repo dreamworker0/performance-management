@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { aggregateCounts } from '../../lib/aggregateCounts';
 import toast from 'react-hot-toast';
 import type { PerformanceRecord } from '../../types/performance';
 import { RECORD_TYPE_LABEL, readStaffEdu, parseStaffEdu, STAFF_EDU_KEYS, STAFF_EDU_TOPIC_MAX } from '../../types/performance';
@@ -43,6 +44,8 @@ interface EditForm {
   freeFemaleCount: string;
   paidMaleCount: string;
   paidFemaleCount: string;
+  freeUnknownCount: string;
+  paidUnknownCount: string;
   /** 직원교육 시간·구분(STAFF만) */
   eduHours: string;
   eduTopic: string;
@@ -60,6 +63,8 @@ function toForm(record: PerformanceRecord): EditForm {
     freeFemaleCount: String(record.freeFemaleCount ?? 0),
     paidMaleCount: String(record.paidMaleCount ?? 0),
     paidFemaleCount: String(record.paidFemaleCount ?? 0),
+    freeUnknownCount: String(record.freeUnknownCount ?? 0),
+    paidUnknownCount: String(record.paidUnknownCount ?? 0),
     eduHours: String(readStaffEdu(record.extraValues).hours ?? ''),
     eduTopic: readStaffEdu(record.extraValues).topic ?? '',
   };
@@ -98,11 +103,7 @@ export default function RecordDetailPanel({
   const age =
     record.client?.profile?.birthDate ? computeAge(record.client.profile.birthDate) : null;
 
-  const aggregateTotal =
-    (record.freeMaleCount ?? 0) +
-    (record.freeFemaleCount ?? 0) +
-    (record.paidMaleCount ?? 0) +
-    (record.paidFemaleCount ?? 0);
+  const aggregateTotal = aggregateCounts(record).total;
 
   const categoryOptions = useMemo(
     () =>
@@ -157,6 +158,8 @@ export default function RecordDetailPanel({
       if (form.freeFemaleCount !== original.freeFemaleCount) payload.freeFemaleCount = Number(form.freeFemaleCount);
       if (form.paidMaleCount !== original.paidMaleCount) payload.paidMaleCount = Number(form.paidMaleCount);
       if (form.paidFemaleCount !== original.paidFemaleCount) payload.paidFemaleCount = Number(form.paidFemaleCount);
+      if (form.freeUnknownCount !== original.freeUnknownCount) payload.freeUnknownCount = Number(form.freeUnknownCount);
+      if (form.paidUnknownCount !== original.paidUnknownCount) payload.paidUnknownCount = Number(form.paidUnknownCount);
     }
     // 직원교육 칸 — extraValues 는 서버가 통째로 바꾸므로 다른 키는 그대로 두고 합쳐 보낸다.
     if (record.recordType === 'STAFF' && (form.eduHours !== original.eduHours || form.eduTopic !== original.eduTopic)) {
@@ -182,7 +185,10 @@ export default function RecordDetailPanel({
       if (!Number.isInteger(head) || head < 1) return '참여 인원수는 1명 이상이어야 합니다.';
     }
     if (record.recordType === 'AGGREGATE') {
-      const counts = [form.freeMaleCount, form.freeFemaleCount, form.paidMaleCount, form.paidFemaleCount];
+      const counts = [
+        form.freeMaleCount, form.freeFemaleCount, form.freeUnknownCount,
+        form.paidMaleCount, form.paidFemaleCount, form.paidUnknownCount,
+      ];
       if (counts.some((c) => !Number.isInteger(Number(c)) || Number(c) < 0)) {
         return '인원수는 0 이상의 숫자여야 합니다.';
       }
@@ -414,12 +420,15 @@ export default function RecordDetailPanel({
         {record.recordType === 'AGGREGATE' && (
           <Section title="집계 인원">
             {editing ? (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <EditField label="무료(남)">
                   <CountInput label="무료(남)" value={form.freeMaleCount} onChange={(v) => setField('freeMaleCount', v)} />
                 </EditField>
                 <EditField label="무료(여)">
                   <CountInput label="무료(여)" value={form.freeFemaleCount} onChange={(v) => setField('freeFemaleCount', v)} />
+                </EditField>
+                <EditField label="무료(미상)">
+                  <CountInput label="무료(미상)" value={form.freeUnknownCount} onChange={(v) => setField('freeUnknownCount', v)} />
                 </EditField>
                 <EditField label="유료(남)">
                   <CountInput label="유료(남)" value={form.paidMaleCount} onChange={(v) => setField('paidMaleCount', v)} />
@@ -427,22 +436,29 @@ export default function RecordDetailPanel({
                 <EditField label="유료(여)">
                   <CountInput label="유료(여)" value={form.paidFemaleCount} onChange={(v) => setField('paidFemaleCount', v)} />
                 </EditField>
-                <div className="col-span-2 text-sm text-surface-900 dark:text-surface-100">
+                <EditField label="유료(미상)">
+                  <CountInput label="유료(미상)" value={form.paidUnknownCount} onChange={(v) => setField('paidUnknownCount', v)} />
+                </EditField>
+                <div className="col-span-3 text-sm text-surface-900 dark:text-surface-100">
                   합계{' '}
                   <span className="font-semibold">
-                    {[form.freeMaleCount, form.freeFemaleCount, form.paidMaleCount, form.paidFemaleCount]
+                    {[form.freeMaleCount, form.freeFemaleCount, form.freeUnknownCount, form.paidMaleCount, form.paidFemaleCount, form.paidUnknownCount]
                       .reduce((sum, c) => sum + (Number(c) || 0), 0)}
                   </span>
                   명
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <InfoRow label="무료(남)" value={`${record.freeMaleCount ?? 0}명`} />
                 <InfoRow label="무료(여)" value={`${record.freeFemaleCount ?? 0}명`} />
+                <InfoRow label="무료(미상)" value={`${record.freeUnknownCount ?? 0}명`} />
                 <InfoRow label="유료(남)" value={`${record.paidMaleCount ?? 0}명`} />
                 <InfoRow label="유료(여)" value={`${record.paidFemaleCount ?? 0}명`} />
-                <InfoRow label="합계" value={<span className="font-semibold">{aggregateTotal}명</span>} colSpan />
+                <InfoRow label="유료(미상)" value={`${record.paidUnknownCount ?? 0}명`} />
+                <div className="col-span-3">
+                  <InfoRow label="합계" value={<span className="font-semibold">{aggregateTotal}명</span>} />
+                </div>
               </div>
             )}
           </Section>

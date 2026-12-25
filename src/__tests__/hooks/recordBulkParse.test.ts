@@ -171,6 +171,13 @@ describe('parseRow — AGGREGATE', () => {
     expect(row.freeMale).toBe(5);
     expect(row.freeFemale).toBe(3);
   });
+  it('무료미상·유료미상을 읽고, 이 칸이 없는 옛 양식은 0으로 본다', () => {
+    const base = { 세부사업명: '한글교실', 날짜: '2026-07-02' };
+    const row = parseRow('AGGREGATE', 4, { ...base, 무료미상: '30', 유료미상: '' }, CAT);
+    expect(row).toMatchObject({ error: null, freeUnknown: 30, paidUnknown: 0 });
+    const old = parseRow('AGGREGATE', 5, { ...base, 무료남: '5' }, CAT);
+    expect(old).toMatchObject({ error: null, freeMale: 5, freeUnknown: 0, paidUnknown: 0 });
+  });
   it('합계 0이라도 메모만 있으면 정상', () => {
     const row = parseRow('AGGREGATE', 4, { 세부사업명: '한글교실', 날짜: '2026-07-02', 메모: '캠페인' }, CAT);
     expect(row.error).toBeNull();

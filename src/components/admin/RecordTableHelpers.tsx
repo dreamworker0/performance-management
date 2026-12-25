@@ -1,4 +1,5 @@
 import { GENDER_LABEL, computeAge } from '../../types/client';
+import { aggregateCounts } from '../../lib/aggregateCounts';
 import type { PerformanceRecord } from '../../types/performance';
 import type { RecordSort, RecordSortKey } from './recordSort';
 
@@ -205,13 +206,7 @@ export function RecordRow({
               인원·건수
             </span>
             <span className="text-xs text-surface-500">
-              {(() => {
-                const fm = record.freeMaleCount ?? 0;
-                const ff = record.freeFemaleCount ?? 0;
-                const pm = record.paidMaleCount ?? 0;
-                const pf = record.paidFemaleCount ?? 0;
-                return `무료 ${fm + ff} · 유료 ${pm + pf}`;
-              })()}
+              {`무료 ${aggregateCounts(record).free} · 유료 ${aggregateCounts(record).paid}`}
             </span>
           </div>
         ) : (
@@ -276,7 +271,7 @@ export function AggregateRow({
   const ff = record.freeFemaleCount ?? 0;
   const pm = record.paidMaleCount ?? 0;
   const pf = record.paidFemaleCount ?? 0;
-  const total = fm + ff + pm + pf;
+  const { unknown, total } = aggregateCounts(record);
 
   return (
     <tr onClick={onClick} className={rowClass(selected)}>
@@ -293,6 +288,7 @@ export function AggregateRow({
       <td className="px-3 py-2 text-right text-surface-700 dark:text-surface-300">{ff}</td>
       <td className="px-3 py-2 text-right text-surface-700 dark:text-surface-300">{pm}</td>
       <td className="px-3 py-2 text-right text-surface-700 dark:text-surface-300">{pf}</td>
+      <td className="px-3 py-2 text-right text-surface-700 dark:text-surface-300">{unknown}</td>
       <td className="px-3 py-2 text-right font-semibold text-surface-900 dark:text-surface-100">
         {total}
       </td>

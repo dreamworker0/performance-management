@@ -1,4 +1,5 @@
 import { RECORD_TYPE_LABEL } from '../../types/performance';
+import { aggregateCounts } from '../../lib/aggregateCounts';
 import { SkeletonBox, SkeletonList } from '../common/Skeleton';
 import { useMyRecords, CUSTOM_PERIOD } from './hooks/useMyRecords';
 import { DATE_INPUT_MAX } from '../../lib/dateUtils';
@@ -144,8 +145,7 @@ export default function MyRecords() {
             ) : (
                 <div className="space-y-2">
                     {finalRecords.map((rec) => {
-                        const mCount = (rec.freeMaleCount ?? 0) + (rec.paidMaleCount ?? 0);
-                        const fCount = (rec.freeFemaleCount ?? 0) + (rec.paidFemaleCount ?? 0);
+                        const counts = aggregateCounts(rec);
                         const displayTarget = 
                             rec.recordType === 'INDIVIDUAL' || rec.recordType === 'ATTENDANCE'
                                 ? rec.client?.name || '이용자 미정'
@@ -194,8 +194,8 @@ export default function MyRecords() {
                                         <p className="text-sm font-bold text-primary-600 dark:text-primary-400">
                                             {rec.headCount != null 
                                                 ? `${rec.headCount}명` 
-                                                : mCount + fCount > 0 
-                                                ? `${mCount + fCount}명` 
+                                                : counts.total > 0 
+                                                ? `${counts.total}명` 
                                                 : '1명'}
                                         </p>
                                         <div className="flex items-center text-xs text-surface-400 gap-0.5 group-hover:text-primary-500 transition-colors">
@@ -240,6 +240,7 @@ export default function MyRecords() {
                                                     <div className="col-span-2 text-xs font-semibold text-surface-500">성별·유/무료 인원 상세</div>
                                                     <div><span className="text-[11px] text-surface-400">남성:</span> <span className="font-semibold">{((rec.freeMaleCount ?? 0) + (rec.paidMaleCount ?? 0))}명</span> <span className="text-xs text-surface-400">(무료 {rec.freeMaleCount ?? 0} / 유료 {rec.paidMaleCount ?? 0})</span></div>
                                                     <div><span className="text-[11px] text-surface-400">여성:</span> <span className="font-semibold">{((rec.freeFemaleCount ?? 0) + (rec.paidFemaleCount ?? 0))}명</span> <span className="text-xs text-surface-400">(무료 {rec.freeFemaleCount ?? 0} / 유료 {rec.paidFemaleCount ?? 0})</span></div>
+                                                    {counts.unknown > 0 && (<div><span className="text-[11px] text-surface-500 dark:text-surface-400">미상:</span> <span className="font-semibold">{counts.unknown}명</span> <span className="text-xs text-surface-500 dark:text-surface-400">(무료 {rec.freeUnknownCount ?? 0} / 유료 {rec.paidUnknownCount ?? 0})</span></div>)}
                                                 </div>
                                             )}
                                             

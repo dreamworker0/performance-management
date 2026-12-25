@@ -101,6 +101,8 @@ export function useOfflineQueue(): UseOfflineQueueResult {
           freeFemaleCount: draft.freeFemaleCount,
           paidMaleCount: draft.paidMaleCount,
           paidFemaleCount: draft.paidFemaleCount,
+          freeUnknownCount: draft.freeUnknownCount,
+          paidUnknownCount: draft.paidUnknownCount,
           extraValues: draft.extraValues,
           isPaid: draft.isPaid,
         };

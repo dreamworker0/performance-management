@@ -94,6 +94,8 @@ export const PerformanceRecordSchema = z.object({
   freeFemaleCount: z.number().nullable(),
   paidMaleCount: z.number().nullable(),
   paidFemaleCount: z.number().nullable(),
+  freeUnknownCount: z.number().nullable().optional(),
+  paidUnknownCount: z.number().nullable().optional(),
   extraValues: z.record(z.string(), z.union([z.string(), z.number()])).nullable(),
   isPaid: z.boolean().nullable(),
   note: z.string().nullable(),

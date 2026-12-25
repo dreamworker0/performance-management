@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { aggregateCounts } from '../../lib/aggregateCounts';
 import { ko } from 'date-fns/locale';
 import { useNavigate } from 'react-router-dom';
 import { useTodayDashboard } from './hooks/useTodayDashboard';
@@ -103,8 +104,7 @@ export default function TodayDashboard() {
                                 </button>
                             </div>
                             {recentRecords.map((rec) => {
-                                const mCount = (rec.freeMaleCount ?? 0) + (rec.paidMaleCount ?? 0);
-                                const fCount = (rec.freeFemaleCount ?? 0) + (rec.paidFemaleCount ?? 0);
+                                const { total } = aggregateCounts(rec);
                                 const target =
                                     rec.recordType === 'INDIVIDUAL' || rec.recordType === 'ATTENDANCE'
                                         ? rec.client?.name || '이용자 미정'
@@ -113,7 +113,7 @@ export default function TodayDashboard() {
                                             : rec.recordType === 'STAFF'
                                                 ? rec.participant?.name || '직원 미정'
                                                 : '집계 대상';
-                                const count = rec.headCount != null ? rec.headCount : mCount + fCount > 0 ? mCount + fCount : 1;
+                                const count = rec.headCount != null ? rec.headCount : total > 0 ? total : 1;
 
                                 return (
                                     <div

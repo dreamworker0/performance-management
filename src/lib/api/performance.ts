@@ -119,6 +119,8 @@ export function createPerformanceRecord(data: CreatePerformanceRecordInput): Pro
       freeFemaleCount: data.freeFemaleCount as number | undefined,
       paidMaleCount: data.paidMaleCount as number | undefined,
       paidFemaleCount: data.paidFemaleCount as number | undefined,
+      freeUnknownCount: data.freeUnknownCount as number | undefined,
+      paidUnknownCount: data.paidUnknownCount as number | undefined,
       extraValues: data.extraValues as Record<string, string | number> | undefined,
       isPaid: data.isPaid as boolean | null | undefined,
       note: data.note as string | null | undefined,
@@ -214,7 +216,7 @@ export function createBulkRecords(data: BulkAttendanceInput): Promise<BulkRecord
 }
 
 // ── 대량 집계(AGGREGATE) 일괄 등록 ───────────────────────────────
-// 행마다 (사업, 날짜, 회차, 4칸, 메모)가 다를 수 있다. 1행이라도 검증 실패면 전체 거부.
+// 행마다 (사업, 날짜, 회차, 인원, 메모)가 다를 수 있다. 1행이라도 검증 실패면 전체 거부.
 export interface BulkAggregateRow {
   categoryId: string;
   date: string; // YYYY-MM-DD
@@ -223,6 +225,9 @@ export interface BulkAggregateRow {
   freeFemaleCount: number;
   paidMaleCount: number;
   paidFemaleCount: number;
+  /** 성별 미상 — 안 보내면 서버가 0으로 저장한다. */
+  freeUnknownCount?: number;
+  paidUnknownCount?: number;
   note?: string | null;
 }
 
@@ -463,6 +468,8 @@ export interface UpdatePerformanceRecordInput {
   freeFemaleCount?: number;
   paidMaleCount?: number;
   paidFemaleCount?: number;
+  freeUnknownCount?: number;
+  paidUnknownCount?: number;
 }
 
 export function updatePerformanceRecord(
