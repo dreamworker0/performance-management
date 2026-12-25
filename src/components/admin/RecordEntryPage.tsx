@@ -134,7 +134,7 @@ export default function RecordEntryPage() {
         <div className="p-3.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-lg text-amber-800 dark:text-amber-300 text-sm flex items-center justify-between shadow-sm animate-pulse">
           <div className="flex items-center gap-2">
             <span className="text-base">⚠️</span>
-            <span>현재 오프라인 상태입니다. 새로 입력하는 실적은 디바이스 임시 보관함에 안전하게 자동 저장됩니다.</span>
+            <span>현재 오프라인 상태입니다. 새로 입력하는 실적은 이 기기에 임시 보관됩니다.</span>
           </div>
           <span className="text-xs px-2.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 font-medium">임시보관: {queue.length}건</span>
         </div>
@@ -145,7 +145,7 @@ export default function RecordEntryPage() {
         <div className="p-3.5 bg-primary-50 dark:bg-primary-950/20 border border-primary-200 dark:border-primary-900/50 rounded-lg text-primary-800 dark:text-primary-300 text-sm flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-2">
             <span className="text-base">💾</span>
-            <span>인터넷 연결이 원활합니다. 임시 보관된 오프라인 실적 <strong>{queue.length}건</strong>을 RDBMS로 안전하게 보낼 수 있습니다.</span>
+            <span>인터넷에 연결되었습니다. 이 기기에 임시 보관된 실적 <strong>{queue.length}건</strong>을 서버로 보낼 수 있습니다.</span>
           </div>
           <button
             onClick={() => {
