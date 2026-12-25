@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import type { RecordType, PerformanceRecord } from '../../types/performance';
@@ -39,8 +39,13 @@ type PanelMode =
 
 export default function RecordEntryPage() {
   // 현황판의 "미지정 실적 보기"로 들어오면 그 기간·조건으로 연다.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [initialFilter] = useState(() => parseRecordsFilter(searchParams));
+  // 읽은 뒤에는 주소에서 지운다 — 남겨 두면 필터를 끄고 새로고침했을 때 다시 켜진다.
+  useEffect(() => {
+    if (initialFilter) setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 처음 열릴 때 한 번만
+  }, []);
   const {
     year,
     currentYear,

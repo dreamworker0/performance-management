@@ -249,14 +249,14 @@ export default function RecordsDashboard({ canOpenRecords = false }: {
             value={overview.paidSplit.free}
             unit="명"
             prev={loading ? undefined : prevOverview?.paidSplit?.free}
-            accent="bg-green-500"
+            accent="bg-accent-500 dark:bg-accent-400"
           />
           <KpiCard
             label="유료 연인원"
             value={overview.paidSplit.paid}
             unit="명"
             prev={loading ? undefined : prevOverview?.paidSplit?.paid}
-            accent="bg-amber-500"
+            accent="bg-primary-500 dark:bg-primary-400"
           />
           {/* 전월 비교는 넣지 않는다 — 미지정이 늘어난 것이 초록 ▲로 보이면 좋은 일로 읽힌다. */}
           <div className="col-span-2 lg:col-span-1">
@@ -264,7 +264,7 @@ export default function RecordsDashboard({ canOpenRecords = false }: {
               label="유료/무료 미지정"
               value={overview.paidSplit.unset}
               unit="명"
-              accent="bg-surface-400"
+              accent="bg-surface-400 dark:bg-surface-500"
             >
               {canOpenRecords && overview.paidSplit.unsetRecords > 0 && (
                 <Link
