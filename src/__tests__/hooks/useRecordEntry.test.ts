@@ -343,3 +343,22 @@ describe('useRecordEntry — 유료/무료 미지정만 보기', () => {
     expect(mockGetPerformanceRecordCounts).toHaveBeenLastCalledWith(expect.objectContaining({ paid: 'unset' }));
   });
 });
+
+describe('useRecordEntry — 링크로 정해 준 기간', () => {
+  it('회계연도 구간으로 덮어쓰지 않고 미지정만 조회한다', async () => {
+    vi.clearAllMocks();
+    mockYear = PAST_YEAR;
+    mockGetCategories.mockResolvedValue([]);
+    mockGetPerformanceRecords.mockResolvedValue([]);
+    mockGetPerformanceRecordCounts.mockResolvedValue(EMPTY_COUNTS);
+    const initial = { from: '2026-03-01', to: '2026-03-31', unsetPaidOnly: true };
+    const { result } = renderHook(() => useRecordEntry(initial));
+
+    await waitFor(() => expect(result.current.loadingRecs).toBe(false));
+    expect(result.current.from).toBe('2026-03-01');
+    expect(result.current.unsetPaidOnly).toBe(true);
+    for (const [q] of mockGetPerformanceRecords.mock.calls) {
+      expect(q).toMatchObject({ from: '2026-03-01', to: '2026-03-31', paid: 'unset' });
+    }
+  });
+});

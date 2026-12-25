@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import type { RecordType, PerformanceRecord } from '../../types/performance';
 import RecordBulkUploadModal from './RecordBulkUploadModal';
@@ -18,6 +19,7 @@ import type { RecordSortKey } from './recordSort';
 import SearchableSelect from '../common/SearchableSelect';
 import { useRecordEntry } from './hooks/useRecordEntry';
 import { DATE_INPUT_MAX, isSupportedDateInput } from '../../lib/dateUtils';
+import { parseRecordsFilter } from '../../lib/recordsLink';
 import { datePasteHandler } from '../../lib/datePaste';
 
 const TABS: Array<{ type: RecordType | ''; label: string }> = [
@@ -36,6 +38,9 @@ type PanelMode =
   | { type: 'view'; record: PerformanceRecord };
 
 export default function RecordEntryPage() {
+  // 현황판의 "미지정 실적 보기"로 들어오면 그 기간·조건으로 연다.
+  const [searchParams] = useSearchParams();
+  const [initialFilter] = useState(() => parseRecordsFilter(searchParams));
   const {
     year,
     currentYear,
@@ -77,7 +82,7 @@ export default function RecordEntryPage() {
     handleBulkDelete,
     bulkUpdating,
     handleBulkUpdate,
-  } = useRecordEntry();
+  } = useRecordEntry(initialFilter);
 
   const [showUpload, setShowUpload] = useState(false);
   const [showBulkRegister, setShowBulkRegister] = useState(false);

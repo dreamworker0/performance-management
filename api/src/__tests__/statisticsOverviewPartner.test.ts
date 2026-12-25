@@ -189,3 +189,29 @@ describe('그래프 통계 — 실인원 기준 분포', () => {
     expect(res.unique.persons).toBe(1);
   });
 });
+
+// 현황판에서 유료/무료를 보고 싶다는 의견(C-6). 미지정을 무료에 섞으면 고칠 것이 남았는지 모른다.
+describe('실적 현황판 — 유료·무료·미지정', () => {
+  const base = { categoryId: 'cat-1', clientId: null, partnerId: null, headCount: null,
+    freeMaleCount: null, freeFemaleCount: null, paidMaleCount: null, paidFemaleCount: null };
+
+  it('유형마다 사람 수로 나눠 세고, 셋의 합은 총 연인원과 같다', async () => {
+    mockGroupByFrom(prisma, [
+      { ...base, recordType: 'INDIVIDUAL', clientId: 'a', isPaid: true },
+      { ...base, recordType: 'ATTENDANCE', clientId: 'a', isPaid: false },
+      { ...base, recordType: 'ATTENDANCE', clientId: 'b', isPaid: null },
+      { ...base, recordType: 'AGGREGATE', isPaid: null, freeMaleCount: 3, freeFemaleCount: 4, paidMaleCount: 5, paidFemaleCount: 6 },
+      { ...base, recordType: 'PARTNER', partnerId: 'p1', headCount: 10, isPaid: null },
+      { ...base, recordType: 'PARTNER', partnerId: 'p1', headCount: 20, isPaid: true },
+    ]);
+
+    const res = await overview();
+
+    // 인원·건수(AGGREGATE)는 칸 자체가 유료·무료로 나뉘어 있어 미지정이 아니다.
+    expect(res.paidSplit).toEqual({ paid: 1 + 11 + 20, free: 1 + 7, unset: 1 + 10, unsetRecords: 2 });
+    expect(res.paidSplit.paid + res.paidSplit.free + res.paidSplit.unset)
+      .toBe(res.individualTotal + res.aggregateTotal);
+    // 유료·무료로 나눠 받아도 같은 단체는 실인원 1이다.
+    expect(res.uniqueClients).toBe(3);
+  });
+});

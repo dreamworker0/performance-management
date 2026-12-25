@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import toast from 'react-hot-toast';
 import {
@@ -10,6 +11,7 @@ import {
 import { useAuth } from '../../hooks/useAuth';
 import { useLoadNotice, resetLoadNotice } from '../../hooks/useLoadNotice';
 import { getApiErrorMessage } from '../../lib/api/errorMessage';
+import { unsetPaidRecordsPath } from '../../lib/recordsLink';
 import {
   ChartBarIcon,
   ExclamationTriangleIcon,
@@ -81,9 +83,10 @@ interface KpiCardProps {
   unit: string;
   prev?: number;
   accent: string;
+  children?: ReactNode;
 }
 
-function KpiCard({ label, value, unit, prev, accent }: KpiCardProps) {
+function KpiCard({ label, value, unit, prev, accent, children }: KpiCardProps) {
   return (
     <div className="rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 p-4">
       <div className="flex items-center gap-2">
@@ -95,11 +98,15 @@ function KpiCard({ label, value, unit, prev, accent }: KpiCardProps) {
         <span className="ml-1 text-sm font-normal text-surface-400">{unit}</span>
       </p>
       <div className="mt-1">{prev !== undefined ? <Delta now={value} prev={prev} /> : <span className="text-xs text-surface-400">&nbsp;</span>}</div>
+      {children}
     </div>
   );
 }
 
-export default function RecordsDashboard() {
+export default function RecordsDashboard({ canOpenRecords = false }: {
+  /** 실적 목록을 볼 수 있는 사람에게만 미지정 실적 링크를 보여준다. */
+  canOpenRecords?: boolean;
+}) {
   const { userData } = useAuth();
   const role = userData?.role;
   const isInstructor = role === 'instructor';
@@ -233,6 +240,44 @@ export default function RecordsDashboard() {
           accent="bg-purple-500"
         />
       </div>
+
+      {/* 유료·무료 연인원 — 셋을 더하면 총 연인원이다. 미지정을 무료에 섞지 않는다. */}
+      {overview?.paidSplit && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <KpiCard
+            label="무료 연인원"
+            value={overview.paidSplit.free}
+            unit="명"
+            prev={loading ? undefined : prevOverview?.paidSplit?.free}
+            accent="bg-green-500"
+          />
+          <KpiCard
+            label="유료 연인원"
+            value={overview.paidSplit.paid}
+            unit="명"
+            prev={loading ? undefined : prevOverview?.paidSplit?.paid}
+            accent="bg-amber-500"
+          />
+          {/* 전월 비교는 넣지 않는다 — 미지정이 늘어난 것이 초록 ▲로 보이면 좋은 일로 읽힌다. */}
+          <div className="col-span-2 lg:col-span-1">
+            <KpiCard
+              label="유료/무료 미지정"
+              value={overview.paidSplit.unset}
+              unit="명"
+              accent="bg-surface-400"
+            >
+              {canOpenRecords && overview.paidSplit.unsetRecords > 0 && (
+                <Link
+                  to={unsetPaidRecordsPath(from, to)}
+                  className="mt-1 inline-flex min-h-12 items-center text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline"
+                >
+                  미지정 실적 {nf(overview.paidSplit.unsetRecords)}건 보기 →
+                </Link>
+              )}
+            </KpiCard>
+          </div>
+        </div>
+      )}
 
       {loading && <p className="text-center text-sm text-surface-400 py-4">불러오는 중…</p>}
 
