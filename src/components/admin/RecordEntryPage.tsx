@@ -412,6 +412,7 @@ export default function RecordEntryPage() {
                     <th className="px-3 py-2 font-medium text-right">무료(여)</th>
                     <th className="px-3 py-2 font-medium text-right">유료(남)</th>
                     <th className="px-3 py-2 font-medium text-right">유료(여)</th>
+                    <th className="px-3 py-2 font-medium text-right">미상</th>
                     {sortTh('합계', 'total', 'right')}
                     {sortTh('회차', 'session')}
                     <th className="px-3 py-2 font-medium w-16"></th>
@@ -469,7 +470,7 @@ export default function RecordEntryPage() {
                 {(() => {
                   // 체크박스 열이 하나 더 있으므로 빈 상태 안내의 colSpan도 함께 늘린다.
                   const colSpan =
-                    typeFilter === 'AGGREGATE' ? 10
+                    typeFilter === 'AGGREGATE' ? 11
                     : typeFilter === 'PARTNER' ? 8
                     : typeFilter === 'STAFF' ? 6
                     : 9;

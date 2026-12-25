@@ -18,6 +18,8 @@ export interface PerformanceDraft {
   freeFemaleCount?: number;
   paidMaleCount?: number;
   paidFemaleCount?: number;
+  freeUnknownCount?: number;
+  paidUnknownCount?: number;
   extraValues?: Record<string, string | number>;
   isPaid?: boolean | null;
   note?: string | null;

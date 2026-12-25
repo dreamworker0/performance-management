@@ -177,6 +177,10 @@ export function buildCategoryStatsPrintHtml(opts: CategoryStatsPrintOptions): st
     </tr>`;
   }).join('');
 
+  // 표에는 미상 열이 없는데 계에는 들어간다 — 결재자가 합을 맞춰 보다 틀렸다고 여기지 않게 적는다.
+  const unknownNotice = entries.some((e) => figuresOf(e).totalUnknown > 0)
+    ? '<p class="foot">계에는 성별 미상 인원이 들어 있어 남·여를 더한 수보다 클 수 있습니다.</p>'
+    : '';
   const emptyNotice = entries.length === 0
     ? `<tr><td colspan="${hierarchyCount + 14}" class="empty">이 기간에 실적이 있는 사업이 없습니다.</td></tr>`
     : '';
@@ -264,6 +268,7 @@ export function buildCategoryStatsPrintHtml(opts: CategoryStatsPrintOptions): st
     </thead>
     <tbody>${bodyRows}${emptyNotice}</tbody>
   </table>
+  ${unknownNotice}
   <p class="foot">${escapeHtml(printedLine)}</p>
 </div>
 </body>

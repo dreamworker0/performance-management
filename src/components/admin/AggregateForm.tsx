@@ -22,17 +22,21 @@ export function AggregateForm({
   const [freeFemale, setFreeFemale] = useState(0);
   const [paidMale, setPaidMale] = useState(0);
   const [paidFemale, setPaidFemale] = useState(0);
+  // 성별을 세지 못한 인원 — 남·여에 나눠 적지 않게 따로 받는다.
+  const [freeUnknown, setFreeUnknown] = useState(0);
+  const [paidUnknown, setPaidUnknown] = useState(0);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
 
+  const total = freeMale + freeFemale + freeUnknown + paidMale + paidFemale + paidUnknown;
+
   // 센 숫자나 적은 활동이 있으면 메뉴 이동 전에 묻는다.
   useUnsavedGuard(
-    freeMale > 0 || freeFemale > 0 || paidMale > 0 || paidFemale > 0 || note.trim() !== '',
+    total > 0 || note.trim() !== '',
     '실적 입력',
   );
 
-  const total = freeMale + freeFemale + paidMale + paidFemale;
 
   async function submit() {
     setSaving(true);
@@ -46,6 +50,8 @@ export function AggregateForm({
         freeFemaleCount: freeFemale,
         paidMaleCount: paidMale,
         paidFemaleCount: paidFemale,
+        freeUnknownCount: freeUnknown,
+        paidUnknownCount: paidUnknown,
         note: note || null,
       });
       toast.success(`등록되었습니다. (연인원 ${total}명)`);
@@ -53,6 +59,8 @@ export function AggregateForm({
       setFreeFemale(0);
       setPaidMale(0);
       setPaidFemale(0);
+      setFreeUnknown(0);
+      setPaidUnknown(0);
       setNote('');
       onSaved(!keepOpen);
     } catch (err: unknown) {
@@ -67,7 +75,7 @@ export function AggregateForm({
       <p className="text-xs text-surface-500">
         캠페인·후원 등 개별 식별이 어려운 사업. 같은 (사업, 날짜)에 여러 행 입력 가능 — 행 수가 진행 회수입니다.
       </p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <EditField label="무료 남">
           <input
             type="number"
@@ -83,6 +91,15 @@ export function AggregateForm({
             min={0}
             value={freeFemale}
             onChange={(e) => setFreeFemale(Math.max(0, Number(e.target.value)))}
+            className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+          />
+        </EditField>
+        <EditField label="무료 미상">
+          <input
+            type="number"
+            min={0}
+            value={freeUnknown}
+            onChange={(e) => setFreeUnknown(Math.max(0, Number(e.target.value)))}
             className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
@@ -104,15 +121,26 @@ export function AggregateForm({
             className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
-        <EditField label="활동" colSpan>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={500}
-            rows={2}
+        <EditField label="유료 미상">
+          <input
+            type="number"
+            min={0}
+            value={paidUnknown}
+            onChange={(e) => setPaidUnknown(Math.max(0, Number(e.target.value)))}
             className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
           />
         </EditField>
+        <div className="col-span-3">
+          <EditField label="활동">
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+              rows={2}
+              className="w-full px-2 py-1 border border-surface-300 dark:border-surface-600 rounded bg-white dark:bg-surface-800 text-sm text-surface-900 dark:text-surface-100"
+            />
+          </EditField>
+        </div>
       </div>
       <div className="text-sm text-surface-700 dark:text-surface-300">
         합계: <strong>{total}명</strong>

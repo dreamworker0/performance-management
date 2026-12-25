@@ -40,6 +40,8 @@ const FIELD_LABEL: Record<string, string> = {
   freeFemaleCount: '무료 여',
   paidMaleCount: '유료 남',
   paidFemaleCount: '유료 여',
+  freeUnknownCount: '무료 미상',
+  paidUnknownCount: '유료 미상',
   extraValues: '추가 항목',
 };
 

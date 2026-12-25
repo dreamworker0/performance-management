@@ -241,6 +241,21 @@ describe('useRecordBulkRegister — 유료/무료 붙여넣기', () => {
     });
   });
 
+  it('인원·건수: 옛 배치로 붙여넣어도 활동이 남고, 뒤에 이어 붙인 미상 인원을 보낸다', async () => {
+    mockAggregate.mockResolvedValue({ added: 2, skipped: [] });
+    const { result } = setup();
+    act(() => { result.current.switchType('AGGREGATE'); });
+    const old = ['한글교실', '2026-03-01', '1', '1', '2', '3', '4', '캠페인'].join('\t');
+    const now = ['한글교실', '2026-03-02', '1', '', '', '', '', '', '30', '5'].join('\t');
+    act(() => { result.current.handlePaste(pasteEvent(`${old}\n${now}`), 0, 'categoryName'); });
+
+    await act(async () => { await result.current.handleSubmit(); });
+
+    const sent = mockAggregate.mock.calls[0]![0];
+    expect(sent[0]).toMatchObject({ paidFemaleCount: 4, note: '캠페인', freeUnknownCount: 0, paidUnknownCount: 0 });
+    expect(sent[1]).toMatchObject({ freeMaleCount: 0, note: null, freeUnknownCount: 30, paidUnknownCount: 5 });
+  });
+
   it('제출할 때 boolean으로 바꿔 보낸다', async () => {
     mockIndividual.mockResolvedValue({ added: 2, skipped: [] });
     const { result } = setup();

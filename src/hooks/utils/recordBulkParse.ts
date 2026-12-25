@@ -22,6 +22,8 @@ export interface ParsedRow {
   freeFemale?: number;
   paidMale?: number;
   paidFemale?: number;
+  freeUnknown?: number;
+  paidUnknown?: number;
   // PARTNER
   partnerName?: string;
   headCount?: number;
@@ -117,9 +119,13 @@ export function parseRow(
     base.freeFemale = toInt(r['무료여']);
     base.paidMale = toInt(r['유료남']);
     base.paidFemale = toInt(r['유료여']);
-    const sum = base.freeMale + base.freeFemale + base.paidMale + base.paidFemale;
+    // 옛 양식에는 이 두 칸이 없다 — 없으면 0이다.
+    base.freeUnknown = toInt(r['무료미상']);
+    base.paidUnknown = toInt(r['유료미상']);
+    const sum = base.freeMale + base.freeFemale + base.paidMale + base.paidFemale
+      + base.freeUnknown + base.paidUnknown;
     if (sum === 0 && !note) {
-      base.error = '인원(4칸) 또는 메모는 최소 하나 필요합니다.';
+      base.error = '인원 또는 메모는 최소 하나 필요합니다.';
     }
   } else if (type === 'PARTNER') {
     base.partnerName = String(r['단체명'] ?? '').trim() || undefined;

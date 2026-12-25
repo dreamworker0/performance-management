@@ -3,7 +3,7 @@
  *
  * 3가지 실적 유형을 엑셀(.xlsx)로 일괄 등록한다.
  *   - 개별(INDIVIDUAL)   : 이용자번호 또는 이름으로 식별
- *   - 인원·건수(AGGREGATE): 무료남·무료여·유료남·유료여 4칸
+ *   - 인원·건수(AGGREGATE): 무료·유료별 남·여·미상 6칸
  *   - 단체(PARTNER)      : 단체명 + 참여인원
  *
  * UI는 이용자 일괄 업로드와 동일한 3단계 (템플릿 다운로드 → 정보 추가 → 파일 업로드).
@@ -36,8 +36,8 @@ const TYPE_META: Record<UploadType, { label: string; sub: string; headers: strin
   AGGREGATE: {
     label: '인원·건수',
     sub: '후원·홍보·캠페인 등 대상자 식별이 없는 집계형 실적.',
-    headers: ['세부사업명', '날짜', '회차', '무료남', '무료여', '유료남', '유료여', '활동'],
-    sample: (sampleLeafName, today) => [sampleLeafName, today, 1, 5, 3, 0, 0, '예시 메모 (필수 아님)'],
+    headers: ['세부사업명', '날짜', '회차', '무료남', '무료여', '유료남', '유료여', '활동', '무료미상', '유료미상'],
+    sample: (sampleLeafName, today) => [sampleLeafName, today, 1, 5, 3, 0, 0, '예시 메모 (필수 아님)', 0, 0],
   },
   PARTNER: {
     label: '단체',
@@ -232,7 +232,7 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
               )}
               {uploadType === 'AGGREGATE' && (
                 <p className="text-xs text-surface-500">
-                  4칸(무료남·무료여·유료남·유료여) 중 최소 1개에 0 이상 숫자를 넣거나, 메모만 채워도 행 1건으로 등록됩니다.
+                  인원 칸 중 최소 1개에 숫자를 넣거나, 활동만 채워도 행 1건으로 등록됩니다. 성별을 모르는 인원은 <strong>무료미상</strong>·<strong>유료미상</strong>에 적습니다. 이 두 칸이 없는 예전 양식도 그대로 올릴 수 있습니다.
                 </p>
               )}
               {uploadType === 'PARTNER' && (
@@ -324,6 +324,8 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
                         <th className="px-2 py-1.5 font-medium text-right">무료여</th>
                         <th className="px-2 py-1.5 font-medium text-right">유료남</th>
                         <th className="px-2 py-1.5 font-medium text-right">유료여</th>
+                        <th className="px-2 py-1.5 font-medium text-right">무료미상</th>
+                        <th className="px-2 py-1.5 font-medium text-right">유료미상</th>
                       </>)}
                       {uploadType === 'PARTNER' && (<>
                         <th className="px-2 py-1.5 font-medium">단체명</th>
@@ -362,6 +364,8 @@ export default function RecordBulkUploadModal({ open, onClose, categories, onCom
                           <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.freeFemale}</td>
                           <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.paidMale}</td>
                           <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.paidFemale}</td>
+                          <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.freeUnknown}</td>
+                          <td className="px-2 py-1.5 text-right text-surface-700 dark:text-surface-300">{r.paidUnknown}</td>
                         </>)}
                         {uploadType === 'PARTNER' && (<>
                           <td className="px-2 py-1.5 text-surface-700 dark:text-surface-300 truncate max-w-[140px]">{r.partnerName}</td>

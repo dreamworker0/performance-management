@@ -1,4 +1,5 @@
 import { GENDER_LABEL, computeAge } from '../../types/client';
+import { aggregateCounts } from '../../lib/aggregateCounts';
 import type { PerformanceRecord, RecordType } from '../../types/performance';
 
 /**
@@ -79,7 +80,7 @@ function sortValue(r: PerformanceRecord, key: RecordSortKey): SortValue {
     case 'headCount':
       return r.headCount ?? null;
     case 'total':
-      return (r.freeMaleCount ?? 0) + (r.freeFemaleCount ?? 0) + (r.paidMaleCount ?? 0) + (r.paidFemaleCount ?? 0);
+      return aggregateCounts(r).total;
   }
 }
 

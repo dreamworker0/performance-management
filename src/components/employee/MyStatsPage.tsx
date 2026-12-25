@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { aggregateCounts } from '../../lib/aggregateCounts';
 import { useAuth } from '../../hooks/useAuth';
 import { getPerformanceRecords } from '../../lib/api/performance';
 import { RECORD_TYPE_LABEL } from '../../types/performance';
@@ -10,9 +11,8 @@ import toast from 'react-hot-toast';
 
 function getRecordParticipants(r: PerformanceRecord): number {
     if (r.headCount != null) return r.headCount;
-    const m = (r.freeMaleCount ?? 0) + (r.paidMaleCount ?? 0);
-    const f = (r.freeFemaleCount ?? 0) + (r.paidFemaleCount ?? 0);
-    if (m + f > 0) return m + f;
+    const { total } = aggregateCounts(r);
+    if (total > 0) return total;
     return r.clientId ? 1 : 0;
 }
 
