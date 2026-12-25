@@ -230,3 +230,34 @@ describe('성별 미상 안내', () => {
     expect(buildCategoryStatsPrintHtml(baseOptions())).not.toContain(text);
   });
 });
+
+describe('유료/무료 미지정 칸', () => {
+  const cellsOf = (html: string) => {
+    const table = new DOMParser().parseFromString(html, 'text/html').querySelector('table.stats')!;
+    const [head, sub] = Array.from(table.querySelectorAll('thead tr'));
+    return {
+      spans: Array.from(head!.querySelectorAll('th[colspan]')).map((th) => th.getAttribute('colspan')),
+      labels: Array.from(sub!.querySelectorAll('th')).map((th) => th.textContent),
+      nums: Array.from(table.querySelectorAll('tbody tr:first-child td.num')).map((td) => td.textContent),
+      strong: Array.from(table.querySelectorAll('tbody tr:first-child td.strong')).map((td) => td.textContent),
+    };
+  };
+
+  it('미지정이 없으면 지금까지와 같은 칸이다', () => {
+    const { spans, labels } = cellsOf(buildCategoryStatsPrintHtml(baseOptions()));
+    expect(spans).toEqual(['5', '5']);
+    expect(labels).not.toContain('미지정남');
+  });
+
+  it('있으면 무료 뒤에 따로 보이고 계에 들어간다', () => {
+    const entries = [statRow({
+      uniqueFreeMale: 6, uniqueFreeFemale: 8, uniqueUnsetMale: 0, uniqueUnsetFemale: 3,
+      totalFreeMale: 6, totalFreeFemale: 8, totalUnsetMale: 0, totalUnsetFemale: 3,
+    })];
+    const { spans, labels, nums, strong } = cellsOf(buildCategoryStatsPrintHtml(baseOptions({ entries })));
+    expect(spans).toEqual(['7', '7']);
+    expect(labels).toHaveLength(14);
+    expect(nums.slice(0, 15)).toEqual(['2', '0', '0', '6', '8', '0', '3', '17', '0', '0', '6', '8', '0', '3', '17']);
+    expect(strong).toEqual(['17', '17']);
+  });
+});

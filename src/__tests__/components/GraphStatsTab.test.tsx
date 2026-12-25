@@ -271,3 +271,25 @@ describe('GraphStatsTab — 분포 기준(연인원/실인원) 전환', () => {
     expect(screen.queryByRole('button', { name: '실인원 기준' })).not.toBeInTheDocument();
   });
 });
+
+describe('GraphStatsTab — 유료/무료 미지정', () => {
+  const FREE_ONLY = { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 10, freeFemale: 20, freeUnknown: 0 };
+
+  it('미지정이 있으면 무료에 섞지 않고 따로 보여 주고, 성별에는 포함한다', async () => {
+    mockGetPerformanceOverview.mockResolvedValue({
+      ...OVERVIEW, breakdown: { ...FREE_ONLY, unsetMale: 1, unsetFemale: 5, unsetUnknown: 0 },
+    });
+    renderTab();
+    expect((await screen.findAllByText('미지정')).length).toBeGreaterThan(0);
+    expect(screen.getByText('6명')).toBeInTheDocument();  // 미지정
+    expect(screen.getByText('30명')).toBeInTheDocument(); // 무료
+    expect(screen.getByText('25명')).toBeInTheDocument(); // 여성 = 무료 20 + 미지정 5
+  });
+
+  it('없거나 예전 서버 응답이면 미지정 항목을 만들지 않는다', async () => {
+    mockGetPerformanceOverview.mockResolvedValue({ ...OVERVIEW, breakdown: FREE_ONLY });
+    renderTab();
+    await screen.findByText('30명');
+    expect(screen.queryByText('미지정')).not.toBeInTheDocument();
+  });
+});

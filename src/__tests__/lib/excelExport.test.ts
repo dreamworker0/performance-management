@@ -403,6 +403,27 @@ describe('downloadCategoryStatsExcel', () => {
     expect(aoa[2][1]).toBe('요리교실'); // 마지막 계층 = name
   });
 
+  it('유료/무료 미지정이 있으면 무료 뒤에 두 칸을 더하고 병합·달성률도 맞춘다', async () => {
+    const entries = [makeStatRow({ uniqueUnsetMale: 5, uniqueUnsetFemale: 6, totalUnsetMale: 7, totalUnsetFemale: 8 })] as unknown as TableEntry[];
+    await downloadCategoryStatsExcel(entries, ['대분류'], false, '집계');
+
+    const aoa = (aoaToSheet.mock.calls[0] as unknown as unknown[])[0] as Array<Array<string | number | null>>;
+    const [head, sub, data] = aoa;
+    // 머리글·본문 칸 수가 같고, 각 묶음이 제 칸 위에 온다
+    expect(new Set(aoa.map((r) => r.length)).size).toBe(1);
+    expect(head!.indexOf('실인원')).toBe(2);
+    expect(head!.indexOf('연인원')).toBe(9);
+    expect(sub!.slice(2, 9)).toEqual(['유료남', '유료여', '무료남', '무료여', '미지정남', '미지정여', '계']);
+    expect(data!.slice(2, 16)).toEqual([1, 2, 3, 4, 5, 6, 10, 1, 2, 3, 4, 7, 8, 25]);
+    expect(data!.at(-1)).toBe('45%'); // (25 + 단체 20) / 100
+    const ws = aoaToSheet.mock.results[0]!.value as { '!merges'?: unknown };
+    expect(ws['!merges']).toEqual(expect.arrayContaining([
+      { s: { r: 0, c: 2 }, e: { r: 0, c: 8 } },
+      { s: { r: 0, c: 9 }, e: { r: 0, c: 15 } },
+      { s: { r: 0, c: 18 }, e: { r: 1, c: 18 } },
+    ]));
+  });
+
   it('target 없으면 달성률 "-", partnerCount/staffCount 0이면 "-" 표기', async () => {
     const entries = [
       makeStatRow({ target: { totalPeople: 0 }, partnerCount: 0, staffCount: 0 }),

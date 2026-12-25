@@ -74,23 +74,31 @@ export async function getStatisticsByAgeLegacy(
     uniquePaidFemale: Set<string>;
     uniqueFreeMale: Set<string>;
     uniqueFreeFemale: Set<string>;
+    uniqueUnsetMale: Set<string>;
+    uniqueUnsetFemale: Set<string>;
     /** 칸을 가리지 않은 전체. 유료·무료 양쪽에 나온 사람을 두 번 세지 않으려면 필요하다. */
     allClients: Set<string>;
     totalPaidMale: number;
     totalPaidFemale: number;
     totalFreeMale: number;
     totalFreeFemale: number;
+    totalUnsetMale: number;
+    totalUnsetFemale: number;
   };
   const emptyRow = (): Row => ({
     uniquePaidMale: new Set(),
     uniquePaidFemale: new Set(),
     uniqueFreeMale: new Set(),
     uniqueFreeFemale: new Set(),
+    uniqueUnsetMale: new Set(),
+    uniqueUnsetFemale: new Set(),
     allClients: new Set(),
     totalPaidMale: 0,
     totalPaidFemale: 0,
     totalFreeMale: 0,
     totalFreeFemale: 0,
+    totalUnsetMale: 0,
+    totalUnsetFemale: 0,
   });
   const buckets = new Map<string, Row>();
 
@@ -106,10 +114,13 @@ export async function getStatisticsByAgeLegacy(
     const row = buckets.get(key)!;
     row.allClients.add(rec.clientId);
     const paid = rec.isPaid === true;
+    const free = rec.isPaid === false; // 미지정을 무료와 나눈다(2026-12-25 규칙 변경 — 새 구현과 함께 고쳤다)
     if (paid && gender === 'male') { row.uniquePaidMale.add(rec.clientId); row.totalPaidMale += 1; }
     else if (paid && gender === 'female') { row.uniquePaidFemale.add(rec.clientId); row.totalPaidFemale += 1; }
-    else if (!paid && gender === 'male') { row.uniqueFreeMale.add(rec.clientId); row.totalFreeMale += 1; }
-    else if (!paid && gender === 'female') { row.uniqueFreeFemale.add(rec.clientId); row.totalFreeFemale += 1; }
+    else if (free && gender === 'male') { row.uniqueFreeMale.add(rec.clientId); row.totalFreeMale += 1; }
+    else if (free && gender === 'female') { row.uniqueFreeFemale.add(rec.clientId); row.totalFreeFemale += 1; }
+    else if (gender === 'male') { row.uniqueUnsetMale.add(rec.clientId); row.totalUnsetMale += 1; }
+    else if (gender === 'female') { row.uniqueUnsetFemale.add(rec.clientId); row.totalUnsetFemale += 1; }
   }
 
   // 사업 분류별과 같은 이유로 실인원을 수로 바꾸지 않고 집합 그대로 넘긴다.
@@ -126,11 +137,15 @@ export async function getStatisticsByAgeLegacy(
         clientIdsPaidFemale: row.uniquePaidFemale,
         clientIdsFreeMale: row.uniqueFreeMale,
         clientIdsFreeFemale: row.uniqueFreeFemale,
+        clientIdsUnsetMale: row.uniqueUnsetMale,
+        clientIdsUnsetFemale: row.uniqueUnsetFemale,
         clientIdsAll: row.allClients,
         totalPaidMale: row.totalPaidMale,
         totalPaidFemale: row.totalPaidFemale,
         totalFreeMale: row.totalFreeMale,
         totalFreeFemale: row.totalFreeFemale,
+        totalUnsetMale: row.totalUnsetMale,
+        totalUnsetFemale: row.totalUnsetFemale,
       });
     }
   }
@@ -163,7 +178,7 @@ export async function getPerformanceOverviewLegacy(
   if (leaves.length === 0) {
     return {
       uniqueClients: 0, individualTotal: 0, aggregateTotal: 0,
-      breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 },
+      breakdown: { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0, unsetMale: 0, unsetFemale: 0, unsetUnknown: 0 },
       age: [], income: [], byCategory: [], extra: [],
     };
   }
@@ -218,7 +233,7 @@ export async function getPerformanceOverviewLegacy(
   let individualTotal = 0;
   let aggregateTotal = 0;
 
-  const breakdown = { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0 };
+  const breakdown = { paidMale: 0, paidFemale: 0, paidUnknown: 0, freeMale: 0, freeFemale: 0, freeUnknown: 0, unsetMale: 0, unsetFemale: 0, unsetUnknown: 0 };
 
   type GBucket = { male: number; female: number; unknown: number };
   const ageMap = new Map<string, GBucket>();
@@ -246,14 +261,18 @@ export async function getPerformanceOverviewLegacy(
         }
         const gender = rec.client?.profile?.gender ?? null;
         const paid = rec.isPaid === true;
+        const free = rec.isPaid === false; // 미지정을 무료와 나눈다(2026-12-25 규칙 변경 — 새 구현과 함께 고쳤다)
         const gKey: keyof GBucket = gender === 'male' ? 'male' : gender === 'female' ? 'female' : 'unknown';
 
         if (paid && gender === 'male') breakdown.paidMale += 1;
         else if (paid && gender === 'female') breakdown.paidFemale += 1;
         else if (paid) breakdown.paidUnknown += 1;
-        else if (gender === 'male') breakdown.freeMale += 1;
-        else if (gender === 'female') breakdown.freeFemale += 1;
-        else breakdown.freeUnknown += 1;
+        else if (free && gender === 'male') breakdown.freeMale += 1;
+        else if (free && gender === 'female') breakdown.freeFemale += 1;
+        else if (free) breakdown.freeUnknown += 1;
+        else if (gender === 'male') breakdown.unsetMale += 1;
+        else if (gender === 'female') breakdown.unsetFemale += 1;
+        else breakdown.unsetUnknown += 1;
 
         const band = ageBandLabel(rec.client?.profile?.birthDate ?? null, refDate);
         const ageB = ageMap.get(band) ?? { male: 0, female: 0, unknown: 0 };
