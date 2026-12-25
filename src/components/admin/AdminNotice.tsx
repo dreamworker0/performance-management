@@ -106,7 +106,7 @@ export default function AdminNotice() {
                                         onClick={() => setTab(t.key)}
                                         disabled={sending}
                                         className={`flex-1 min-h-12 rounded-lg text-sm font-medium ${tab === t.key
-                                            ? 'bg-primary-600 text-white'
+                                            ? 'bg-primary-600 dark:bg-primary-700 text-white'
                                             : 'bg-surface-100 dark:bg-surface-700 text-surface-600 dark:text-surface-300'}`}
                                     >
                                         {t.label}

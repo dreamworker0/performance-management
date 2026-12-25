@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 const auth = vi.hoisted(() => ({ userData: { role: 'admin' }, isSuperAdmin: false }));
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => auth }));
@@ -75,11 +75,14 @@ describe('AdminNotice — 공지사항 창', () => {
         render(<AdminNotice />);
         open();
 
-        fireEvent.click(await screen.findByRole('button', { name: '이전 공지 더 보기' }));
+        const more = await screen.findByRole('button', { name: '이전 공지 더 보기' });
+        // 한 렌더 안에서 연달아 눌러도 한 번만 받는다
+        act(() => { more.click(); more.click(); });
 
         expect(await screen.findByRole('button', { name: /공지 b/ })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /공지 a/ })).toBeInTheDocument();
         expect(api.getNotices).toHaveBeenLastCalledWith('a');
+        expect(api.getNotices).toHaveBeenCalledTimes(2);
         expect(screen.queryByRole('button', { name: '이전 공지 더 보기' })).not.toBeInTheDocument();
     });
 

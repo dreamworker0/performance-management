@@ -3,7 +3,7 @@
  * 관리자·팀장에게는 기관의 모든 공지와 읽은 사람을, 직원에게는 받은 공지를 보여준다.
  * 무엇을 볼 수 있는지는 서버가 역할로 가른다 — canManage 는 표시만 바꾼다.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getNotices, getNoticeReaders, markNoticeRead } from '../../lib/api/notifications';
 import type { OrgNotice, NoticeReader } from '../../types/notification';
 import { formatTimestampFull } from '../../lib/dateUtils';
@@ -56,6 +56,8 @@ export default function NoticeList({ canManage }: { canManage: boolean }) {
     const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
     const [loadingMore, setLoadingMore] = useState(false);
+    // 상태는 다음 렌더에야 바뀐다 — 연달아 누르면 같은 쪽을 두 번 받지 않게 바로 막는다.
+    const loadingMoreRef = useRef(false);
     const [moreFailed, setMoreFailed] = useState(false);
     const [openId, setOpenId] = useState<string | null>(null);
 
@@ -73,7 +75,8 @@ export default function NoticeList({ canManage }: { canManage: boolean }) {
     }, []);
 
     const loadMore = async () => {
-        if (!nextCursor) return;
+        if (!nextCursor || loadingMoreRef.current) return;
+        loadingMoreRef.current = true;
         setLoadingMore(true);
         setMoreFailed(false);
         try {
@@ -83,6 +86,7 @@ export default function NoticeList({ canManage }: { canManage: boolean }) {
         } catch {
             setMoreFailed(true);
         } finally {
+            loadingMoreRef.current = false;
             setLoadingMore(false);
         }
     };
@@ -119,7 +123,7 @@ export default function NoticeList({ canManage }: { canManage: boolean }) {
                                         {n.title}
                                     </span>
                                     {n.recipientCount !== undefined && (
-                                        <span className="shrink-0 text-xs text-surface-500 dark:text-surface-400">읽음 {n.readCount}/{n.recipientCount}명</span>
+                                        <span className="shrink-0 text-xs text-surface-500 dark:text-surface-400">읽음 {n.readCount ?? 0}/{n.recipientCount}명</span>
                                     )}
                                 </span>
                                 <span className="block mt-0.5 text-xs text-surface-500 dark:text-surface-400">
