@@ -33,6 +33,11 @@ function describe(row: AuditLogListResult['rows'][number]): string {
   if (typeof meta.from === 'string' && typeof meta.to === 'string') parts.push(`${meta.from} ~ ${meta.to}`);
   if (meta.scope === 'client') parts.push('이용자 1명 범위');
   if (meta.scope === 'category') parts.push('사업 범위');
+  if (row.action === 'NOTICE_DELETE') {
+    if (typeof meta.sentAt === 'string') parts.push(`${new Date(meta.sentAt).toLocaleString('ko-KR')}에 보낸 공지`);
+    if (typeof meta.recipientCount === 'number') parts.push(`받은 사람 ${meta.recipientCount}명`);
+    if (typeof meta.sentByActor === 'boolean') parts.push(meta.sentByActor ? '본인이 보냄' : '다른 사람이 보냄');
+  }
   return parts.join(' · ');
 }
 

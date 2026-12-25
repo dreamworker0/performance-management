@@ -37,6 +37,7 @@ describe('recordAudit — 5개 고위험 행위', () => {
     ['CLIENT_BULK_CREATE', '이용자 일괄 등록'],
     ['PERFORMANCE_EXPORT', '실적 내보내기'],
     ['CLIENT_DELETE', '이용자 영구 삭제'],
+    ['NOTICE_DELETE', '보낸 공지 삭제'],
   ])('%s (%s) 를 기록한다', async (action) => {
     await recordAudit({
       organizationId: 'org-1',
@@ -79,12 +80,16 @@ describe('recordAudit — 5개 고위험 행위', () => {
     // CLIENT_DETAIL_VIEW 는 2026-12-12 에 늘렸다(사용자 확정). 휴대폰 직원 화면에 "이용자 찾기"
     // 탭이 생겨 직원이 상세(연락처·주소 원문)를 여는 길이 넓어졌다. 목록에서는 가리는 연락처가
     // 상세에서 풀리므로, 관리자가 아닌 사람이 연 것만 남긴다(routes/clients.ts GET /:id).
+    //
+    // NOTICE_DELETE 는 2026-12-25 에 늘렸다(사용자 요청). 보낸 공지를 지우면 모든 직원의 공지 목록·
+    // 알림에서 함께 사라지고 되돌릴 수 없다. 제목·내용은 이용자 이름이 섞일 수 있어 남기지 않는다.
     expect(Object.keys(AuditAction).sort()).toEqual([
       'CLIENT_BULK_CREATE',
       'CLIENT_DELETE',
       'CLIENT_DETAIL_VIEW',
       'CLIENT_MERGE',
       'CLIENT_PII_EXPORT',
+      'NOTICE_DELETE',
       'ORGANIZATION_DECISION',
       'ORGANIZATION_PURGE',
       'PARTNER_MERGE',
