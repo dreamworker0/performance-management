@@ -14,3 +14,32 @@ export interface Notification {
     /** ISO 문자열 */
     createdAt: string;
 }
+
+/** 기관 공지 — 알림 종에서 지워도 남는 원본 */
+export interface OrgNotice {
+    id: string;
+    title: string;
+    message: string;
+    /** ISO 문자열 */
+    createdAt: string;
+    /** 보낸 사람 계정이 지워졌으면 null */
+    senderName: string | null;
+    /** 내가 받았는데 아직 읽지 않았다 */
+    unread: boolean;
+    /** 받은·읽은 인원 — 관리자·팀장에게만 온다. 보낸 사람은 세지 않는다 */
+    recipientCount?: number;
+    readCount?: number;
+}
+
+export interface OrgNoticePage {
+    items: OrgNotice[];
+    /** 다음 쪽이 없으면 null */
+    nextCursor: string | null;
+}
+
+export interface NoticeReader {
+    userId: string;
+    name: string;
+    /** 아직 읽지 않았으면 null */
+    readAt: string | null;
+}
