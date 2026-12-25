@@ -6,6 +6,7 @@ vi.mock('../lib/prisma.js', () => ({
   prisma: {
     $transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
     user: { findUnique: vi.fn(), findMany: vi.fn() },
+    auditLog: { create: vi.fn() },
     inAppNotification: { findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     orgNotice: { create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
     orgNoticeRecipient: { updateMany: vi.fn(), findMany: vi.fn() },
@@ -344,13 +345,48 @@ describe('공지 모아보기·읽음 확인', () => {
 
 describe('DELETE /notices/:id — 보낸 공지 삭제', () => {
   const at = new Date('2026-12-25T01:00:00Z');
-  beforeEach(() => { vi.mocked(prisma.inAppNotification.findMany).mockResolvedValue([]); });
-  const row = { senderUid: 'tl1', title: '휴관', message: '내일 휴관', createdAt: at };
+  beforeEach(() => {
+    vi.mocked(prisma.inAppNotification.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.auditLog.create).mockReset();
+    vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never);
+  });
+  const row = { senderUid: 'tl1', title: '휴관', message: '내일 휴관', createdAt: at, _count: { recipients: 6 } };
   const leader = { uid: 'tl1', role: 'teamLeader' as Role, organizationId: 'org1' };
   const nothingDeleted = () => {
     expect(prisma.orgNotice.deleteMany).not.toHaveBeenCalled();
     expect(prisma.inAppNotification.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
   };
+
+  it.each([[admin, false], [leader, true]])('지운 사람과 공지 정보를 감사 로그에 남기되 제목·내용은 넣지 않는다 (%o)', async (who, sentByActor) => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce(row as never);
+
+    await request(makeApp(who)).delete('/api/notifications/notices/k1');
+
+    const { data } = vi.mocked(prisma.auditLog.create).mock.calls[0]![0];
+    expect(data).toMatchObject({
+      organizationId: 'org1', action: 'NOTICE_DELETE', actorUid: who.uid, targetType: 'OrgNotice', targetId: 'k1',
+      metadata: { sentAt: at.toISOString(), recipientCount: 6, sentByActor },
+    });
+    expect(JSON.stringify(data)).not.toContain('휴관');
+  });
+
+  it('그 사이 이미 지워졌으면 404 — 감사 로그에 두 번 남기지 않는다', async () => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce(row as never);
+    vi.mocked(prisma.orgNotice.deleteMany).mockResolvedValueOnce({ count: 0 } as never);
+
+    expect((await request(makeApp(admin)).delete('/api/notifications/notices/k1')).status).toBe(404);
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('감사 로그를 못 남겨도 삭제는 성공으로 답한다', async () => {
+    vi.mocked(prisma.orgNotice.findFirst).mockResolvedValueOnce(row as never);
+    vi.mocked(prisma.auditLog.create).mockRejectedValueOnce(new Error('db'));
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect((await request(makeApp(admin)).delete('/api/notifications/notices/k1')).status).toBe(204);
+    spy.mockRestore();
+  });
 
   // LIKE 로 견주면 % _ 는 아무 글자나 맞고 \ 는 뒤 글자를 삼킨다 — 글 그대로 견줘야 한다
   it.each(['내일 휴관', '참여율 50%_이상 C:\\공유'])('관리자는 남이 보낸 공지(%s)도 지우고, 알림 종에 남은 같은 공지만 함께 지운다', async (message) => {

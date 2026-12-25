@@ -176,3 +176,20 @@ describe('AuditLogPage — 실적 변경 이력 탭', () => {
     );
   });
 });
+
+describe('AuditLogPage — 공지 삭제', () => {
+  it('보낸 시각·받은 인원·누가 보낸 공지였는지를 보여준다', async () => {
+    mockGetAuditLogs.mockImplementation(later({
+      total: 1,
+      rows: [{
+        ...ROW, action: 'NOTICE_DELETE' as const, targetType: 'OrgNotice', targetId: 'k1', targetCount: 1,
+        metadata: { sentAt: '2026-12-25T01:00:00.000Z', recipientCount: 6, sentByActor: false },
+      }],
+    }));
+    render(<AuditLogPage />);
+    await waitForRiskRows();
+
+    expect(screen.getByRole('cell', { name: '공지 삭제' })).toBeInTheDocument();
+    expect(screen.getByText(/에 보낸 공지 · 받은 사람 6명 · 다른 사람이 보냄$/)).toBeInTheDocument();
+  });
+});
