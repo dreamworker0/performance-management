@@ -89,7 +89,7 @@ gcloud run services describe performance-management-api --region asia-northeast3
 
 | 키 | 용도 | 비밀? |
 |---|---|---|
-| `DATABASE_URL` | Cloud SQL `perfmgmt-prod` 연결 문자열 (서울). 시크릿 이름은 **`DATABASE_URL_CLOUDSQL`** — 시크릿 `DATABASE_URL`은 옛 Neon 주소다 | ✅ Secret Manager |
+| `DATABASE_URL` | Cloud SQL `perfmgmt-prod` 연결 문자열 (서울). 시크릿 이름은 **`DATABASE_URL_CLOUDSQL`** — 시크릿 `DATABASE_URL`은 옛 Neon 주소다. GitHub 저장소 시크릿에도 같은 이름 `DATABASE_URL_CLOUDSQL`이 있는데 값의 형식이 다르다(`migrate_only`가 쓰는 Proxy 주소 `127.0.0.1:5432`). 비밀번호를 바꾸면 둘 다 고친다 | ✅ Secret Manager |
 | `FIREBASE_PROJECT_ID` | 토큰 검증용 | ⭕ env-vars |
 | `CORS_ORIGINS` | 허용 도메인(쉼표 구분) | ⭕ env-vars |
 | `SENTRY_DSN_API` | Sentry 프로젝트 DSN | ✅ Secret Manager |
@@ -138,11 +138,13 @@ Sentry 활성화 확인 — 다음 메시지가 **없으면** Sentry 활성:
 
 > 파괴적 `DROP` migration 적용 후에는 삭제된 스키마를 참조하는 구 revision으로 rollback할 수 없다. 이 경우 Cloud SQL 백업을 복원하고 호환 가능한 새 revision을 배포한다.
 >
-> `00173-k4m` 이전 revision은 옛 Neon(읽기 전용)을 보므로 rollback 대상이 아니다.
+> `00173-k4m`과 그 이전 revision은 옛 Neon(읽기 전용)을 보므로 rollback 대상이 아니다.
 
 ```
-gcloud run services update-traffic performance-management-api --region asia-northeast3 --to-revisions=performance-management-api-00002-blz=100
+gcloud run services update-traffic performance-management-api --region asia-northeast3 --to-revisions=<리비전 이름>=100
 ```
+
+`<리비전 이름>`에는 `00174-6wm` 이후의 리비전만 넣는다.
 
 이전 revision 이름은 콘솔의 "버전" 탭 또는:
 ```
@@ -167,15 +169,15 @@ gcloud run revisions list --service performance-management-api --region asia-nor
 
 그래서 `cd api && npx prisma migrate status`를 그냥 돌리면 **개발 브랜치 상태**가 나온다. 2026-09-05 2차 감사에서 실제로 이걸 운영 드리프트로 오인해, 개발 브랜치의 미적용 5건을 운영 사고로 진단했다. 운영은 27개가 전부 적용된 최신 상태였다.
 
-운영을 보려면 그 세션에서만 덮어쓴다. **시크릿을 화면에 띄우지 않는 형태**로 한다:
-
-Cloud SQL은 공개 접속을 받지 않으므로 Auth Proxy를 거친다. 한 번만 `gcloud components install cloud-sql-proxy`로 설치하고, 다른 터미널에서 켜 둔다:
+운영을 보려면 그 세션에서만 덮어쓴다. Cloud SQL은 공개 접속을 받지 않으므로 Auth Proxy를 거친다. 한 번만 `gcloud components install cloud-sql-proxy`로 설치하고, 다른 터미널에서 켜 둔다:
 
 ```powershell
 cloud-sql-proxy --port 5433 performance-management-e52ed:asia-northeast3:perfmgmt-prod
 ```
 
-시크릿의 주소는 Cloud Run 안에서 쓰는 형태라 호스트만 Proxy로 바꾼다:
+> Proxy가 켜진 동안 `127.0.0.1:5433`은 **운영 DB다.** 시드·`migrate dev`를 돌리지 말고, 다 보면 Proxy를 끈다.
+
+시크릿의 주소는 Cloud Run 안에서 쓰는 형태라 호스트만 Proxy로 바꾼다. **시크릿을 화면에 띄우지 않는 형태**로 하고, 먼저 `npx tsx scripts/check-db-identity.ts`로 `host=127.0.0.1 db=perfmgmt`인지 확인한다:
 
 ```powershell
 $env:DATABASE_URL = (gcloud secrets versions access latest --secret=DATABASE_URL_CLOUDSQL --project=performance-management-e52ed) -replace '@localhost/','@127.0.0.1:5433/' -replace '\?.*$',''

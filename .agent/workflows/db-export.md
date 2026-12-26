@@ -14,7 +14,7 @@ description: 운영 데이터 백업 — Firestore 자동 백업 확인 + Cloud 
    ```
    gcloud storage ls gs://performance-management-e52ed.firebasestorage.app/backups/pg/ | tail -5
    ```
-   마이그레이션·대량 import 직전에는 한 번 더 뜬다. `gh workflow run pg-backup.yml`이 가장 간단하고, 인스턴스 안에 백업을 남기려면:
+   마이그레이션·대량 import 직전에는 한 번 더 뜬다. `gh workflow run pg-backup.yml`이 기본이다. 추가로 인스턴스 안에도 남기려면(인스턴스와 함께 사라질 수 있어 대신하지는 못한다):
    ```
    gcloud sql backups create --instance perfmgmt-prod --project performance-management-e52ed
    ```

@@ -146,13 +146,17 @@ Firestore 백업에서 복구가 필요한 경우:
    gcloud sql instances clone perfmgmt-prod perfmgmt-restore \
      --point-in-time '2026-12-27T01:00:00Z' --project performance-management-e52ed
    ```
-2. 복제본에서 필요한 표·행을 확인해 운영에 선택 반영한다. 전부 되돌려야 하면 저장소 변수 `CLOUDSQL_INSTANCE`와 시크릿 `DATABASE_URL_CLOUDSQL`을 복제본으로 바꿔 `deploy_only`를 실행한다.
-3. 검증 후 복제본을 삭제한다.
+2. 복제본에서 필요한 표·행을 확인해 운영에 선택 반영한다. **이것이 기본이다.** 끝나면 복제본을 삭제한다.
+3. 운영 전체를 복제본으로 바꾸는 것은 마지막 수단이다. **복구 시점 뒤에 저장된 자료가 모두 사라지므로** 먼저 `pg-backup.yml`로 지금 상태를 남긴다. 아래를 끊지 않고 이어서 한다 — 시크릿을 바꾼 뒤 배포가 끝날 때까지 새로 뜨는 인스턴스는 DB에 붙지 못한다.
+   1. 저장소 변수 `CLOUDSQL_INSTANCE`를 복제본 연결 이름으로 바꾼다.
+   2. Secret Manager `DATABASE_URL_CLOUDSQL`에 소켓 경로를 복제본으로 바꾼 새 버전을 넣는다. GitHub 시크릿은 `127.0.0.1` 주소라 비밀번호가 같으면 그대로 둔다.
+   3. 바로 `deploy_only`를 실행하고 `/health/ready`를 확인한다.
+   4. 복제본의 삭제 방지·자동 백업·PITR 설정을 확인해 켠다. 백업 버킷 쓰기 권한도 복제본의 서비스 계정에 새로 준다.
 
 **수동 백업 (마이그레이션·대규모 import 직전 필수)**
 ```bash
 gh workflow run pg-backup.yml   # 서울 버킷에 .sql.gz 로 내보낸다
-# 또는 인스턴스 안에 백업을 하나 남긴다
+# 추가로 인스턴스 안에도 남길 수 있다. 인스턴스를 지우면 함께 사라질 수 있으니 위를 대신하지는 않는다
 gcloud sql backups create --instance perfmgmt-prod --project performance-management-e52ed
 ```
 
