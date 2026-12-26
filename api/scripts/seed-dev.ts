@@ -1,14 +1,16 @@
 // 개발용 시드 — 기관 1개 + superAdmin 사용자 + 마스터 데이터.
-// 실행: npx tsx scripts/seed-dev.ts
+// 실행: SEED_ADMIN_EMAIL=<Firebase에 있는 계정> SEED_ADMIN_NAME=<이름> npx tsx scripts/seed-dev.ts
 import { prisma } from '../src/lib/prisma.js';
 import { auth } from '../src/lib/firebaseAdmin.js';
 
-const ADMIN_EMAIL = 'ehsheh@gmail.com';
-const ADMIN_NAME = '김종원';
+const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? '';
+const ADMIN_NAME = process.env.SEED_ADMIN_NAME ?? '개발 관리자';
 const ORG_NAME = '테스트 사회복지관';
 const ORG_CODE = 'TEST01';
 
 async function main() {
+  if (!ADMIN_EMAIL) throw new Error('SEED_ADMIN_EMAIL 환경변수에 관리자 이메일을 넣어 주세요.');
+
   // 1) 구버전 TEST001 잔여 기관 우회 및 생성일 미래 밀어내기 (체험 모드 락 해제)
   console.log('🧹 구버전 TEST001 잔여 기관 우회 처리 중...');
   const test001Org = await prisma.organization.findUnique({ where: { code: 'TEST001' } });

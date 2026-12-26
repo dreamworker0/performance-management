@@ -53,7 +53,7 @@ function makeEnrollment(client: ClientListItem): Enrollment {
       status: 'active',
       profile: null,
     },
-    registeredBy: { id: 'u1', name: '김종원' },
+    registeredBy: { id: 'u1', name: '김모의' },
   };
 }
 

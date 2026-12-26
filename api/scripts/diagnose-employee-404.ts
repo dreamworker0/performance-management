@@ -3,7 +3,7 @@
  *
  * 읽기 전용이다. 아무것도 쓰지 않는다.
  *
- * 실행:  cd api && npx tsx scripts/diagnose-employee-404.ts
+ * 실행:  cd api && npx tsx scripts/diagnose-employee-404.ts <관리자 UID> <기관 ID> <대상 직원 ID...>
  *
  * 확인하는 가설 둘:
  *  (A) 관리자 소속 기관이 soft-delete 상태 → 미들웨어가 organizationId를 null로 만들고
@@ -14,12 +14,12 @@
  */
 import { prisma } from '../src/lib/prisma.js';
 
-// Sentry 이벤트에서 얻은 값
-const ADMIN_UID = 'ADMIN_UID';
-const ADMIN_EMAIL = 'admin@example.or.kr';
-const TAGGED_ORG_ID = 'n8T9h38QCTMcripCyTr4';
-// Cloud Run 로그에서 404가 난 PATCH 대상들
-const TARGET_IDS = ['40lOjAxUlPWmy4uLag3J', 'HEOIuf6U3NQDkXMOr7j4', 'dJmv1QAte1wLPKf7QFjT'];
+// 값은 Sentry 이벤트와 Cloud Run 로그에서 찾아 실행할 때 넘긴다. 저장소가 공개라 파일에 적지 않는다.
+const [ADMIN_UID = '', TAGGED_ORG_ID = '', ...TARGET_IDS] = process.argv.slice(2);
+if (!ADMIN_UID || !TAGGED_ORG_ID) {
+  console.error('사용법: npx tsx scripts/diagnose-employee-404.ts <관리자 UID> <기관 ID> <대상 직원 ID...>');
+  process.exit(1);
+}
 
 async function main() {
   console.log('=== 1. 관리자 본인 ===');
@@ -32,7 +32,7 @@ async function main() {
     },
   });
   if (!admin) {
-    console.log(`  PG에 행 없음 (uid=${ADMIN_UID}, email=${ADMIN_EMAIL})`);
+    console.log(`  PG에 행 없음 (uid=${ADMIN_UID})`);
     console.log('  → 이 경우 authenticate가 404 "등록되지 않은 사용자입니다"를 낸다. 증상과 다름.');
   } else {
     console.log(`  id=${admin.id} email=${admin.email} role=${admin.role} status=${admin.status}`);

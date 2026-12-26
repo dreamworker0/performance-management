@@ -47,7 +47,7 @@ function parseAiResponse(text: string): {
     }
 }
 
-const PREFIX = '안녕하세요. 김종원입니다. 초안은 인공지능이 작성합니다.';
+const PREFIX = '안녕하세요. 김모의입니다. 초안은 인공지능이 작성합니다.';
 
 /** prefix가 없으면 앞에 붙이는 로직 */
 function applyPrefix(draft: string): string {

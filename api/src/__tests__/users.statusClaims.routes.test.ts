@@ -31,7 +31,7 @@ function makeApp(auth: { uid: string; role: Role; organizationId: string | null;
 }
 
 const ADMIN = { uid: 'adminUid', role: 'admin' as Role, organizationId: 'orgA' };
-const TARGET = { id: 'memberUid', name: '김종원', role: 'employee', organizationId: 'orgA', teamId: null, status: 'active' };
+const TARGET = { id: 'memberUid', name: '김모의', role: 'employee', organizationId: 'orgA', teamId: null, status: 'active' };
 
 function mockTarget(target: Record<string, unknown>, updated: Record<string, unknown>) {
   vi.mocked(prisma.user.findFirst).mockResolvedValueOnce(target as never);

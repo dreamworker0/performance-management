@@ -99,7 +99,7 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
       counts: [{ createdById: 'u1', n: 7 }],
       lasts: [{ createdById: 'u1', at: '2026-09-15T02:00:00.000Z' }],
       employees: [
-        { id: 'u1', name: '김종원', role: 'employee' },
+        { id: 'u1', name: '김모의', role: 'employee' },
         { id: 'u2', name: '나보기', role: 'employee' },
       ],
     });
@@ -110,7 +110,7 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
     const byName = Object.fromEntries(
       res.body.employeeActivity.map((e: { name: string }) => [e.name, e]),
     );
-    expect(byName['김종원']).toMatchObject({ count: 7, assignedCount: 2, uninputCount: 1 });
+    expect(byName['김모의']).toMatchObject({ count: 7, assignedCount: 2, uninputCount: 1 });
     // 담당 하나뿐인데 그것도 안 넣었다 — 같은 "0건"이라도 이쪽이 급하다.
     expect(byName['나보기']).toMatchObject({ count: 0, assignedCount: 1, uninputCount: 1 });
   });
@@ -135,7 +135,7 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
       catsWithRecords: [],
       counts: [], // 이번 달 0건
       lasts: [{ createdById: 'u1', at: '2026-06-20T05:30:00.000Z' }],
-      employees: [{ id: 'u1', name: '김종원', role: 'employee' }],
+      employees: [{ id: 'u1', name: '김모의', role: 'employee' }],
     });
 
     const res = await get();
@@ -156,7 +156,7 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
     given({
       leaves: [leaf('l1', '한글교실', ['u1'])],
       catsWithRecords: [],
-      employees: [{ id: 'u1', name: '김종원', role: 'employee' }],
+      employees: [{ id: 'u1', name: '김모의', role: 'employee' }],
     });
 
     const res = await get();
@@ -175,7 +175,7 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
       catsWithRecords: ['l1'],
       counts: [{ createdById: 'u1', n: 3 }],
       employees: [
-        { id: 'u1', name: '김종원', role: 'employee' },
+        { id: 'u1', name: '김모의', role: 'employee' },
         { id: 'u2', name: '나보기', role: 'employee' },
         { id: 'u3', name: '권보기', role: 'employee' },
       ],
@@ -183,9 +183,9 @@ describe('GET /api/statistics/activity-monitor — 직원별 입력 현황', () 
 
     const res = await get();
 
-    // 나보기 2개 미입력 → 권보기 1개 → 김종원 0개
+    // 나보기 2개 미입력 → 권보기 1개 → 김모의 0개
     expect(res.body.employeeActivity.map((e: { name: string }) => e.name)).toEqual([
-      '나보기', '권보기', '김종원',
+      '나보기', '권보기', '김모의',
     ]);
   });
 

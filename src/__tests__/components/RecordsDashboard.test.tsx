@@ -98,7 +98,7 @@ describe('RecordsDashboard — 직원별 입력 현황', () => {
     assignedCount: number; uninputCount: number; lastInputAt: string | null;
   }> = {}) {
     return {
-      id: 'u1', name: '김종원', role: 'employee',
+      id: 'u1', name: '김모의', role: 'employee',
       count: 3, assignedCount: 2, uninputCount: 0, lastInputAt: new Date().toISOString(),
       ...over,
     };
@@ -134,7 +134,7 @@ describe('RecordsDashboard — 직원별 입력 현황', () => {
   it('담당이 있는데 안 넣은 사람은 확인 필요로 센다', async () => {
     givenEmployees([
       employee({ id: 'u1', name: '나보기', count: 0, assignedCount: 3, uninputCount: 3 }),
-      employee({ id: 'u2', name: '김종원', count: 9, assignedCount: 2, uninputCount: 0 }),
+      employee({ id: 'u2', name: '김모의', count: 9, assignedCount: 2, uninputCount: 0 }),
     ]);
     render(<RecordsDashboard />);
 
@@ -157,14 +157,14 @@ describe('RecordsDashboard — 직원별 입력 현황', () => {
     givenEmployees([
       employee({ id: 'u1', name: '나보기', uninputCount: 3, assignedCount: 3 }),
       employee({ id: 'u2', name: '권보기', uninputCount: 1, assignedCount: 4 }),
-      employee({ id: 'u3', name: '김종원', uninputCount: 0, assignedCount: 2 }),
+      employee({ id: 'u3', name: '김모의', uninputCount: 0, assignedCount: 2 }),
     ]);
     render(<RecordsDashboard />);
 
     await screen.findByText('확인 필요 2명');
     const names = screen.getAllByRole('row').slice(1).map((tr) => tr.querySelectorAll('td')[0]!.textContent);
     expect(names.map((n) => n!.replace(/직원|팀장|강사|영양사/, '').trim())).toEqual([
-      '나보기', '권보기', '김종원',
+      '나보기', '권보기', '김모의',
     ]);
   });
 });
