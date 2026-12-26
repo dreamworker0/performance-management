@@ -56,7 +56,7 @@ CORS_ORIGINS=https://...  ← 민감 도메인 직접 노출
 }
 ```
 
-### 4. PostgreSQL(Neon) 연결 문자열
+### 4. PostgreSQL(Cloud SQL·Neon) 연결 문자열
 
 ```
 postgresql://user:password@host/dbname

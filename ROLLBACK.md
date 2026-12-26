@@ -95,7 +95,9 @@ gcloud run services update-traffic performance-management-api \
 - 이번 배포에 파괴적 마이그레이션(컬럼/테이블 삭제 등)이 포함됐다면, 코드만 롤백해도
   구버전 코드가 이미 바뀐 스키마와 불일치해 오류가 날 수 있다.
 - **원칙: 파괴적 마이그레이션은 롤백(down)하지 말고 롤포워드(수정 마이그레이션 추가)로 해결**한다.
-  스키마 복구가 불가피하면 Neon PITR/백업으로 복구를 검토한다([OPERATIONS.md](OPERATIONS.md) 4.3).
+  스키마 복구가 불가피하면 Cloud SQL 시점 복구(PITR)·백업으로 복구를 검토한다([OPERATIONS.md](OPERATIONS.md) 4.4).
+- **`00173-k4m`과 그 이전 리비전으로 되돌리지 않는다.** 2026-12-26 Cloud SQL 전환 전의 리비전이라 읽기 전용으로 남은 옛 Neon을 본다 —
+  저장이 전부 실패하고 전환 뒤의 자료가 보이지 않는다.
 
 ---
 

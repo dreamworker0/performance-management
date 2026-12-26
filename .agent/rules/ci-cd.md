@@ -28,7 +28,7 @@ triggers:
 | `preview.yml` | PR | 임시 Hosting 채널에 올리고, PR이 닫히면 채널을 지운다 |
 | `pr-review.yml` | PR, 라벨 | AI 코드 리뷰 코멘트(참고용) |
 | `automerge.yml` | CI 완료, 라벨 | `automerge` 라벨이 붙은 PR을 CI 성공 뒤 머지 |
-| `pg-backup.yml` | 매일 03:00 KST, 수동 | Neon PostgreSQL 덤프를 Cloud Storage에 보관 |
+| `pg-backup.yml` | 매일 03:00 KST, 수동 | Cloud SQL(PostgreSQL)을 서울 Cloud Storage로 내보내 보관 |
 
 - **CI 잡이 하나라도 실패하면 배포가 돌지 않는다.** 보안 감사도 포함된다 — 코드가 그대로여도 새 취약점 권고가 나오면 배포가 막힐 수 있다.
 - 외부 액션은 40자 커밋 SHA로, `firebase-tools`는 버전으로 고정한다.

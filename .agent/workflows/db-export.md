@@ -1,5 +1,5 @@
 ---
-description: 운영 데이터 백업 — Firestore 자동 백업 확인 + Neon PostgreSQL pg_dump
+description: 운영 데이터 백업 — Firestore 자동 백업 확인 + Cloud SQL PostgreSQL 내보내기
 ---
 # /db-export (운영 데이터 백업) 워크플로우
 
@@ -10,14 +10,13 @@ description: 운영 데이터 백업 — Firestore 자동 백업 확인 + Neon P
    gcloud storage ls gs://performance-management-e52ed.firebasestorage.app/backups/firestore/ | tail -3
    ```
 
-2. **PostgreSQL/Neon (신규 도메인 — 이용자·사업·실적)** — 매일 03:00 KST `.github/workflows/pg-backup.yml`이 자동 덤프한다(최근 90개 보관). 확인:
+2. **PostgreSQL/Cloud SQL (신규 도메인 — 이용자·사업·실적)** — 매일 03:00 KST `.github/workflows/pg-backup.yml`이 서울 버킷으로 자동 내보낸다(최근 90개 보관). 확인:
    ```
    gcloud storage ls gs://performance-management-e52ed.firebasestorage.app/backups/pg/ | tail -5
    ```
-   마이그레이션·대량 import 직전에는 한 번 더 뜬다. `gh workflow run pg-backup.yml`이 가장 간단하고, 손으로 뜨려면:
+   마이그레이션·대량 import 직전에는 한 번 더 뜬다. `gh workflow run pg-backup.yml`이 기본이다. 추가로 인스턴스 안에도 남기려면(인스턴스와 함께 사라질 수 있어 대신하지는 못한다):
    ```
-   pg_dump "$DATABASE_URL" --no-owner --no-acl --format=custom --file=backup_$(date +%Y%m%d).dump
-   gcloud storage cp backup_*.dump gs://performance-management-e52ed.firebasestorage.app/backups/pg/
+   gcloud sql backups create --instance perfmgmt-prod --project performance-management-e52ed
    ```
 
-3. **주의** — 이용자 연락처·주소는 암호문(enc:v1:)으로 덤프된다. `PII_ENCRYPTION_KEY`(Secret Manager) 없이는 복구해도 읽을 수 없다 → [rules/pii-encryption.md](../rules/pii-encryption.md).
+3. **주의** — 이용자 연락처·주소는 암호문(enc:v1:)으로 백업된다. `PII_ENCRYPTION_KEY`(Secret Manager) 없이는 복구해도 읽을 수 없다 → [rules/pii-encryption.md](../rules/pii-encryption.md).

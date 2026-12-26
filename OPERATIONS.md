@@ -129,39 +129,47 @@ Firestore 백업에서 복구가 필요한 경우:
 2. Firebase Console → Firestore → 수동으로 문서 생성
 3. 또는 Firebase Admin SDK 스크립트로 일괄 복원
 
-### 4.4 PostgreSQL (Neon) 백업·복구
+### 4.4 PostgreSQL (Cloud SQL) 백업·복구
 
-신규 도메인(이용자·사업·실적·단체)은 **Neon**(서버리스 PostgreSQL, ap-southeast-1)에 있으며, Firestore와는 별도의 백업 체계를 따른다.
+신규 도메인(이용자·사업·실적·단체)은 **Cloud SQL** `perfmgmt-prod`(PostgreSQL 16, asia-northeast3 서울, DB `perfmgmt`)에 있으며, Firestore와는 별도의 백업 체계를 따른다. 2026-12-26에 Neon(싱가포르)에서 옮겼다.
 
-> ⚠️ 과거 문서는 Cloud SQL 기준이었으나 실제 운영 DB는 Neon이다. `gcloud sql ...` 명령은 이 프로젝트에 해당 없음.
+> ⚠️ **Neon 콘솔에서 복구하지 않는다.** 정리하기 전까지 남아 있는 Neon 운영 브랜치는 전환 시점의 읽기 전용 사본이다. 그 뒤의 자료는 없다.
 
-**내장 보호 — Restore History (PITR)**
-- Neon은 WAL 기반 복원 이력을 자동 보관한다. 보관 기간은 **플랜에 따라 다름**:
-  - Free: 최근 **6시간** 또는 데이터 변경 1GB 중 먼저 도달하는 쪽
-  - Launch: 7일 / Scale 이상: 30일
-- 현재 플랜·보관 기간 확인: [console.neon.tech](https://console.neon.tech) → 프로젝트 → Settings → **History retention**
-- **Free 플랜이라면 실수 삭제를 6시간 안에 발견해야만 복원 가능** — 아래 주기적 덤프가 필수 보완책.
+**내장 보호 — 자동 백업·시점 복구(PITR)**
+- 자동 백업 매일 04:00 KST 시간대, 최근 7개 보관. 트랜잭션 로그 7일 보관 — 최근 7일 안의 원하는 시점으로 복구할 수 있다.
+- 확인: `gcloud sql backups list --instance perfmgmt-prod --project performance-management-e52ed`
+- 인스턴스 삭제 방지가 켜져 있다. 끄지 않는다.
 
-**복구 절차 (Restore from history)**
-1. Neon Console → Branches → **Restore** → 복원 시점(타임스탬프) 선택
-2. 복원은 새 브랜치로 생성됨 — 운영 브랜치를 직접 덮어쓰지 않는다
-3. 복원 브랜치의 연결 문자열로 `pg_dump` → 필요한 테이블/행만 추출해 운영에 선택 반영
-4. 검증 후 복원 브랜치 삭제
+**복구 절차 (시점 복구)** — 운영 인스턴스를 덮어쓰지 않고 새 인스턴스로 복제해 확인한다. *(아직 연습해 보지 않았다)*
+1. 복구할 시점(UTC)을 정해 복제한다. 복제본은 지울 때까지 요금이 나간다.
+   ```bash
+   gcloud sql instances clone perfmgmt-prod perfmgmt-restore \
+     --point-in-time '2026-12-27T01:00:00Z' --project performance-management-e52ed
+   ```
+2. 복제본에서 필요한 표·행을 확인해 운영에 선택 반영한다. **이것이 기본이다.** 끝나면 복제본을 삭제한다.
+3. 운영 전체를 복제본으로 바꾸는 것은 마지막 수단이다. **복구 시점 뒤에 저장된 자료가 모두 사라지므로** 먼저 `pg-backup.yml`로 지금 상태를 남긴다. 아래를 끊지 않고 이어서 한다 — 시크릿을 바꾼 뒤 배포가 끝날 때까지 새로 뜨는 인스턴스는 DB에 붙지 못한다.
+   1. 저장소 변수 `CLOUDSQL_INSTANCE`를 복제본 연결 이름으로 바꾼다.
+   2. Secret Manager `DATABASE_URL_CLOUDSQL`에 소켓 경로를 복제본으로 바꾼 새 버전을 넣는다. GitHub 시크릿은 `127.0.0.1` 주소라 비밀번호가 같으면 그대로 둔다.
+   3. 바로 `deploy_only`를 실행하고 `/health/ready`를 확인한다.
+   4. 복제본의 삭제 방지·자동 백업·PITR 설정을 확인해 켠다. 백업 버킷 쓰기 권한도 복제본의 서비스 계정에 새로 준다.
 
-**스키마·데이터 수동 덤프 (마이그레이션·대규모 import 직전 필수)**
+**수동 백업 (마이그레이션·대규모 import 직전 필수)**
 ```bash
-# Neon은 직접 연결 가능 (프록시 불필요). api/.env의 DATABASE_URL 사용
-pg_dump "$DATABASE_URL" --no-owner --no-acl --format=custom --file=backup_$(date +%Y%m%d).dump
-# Cloud Storage로 업로드 (Firestore 백업과 같은 버킷)
-gcloud storage cp backup_*.dump gs://performance-management-e52ed.firebasestorage.app/backups/pg/
+gh workflow run pg-backup.yml   # 서울 버킷에 .sql.gz 로 내보낸다
+# 추가로 인스턴스 안에도 남길 수 있다. 인스턴스를 지우면 함께 사라질 수 있으니 위를 대신하지는 않는다
+gcloud sql backups create --instance perfmgmt-prod --project performance-management-e52ed
 ```
 
 **주기 백업 (자동화 — `.github/workflows/pg-backup.yml`)**
-- 매일 03:00 KST에 GitHub Actions가 자동으로 덤프를 떠 GCS `backups/pg/`에 올린다 (체크섬 포함, 최근 90개 ≈ 3개월 보존). 2026-09-25 주 1회에서 매일로 바꿨다.
-- 필요 시크릿: `DATABASE_URL`(GitHub 저장소 시크릿), `FIREBASE_SERVICE_ACCOUNT`(배포와 공유). 실패 시 `DISCORD_WEBHOOK_URL` 설정돼 있으면 Discord 알림.
+- 매일 GitHub Actions가 `gcloud sql export sql`을 불러 GCS `backups/pg/`에 `backup_*.sql.gz`를 남긴다(최근 90개 ≈ 3개월 보존). 예약은 03:00 KST지만 GitHub 지연으로 실제로는 07시 무렵 끝나는 날이 많다.
+- Cloud SQL이 서울 버킷에 **직접** 쓴다. 자료가 GitHub 러너로 내려오지 않는다.
+- 2026-12-26 이전의 `backup_*.dump`는 Neon 시절 `pg_dump` 형식이라 `pg_restore`(18 이상)로 연다.
+- 필요 권한: 워크플로 SA의 사용자 지정 역할 `cloudsqlBackupExporter`, Cloud SQL 인스턴스 SA의 버킷 `storage.objectCreator`. 실패 시 `DISCORD_WEBHOOK_URL` 설정돼 있으면 Discord 알림.
 - 수동 실행: Actions → "PG Backup" → Run workflow.
-- 점검: `gcloud storage ls gs://performance-management-e52ed.firebasestorage.app/backups/pg/ | tail -5` 로 최근 덤프 존재 확인
-- 월 1회 복원 리허설: 최신 덤프를 로컬 PG에 `pg_restore` 후 주요 테이블 카운트 확인.
+- 점검: `gcloud storage ls gs://performance-management-e52ed.firebasestorage.app/backups/pg/ | tail -5` 로 최근 백업 존재 확인
+- 월 1회 복원 리허설: 최신 `.sql.gz`를 로컬 PG 16에 `psql`로 넣고 주요 테이블 카운트 확인.
+
+**연결 수** — `db-f1-micro`의 연결 한도는 25다. Cloud Run 최대 인스턴스 8 × 연결 2로 맞춰 두었다(`deploy-api.yml`, 시크릿의 `connection_limit=2`). `too many connections`가 나면 사양을 올린다 — 기준은 [이전 계획서 §7](docs/plans/2026-12-03-cloud-sql-migration-plan.md).
 
 **복구 시 주의**
 - `PerformanceRecord`는 부분 UNIQUE / CHECK 제약이 raw SQL로 정의되어 있어 (`api/prisma/migrations/`), `pg_restore --data-only` 시 제약 위반 가능. 전체 복원은 스키마+데이터 모두 복원이 안전.
@@ -174,14 +182,14 @@ gcloud storage cp backup_*.dump gs://performance-management-e52ed.firebasestorag
 
 #### 파괴적 마이그레이션 (`DROP`, 컬럼·테이블 삭제)
 
-1. **Neon 백업** — Restore History 보관 기간을 확인하고 수동 덤프를 생성한다.
+1. **DB 백업** — Cloud SQL 자동 백업이 있는지 확인하고 수동 백업을 하나 만든다(§4.4).
 2. Actions에서 `deploy_only`를 실행해 삭제 대상 스키마를 더 이상 읽지 않는 새 revision을 배포한다.
 3. 새 서비스의 `/health/ready` 응답이 `ready`인지 확인한다.
 4. 최신 ready revision에 트래픽 100%가 연결됐는지 workflow 로그와 Cloud Run Console에서 확인한다.
 5. 별도 workflow run에서 `migrate_only`를 실행한다.
 6. migration 완료 후 `/health/ready`, API 오류율, 최신 revision 트래픽을 재확인한다.
 
-> `DROP` 적용 후에는 삭제된 스키마를 참조하는 구 revision으로 **rollback 불가**하다. 문제가 생기면 구 revision 롤백이 아니라 Neon 백업 복원과 호환 가능한 새 revision 배포로 복구한다.
+> `DROP` 적용 후에는 삭제된 스키마를 참조하는 구 revision으로 **rollback 불가**하다. 문제가 생기면 구 revision 롤백이 아니라 Cloud SQL 백업 복원과 호환 가능한 새 revision 배포로 복구한다.
 
 #### additive 마이그레이션 (새 컬럼·테이블 추가)
 

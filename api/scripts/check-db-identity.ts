@@ -5,7 +5,7 @@
  *
  * 왜 필요한가: diagnose-employee-404.ts가 관리자·직원·기관을 "전부 없음"으로 보고했다.
  * 데이터 유실보다 "다른 DB에 접속" 쪽이 훨씬 흔한 원인이므로, 결론 전에 DB 정체를 확인한다.
- * 운영 Neon이면 기관·사용자가 수십 건 있어야 한다. 0~소수면 개발/빈 DB다.
+ * 운영(Cloud SQL, db=perfmgmt)이면 기관·사용자가 수십 건 있어야 한다. 0~소수면 개발/빈 DB다.
  */
 import { prisma } from '../src/lib/prisma.js';
 

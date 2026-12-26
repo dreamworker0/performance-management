@@ -36,8 +36,8 @@ export async function generateClientNumber(organizationId: string): Promise<stri
  * 이용자번호를 한 번에 여러 개 만든다.
  *
  * 배경: 일괄 등록은 행마다 generateClientNumber()를 불렀고, 그 안의 중복 검사는 매번
- * DB 왕복이었다. Cloud Run(서울)과 Neon(싱가포르) 사이 왕복이 100ms 안팎이라
- * 200행이면 이 검사만으로 20초가 넘게 든다. 기존 번호를 한 번에 읽어 메모리에서
+ * DB 왕복이었다. 당시 DB(싱가포르)까지 왕복이 100ms 안팎이라
+ * 200행이면 이 검사만으로 20초가 넘게 들었다. 기존 번호를 한 번에 읽어 메모리에서
  * 대조하면 왕복이 1회로 줄고, 남는 경합은 DB의 UNIQUE 제약이 잡는다(P2002 → 행 실패).
  */
 export async function generateClientNumbers(
