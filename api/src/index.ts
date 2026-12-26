@@ -55,6 +55,7 @@ import rateLimit from 'express-rate-limit';
 import swaggerJSDoc from 'swagger-jsdoc';
 import swaggerUi from 'swagger-ui-express';
 import { errorHandler } from './middleware/errorHandler.js';
+import { createCorsOrigin } from './middleware/corsOrigin.js';
 import { createAuthFailureLimiter, generalRateLimitKey } from './middleware/rateLimits.js';
 import apiRouter from './routes/index.js';
 import { assertPiiKeyConfigured } from './lib/pii.js';
@@ -84,20 +85,7 @@ app.use(helmet());
 // ── CORS (프론트엔드 도메인만 허용) ─────────────────────────────
 const allowedOrigins = (process.env.CORS_ORIGINS ?? 'http://localhost:5173').split(',');
 app.use(cors({
-  origin: (origin, cb) => {
-    // origin이 없으면 같은 서버 또는 curl 등 → 허용
-    if (!origin) { cb(null, true); return; }
-    // 명시적 허용 목록
-    if (allowedOrigins.includes(origin)) { cb(null, true); return; }
-    // 개발 편의: localhost는 포트 무관 허용 (Vite가 5173→5174→... 로 자동 변경할 수 있음).
-    // 운영에서는 열지 않는다 — 사용자 기기의 localhost에서 서비스되는 페이지가 그 사용자의
-    // 토큰으로 운영 API를 호출하는 경로를 만들지 않기 위해서다(다른 검사와 동일하게 fail-closed).
-    if (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost(:\d+)?$/.test(origin)) {
-      cb(null, true);
-      return;
-    }
-    cb(new Error('CORS 허용되지 않는 출처입니다.'));
-  },
+  origin: createCorsOrigin(allowedOrigins),
   credentials: true,
 }));
 
