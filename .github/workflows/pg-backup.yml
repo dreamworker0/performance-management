@@ -26,9 +26,37 @@ jobs:
       BUCKET: gs://performance-management-e52ed.firebasestorage.app/backups/pg
 
     steps:
+      - name: GCP 인증
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          # WIF 가 설정돼 있으면 provider·service_account, 아니면 JSON 키. 한쪽만 채워진다.
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_PROVIDER && vars.GCP_FIREBASE_SA || '' }}
+          credentials_json: ${{ !vars.GCP_WIF_PROVIDER && secrets.FIREBASE_SERVICE_ACCOUNT || '' }}
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+
+      # Cloud SQL 백업은 서버가 직접 서울 버킷에 쓴다 — 개인정보가 GitHub 러너(국외)를 거치지 않는다.
+      # 인스턴스 이름은 연결 이름(project:region:instance)의 마지막 조각이다.
+      - name: Cloud SQL → GCS 내보내기
+        if: ${{ vars.CLOUDSQL_INSTANCE != '' }}
+        env:
+          CLOUDSQL_INSTANCE: ${{ vars.CLOUDSQL_INSTANCE }}
+        run: |
+          set -euo pipefail
+          file="backup_$(date +%Y%m%d_%H%M%S).sql.gz"
+          gcloud sql export sql "${CLOUDSQL_INSTANCE##*:}" "$BUCKET/$file" \
+            --database=perfmgmt --project performance-management-e52ed --quiet
+          size=$(gcloud storage objects describe "$BUCKET/$file" --format="value(size)")
+          echo "내보내기 완료: $file (${size} bytes)"
+          # 껍데기만 남은 백업을 성공으로 치지 않는다(2026-12 기준 정상 크기는 수 MB).
+          [ "$size" -gt 500000 ]
+
       # Neon은 최신 PostgreSQL을 쓰므로 pgdg 저장소에서 클라이언트 17을 설치
       # (pg_dump는 서버보다 낮은 버전이면 실패한다)
       - name: Install PostgreSQL client 17
+        if: ${{ vars.CLOUDSQL_INSTANCE == '' }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-common
@@ -36,6 +64,7 @@ jobs:
           sudo apt-get install -y -qq postgresql-client-17
 
       - name: pg_dump
+        if: ${{ vars.CLOUDSQL_INSTANCE == '' }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
@@ -50,18 +79,8 @@ jobs:
           ls -lh "$file"
           echo "DUMP_FILE=$file" >> "$GITHUB_ENV"
 
-      - name: GCP 인증
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
-        with:
-          # WIF 가 설정돼 있으면 provider·service_account, 아니면 JSON 키. 한쪽만 채워진다.
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_WIF_PROVIDER && vars.GCP_FIREBASE_SA || '' }}
-          credentials_json: ${{ !vars.GCP_WIF_PROVIDER && secrets.FIREBASE_SERVICE_ACCOUNT || '' }}
-
-      - name: Setup gcloud
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
-
       - name: GCS 업로드 + 체크섬
+        if: ${{ vars.CLOUDSQL_INSTANCE == '' }}
         run: |
           gcloud storage cp "$DUMP_FILE" "${DUMP_FILE}.sha256" "$BUCKET/"
           echo "업로드 완료: $BUCKET/$DUMP_FILE"
@@ -71,12 +90,14 @@ jobs:
         env:
           KEEP: 90
         run: |
-          dumps=$(gcloud storage ls "$BUCKET/backup_*.dump" | sort)
+          # Neon 시절의 .dump 와 Cloud SQL의 .sql.gz 를 날짜순으로 함께 센다.
+          dumps=$(gcloud storage ls "$BUCKET/backup_*" | grep -E '\.(dump|sql\.gz)$' | sort)
           count=$(echo "$dumps" | wc -l)
           if [ "$count" -gt "$KEEP" ]; then
             echo "$dumps" | head -n $((count - KEEP)) | while read -r old; do
               echo "삭제: $old"
-              gcloud storage rm "$old" "${old}.sha256" || true
+              gcloud storage rm "$old" || true
+              case "$old" in *.dump) gcloud storage rm "${old}.sha256" || true ;; esac
             done
           else
             echo "보존 개수 이내 ($count/$KEEP) — 정리 생략"

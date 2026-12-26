@@ -770,6 +770,34 @@ describe('firebase-tools 버전 고정 계약', () => {
   });
 });
 
+// 운영 DB를 Neon(싱가포르)에서 Cloud SQL(서울)로 옮기는 스위치. 저장소 변수 하나로 세 곳이 같이 바뀌어야 한다.
+describe('운영 DB 스위치(CLOUDSQL_INSTANCE) 계약', () => {
+  const deployApi = read('.github/workflows/deploy-api.yml');
+  const backup = read('.github/workflows/pg-backup.yml');
+  const deployJob = extractJob(deployApi, 'deploy-api', 'migrate-api');
+  const migrateJob = extractJob(deployApi, 'migrate-api');
+
+  it('Cloud Run은 DB마다 다른 시크릿을 읽는다 (롤백한 옛 리비전이 새 주소를 읽지 않게)', () => {
+    expect(deployJob).toContain('--update-secrets "DATABASE_URL=DATABASE_URL_CLOUDSQL:latest"');
+    expect(deployJob).toContain('--clear-cloudsql-instances --update-secrets "DATABASE_URL=DATABASE_URL:latest"');
+    expect(deployJob).toContain('--max-instances 8');
+  });
+
+  it('마이그레이션은 스위치가 켜지면 Auth Proxy를 거치고, Neon으로 조용히 되돌아가지 않는다', () => {
+    expectTermsInOrder(migrateJob, ['cloud-sql-proxy', 'sha256sum -c', 'npx prisma migrate deploy']);
+    expect(migrateJob).toContain(
+      "DATABASE_URL: ${{ vars.CLOUDSQL_INSTANCE == '' && secrets.DATABASE_URL || secrets.DATABASE_URL_CLOUDSQL }}",
+    );
+  });
+
+  it('Cloud SQL 백업은 러너로 내려받지 않고 서버가 GCS에 직접 쓴다', () => {
+    expect(backup).toContain('gcloud sql export sql');
+    for (const step of ['Install PostgreSQL client 17', 'pg_dump', 'GCS 업로드 + 체크섬']) {
+      expect(backup.replace(/\r\n/g, '\n')).toContain(`- name: ${step}\n        if: \${{ vars.CLOUDSQL_INSTANCE == '' }}`);
+    }
+  });
+});
+
 describe('셀프호스티드 네트워크 내성 계약', () => {
   const deployApi = read('.github/workflows/deploy-api.yml');
   const deployWeb = read('.github/workflows/deploy.yml');
