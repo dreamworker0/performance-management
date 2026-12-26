@@ -17,6 +17,13 @@ name: Deploy API — Cloud Run
 # 필요한 저장소 시크릿:
 #  - GCP_SA_KEY   : 배포 전용 SA(api-deployer@) JSON 키. 2026-08-07 등록.
 #  - DATABASE_URL : 마이그레이션 적용 대상 운영 DB 접속 문자열(Neon)
+#  - DATABASE_URL_CLOUDSQL : 같은 용도의 Cloud SQL 접속 문자열(Auth Proxy 127.0.0.1:5432 기준)
+#
+# 운영 DB 스위치 — 저장소 변수 CLOUDSQL_INSTANCE (docs/plans/2026-12-03-cloud-sql-migration-plan.md)
+#   비어 있음 : Neon. Cloud Run은 시크릿 DATABASE_URL을 읽는다.
+#   채워 있음 : Cloud SQL(연결 이름 project:region:instance). Cloud Run은 시크릿 DATABASE_URL_CLOUDSQL을 읽는다.
+# 시크릿을 둘로 나눈 이유: env로 붙인 시크릿의 latest는 리비전을 만들 때가 아니라 인스턴스가 뜰 때
+# 읽힌다. DATABASE_URL에 새 버전을 얹으면 롤백한 옛 리비전까지 새 주소를 읽어 롤백이 깨진다.
 #
 # api-deployer SA에 필요한 권한(이미지 방식 기준):
 #   프로젝트  — run.admin, artifactregistry.writer
@@ -288,12 +295,22 @@ jobs:
         id: deploy
         env:
           IMAGE: asia-northeast3-docker.pkg.dev/performance-management-e52ed/cloud-run-source-deploy/performance-management-api
+          CLOUDSQL_INSTANCE: ${{ vars.CLOUDSQL_INSTANCE }}
         run: |
+          set -euo pipefail
+          if [ -n "${CLOUDSQL_INSTANCE}" ]; then
+            db_args=(--set-cloudsql-instances "${CLOUDSQL_INSTANCE}" --update-secrets "DATABASE_URL=DATABASE_URL_CLOUDSQL:latest")
+          else
+            db_args=(--clear-cloudsql-instances --update-secrets "DATABASE_URL=DATABASE_URL:latest")
+          fi
+          # 최대 인스턴스 8 × 인스턴스당 연결 2 = 16 — Cloud SQL Micro의 연결 한도(약 25) 안쪽에 둔다.
           gcloud run deploy performance-management-api \
             --image "${IMAGE}:${DEPLOY_SHA}" \
             --region asia-northeast3 \
             --project performance-management-e52ed \
             --update-env-vars "SENTRY_RELEASE=${DEPLOY_SHA}" \
+            --max-instances 8 \
+            "${db_args[@]}" \
             --quiet
 
       - name: Verify readiness and latest revision traffic
@@ -395,7 +412,33 @@ jobs:
       - name: API unit tests (게이트)
         run: npx vitest run --coverage --testTimeout=20000
 
+      # Cloud SQL은 공개 접속을 받지 않는다(커넥터 강제). IAM으로 인증하는 Auth Proxy를 거친다.
+      - name: Authenticate to Google Cloud
+        if: ${{ vars.CLOUDSQL_INSTANCE != '' }}
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_PROVIDER && vars.GCP_DEPLOY_SA || '' }}
+          credentials_json: ${{ !vars.GCP_WIF_PROVIDER && secrets.GCP_SA_KEY || '' }}
+
+      - name: Cloud SQL Auth Proxy
+        if: ${{ vars.CLOUDSQL_INSTANCE != '' }}
+        shell: bash
+        env:
+          CLOUDSQL_INSTANCE: ${{ vars.CLOUDSQL_INSTANCE }}
+          PROXY_VERSION: v2.28.4
+          PROXY_SHA256: 9fe4c977265867453b033db36e2d59953ef1562951477163dd9bf4cced1b8025
+        run: |
+          set -euo pipefail
+          proxy="${RUNNER_TEMP}/cloud-sql-proxy"
+          curl -fsSL --retry 3 -o "${proxy}" "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/${PROXY_VERSION}/cloud-sql-proxy.linux.amd64"
+          echo "${PROXY_SHA256}  ${proxy}" | sha256sum -c -
+          chmod +x "${proxy}"
+          nohup "${proxy}" --address 127.0.0.1 --port 5432 --health-check "${CLOUDSQL_INSTANCE}" > "${RUNNER_TEMP}/proxy.log" 2>&1 &
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://localhost:9090/readiness
+
       - name: Prisma migrate deploy
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # 스위치가 켜졌는데 시크릿이 없으면 빈 값이 되어 실패한다 — Neon으로 조용히 되돌아가지 않는다.
+          DATABASE_URL: ${{ vars.CLOUDSQL_INSTANCE == '' && secrets.DATABASE_URL || secrets.DATABASE_URL_CLOUDSQL }}
         run: npx prisma migrate deploy
