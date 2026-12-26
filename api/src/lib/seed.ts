@@ -1,7 +1,7 @@
 /**
  * seed.ts — 테스트/개발용 시드 (npm run db:seed 로 실행)
  *
- * ⚠️ 절대 운영 DB에 실행하지 말 것. DATABASE_URL이 Neon 테스트 브랜치를 가리킬 때만 사용한다.
+ * ⚠️ 절대 운영 DB에 실행하지 말 것. DATABASE_URL이 로컬 PG나 Neon 테스트 브랜치를 가리킬 때만 사용한다.
  * (E2E·통합 테스트 전제 데이터: 승인된 기관 1 + admin 1 + leaf 사업 1 + 이용자 2 + 등록 명단)
  *
  * 멱등: 고정 code/clientNumber로 upsert하므로 반복 실행해도 중복이 생기지 않는다.

@@ -6,7 +6,7 @@ export interface ReadinessResult {
   checks: Record<string, string>;
 }
 
-// DB 연결 확인 — SELECT 1에 짧은 타임아웃을 걸어 Neon 콜드스타트/네트워크 지연에
+// DB 연결 확인 — SELECT 1에 짧은 타임아웃을 걸어 DB 재시작·네트워크 지연에
 // readiness 프로브가 무한정 매달리지 않게 한다.
 async function pingDb(timeoutMs: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;

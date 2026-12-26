@@ -89,7 +89,7 @@ gcloud run services describe performance-management-api --region asia-northeast3
 
 | 키 | 용도 | 비밀? |
 |---|---|---|
-| `DATABASE_URL` | Neon PostgreSQL 연결 문자열 (ap-southeast-1) | ✅ Secret Manager |
+| `DATABASE_URL` | Cloud SQL `perfmgmt-prod` 연결 문자열 (서울). 시크릿 이름은 **`DATABASE_URL_CLOUDSQL`** — 시크릿 `DATABASE_URL`은 옛 Neon 주소다 | ✅ Secret Manager |
 | `FIREBASE_PROJECT_ID` | 토큰 검증용 | ⭕ env-vars |
 | `CORS_ORIGINS` | 허용 도메인(쉼표 구분) | ⭕ env-vars |
 | `SENTRY_DSN_API` | Sentry 프로젝트 DSN | ✅ Secret Manager |
@@ -136,7 +136,9 @@ Sentry 활성화 확인 — 다음 메시지가 **없으면** Sentry 활성:
 
 ## 5. 롤백 (이전 revision으로)
 
-> 파괴적 `DROP` migration 적용 후에는 삭제된 스키마를 참조하는 구 revision으로 rollback할 수 없다. 이 경우 Neon 백업을 복원하고 호환 가능한 새 revision을 배포한다.
+> 파괴적 `DROP` migration 적용 후에는 삭제된 스키마를 참조하는 구 revision으로 rollback할 수 없다. 이 경우 Cloud SQL 백업을 복원하고 호환 가능한 새 revision을 배포한다.
+>
+> `00173-k4m` 이전 revision은 옛 Neon(읽기 전용)을 보므로 rollback 대상이 아니다.
 
 ```
 gcloud run services update-traffic performance-management-api --region asia-northeast3 --to-revisions=performance-management-api-00002-blz=100
@@ -153,21 +155,30 @@ gcloud run revisions list --service performance-management-api --region asia-nor
 
 ### ⚠️ 먼저 — 지금 어느 DB를 보고 있는가
 
-`api/.env`의 `DATABASE_URL`은 **운영이 아니라 Neon 개발 브랜치**를 가리킨다. 둘 다 같은 Neon `ap-southeast-1`에 있어 **호스트 문자열만으로는 구별되지 않는다.**
+`api/.env`의 `DATABASE_URL`은 **운영이 아니라 Neon 개발 브랜치**를 가리킨다. 운영은 Cloud SQL이다.
 
-| | 엔드포인트 | organizations / users / performance_records |
-|---|---|---|
-| 개발 (`api/.env`) | `ep-broad-sea-…` | 1 / 3 / **0** |
-| 운영 (Secret Manager) | `ep-summer-sun-…` | 14 / 50 / **4,293** |
+| | 접속 대상 |
+|---|---|
+| 개발 (`api/.env`) | Neon `ep-broad-sea-…` |
+| **운영** (시크릿 `DATABASE_URL_CLOUDSQL`) | Cloud SQL `perfmgmt-prod`, DB `perfmgmt` |
+| 옛 운영 (시크릿 `DATABASE_URL`) | Neon `ep-summer-sun-…` — 2026-12-26 전환 시점의 읽기 전용 사본. **운영으로 읽지 않는다** |
 
-*(2026-09-05 실측. 판별 신호는 `performance_records` 행 수다.)*
+헷갈리면 `cd api && npx tsx scripts/check-db-identity.ts`로 접속 대상과 행 수를 본다.
 
 그래서 `cd api && npx prisma migrate status`를 그냥 돌리면 **개발 브랜치 상태**가 나온다. 2026-09-05 2차 감사에서 실제로 이걸 운영 드리프트로 오인해, 개발 브랜치의 미적용 5건을 운영 사고로 진단했다. 운영은 27개가 전부 적용된 최신 상태였다.
 
 운영을 보려면 그 세션에서만 덮어쓴다. **시크릿을 화면에 띄우지 않는 형태**로 한다:
 
+Cloud SQL은 공개 접속을 받지 않으므로 Auth Proxy를 거친다. 한 번만 `gcloud components install cloud-sql-proxy`로 설치하고, 다른 터미널에서 켜 둔다:
+
 ```powershell
-$env:DATABASE_URL = (gcloud secrets versions access latest --secret=DATABASE_URL --project=performance-management-e52ed)
+cloud-sql-proxy --port 5433 performance-management-e52ed:asia-northeast3:perfmgmt-prod
+```
+
+시크릿의 주소는 Cloud Run 안에서 쓰는 형태라 호스트만 Proxy로 바꾼다:
+
+```powershell
+$env:DATABASE_URL = (gcloud secrets versions access latest --secret=DATABASE_URL_CLOUDSQL --project=performance-management-e52ed) -replace '@localhost/','@127.0.0.1:5433/' -replace '\?.*$',''
 cd api; npx prisma migrate status
 Remove-Item Env:\DATABASE_URL
 ```
@@ -181,7 +192,7 @@ Remove-Item Env:\DATABASE_URL
 실물 대조는 손으로 하지 않는다. Prisma가 이미 한다:
 
 ```powershell
-$env:DATABASE_URL = (gcloud secrets versions access latest --secret=DATABASE_URL --project=performance-management-e52ed)
+$env:DATABASE_URL = (gcloud secrets versions access latest --secret=DATABASE_URL_CLOUDSQL --project=performance-management-e52ed) -replace '@localhost/','@127.0.0.1:5433/' -replace '\?.*$',''
 cd api
 npx prisma migrate diff --from-schema-datamodel prisma/schema.prisma --to-url $env:DATABASE_URL --script
 Remove-Item Env:\DATABASE_URL
@@ -204,7 +215,7 @@ cd api && npm run db:migrate:dev -- --name <변경설명>
 운영 순서:
 
 - additive 변경: `migrate_only` run 성공 확인 → 별도 `deploy_only` run → readiness·트래픽 확인
-- 파괴적 변경: Neon 백업 → `deploy_only` run → `/health/ready`·최신 revision 트래픽 100% 확인 → 별도 `migrate_only` run → 재확인
+- 파괴적 변경: DB 백업(OPERATIONS §4.4) → `deploy_only` run → `/health/ready`·최신 revision 트래픽 100% 확인 → 별도 `migrate_only` run → 재확인
 
 상세 복구 한계와 체크리스트는 [OPERATIONS.md §4.5](../../OPERATIONS.md)를 따른다.
 
@@ -215,7 +226,7 @@ cd api && npm run db:migrate:dev -- --name <변경설명>
 | 502 / 503 응답 | `gcloud run services logs read` → init 단계 에러(.env 누락, Prisma 연결 실패) |
 | Sentry 미작동 | `SENTRY_DSN_API` 환경변수 존재 여부, init 로그 확인 |
 | CORS 차단 | `CORS_ORIGINS`에 프론트 도메인(`https://performance-management-e52ed.web.app`) 포함 여부 |
-| DB(Neon) 연결 실패 | P1001이면 콜드스타트 — 재시도. 지속되면 Neon 콘솔에서 compute 상태·연결 문자열 확인 |
+| DB(Cloud SQL) 연결 실패 | `gcloud sql instances describe perfmgmt-prod --format="value(state)"`가 `RUNNABLE`인지, 리비전에 Cloud SQL 연결이 붙어 있는지, 런타임 SA에 `roles/cloudsql.client`가 있는지 확인. `too many connections`면 OPERATIONS §4.4 |
 | 새 라우트 404 | `api/src/routes/index.ts`에 등록했는지 |
 
 ## 참고

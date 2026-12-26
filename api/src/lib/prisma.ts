@@ -54,18 +54,15 @@ const PII_MODELS = new Set([
 
 // ── ⚠️ DATABASE_URL은 로컬에서 운영을 가리키지 않는다 ──────────────────
 // api/.env 의 DATABASE_URL은 Neon **개발 브랜치**(ep-broad-sea-…)이고,
-// 운영은 별도 엔드포인트(ep-summer-sun-…)다. 둘 다 같은 Neon ap-southeast-1에
-// 있어 호스트 문자열만으로는 구별되지 않는다.
+// 운영은 Cloud SQL perfmgmt-prod(서울, DB 이름 perfmgmt)다. 2026-12-26까지 쓰던
+// 옛 운영 Neon(ep-summer-sun-…)은 읽기 전용 사본이라 운영으로 읽으면 안 된다.
 //
 // 그래서 `npx prisma migrate status` 같은 명령을 그냥 돌리면 개발 브랜치 상태가
 // 나오는데, 이것을 운영 상태로 오인하기 쉽다. 2026-09-05 2차 감사에서 실제로
 // 개발 브랜치의 미적용 마이그레이션 5건을 운영 드리프트로 읽었다(운영은 최신이었다).
 //
-// 어느 DB인지 가장 빠른 판별 신호는 performance_records 행 수다.
-// 운영을 보려면 값을 화면에 띄우지 말고 그 세션에서만 덮어쓴다:
-//   $env:DATABASE_URL = (gcloud secrets versions access latest \
-//     --secret=DATABASE_URL --project=performance-management-e52ed)
-//   ... ; Remove-Item Env:\DATABASE_URL
+// 어느 DB인지는 api/scripts/check-db-identity.ts 가 접속 대상과 행 수로 알려 준다.
+// 운영에 붙는 절차(Auth Proxy)는 .agent/workflows/cloud-run-deploy.md §6 에 있다.
 function createPrismaClient() {
   return new PrismaClient({
     log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],

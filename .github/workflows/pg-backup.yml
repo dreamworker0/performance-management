@@ -1,11 +1,11 @@
-name: PG Backup — Neon 매일 자동 덤프
+name: PG Backup — 운영 DB 매일 자동 백업
 
-# 매일 03:00 KST (= 전날 18:00 UTC) Neon PostgreSQL을 pg_dump로 덤프해
+# 매일 03:00 KST (= 전날 18:00 UTC) 운영 PostgreSQL(Cloud SQL)을
 # Firestore 백업과 같은 GCS 버킷(backups/pg/)에 보관한다.
 # 2026-09-25 주 1회 → 매일로 바꿨다. 주 1회면 Neon PITR 창(Free 플랜 6시간)을 넘긴 사고에서
 # 최대 7일치를 잃는다. 덤프 1개가 약 2.5MB라 매일 90개를 보관해도 비용은 무시할 만하다.
 # 필요 시크릿:
-#   DATABASE_URL          — Neon 연결 문자열 (Secret Manager 원본과 동일 값)
+#   DATABASE_URL          — 옛 Neon 연결 문자열. 저장소 변수 CLOUDSQL_INSTANCE 가 비어 있을 때만 쓴다
 #   FIREBASE_SERVICE_ACCOUNT — GCS 업로드용 서비스 계정 JSON (배포 워크플로와 공유)
 on:
   schedule:
@@ -53,7 +53,8 @@ jobs:
           # 껍데기만 남은 백업을 성공으로 치지 않는다(2026-12 기준 정상 크기는 수 MB).
           [ "$size" -gt 500000 ]
 
-      # Neon은 최신 PostgreSQL을 쓰므로 pgdg 저장소에서 클라이언트 17을 설치
+      # 아래 세 단계는 Neon 경로다(CLOUDSQL_INSTANCE 가 비어 있을 때만). Neon을 정리할 때 함께 지운다.
+      # pgdg 저장소에서 클라이언트 17을 설치
       # (pg_dump는 서버보다 낮은 버전이면 실패한다)
       - name: Install PostgreSQL client 17
         if: ${{ vars.CLOUDSQL_INSTANCE == '' }}

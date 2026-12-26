@@ -46,7 +46,7 @@
            │                                 │
            ▼                                 ▼
    ┌───────────────┐                ┌──────────────────┐
-   │ Neon          │                │ Firestore        │
+   │ Cloud SQL     │                │ Firestore        │
    │ PostgreSQL    │                │                  │
    │ (Prisma)      │                │ • 기관 신청/승인 │
    │               │                │ • 공휴일 캐시    │
@@ -70,7 +70,7 @@
 | 프론트엔드 | Vite 8 + React 19 + TypeScript + TailwindCSS v4 |
 | 상태 관리 | Zustand (글로벌 UI 상태) |
 | 인증 | Firebase Auth (Google 로그인) + Custom Claims |
-| 신규 도메인 API | Cloud Run (Express + Prisma + Neon PostgreSQL) |
+| 신규 도메인 API | Cloud Run (Express + Prisma + Cloud SQL PostgreSQL) |
 | 사이드이펙트·레거시 | Cloud Functions for Firebase (TypeScript ESM, Node.js 22) |
 | 레거시·캐시 저장소 | Cloud Firestore |
 | AI/OCR | Gemini API (Cloud Functions 경유) |
@@ -99,7 +99,7 @@
 - **Node.js 22 LTS 권장** (Functions·Cloud Run 런타임과 일치) — `fnm use 22`. 예전 Node 24의 Rollup 빌드 실패는 Vite 8 전환으로 해소됐다
 - Firebase CLI (`npm i -g firebase-tools`)
 - gcloud CLI (Cloud Run 배포용)
-- 로컬 Postgres 또는 Neon PostgreSQL 접근 (API 개발 시)
+- 로컬 Postgres 또는 Neon 개발 브랜치 접근 (API 개발 시 — 운영 DB는 Cloud SQL)
 
 ### 설치
 

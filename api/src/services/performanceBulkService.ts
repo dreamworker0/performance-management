@@ -12,7 +12,7 @@ type RecordInsert = Prisma.PerformanceRecordCreateManyInput;
  *
  * 청크마다 따로 커밋하면 중간 청크가 실패했을 때 앞 청크만 저장된 채 오류가 난다.
  * 집계형은 유일성 제약이 없어 사용자가 다시 올리면 앞부분이 두 번 들어간다.
- * 청크가 하나면 한 문장이라 이미 원자적이다 — 트랜잭션 왕복(서울↔싱가포르)을 아낀다.
+ * 청크가 하나면 한 문장이라 이미 원자적이다 — 트랜잭션 왕복을 아낀다.
  */
 async function insertInChunks(records: RecordInsert[], skipDuplicates: boolean): Promise<number> {
   const parts = chunk(records);

@@ -638,7 +638,7 @@ describe('운영 문서 계약', () => {
   it('파괴적 migration은 백업·배포·검증 후 별도 실행하고 DROP 뒤 rollback 한계를 알린다', () => {
     const destructiveSection = operations.slice(operations.indexOf('파괴적 마이그레이션'));
     expectTermsInOrder(destructiveSection, [
-      'Neon 백업',
+      'DB 백업',
       'deploy_only',
       '/health/ready',
       '트래픽',
