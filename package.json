@@ -31,7 +31,7 @@
     "@sentry/react": "^10.74.0",
     "browser-image-compression": "^2.0.2",
     "date-fns": "^4.4.0",
-    "firebase": "^12.19.0",
+    "firebase": "^13.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-helmet-async": "^3.2.0",
