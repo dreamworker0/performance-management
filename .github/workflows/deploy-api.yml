@@ -113,7 +113,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           # WIF 가 설정돼 있으면 provider·service_account, 아니면 JSON 키. 한쪽만 채워진다.
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -249,7 +249,7 @@ jobs:
         run: npm run build
 
       - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           # WIF 가 설정돼 있으면 provider·service_account, 아니면 JSON 키. 한쪽만 채워진다.
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -416,7 +416,7 @@ jobs:
       # Cloud SQL은 공개 접속을 받지 않는다(커넥터 강제). IAM으로 인증하는 Auth Proxy를 거친다.
       - name: Authenticate to Google Cloud
         if: ${{ vars.CLOUDSQL_INSTANCE != '' }}
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_WIF_PROVIDER && vars.GCP_DEPLOY_SA || '' }}
